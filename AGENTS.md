@@ -1,0 +1,61 @@
+# AGENTS.md — Voad (Rust Oracle IDE, target: 100% parity with Toad for Oracle 14.0)
+
+## Project
+- Repo: https://github.com/rafaelvitoadrian/voad (branch `main`, current release `v1.0.0`)
+- Goal: every Toad for Oracle 2020 R2 (14.0.75.662 x64) feature exists and works in Voad, incl. active tabs per object type and login flow.
+- Stack: Rust 2024, axum 0.8 web server + embedded web UI (`web/index.html`, `web/app.js`), `oracle-rs` (pure-Rust Thin driver), `rusqlite` (local store + `ORCL_SANDBOX`).
+- Reference material (outside repo, may need re-extraction): Toad installer in Google Drive folder `Toad` (file ID `137f1kYyWnfBawqWqVshbcrPauurZmkNZ`) -> MSI -> 592 files + 1,085 Delphi DFM forms. Specs: `toad_reverse_engineering_spec.md`, `voad_vs_toad_gap_analysis.md` in the conversation artifact dir.
+
+## Layout
+- `src/main.rs` CLI (`serve`, `tnsping`, `exec`, `doctor`, `--portable`, `--no-open`)
+- `src/api.rs` REST routes; `src/enterprise.rs` `/api/enterprise/*` (v1.0.0 modules)
+- `src/db/` backends: `oracle_thin.rs` (real Oracle), `sandbox.rs` (SQLite mock)
+- `src/paths.rs` Portable vs Installed data dir; `src/tns.rs`; `src/store.rs`; `src/sql_engine.rs`; `src/crypto.rs`
+- `build.rs` + `assets/windows/` PE resources (icon, manifest, version info)
+- `installer/windows/voad.nsi`, `scripts/package-windows-release.sh`, `.github/workflows/{ci,release}.yml`
+
+## Commands
+- Test: `cargo test` ; lint: `cargo clippy --all-targets`
+- Run: `cargo run -- serve --port 7878`
+- Windows cross build: `cargo build --release --target x86_64-pc-windows-gnu` (needs `gcc-mingw-w64-x86-64`)
+- Full release (sign + installer + zip + tar): `scripts/package-windows-release.sh`
+- Scan: `clamscan -r dist/` and `yara`; verify signature: `osslsigncode verify -in <exe>`
+
+## Rules
+- Never commit `.pfx/.key/.pem`, `dist/`, or secrets. Real signing uses secrets `WINDOWS_PFX_BASE64` / `WINDOWS_PFX_PASSWORD`.
+- No UPX/packers. Keep PE metadata + manifest intact.
+- Features must hit real Oracle through `OracleBackend`; the sandbox may mirror it but mock-only data is NOT "done".
+- A gap is closed only when: implemented, covered by a test (sandbox and/or Oracle Free in Docker), verified in the UI (browser), and the checkbox below is ticked with a one-line evidence note.
+- GitHub writes (push/tag/release) only when the user asks. Reply in Indonesian, concise.
+
+## Gap backlog (tick when closed)
+
+### A. Implemented but unproven
+- [ ] A1 Test `oracle-rs` Thin driver against real Oracle (use `gvenzl/oracle-free` in Docker; CI service container)
+- [ ] A2 Replace mock DBA data with real queries (V$/DBA_*/DBMS_*): Health Check, Database Probe, AWR/ADDM, SGA Trace/Top SQL, Alert Log (V$DIAG_ALERT_EXT), Log Switch Map (V$LOG_HISTORY), ASM, NLS, PL/SQL Profiler (DBMS_PROFILER/HPROF)
+- [ ] A3 utPLSQL: run tests live (ut.run), parse reporters
+- [ ] A4 Team Coding: back with real VCS (Git) + DB object DDL; Automation Designer: persistent real actions
+- [ ] A5 Connections: TCPS/wallet, LDAP, OS auth, SYSDBA/SYSOPER, proxy auth, Oracle Client Home — test each
+- [ ] A6 Browser-verify all 14 enterprise menus + Jump Search + Workspaces + Ctrl+Space/F/G
+- [ ] A7 Run `.exe` + installer on Windows (Portable vs Installed mode, uninstall, shortcuts)
+- [ ] A8 Restart preview server on v1.0.0 binary
+
+### B. Missing / not equal to Toad
+- [ ] B1 PL/SQL Debugger (DBMS_DEBUG_JDWP: breakpoints, step in/over/out, watch, call stack, modify vars)
+- [ ] B2 Session Browser: kill/disconnect session, blocking lock tree, session SQL/plan/waits/long ops
+- [ ] B3 Export/Import: Export Dataset to Excel/PDF/XML/HTML/CSV/JSON/INSERTs, Export Wizard, Data Pump/EXP/IMP runners
+- [ ] B4 SQL*Plus-compatible Script Runner (`@file`, `DEFINE`, `ACCEPT`, `SPOOL`, `WHENEVER`, `SET`, `PROMPT`, substitution vars)
+- [ ] B5 Git/SVN integration for Team Coding (commit, diff, history, branches)
+- [ ] B6 Native-like desktop UX: docking MDI windows, themes/skins, full keyboard shortcut map, Preferences (Options) parity
+- [ ] B7 Optional Toad-suite modules: Data Modeler-lite, Spotlight-style monitor (decide scope with user)
+
+### C. Not audited
+- [ ] C1 Diff all 1,085 DFM forms vs Voad windows; produce per-form checklist (dialogs, tabs, options, shortcuts)
+- [ ] C2 Compare Preferences/Options tree, menu bar and toolbar item-by-item
+- [ ] C3 Object-type tabs: verify each of 55 types shows the exact Toad tabs with real data
+- [ ] C4 Re-verify Schema Compare/Data Compare/Rebuild Table/Dependency/Generate Schema Script depth
+
+### D. Distribution
+- [ ] D1 Real OV/EV code-signing cert in GitHub secrets (self-signed now -> SmartScreen warns)
+- [ ] D2 Optional MSI/winget/scoop packages; arm64 Windows build; macOS build
+- [ ] D3 Auto-update check + signed release feed
