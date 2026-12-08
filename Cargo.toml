@@ -1,12 +1,11 @@
 [package]
 name = "voad"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 authors = ["Rafael Vito Adrian"]
-description = "Voad — Complete Rust Oracle Database IDE & Administration Client inspired by Toad for Oracle 14.0"
+description = "Voad — Complete Rust Native Oracle Database IDE & Administration Client inspired by Toad for Oracle 14.0"
 license = "MIT"
 repository = "https://github.com/rafaelvitoadrian/voad"
-homepage = "https://github.com/rafaelvitoadrian/voad"
 
 [profile.release]
 opt-level = 3

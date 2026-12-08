@@ -1,7 +1,7 @@
 # AGENTS.md — Voad (Rust Oracle IDE, target: 100% parity with Toad for Oracle 14.0)
 
 ## Project
-- Repo: https://github.com/rafaelvitoadrian/voad (branch `main`, current release `v1.0.0`)
+- Repo: https://github.com/rafaelvitoadrian/voad (branch `main`, current release `v1.1.0`)
 - Goal: every Toad for Oracle 2020 R2 (14.0.75.662 x64) feature exists and works in Voad, incl. active tabs per object type and login flow.
 - Stack: Rust 2024, native desktop window (`tao` + `wry` WebView2/WebKitGTK/WKWebView) with zero-port in-process custom protocol (`voad://localhost/` -> `axum::Router::oneshot`), embedded UI (`web/index.html`, `web/app.js`), `oracle-rs` (pure-Rust Thin driver), `rusqlite` (local store + `ORCL_SANDBOX`).
 - Reference material (outside repo, may need re-extraction): Toad installer in Google Drive folder `Toad` (file ID `137f1kYyWnfBawqWqVshbcrPauurZmkNZ`) -> MSI -> 592 files + 1,085 Delphi DFM forms. Specs: `toad_reverse_engineering_spec.md`, `voad_vs_toad_gap_analysis.md` in the conversation artifact dir.
