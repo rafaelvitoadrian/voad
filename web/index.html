@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="classic">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voad — Rust Oracle Database IDE (Toad for Oracle 14.0 Edition)</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app" class="ide-shell">
+    <!-- 1. Main Menu Bar (TFRMMAIN.bmMainBar1) -->
+    <header class="menubar" id="menubar">
+      <div class="brand-badge" title="Voad — Rust Oracle Database IDE">
+        <span class="brand-dot"></span>
+        <strong>VOAD</strong>
+        <span class="brand-ver">Rust</span>
+      </div>
+      <nav class="menu-items" id="main-menus"></nav>
+      <div class="menubar-right">
+        <div class="jump-search-wrap">
+          <input id="jump-search" type="text" placeholder="Jump Search (Ctrl+J)... features, menus, objects" autocomplete="off" />
+          <div id="jump-results" class="jump-dropdown hidden"></div>
+        </div>
+        <select id="theme-select" class="mini-select" title="Toad Style Theme">
+          <option value="classic">Toad Classic</option>
+          <option value="slate">Slate Blue</option>
+          <option value="dark">Dark Pro</option>
+          <option value="high-contrast">High Contrast</option>
+        </select>
+      </div>
+    </header>
+
+    <!-- 2. Standard Toolbar (TFRMMAIN.bmMainBar2) -->
+    <div class="toolbar" id="standard-toolbar">
+      <button class="tb-btn primary" data-action="open-login" title="New Database Connection (Session -> New Connection)">🔌 New Conn</button>
+      <span class="tb-sep"></span>
+      <button class="tb-btn" data-action="open-window" data-win="editor" title="SQL / PLSQL Editor">📝 Editor</button>
+      <button class="tb-btn" data-action="open-window" data-win="schema-browser" title="Schema Browser (55 Object Types)">🗂️ Schema Browser</button>
+      <button class="tb-btn" data-action="open-window" data-win="query-builder" title="Visual Query Builder">🧱 Query Builder</button>
+      <button class="tb-btn" data-action="open-window" data-win="er-diagram" title="ER Diagram & Master-Detail Browser">🕸️ ER Diagram</button>
+      <button class="tb-btn" data-action="open-window" data-win="create-object" title="Create Object Wizard (DDL)">➕ Create Object</button>
+      <span class="tb-sep"></span>
+      <button class="tb-btn" data-action="open-window" data-win="session-browser" title="Session Browser">👥 Sessions</button>
+      <button class="tb-btn" data-action="open-window" data-win="database-browser" title="Database Browser">🏛️ DB Browser</button>
+      <button class="tb-btn" data-action="open-window" data-win="tablespaces" title="Tablespaces">💾 Tablespaces</button>
+      <button class="tb-btn" data-action="open-window" data-win="diagnose-suite" title="SGA Trace, Alert Log, Log Switch Map, ASM, NLS & AWR">📊 Diagnose/SGA</button>
+      <button class="tb-btn" data-action="open-window" data-win="health-check" title="DB Health Check">🩺 Health Check</button>
+      <span class="tb-sep"></span>
+      <button class="tb-btn" data-action="open-window" data-win="import-gen" title="Import Table Data & Generate Synthetic Data">📥 Import/Gen</button>
+      <button class="tb-btn" data-action="open-window" data-win="compare-schemas" title="Compare Schemas">⚖️ Compare</button>
+      <button class="tb-btn" data-action="open-window" data-win="team-coding" title="Team Coding & VCS Manager">🌿 Team Coding</button>
+      <button class="tb-btn" data-action="open-window" data-win="unit-testing" title="utPLSQL Unit Test Manager">🧪 utPLSQL</button>
+      <button class="tb-btn" data-action="open-window" data-win="automation" title="Automation Designer">🤖 Automation</button>
+      <button class="tb-btn" data-action="open-window" data-win="governance" title="HTML Schema Doc & Sensitive Data PII Search">🛡️ PII/Docs</button>
+      <span class="tb-sep"></span>
+      <button class="tb-btn commit-btn" data-action="commit" title="Commit Transaction (F11)">✔ Commit</button>
+      <button class="tb-btn rollback-btn" data-action="rollback" title="Rollback Transaction (F12)">↩ Rollback</button>
+      <span class="tb-sep"></span>
+      <button class="tb-btn" data-action="open-window" data-win="tns-editor" title="TNSNames / SQLNET / LDAP Editor">🌐 TNS</button>
+      <button class="tb-btn" data-action="open-window" data-win="spool-sql" title="Spool SQL to Screen">📜 Spool</button>
+      <button class="tb-btn" data-action="open-window" data-win="options" title="Toad Options">⚙️</button>
+    </div>
+
+    <!-- 3. Connection Bar (TFRMMAIN.barConnections) -->
+    <div class="connection-bar" id="connection-bar">
+      <span class="bar-label">Connections:</span>
+      <div id="connection-pills" class="pill-strip"></div>
+      <button class="mini-btn" data-action="open-login" title="Add New Connection">+ Connect</button>
+    </div>
+
+    <!-- 4. Window Bar & Workspaces (TFRMMAIN.barWindows + bmWorkspaces) -->
+    <div class="window-bar" id="window-bar">
+      <span class="bar-label">Windows:</span>
+      <div id="window-tabs" class="window-tab-strip"></div>
+      <button class="mini-btn" id="btn-save-workspace" title="Save Current Workspace Layout">💾 Save Workspace</button>
+      <button class="mini-btn" id="btn-load-workspace" title="Load Saved Workspace">📂 Workspaces</button>
+    </div>
+
+    <!-- 5. MDI Main Workspace -->
+    <main class="workspace" id="workspace">
+      <div id="empty-workspace" class="empty-state">
+        <div class="empty-card">
+          <h2>Voad v1.0.0 — Rust Oracle Database IDE</h2>
+          <p>Complete clean-room Rust implementation modeled after Toad for Oracle 14.0 (2020 R2) with pure-Rust Oracle Thin Driver (<code>oracle-rs</code>) + Built-in Local Oracle Sandbox.</p>
+          <div class="empty-actions">
+            <button class="btn btn-primary" data-action="open-login">🔌 Open Database Login</button>
+            <button class="btn" id="quick-sandbox-btn">⚡ Quick Connect HR@ORCL_SANDBOX</button>
+          </div>
+        </div>
+      </div>
+      <div id="window-container" class="window-container hidden"></div>
+    </main>
+
+    <!-- 6. Status Bar -->
+    <footer class="statusbar" id="statusbar">
+      <span id="sb-conn" class="sb-cell">Not Connected</span>
+      <span id="sb-version" class="sb-cell">Ready</span>
+      <span id="sb-schema" class="sb-cell">Schema: —</span>
+      <span id="sb-tx" class="sb-cell">Tx: Clean</span>
+      <span id="sb-exec" class="sb-cell">Elapsed: —</span>
+      <span id="sb-cursor" class="sb-cell">Ln 1, Col 1</span>
+      <span id="sb-mode" class="sb-cell">Mode: —</span>
+      <span id="sb-spool" class="sb-cell">Spool: ON</span>
+    </footer>
+  </div>
+
+  <!-- MODAL: Toad Database Login Window (TFRMLOGIN.dfm) -->
+  <div id="login-modal" class="modal-backdrop hidden">
+    <div class="modal-dialog login-dialog" role="dialog" aria-label="Database Login">
+      <div class="modal-header">
+        <div class="modal-title">🔌 Voad Database Login — Oracle Connection Manager</div>
+        <button class="modal-close" id="login-close-x">✕</button>
+      </div>
+      <div class="login-body">
+        <!-- Left Panel: Saved Connections Grid (LHSPanel) -->
+        <div class="login-lhs">
+          <div class="login-lhs-toolbar">
+            <select id="login-view-style" class="mini-select" title="Set view style">
+              <option value="grid">View: Grid</option>
+              <option value="tabbed_user">Tabbed by User</option>
+              <option value="tabbed_server">Tabbed by Server</option>
+              <option value="tabbed_method">Tabbed by Connect Method</option>
+            </select>
+            <button class="mini-btn" id="btn-login-refresh" title="Refresh">↻</button>
+            <button class="mini-btn" id="btn-login-test" title="Test Selected Connections">⚡ Test</button>
+            <button class="mini-btn" id="btn-login-tnsping" title="TNSPing">📡 TNSPing</button>
+            <button class="mini-btn" id="btn-login-add" title="Add Login Record">+ Add</button>
+            <button class="mini-btn" id="btn-login-del" title="Delete Login Record">🗑</button>
+            <button class="mini-btn" id="btn-login-export" title="Export Encrypted Connections">⬇ Export</button>
+            <button class="mini-btn" id="btn-login-import" title="Import Connections">⬆ Import</button>
+          </div>
+          <div id="login-group-tabs" class="sub-tab-bar hidden"></div>
+          <div class="login-grid-wrap">
+            <table class="data-table compact" id="login-grid">
+              <thead>
+                <tr>
+                  <th>★</th>
+                  <th>Color</th>
+                  <th>User</th>
+                  <th>Database</th>
+                  <th>Method</th>
+                  <th>Mode</th>
+                  <th>RO</th>
+                  <th>Save Pwd</th>
+                  <th>Alias</th>
+                  <th>Last Connect</th>
+                </tr>
+              </thead>
+              <tbody id="login-grid-body"></tbody>
+            </table>
+          </div>
+          <div class="login-lhs-footer">
+            <label><input type="checkbox" id="chk-save-pwds" checked /> Save passwords</label>
+            <label><input type="checkbox" id="chk-favorites-only" /> Show favorites only</label>
+            <label><input type="checkbox" id="chk-home-only" /> Show selected home only</label>
+          </div>
+        </div>
+
+        <!-- Right Panel: Login Form (pnlRight) -->
+        <div class="login-rhs">
+          <div class="form-grid-2">
+            <label>User/Schema:</label>
+            <input id="login-user" type="text" value="HR" placeholder="HR / SYSTEM / SCOTT" />
+            <label>Password:</label>
+            <input id="login-pass" type="password" value="hr" placeholder="Password" />
+          </div>
+
+          <!-- pcDatabase: ActivePage = tabTNS -->
+          <div class="tab-container login-method-tabs">
+            <div class="tab-headers" id="login-method-headers">
+              <button class="tab-btn active" data-method="tns">TNS</button>
+              <button class="tab-btn" data-method="direct">Direct</button>
+              <button class="tab-btn" data-method="ldap">LDAP</button>
+            </div>
+            <div class="tab-pane active" id="pane-method-tns">
+              <div class="form-row">
+                <label>Database (TNS Alias):</label>
+                <div class="input-with-btn">
+                  <select id="login-tns-db"></select>
+                  <button class="mini-btn" id="btn-show-tns-entry" title="Show TNSNames entry">👁</button>
+                  <button class="mini-btn" id="btn-send-to-direct" title="Send TNSNames entry to Direct tab">→ Direct</button>
+                </div>
+              </div>
+              <pre id="tns-entry-preview" class="code-preview-mini hidden"></pre>
+            </div>
+            <div class="tab-pane" id="pane-method-direct">
+              <div class="form-grid-2">
+                <label>Host:</label>
+                <input id="login-direct-host" type="text" value="127.0.0.1" placeholder="hostname or IP" />
+                <label>Port:</label>
+                <input id="login-direct-port" type="number" value="1521" />
+              </div>
+              <div class="radio-row">
+                <label><input type="radio" name="direct-target-type" value="service_name" checked /> Service Name:</label>
+                <label><input type="radio" name="direct-target-type" value="sid" /> SID:</label>
+                <input id="login-direct-service" type="text" value="FREEPDB1" placeholder="FREEPDB1 / ORCL" />
+              </div>
+              <details class="more-direct">
+                <summary>more (Instance Name, Protocol, Wallet)</summary>
+                <div class="form-grid-2" style="margin-top:6px;">
+                  <label>Instance Name:</label>
+                  <input id="login-direct-instance" type="text" placeholder="Optional instance" />
+                  <label>Protocol:</label>
+                  <select id="login-direct-protocol">
+                    <option value="TCP" selected>TCP</option>
+                    <option value="TCPS">TCPS (TLS/SSL)</option>
+                  </select>
+                  <label>Wallet Path:</label>
+                  <input id="login-wallet-path" type="text" placeholder="Optional Oracle Wallet dir" />
+                </div>
+              </details>
+            </div>
+            <div class="tab-pane" id="pane-method-ldap">
+              <div class="form-row">
+                <label>LDAP Descriptor:</label>
+                <input id="login-ldap-desc" type="text" placeholder="host:port/service_name or LDAP DN" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Connect As & Color -->
+          <div class="form-grid-2" style="margin-top:8px;">
+            <label>Connect as:</label>
+            <select id="login-connect-as">
+              <option value="Normal" selected>Normal</option>
+              <option value="SysASM">SysASM</option>
+              <option value="SysBackup">SysBackup</option>
+              <option value="SysDBA">SysDBA</option>
+              <option value="SysDG">SysDG</option>
+              <option value="SysKM">SysKM</option>
+              <option value="SysOper">SysOper</option>
+            </select>
+            <label>Color:</label>
+            <div class="color-row">
+              <input id="login-color" type="color" value="#2b6cb0" />
+              <label class="inline-chk"><input type="checkbox" id="login-readonly" /> Read Only</label>
+              <label class="inline-chk"><input type="checkbox" id="login-favorite" /> ★ Favorite</label>
+            </div>
+          </div>
+
+          <!-- Installed Clients GroupBox (GroupBox1) -->
+          <fieldset class="client-box">
+            <legend>Installed Clients</legend>
+            <div class="form-row">
+              <label>Connect Using:</label>
+              <select id="login-oracle-home"></select>
+            </div>
+            <div class="net-status-row" id="login-net-status"></div>
+            <div class="client-btn-row">
+              <button class="mini-btn" data-net-edit="sqlnet">SQLNET Editor</button>
+              <button class="mini-btn" data-net-edit="tnsnames">TNSNames Editor</button>
+              <button class="mini-btn" data-net-edit="ldap">LDAP Editor</button>
+            </div>
+          </fieldset>
+
+          <div id="login-feedback" class="feedback-line"></div>
+
+          <div class="login-actions">
+            <button class="btn btn-primary" id="btn-do-connect">Connect</button>
+            <button class="btn" id="btn-login-close">Close</button>
+          </div>
+        </div>
+      </div>
+      <div class="login-statusbar">
+        <span id="login-sec-badge">🔒 Connection security verified</span>
+        <span id="login-tns-dir">TNS_ADMIN: ~/.voad/network/admin</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- GENERIC MODAL (Describe F4, SQL Recall F8, Bind Vars, Single Record, About, etc.) -->
+  <div id="generic-modal" class="modal-backdrop hidden">
+    <div class="modal-dialog generic-dialog">
+      <div class="modal-header">
+        <div class="modal-title" id="gm-title">Dialog</div>
+        <button class="modal-close" id="gm-close">✕</button>
+      </div>
+      <div class="modal-body" id="gm-body"></div>
+      <div class="modal-footer" id="gm-footer"></div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

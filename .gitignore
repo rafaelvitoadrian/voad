@@ -1,0 +1,13 @@
+/target
+/dist
+/voad-data
+voad.portable
+Cargo.lock
+*.db
+*.log
+*.pfx
+*.p12
+*.key
+*.pem
+.DS_Store
+

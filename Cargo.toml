@@ -1,0 +1,37 @@
+[package]
+name = "voad"
+version = "1.0.0"
+edition = "2024"
+authors = ["Rafael Vito Adrian"]
+description = "Voad — Complete Rust Oracle Database IDE & Administration Client inspired by Toad for Oracle 14.0"
+license = "MIT"
+repository = "https://github.com/rafaelvitoadrian/voad"
+homepage = "https://github.com/rafaelvitoadrian/voad"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
+
+[dependencies]
+tokio = { version = "1", features = ["full"] }
+axum = { version = "0.8", features = ["json", "macros"] }
+tower-http = { version = "0.6", features = ["cors"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.35", features = ["bundled", "chrono"] }
+oracle-rs = "0.1.7"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+clap = { version = "4", features = ["derive"] }
+anyhow = "1"
+regex = "1"
+base64 = "0.22"
+sha2 = "0.10"
+aes-gcm = "0.10"
+rand = "0.8"
+dirs = "6"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+async-trait = "0.1"

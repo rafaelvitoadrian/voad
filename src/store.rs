@@ -1,0 +1,661 @@
+use crate::crypto::{decrypt_password, encrypt_password};
+use crate::models::{
+    CodeSnippet, ConnectAs, ConnectMethod, DirectProtocol, DirectTargetType, HealthCheckRun,
+    SavedConnection, SpoolEntry, SqlRecallEntry, ToadOptions, WorkspaceLayout,
+};
+use anyhow::Result;
+use chrono::Utc;
+use rusqlite::{params, Connection};
+use std::path::PathBuf;
+use std::sync::Mutex;
+use uuid::Uuid;
+
+pub struct UserStore {
+    pub(crate) conn: Mutex<Connection>,
+}
+
+impl UserStore {
+    pub fn open() -> Result<Self> {
+        let dir = crate::paths::voad_data_dir();
+        std::fs::create_dir_all(&dir)?;
+        let db_path = dir.join("voad_user.db");
+        let conn = Connection::open(db_path)?;
+        conn.execute_batch(
+            r#"
+            CREATE TABLE IF NOT EXISTS saved_connections (
+                id TEXT PRIMARY KEY,
+                payload TEXT NOT NULL,
+                relative_position INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS sql_recall (
+                id TEXT PRIMARY KEY,
+                sql TEXT NOT NULL,
+                name TEXT,
+                connection_label TEXT NOT NULL,
+                executed_at TEXT NOT NULL,
+                elapsed_ms INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                named INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS spool_log (
+                id TEXT PRIMARY KEY,
+                timestamp TEXT NOT NULL,
+                session_label TEXT NOT NULL,
+                sql TEXT NOT NULL,
+                elapsed_ms INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                rows_info TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS snippets (
+                id TEXT PRIMARY KEY,
+                category TEXT NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL,
+                body TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS favorites (
+                id TEXT PRIMARY KEY,
+                folder TEXT NOT NULL,
+                schema_name TEXT NOT NULL,
+                object_type TEXT NOT NULL,
+                object_name TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS workspaces (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS health_runs (
+                run_id TEXT PRIMARY KEY,
+                timestamp TEXT NOT NULL,
+                database TEXT NOT NULL,
+                payload TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS kv_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS tc_locks (
+                object_key TEXT PRIMARY KEY,
+                schema_name TEXT NOT NULL,
+                object_type TEXT NOT NULL,
+                object_name TEXT NOT NULL,
+                checked_out_by TEXT NOT NULL,
+                checked_out_at TEXT NOT NULL,
+                comment TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS tc_revisions (
+                rev_id TEXT PRIMARY KEY,
+                object_key TEXT NOT NULL,
+                schema_name TEXT NOT NULL,
+                object_type TEXT NOT NULL,
+                object_name TEXT NOT NULL,
+                revision_num INTEGER NOT NULL,
+                author TEXT NOT NULL,
+                commit_msg TEXT NOT NULL,
+                ddl_text TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS ut_tests (
+                id TEXT PRIMARY KEY,
+                suite TEXT NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL,
+                sql_query TEXT NOT NULL,
+                assertion_kind TEXT NOT NULL,
+                expected_value TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS auto_apps (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL,
+                steps_json TEXT NOT NULL,
+                last_run TEXT,
+                last_status TEXT
+            );
+            "#,
+        )?;
+        let store = Self {
+            conn: Mutex::new(conn),
+        };
+        store.seed_defaults()?;
+        Ok(store)
+    }
+
+    fn seed_defaults(&self) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        let count: i64 = conn.query_row("SELECT COUNT(*) FROM saved_connections", [], |r| r.get(0))?;
+        if count == 0 {
+            let defaults = vec![
+                SavedConnection {
+                    id: "conn-sandbox-hr".into(),
+                    user: "HR".into(),
+                    database: "ORCL_SANDBOX".into(),
+                    alias: "ORCL_SANDBOX (HR — Built-in Oracle Sandbox)".into(),
+                    method: ConnectMethod::Tns,
+                    connect_as: ConnectAs::Normal,
+                    host: "sandbox.local".into(),
+                    port: 1521,
+                    target_type: DirectTargetType::ServiceName,
+                    service_name: "ORCL_SANDBOX".into(),
+                    sid: "ORCL".into(),
+                    instance_name: "ORCL1".into(),
+                    protocol: DirectProtocol::TCP,
+                    ldap_descriptor: String::new(),
+                    oracle_home: "Voad Pure-Rust Thin Client (No OCI Required)".into(),
+                    wallet_path: String::new(),
+                    save_password: true,
+                    password: String::new(),
+                    encrypted_password: Some(encrypt_password("hr", None)?),
+                    favorite: true,
+                    auto_connect: false,
+                    read_only: false,
+                    color: "#2b6cb0".into(),
+                    last_connect: Some(Utc::now().to_rfc3339()),
+                    relative_position: 0,
+                    custom_notes: "Built-in local Oracle-compatible sandbox with HR, SCOTT, SALES, SYS schemas".into(),
+                },
+                SavedConnection {
+                    id: "conn-sandbox-sys".into(),
+                    user: "SYS".into(),
+                    database: "ORCL_SANDBOX".into(),
+                    alias: "ORCL_SANDBOX (SYS as SYSDBA)".into(),
+                    method: ConnectMethod::Tns,
+                    connect_as: ConnectAs::SysDBA,
+                    host: "sandbox.local".into(),
+                    port: 1521,
+                    target_type: DirectTargetType::ServiceName,
+                    service_name: "ORCL_SANDBOX".into(),
+                    sid: "ORCL".into(),
+                    instance_name: "ORCL1".into(),
+                    protocol: DirectProtocol::TCP,
+                    ldap_descriptor: String::new(),
+                    oracle_home: "Voad Pure-Rust Thin Client (No OCI Required)".into(),
+                    wallet_path: String::new(),
+                    save_password: true,
+                    password: String::new(),
+                    encrypted_password: Some(encrypt_password("oracle", None)?),
+                    favorite: true,
+                    auto_connect: false,
+                    read_only: false,
+                    color: "#c53030".into(),
+                    last_connect: None,
+                    relative_position: 1,
+                    custom_notes: "DBA administrative sandbox session (red connection color coding)".into(),
+                },
+                SavedConnection {
+                    id: "conn-direct-local".into(),
+                    user: "SYSTEM".into(),
+                    database: "127.0.0.1:1521/FREEPDB1".into(),
+                    alias: "Oracle 23ai Free (Direct TCP)".into(),
+                    method: ConnectMethod::Direct,
+                    connect_as: ConnectAs::Normal,
+                    host: "127.0.0.1".into(),
+                    port: 1521,
+                    target_type: DirectTargetType::ServiceName,
+                    service_name: "FREEPDB1".into(),
+                    sid: "FREE".into(),
+                    instance_name: String::new(),
+                    protocol: DirectProtocol::TCP,
+                    ldap_descriptor: String::new(),
+                    oracle_home: "Voad Pure-Rust Thin Client (No OCI Required)".into(),
+                    wallet_path: String::new(),
+                    save_password: false,
+                    password: String::new(),
+                    encrypted_password: None,
+                    favorite: false,
+                    auto_connect: false,
+                    read_only: false,
+                    color: "#2f855a".into(),
+                    last_connect: None,
+                    relative_position: 2,
+                    custom_notes: "Direct TCP connection template for real Oracle Free/XE/19c/21c/23ai".into(),
+                },
+            ];
+            for sc in defaults {
+                let json = serde_json::to_string(&sc)?;
+                conn.execute(
+                    "INSERT INTO saved_connections (id, payload, relative_position) VALUES (?1, ?2, ?3)",
+                    params![sc.id, json, sc.relative_position],
+                )?;
+            }
+        }
+
+        let snip_count: i64 = conn.query_row("SELECT COUNT(*) FROM snippets", [], |r| r.get(0))?;
+        if snip_count == 0 {
+            let snippets = vec![
+                ("SQL Queries", "Top N Query (FETCH FIRST)", "Oracle 12c+ row limiting clause", "SELECT *\n  FROM employees\n ORDER BY salary DESC\n FETCH FIRST 10 ROWS ONLY;"),
+                ("SQL Queries", "Hierarchical Query (CONNECT BY)", "Oracle org chart hierarchy", "SELECT LPAD(' ', 2 * (LEVEL - 1)) || first_name || ' ' || last_name AS org_tree,\n       employee_id, manager_id, salary\n  FROM employees\n START WITH manager_id IS NULL\nCONNECT BY PRIOR employee_id = manager_id;"),
+                ("PL/SQL Blocks", "Anonymous PL/SQL + DBMS_OUTPUT", "Standard PL/SQL block with exception handler", "DECLARE\n  v_count NUMBER;\nBEGIN\n  SELECT COUNT(*) INTO v_count FROM employees;\n  DBMS_OUTPUT.PUT_LINE('Total employees: ' || v_count);\nEXCEPTION\n  WHEN OTHERS THEN\n    DBMS_OUTPUT.PUT_LINE('Error: ' || SQLERRM);\n    RAISE;\nEND;\n/"),
+                ("PL/SQL Blocks", "Cursor FOR Loop", "Implicit cursor iteration", "BEGIN\n  FOR rec IN (SELECT department_id, department_name FROM departments ORDER BY 1) LOOP\n    DBMS_OUTPUT.PUT_LINE(rec.department_id || ' - ' || rec.department_name);\n  END LOOP;\nEND;\n/"),
+                ("DBA Scripts", "Active Sessions & Blocking Locks", "Inspect V$SESSION and V$LOCK", "SELECT s.sid, s.serial#, s.username, s.status, s.program, s.machine, s.event\n  FROM v$session s\n WHERE s.username IS NOT NULL\n ORDER BY s.status, s.sid;"),
+                ("DBA Scripts", "Tablespace Space Utilization", "Check free/used MB across tablespaces", "SELECT tablespace_name, status, contents, total_mb, used_mb, free_mb, pct_used\n  FROM dba_tablespace_usage_metrics\n ORDER BY pct_used DESC;"),
+                ("DDL Templates", "Create Table with PK & Audit Columns", "Standard Oracle table DDL", "CREATE TABLE hr.audit_events (\n  event_id     NUMBER(12)    NOT NULL,\n  event_type   VARCHAR2(50)  NOT NULL,\n  payload      CLOB,\n  created_at   DATE          DEFAULT SYSDATE NOT NULL,\n  CONSTRAINT pk_audit_events PRIMARY KEY (event_id)\n);"),
+                ("DDL Templates", "Create Trigger (BEFORE INSERT)", "Auto-populate sequence ID", "CREATE OR REPLACE TRIGGER hr.trg_audit_events_bi\nBEFORE INSERT ON hr.audit_events\nFOR EACH ROW\nBEGIN\n  IF :NEW.event_id IS NULL THEN\n    :NEW.event_id := seq_audit_events.NEXTVAL;\n  END IF;\nEND;\n/"),
+            ];
+            for (cat, name, desc, body) in snippets {
+                conn.execute(
+                    "INSERT INTO snippets (id, category, name, description, body) VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![Uuid::new_v4().to_string(), cat, name, desc, body],
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn list_connections(&self) -> Result<Vec<SavedConnection>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT payload FROM saved_connections ORDER BY relative_position ASC, id ASC",
+        )?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        let mut list = Vec::new();
+        for r in rows {
+            if let Ok(mut sc) = serde_json::from_str::<SavedConnection>(&r?) {
+                sc.password = String::new(); // never send raw password in list
+                list.push(sc);
+            }
+        }
+        Ok(list)
+    }
+
+    pub fn get_connection(&self, id: &str) -> Result<Option<SavedConnection>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare("SELECT payload FROM saved_connections WHERE id = ?1")?;
+        let mut rows = stmt.query(params![id])?;
+        if let Some(row) = rows.next()? {
+            let s: String = row.get(0)?;
+            let mut sc: SavedConnection = serde_json::from_str(&s)?;
+            if sc.save_password {
+                if let Some(enc) = &sc.encrypted_password {
+                    if let Ok(p) = decrypt_password(enc, None) {
+                        sc.password = p;
+                    }
+                }
+            }
+            return Ok(Some(sc));
+        }
+        Ok(None)
+    }
+
+    pub fn upsert_connection(&self, mut sc: SavedConnection) -> Result<SavedConnection> {
+        if sc.id.is_empty() {
+            sc.id = format!("conn-{}", Uuid::new_v4());
+        }
+        if sc.save_password && !sc.password.is_empty() {
+            sc.encrypted_password = Some(encrypt_password(&sc.password, None)?);
+        } else if !sc.save_password {
+            sc.encrypted_password = None;
+        }
+        let mut stored = sc.clone();
+        stored.password = String::new();
+        let json = serde_json::to_string(&stored)?;
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO saved_connections (id, payload, relative_position) VALUES (?1, ?2, ?3)
+             ON CONFLICT(id) DO UPDATE SET payload = excluded.payload, relative_position = excluded.relative_position",
+            params![stored.id, json, stored.relative_position],
+        )?;
+        Ok(stored)
+    }
+
+    pub fn delete_connection(&self, id: &str) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM saved_connections WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+
+    pub fn reorder_connections(&self, ordered_ids: &[String]) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        for (idx, id) in ordered_ids.iter().enumerate() {
+            let mut stmt = conn.prepare("SELECT payload FROM saved_connections WHERE id = ?1")?;
+            let mut rows = stmt.query(params![id])?;
+            if let Some(row) = rows.next()? {
+                let s: String = row.get(0)?;
+                if let Ok(mut sc) = serde_json::from_str::<SavedConnection>(&s) {
+                    sc.relative_position = idx as i32;
+                    let json = serde_json::to_string(&sc)?;
+                    conn.execute(
+                        "UPDATE saved_connections SET payload = ?1, relative_position = ?2 WHERE id = ?3",
+                        params![json, idx as i32, id],
+                    )?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn export_connections(&self, passphrase: Option<&str>) -> Result<Vec<SavedConnection>> {
+        let list = self.list_connections()?;
+        let mut out = Vec::with_capacity(list.len());
+        for sc in list {
+            let mut full = self.get_connection(&sc.id)?.unwrap_or(sc);
+            if full.save_password && !full.password.is_empty() {
+                full.encrypted_password = Some(encrypt_password(&full.password, passphrase)?);
+            }
+            full.password = String::new();
+            out.push(full);
+        }
+        Ok(out)
+    }
+
+    pub fn import_connections(
+        &self,
+        items: Vec<SavedConnection>,
+        passphrase: Option<&str>,
+    ) -> Result<usize> {
+        let mut count = 0;
+        for mut sc in items {
+            if let Some(enc) = &sc.encrypted_password {
+                if let Ok(plain) = decrypt_password(enc, passphrase) {
+                    sc.password = plain;
+                }
+            }
+            self.upsert_connection(sc)?;
+            count += 1;
+        }
+        Ok(count)
+    }
+
+    pub fn add_sql_recall(
+        &self,
+        sql: &str,
+        connection_label: &str,
+        elapsed_ms: u64,
+        status: &str,
+        name: Option<String>,
+    ) -> Result<SqlRecallEntry> {
+        let entry = SqlRecallEntry {
+            id: Uuid::new_v4().to_string(),
+            sql: sql.to_string(),
+            name: name.clone(),
+            connection_label: connection_label.to_string(),
+            executed_at: Utc::now().to_rfc3339(),
+            elapsed_ms,
+            status: status.to_string(),
+            named: name.is_some(),
+        };
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO sql_recall (id, sql, name, connection_label, executed_at, elapsed_ms, status, named)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                entry.id,
+                entry.sql,
+                entry.name,
+                entry.connection_label,
+                entry.executed_at,
+                entry.elapsed_ms as i64,
+                entry.status,
+                if entry.named { 1 } else { 0 }
+            ],
+        )?;
+        Ok(entry)
+    }
+
+    pub fn list_sql_recall(&self, named_only: bool, filter: Option<&str>) -> Result<Vec<SqlRecallEntry>> {
+        let conn = self.conn.lock().unwrap();
+        let sql = if named_only {
+            "SELECT id, sql, name, connection_label, executed_at, elapsed_ms, status, named FROM sql_recall WHERE named = 1 ORDER BY executed_at DESC LIMIT 200"
+        } else {
+            "SELECT id, sql, name, connection_label, executed_at, elapsed_ms, status, named FROM sql_recall ORDER BY executed_at DESC LIMIT 200"
+        };
+        let mut stmt = conn.prepare(sql)?;
+        let rows = stmt.query_map([], |r| {
+            Ok(SqlRecallEntry {
+                id: r.get(0)?,
+                sql: r.get(1)?,
+                name: r.get(2)?,
+                connection_label: r.get(3)?,
+                executed_at: r.get(4)?,
+                elapsed_ms: r.get::<_, i64>(5)? as u64,
+                status: r.get(6)?,
+                named: r.get::<_, i64>(7)? != 0,
+            })
+        })?;
+        let q = filter.unwrap_or("").to_lowercase();
+        let mut out = Vec::new();
+        for r in rows {
+            let item = r?;
+            if q.is_empty()
+                || item.sql.to_lowercase().contains(&q)
+                || item.name.as_deref().unwrap_or("").to_lowercase().contains(&q)
+            {
+                out.push(item);
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn name_sql_recall(&self, id: &str, name: &str) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE sql_recall SET name = ?1, named = 1 WHERE id = ?2",
+            params![name, id],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_sql_recall(&self, id: &str) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM sql_recall WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+
+    pub fn add_spool(&self, session_label: &str, sql: &str, elapsed_ms: u64, status: &str, rows_info: &str) -> Result<SpoolEntry> {
+        let entry = SpoolEntry {
+            id: Uuid::new_v4().to_string(),
+            timestamp: Utc::now().format("%Y-%m-%d %H:%M:%S%.3f").to_string(),
+            session_label: session_label.to_string(),
+            sql: sql.to_string(),
+            elapsed_ms,
+            status: status.to_string(),
+            rows_info: rows_info.to_string(),
+        };
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO spool_log (id, timestamp, session_label, sql, elapsed_ms, status, rows_info)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                entry.id,
+                entry.timestamp,
+                entry.session_label,
+                entry.sql,
+                entry.elapsed_ms as i64,
+                entry.status,
+                entry.rows_info
+            ],
+        )?;
+        // Also append to spool file if enabled in options
+        if let Ok(opts) = self.get_options_locked(&conn) {
+            if opts.spool_sql_to_file {
+                let p = opts.spool_file_path.replace(
+                    "~",
+                    &dirs::home_dir()
+                        .unwrap_or_else(|| PathBuf::from("."))
+                        .to_string_lossy(),
+                );
+                if let Some(parent) = PathBuf::from(&p).parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                use std::io::Write;
+                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&p) {
+                    let _ = writeln!(
+                        f,
+                        "-- [{}] {} ({} ms) [{}]\n{};\n",
+                        entry.timestamp, entry.session_label, entry.elapsed_ms, entry.status, entry.sql
+                    );
+                }
+            }
+        }
+        Ok(entry)
+    }
+
+    pub fn list_spool(&self) -> Result<Vec<SpoolEntry>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, timestamp, session_label, sql, elapsed_ms, status, rows_info FROM spool_log ORDER BY timestamp DESC LIMIT 300",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(SpoolEntry {
+                id: r.get(0)?,
+                timestamp: r.get(1)?,
+                session_label: r.get(2)?,
+                sql: r.get(3)?,
+                elapsed_ms: r.get::<_, i64>(4)? as u64,
+                status: r.get(5)?,
+                rows_info: r.get(6)?,
+            })
+        })?;
+        Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
+    pub fn clear_spool(&self) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM spool_log", [])?;
+        Ok(())
+    }
+
+    pub fn list_snippets(&self) -> Result<Vec<CodeSnippet>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare("SELECT id, category, name, description, body FROM snippets ORDER BY category, name")?;
+        let rows = stmt.query_map([], |r| {
+            Ok(CodeSnippet {
+                id: r.get(0)?,
+                category: r.get(1)?,
+                name: r.get(2)?,
+                description: r.get(3)?,
+                body: r.get(4)?,
+            })
+        })?;
+        Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
+    pub fn upsert_snippet(&self, mut s: CodeSnippet) -> Result<CodeSnippet> {
+        if s.id.is_empty() {
+            s.id = Uuid::new_v4().to_string();
+        }
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO snippets (id, category, name, description, body) VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(id) DO UPDATE SET category=excluded.category, name=excluded.name, description=excluded.description, body=excluded.body",
+            params![s.id, s.category, s.name, s.description, s.body],
+        )?;
+        Ok(s)
+    }
+
+    pub fn delete_snippet(&self, id: &str) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM snippets WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+
+    fn get_options_locked(&self, conn: &Connection) -> Result<ToadOptions> {
+        let mut stmt = conn.prepare("SELECT value FROM kv_settings WHERE key = 'toad_options'")?;
+        let mut rows = stmt.query([])?;
+        if let Some(r) = rows.next()? {
+            let v: String = r.get(0)?;
+            if let Ok(opts) = serde_json::from_str::<ToadOptions>(&v) {
+                return Ok(opts);
+            }
+        }
+        Ok(ToadOptions::default())
+    }
+
+    pub fn get_options(&self) -> Result<ToadOptions> {
+        let conn = self.conn.lock().unwrap();
+        self.get_options_locked(&conn)
+    }
+
+    pub fn save_options(&self, opts: &ToadOptions) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        let v = serde_json::to_string(opts)?;
+        conn.execute(
+            "INSERT INTO kv_settings (key, value) VALUES ('toad_options', ?1)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![v],
+        )?;
+        Ok(())
+    }
+
+    pub fn save_health_run(&self, run: &HealthCheckRun) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        let json = serde_json::to_string(run)?;
+        conn.execute(
+            "INSERT INTO health_runs (run_id, timestamp, database, payload) VALUES (?1, ?2, ?3, ?4)",
+            params![run.run_id, run.timestamp, run.database, json],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_health_runs(&self, limit: usize) -> Result<Vec<HealthCheckRun>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT payload FROM health_runs ORDER BY timestamp DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![limit as i64], |r| r.get::<_, String>(0))?;
+        Ok(rows
+            .filter_map(|r| r.ok())
+            .filter_map(|s| serde_json::from_str(&s).ok())
+            .collect())
+    }
+
+    pub fn list_workspaces(&self) -> Result<Vec<WorkspaceLayout>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare("SELECT payload FROM workspaces ORDER BY updated_at DESC")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        Ok(rows
+            .filter_map(|r| r.ok())
+            .filter_map(|s| serde_json::from_str(&s).ok())
+            .collect())
+    }
+
+    pub fn save_workspace(&self, mut ws: WorkspaceLayout) -> Result<WorkspaceLayout> {
+        if ws.id.is_empty() {
+            ws.id = Uuid::new_v4().to_string();
+        }
+        ws.updated_at = Utc::now().to_rfc3339();
+        let json = serde_json::to_string(&ws)?;
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO workspaces (id, name, payload, updated_at) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(id) DO UPDATE SET name=excluded.name, payload=excluded.payload, updated_at=excluded.updated_at",
+            params![ws.id, ws.name, json, ws.updated_at],
+        )?;
+        Ok(ws)
+    }
+
+    pub fn list_favorites(&self) -> Result<Vec<serde_json::Value>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, folder, schema_name, object_type, object_name FROM favorites ORDER BY folder, object_name",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(serde_json::json!({
+                "id": r.get::<_, String>(0)?,
+                "folder": r.get::<_, String>(1)?,
+                "schema": r.get::<_, String>(2)?,
+                "object_type": r.get::<_, String>(3)?,
+                "object_name": r.get::<_, String>(4)?,
+            }))
+        })?;
+        Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
+    pub fn add_favorite(&self, folder: &str, schema: &str, obj_type: &str, obj_name: &str) -> Result<String> {
+        let id = Uuid::new_v4().to_string();
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO favorites (id, folder, schema_name, object_type, object_name) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![id, folder, schema, obj_type, obj_name],
+        )?;
+        Ok(id)
+    }
+
+    pub fn delete_favorite(&self, id: &str) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM favorites WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+}

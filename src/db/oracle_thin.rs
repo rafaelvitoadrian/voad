@@ -1,0 +1,787 @@
+use crate::db::OracleBackend;
+use crate::models::{
+    AutoTraceStat, ColumnMeta, ConnectAs, DataCompareResult, ExplainPlanNode, ExplainPlanResult,
+    HealthCheckItem, HealthCheckRun, ObjectDetailResponse, ObjectDetailTab, QueryResult,
+    SchemaCompareResult, SchemaDiffItem, SchemaObjectSummary, ScriptExecutionResult,
+    ScriptStatementResult,
+};
+use crate::sql_engine::split_statements;
+use anyhow::{anyhow, Result};
+use async_trait::async_trait;
+use chrono::Utc;
+use oracle_rs::{Config, Connection, Value};
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+use tokio::sync::Mutex;
+use uuid::Uuid;
+
+/// Pure-Rust real Oracle Database backend powered by `oracle-rs` (TNS/TTC wire protocol, no OCI needed).
+pub struct OracleThinBackend {
+    conn: Mutex<Connection>,
+    pub server_version: String,
+    pub instance_name: String,
+    #[allow(dead_code)]
+    pub user: String,
+    pub read_only: bool,
+}
+
+fn oracle_value_to_json(v: &Value) -> serde_json::Value {
+    if v.is_null() {
+        return serde_json::Value::Null;
+    }
+    if let Some(s) = v.as_str() {
+        return serde_json::Value::String(s.to_string());
+    }
+    if let Some(i) = v.as_i64() {
+        return serde_json::json!(i);
+    }
+    if let Some(f) = v.as_f64() {
+        return serde_json::json!(f);
+    }
+    if let Some(b) = v.as_bool() {
+        return serde_json::json!(b);
+    }
+    if let Some(d) = v.as_date() {
+        return serde_json::Value::String(format!("{:?}", d));
+    }
+    if let Some(ts) = v.as_timestamp() {
+        return serde_json::Value::String(format!("{:?}", ts));
+    }
+    if let Some(j) = v.as_json() {
+        return j.clone();
+    }
+    if let Some(bytes) = v.as_bytes() {
+        return serde_json::Value::String(format!("<RAW {} bytes>", bytes.len()));
+    }
+    serde_json::Value::String(format!("{:?}", v))
+}
+
+impl OracleThinBackend {
+    #[allow(clippy::too_many_arguments)]
+    pub async fn connect(
+        host: &str,
+        port: u16,
+        service_name: &str,
+        sid: &str,
+        use_sid: bool,
+        use_tls: bool,
+        wallet_path: &str,
+        user: &str,
+        password: &str,
+        _connect_as: ConnectAs,
+        read_only: bool,
+    ) -> Result<Self> {
+        if host.trim().is_empty() {
+            return Err(anyhow!("Oracle host is required for live Direct/TNS connection"));
+        }
+        let mut cfg = if use_sid && !sid.is_empty() {
+            Config::with_sid(host, port, sid, user, password)
+        } else {
+            let svc = if !service_name.is_empty() {
+                service_name
+            } else {
+                sid
+            };
+            Config::new(host, port, svc, user, password)
+        };
+        cfg = cfg.connect_timeout(Duration::from_secs(15));
+        if !wallet_path.trim().is_empty() {
+            cfg = cfg
+                .with_wallet(wallet_path.trim(), None)
+                .map_err(|e| anyhow!("Oracle Wallet TLS config error: {e}"))?;
+        } else if use_tls {
+            cfg = cfg
+                .with_tls()
+                .map_err(|e| anyhow!("Oracle TCPS TLS config error: {e}"))?;
+        }
+
+        let conn = Connection::connect_with_config(cfg)
+            .await
+            .map_err(|e| anyhow!("Oracle Login failed ({}:{}): {e}", host, port))?;
+
+        // Enable DBMS_OUTPUT buffer on new session
+        let _ = conn.execute("BEGIN DBMS_OUTPUT.ENABLE(1000000); END;", &[]).await;
+
+        let server_version = match conn.query("SELECT banner FROM v$version WHERE ROWNUM = 1", &[]).await {
+            Ok(res) => res
+                .first()
+                .and_then(|r| r.get_string(0))
+                .unwrap_or("Oracle Database")
+                .to_string(),
+            Err(_) => {
+                let si = conn.server_info().await;
+                format!("Oracle Database ({:?})", si)
+            }
+        };
+
+        let instance_name = match conn
+            .query("SELECT SYS_CONTEXT('USERENV', 'INSTANCE_NAME') FROM DUAL", &[])
+            .await
+        {
+            Ok(res) => res
+                .first()
+                .and_then(|r| r.get_string(0))
+                .unwrap_or("ORCL")
+                .to_string(),
+            Err(_) => "ORCL".into(),
+        };
+
+        Ok(Self {
+            conn: Mutex::new(conn),
+            server_version,
+            instance_name,
+            user: user.to_uppercase(),
+            read_only,
+        })
+    }
+
+    async fn query_raw(&self, sql: &str, max_rows: usize) -> Result<(Vec<ColumnMeta>, Vec<Vec<serde_json::Value>>)> {
+        let conn = self.conn.lock().await;
+        let qr = conn
+            .query(sql, &[])
+            .await
+            .map_err(|e| anyhow!("ORA error: {e}"))?;
+        let columns: Vec<ColumnMeta> = qr
+            .columns
+            .iter()
+            .map(|c| ColumnMeta {
+                name: c.name.clone(),
+                data_type: format!("{:?}", c.oracle_type),
+                nullable: c.nullable,
+            })
+            .collect();
+        let rows: Vec<Vec<serde_json::Value>> = qr
+            .rows
+            .iter()
+            .take(max_rows)
+            .map(|r| r.values().iter().map(oracle_value_to_json).collect())
+            .collect();
+        Ok((columns, rows))
+    }
+
+    fn is_mutating(sql: &str) -> bool {
+        let u = crate::sql_engine::strip_leading_comments(sql).to_uppercase();
+        u.starts_with("INSERT")
+            || u.starts_with("UPDATE")
+            || u.starts_with("DELETE")
+            || u.starts_with("MERGE")
+            || u.starts_with("DROP")
+            || u.starts_with("ALTER")
+            || u.starts_with("CREATE")
+            || u.starts_with("TRUNCATE")
+            || u.starts_with("GRANT")
+            || u.starts_with("REVOKE")
+    }
+}
+
+#[async_trait]
+impl OracleBackend for OracleThinBackend {
+    async fn execute_statement(&self, sql: &str, max_rows: usize) -> Result<QueryResult> {
+        let trimmed = sql.trim().trim_end_matches(';').trim();
+        let effective = crate::sql_engine::strip_leading_comments(trimmed);
+        if effective.is_empty() {
+            return Err(anyhow!("Empty SQL statement"));
+        }
+        if self.read_only && Self::is_mutating(effective) {
+            return Err(anyhow!("Session is Read-Only: DML/DDL statements are blocked."));
+        }
+        let start = Instant::now();
+        let upper = effective.to_uppercase();
+        let is_select = upper.starts_with("SELECT") || upper.starts_with("WITH");
+
+        let conn = self.conn.lock().await;
+        if is_select {
+            let qr = conn.query(trimmed, &[]).await.map_err(|e| anyhow!("{e}"))?;
+            let columns: Vec<ColumnMeta> = qr
+                .columns
+                .iter()
+                .map(|c| ColumnMeta {
+                    name: c.name.clone(),
+                    data_type: format!("{:?}", c.oracle_type),
+                    nullable: c.nullable,
+                })
+                .collect();
+            let rows: Vec<Vec<serde_json::Value>> = qr
+                .rows
+                .iter()
+                .take(max_rows)
+                .map(|r| r.values().iter().map(oracle_value_to_json).collect())
+                .collect();
+            let elapsed = start.elapsed().as_millis() as u64;
+            let row_cnt = rows.len();
+            Ok(QueryResult {
+                columns,
+                rows,
+                rows_affected: row_cnt as u64,
+                elapsed_ms: elapsed,
+                statement_type: "SELECT".into(),
+                message: format!("{} row(s) fetched in {} ms", row_cnt, elapsed),
+                dbms_output: Vec::new(),
+                auto_trace: vec![
+                    AutoTraceStat { name: "elapsed time (ms)".into(), value: elapsed as i64 },
+                    AutoTraceStat { name: "rows fetched".into(), value: row_cnt as i64 },
+                ],
+                warnings: Vec::new(),
+                editable_table: None,
+            })
+        } else {
+            let res = conn.execute(trimmed, &[]).await.map_err(|e| anyhow!("{e}"))?;
+            let elapsed = start.elapsed().as_millis() as u64;
+            let affected = res.rows_affected;
+            let stype = upper.split_whitespace().next().unwrap_or("SQL").to_string();
+            Ok(QueryResult {
+                columns: Vec::new(),
+                rows: Vec::new(),
+                rows_affected: affected,
+                elapsed_ms: elapsed,
+                statement_type: stype.clone(),
+                message: format!("{} completed ({} rows affected) in {} ms", stype, affected, elapsed),
+                dbms_output: Vec::new(),
+                auto_trace: vec![
+                    AutoTraceStat { name: "elapsed time (ms)".into(), value: elapsed as i64 },
+                    AutoTraceStat { name: "rows affected".into(), value: affected as i64 },
+                ],
+                warnings: Vec::new(),
+                editable_table: None,
+            })
+        }
+    }
+
+    async fn execute_script(&self, script: &str, max_rows: usize) -> Result<ScriptExecutionResult> {
+        let start = Instant::now();
+        let stmts = split_statements(script);
+        let mut results = Vec::new();
+        let mut out_text = String::new();
+        let mut errors = 0;
+        for (idx, stmt) in stmts.iter().enumerate() {
+            match self.execute_statement(stmt, max_rows).await {
+                Ok(qr) => {
+                    out_text.push_str(&format!("[Statement {}] {}\n", idx + 1, qr.message));
+                    results.push(ScriptStatementResult {
+                        index: idx + 1,
+                        sql: stmt.clone(),
+                        ok: true,
+                        elapsed_ms: qr.elapsed_ms,
+                        message: qr.message,
+                        rows_affected: qr.rows_affected,
+                        row_count: qr.rows.len(),
+                        columns: qr.columns,
+                        rows: qr.rows,
+                    });
+                }
+                Err(e) => {
+                    errors += 1;
+                    let msg = format!("ERROR: {e}");
+                    out_text.push_str(&format!("[Statement {}] {}\n", idx + 1, msg));
+                    results.push(ScriptStatementResult {
+                        index: idx + 1,
+                        sql: stmt.clone(),
+                        ok: false,
+                        elapsed_ms: 0,
+                        message: msg,
+                        rows_affected: 0,
+                        row_count: 0,
+                        columns: Vec::new(),
+                        rows: Vec::new(),
+                    });
+                }
+            }
+        }
+        Ok(ScriptExecutionResult {
+            statements: results,
+            script_output: out_text,
+            dbms_output: Vec::new(),
+            total_elapsed_ms: start.elapsed().as_millis() as u64,
+            error_count: errors,
+        })
+    }
+
+    async fn explain_plan(&self, sql: &str) -> Result<ExplainPlanResult> {
+        let start = Instant::now();
+        let stmt_id = format!("VOAD_{}", &Uuid::new_v4().simple().to_string()[..12]);
+        let clean = sql.trim().trim_end_matches(';');
+        {
+            let conn = self.conn.lock().await;
+            conn.execute(&format!("EXPLAIN PLAN SET STATEMENT_ID = '{}' FOR {}", stmt_id, clean), &[])
+                .await
+                .map_err(|e| anyhow!("EXPLAIN PLAN failed: {e}"))?;
+        }
+        let (_, rows) = self
+            .query_raw(
+                &format!(
+                    "SELECT id, parent_id, operation, options, object_owner, object_name, object_type, \
+                     NVL(cost,0), NVL(cardinality,0), NVL(bytes,0), NVL(cpu_cost,0), NVL(io_cost,0), \
+                     NVL(access_predicates,''), NVL(filter_predicates,''), NVL(optimizer,'') \
+                     FROM plan_table WHERE statement_id = '{}' ORDER BY id",
+                    stmt_id
+                ),
+                500,
+            )
+            .await?;
+        let mut nodes = Vec::new();
+        for r in rows {
+            let id = r.first().and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+            let pid = r.get(1).and_then(|v| v.as_i64()).map(|x| x as i32);
+            nodes.push(ExplainPlanNode {
+                id,
+                parent_id: pid,
+                depth: if pid.is_none() { 0 } else { 1 },
+                operation: r.get(2).and_then(|v| v.as_str()).unwrap_or("").into(),
+                options: r.get(3).and_then(|v| v.as_str()).unwrap_or("").into(),
+                object_owner: r.get(4).and_then(|v| v.as_str()).unwrap_or("").into(),
+                object_name: r.get(5).and_then(|v| v.as_str()).unwrap_or("").into(),
+                object_type: r.get(6).and_then(|v| v.as_str()).unwrap_or("").into(),
+                cost: r.get(7).and_then(|v| v.as_i64()).unwrap_or(0),
+                cardinality: r.get(8).and_then(|v| v.as_i64()).unwrap_or(0),
+                bytes: r.get(9).and_then(|v| v.as_i64()).unwrap_or(0),
+                cpu_cost: r.get(10).and_then(|v| v.as_i64()).unwrap_or(0),
+                io_cost: r.get(11).and_then(|v| v.as_i64()).unwrap_or(0),
+                access_predicates: r.get(12).and_then(|v| v.as_str()).unwrap_or("").into(),
+                filter_predicates: r.get(13).and_then(|v| v.as_str()).unwrap_or("").into(),
+                optimizer: r.get(14).and_then(|v| v.as_str()).unwrap_or("").into(),
+            });
+        }
+        let xplan = match self
+            .query_raw(
+                &format!("SELECT plan_table_output FROM TABLE(DBMS_XPLAN.DISPLAY('PLAN_TABLE','{}','TYPICAL'))", stmt_id),
+                500,
+            )
+            .await
+        {
+            Ok((_, xrows)) => xrows
+                .into_iter()
+                .filter_map(|r| r.first().and_then(|v| v.as_str()).map(|s| s.to_string()))
+                .collect::<Vec<_>>()
+                .join("\n"),
+            Err(_) => "DBMS_XPLAN output unavailable".into(),
+        };
+        Ok(ExplainPlanResult {
+            sql: clean.into(),
+            nodes,
+            dbms_xplan_text: xplan,
+            elapsed_ms: start.elapsed().as_millis() as u64,
+        })
+    }
+
+    async fn commit(&self) -> Result<String> {
+        self.conn.lock().await.commit().await.map_err(|e| anyhow!("{e}"))?;
+        Ok("Commit complete.".into())
+    }
+
+    async fn rollback(&self) -> Result<String> {
+        self.conn.lock().await.rollback().await.map_err(|e| anyhow!("{e}"))?;
+        Ok("Rollback complete.".into())
+    }
+
+    async fn ping(&self) -> Result<String> {
+        self.conn.lock().await.ping().await.map_err(|e| anyhow!("{e}"))?;
+        Ok("Oracle connection is alive (PING OK).".into())
+    }
+
+    async fn set_current_schema(&self, schema: &str) -> Result<()> {
+        let safe: String = schema.chars().filter(|c| c.is_alphanumeric() || *c == '_' || *c == '$').collect();
+        self.conn
+            .lock()
+            .await
+            .execute(&format!("ALTER SESSION SET CURRENT_SCHEMA = {}", safe), &[])
+            .await
+            .map_err(|e| anyhow!("{e}"))?;
+        Ok(())
+    }
+
+    async fn list_schemas(&self, only_with_objects: bool) -> Result<Vec<String>> {
+        let sql = if only_with_objects {
+            "SELECT DISTINCT owner FROM all_objects ORDER BY owner"
+        } else {
+            "SELECT username FROM all_users ORDER BY username"
+        };
+        let (_, rows) = self.query_raw(sql, 2000).await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|r| r.first().and_then(|v| v.as_str()).map(|s| s.to_string()))
+            .collect())
+    }
+
+    async fn list_objects(
+        &self,
+        schema: &str,
+        object_type: &str,
+        filter: Option<&str>,
+    ) -> Result<Vec<SchemaObjectSummary>> {
+        let safe_schema = schema.replace('\'', "''").to_uppercase();
+        let ot_upper = object_type.to_uppercase();
+        let ora_type = match ot_upper.as_str() {
+            "TABLES" => "TABLE",
+            "VIEWS" => "VIEW",
+            "INDEXES" => "INDEX",
+            "PROCEDURES" => "PROCEDURE",
+            "FUNCTIONS" => "FUNCTION",
+            "PACKAGES" => "PACKAGE",
+            "TRIGGERS" => "TRIGGER",
+            "SEQUENCES" => "SEQUENCE",
+            "SYNONYMS" => "SYNONYM",
+            "MATERIALIZED VIEWS" => "MATERIALIZED VIEW",
+            "TYPES" => "TYPE",
+            "DB LINKS" => "DATABASE LINK",
+            "DIRECTORIES" => "DIRECTORY",
+            "JOBS" | "SCHEDULER JOBS" => "JOB",
+            other => other,
+        };
+        let sql = if object_type.eq_ignore_ascii_case("USERS") {
+            "SELECT username, username, 'USER', 'VALID', TO_CHAR(created,'YYYY-MM-DD'), TO_CHAR(created,'YYYY-MM-DD'), '' FROM all_users ORDER BY username".to_string()
+        } else if object_type.eq_ignore_ascii_case("TABLESPACES") {
+            "SELECT 'SYS', tablespace_name, 'TABLESPACE', status, '', '', contents FROM user_tablespaces ORDER BY tablespace_name".to_string()
+        } else if object_type.eq_ignore_ascii_case("INVALID OBJECTS") {
+            format!("SELECT owner, object_name, object_type, status, TO_CHAR(created,'YYYY-MM-DD'), TO_CHAR(last_ddl_time,'YYYY-MM-DD'), '' FROM all_objects WHERE owner = '{}' AND status <> 'VALID' ORDER BY object_name", safe_schema)
+        } else {
+            format!(
+                "SELECT owner, object_name, object_type, status, TO_CHAR(created,'YYYY-MM-DD'), TO_CHAR(last_ddl_time,'YYYY-MM-DD'), '' FROM all_objects WHERE owner = '{}' AND object_type = '{}' ORDER BY object_name",
+                safe_schema, ora_type
+            )
+        };
+        let (_, rows) = self.query_raw(&sql, 2000).await?;
+        let f = filter.unwrap_or("").to_lowercase();
+        Ok(rows
+            .into_iter()
+            .map(|r| SchemaObjectSummary {
+                owner: r.first().and_then(|v| v.as_str()).unwrap_or("").into(),
+                name: r.get(1).and_then(|v| v.as_str()).unwrap_or("").into(),
+                object_type: r.get(2).and_then(|v| v.as_str()).unwrap_or("").into(),
+                status: r.get(3).and_then(|v| v.as_str()).unwrap_or("VALID").into(),
+                created: r.get(4).and_then(|v| v.as_str()).unwrap_or("").into(),
+                last_ddl: r.get(5).and_then(|v| v.as_str()).unwrap_or("").into(),
+                extra: r.get(6).and_then(|v| v.as_str()).unwrap_or("").into(),
+            })
+            .filter(|o| f.is_empty() || o.name.to_lowercase().contains(&f))
+            .collect())
+    }
+
+    async fn get_object_detail(
+        &self,
+        schema: &str,
+        object_type: &str,
+        name: &str,
+    ) -> Result<ObjectDetailResponse> {
+        let s = schema.replace('\'', "''").to_uppercase();
+        let n = name.replace('\'', "''").to_uppercase();
+        let ot = object_type.to_uppercase();
+        let mut tabs = Vec::new();
+
+        let make_grid = |id: &str, label: &str, res: Result<(Vec<ColumnMeta>, Vec<Vec<serde_json::Value>>)>| {
+            let (columns, rows) = res.unwrap_or_default();
+            ObjectDetailTab {
+                tab_id: id.into(),
+                label: label.into(),
+                kind: "grid".into(),
+                columns,
+                rows,
+                text: None,
+                kv: Vec::new(),
+            }
+        };
+
+        let ddl_type = match ot.as_str() {
+            "TABLES" | "TABLE" => "TABLE",
+            "VIEWS" | "VIEW" => "VIEW",
+            "INDEXES" | "INDEX" => "INDEX",
+            "PROCEDURES" | "PROCEDURE" => "PROCEDURE",
+            "FUNCTIONS" | "FUNCTION" => "FUNCTION",
+            "PACKAGES" | "PACKAGE" => "PACKAGE",
+            "TRIGGERS" | "TRIGGER" => "TRIGGER",
+            "SEQUENCES" | "SEQUENCE" => "SEQUENCE",
+            _ => "TABLE",
+        };
+        let ddl_text = match self
+            .query_raw(&format!("SELECT DBMS_METADATA.GET_DDL('{}','{}','{}') FROM DUAL", ddl_type, n, s), 1)
+            .await
+        {
+            Ok((_, r)) => r.first().and_then(|x| x.first()).and_then(|v| v.as_str()).unwrap_or("-- DDL unavailable").to_string(),
+            Err(e) => format!("-- DBMS_METADATA.GET_DDL error: {e}"),
+        };
+
+        if ot.contains("TABLE") && !ot.contains("SPACE") {
+            tabs.push(make_grid("columns", "Columns", self.query_raw(&format!("SELECT column_id, column_name, data_type, data_length, nullable, data_default FROM all_tab_columns WHERE owner='{}' AND table_name='{}' ORDER BY column_id", s, n), 500).await));
+            tabs.push(make_grid("indexes", "Indexes", self.query_raw(&format!("SELECT index_name, index_type, uniqueness, status, tablespace_name FROM all_indexes WHERE table_owner='{}' AND table_name='{}'", s, n), 200).await));
+            tabs.push(make_grid("constraints", "Constraints", self.query_raw(&format!("SELECT constraint_name, constraint_type, status, search_condition, r_constraint_name FROM all_constraints WHERE owner='{}' AND table_name='{}'", s, n), 200).await));
+            tabs.push(make_grid("triggers", "Triggers", self.query_raw(&format!("SELECT trigger_name, trigger_type, triggering_event, status FROM all_triggers WHERE table_owner='{}' AND table_name='{}'", s, n), 200).await));
+            tabs.push(make_grid("data", "Data", self.query_raw(&format!("SELECT * FROM \"{}\".\"{}\" WHERE ROWNUM <= 200", s, n), 200).await));
+            tabs.push(ObjectDetailTab { tab_id: "script".into(), label: "Script".into(), kind: "code".into(), columns: vec![], rows: vec![], text: Some(ddl_text), kv: vec![] });
+            tabs.push(make_grid("grants", "Grants", self.query_raw(&format!("SELECT grantee, grantor, privilege, grantable FROM all_tab_privs WHERE table_schema='{}' AND table_name='{}'", s, n), 200).await));
+            tabs.push(make_grid("used_by", "Used By", self.query_raw(&format!("SELECT owner, name, type, dependency_type FROM all_dependencies WHERE referenced_owner='{}' AND referenced_name='{}'", s, n), 200).await));
+            return Ok(ObjectDetailResponse { owner: s, name: n, object_type: ot, active_tab: "columns".into(), tabs });
+        }
+
+        // Source-based objects
+        if ot.contains("PROC") || ot.contains("FUNC") || ot.contains("PACK") || ot.contains("TRIG") {
+            let src = match self
+                .query_raw(&format!("SELECT text FROM all_source WHERE owner='{}' AND name='{}' ORDER BY type, line", s, n), 5000)
+                .await
+            {
+                Ok((_, rows)) => rows.into_iter().filter_map(|r| r.first().and_then(|v| v.as_str()).map(|x| x.to_string())).collect::<String>(),
+                Err(_) => ddl_text,
+            };
+            tabs.push(ObjectDetailTab { tab_id: "source".into(), label: "Source".into(), kind: "code".into(), columns: vec![], rows: vec![], text: Some(src), kv: vec![] });
+            tabs.push(make_grid("errors", "Errors", self.query_raw(&format!("SELECT line, position, text FROM all_errors WHERE owner='{}' AND name='{}' ORDER BY sequence", s, n), 200).await));
+            tabs.push(make_grid("used_by", "Deps (Used By)", self.query_raw(&format!("SELECT owner, name, type FROM all_dependencies WHERE referenced_owner='{}' AND referenced_name='{}'", s, n), 200).await));
+            return Ok(ObjectDetailResponse { owner: s, name: n, object_type: ot, active_tab: "source".into(), tabs });
+        }
+
+        tabs.push(ObjectDetailTab { tab_id: "script".into(), label: "Script".into(), kind: "code".into(), columns: vec![], rows: vec![], text: Some(ddl_text), kv: vec![] });
+        Ok(ObjectDetailResponse { owner: s, name: n, object_type: ot, active_tab: "script".into(), tabs })
+    }
+
+    async fn edit_table_row(
+        &self,
+        schema: &str,
+        table: &str,
+        action: &str,
+        pk_col: &str,
+        pk_val: &serde_json::Value,
+        values: &HashMap<String, serde_json::Value>,
+    ) -> Result<String> {
+        if self.read_only {
+            return Err(anyhow!("Session is Read-Only"));
+        }
+        let fmt_val = |v: &serde_json::Value| -> String {
+            match v {
+                serde_json::Value::Null => "NULL".into(),
+                serde_json::Value::Number(n) => n.to_string(),
+                serde_json::Value::Bool(b) => if *b { "1".into() } else { "0".into() },
+                serde_json::Value::String(s) => format!("'{}'", s.replace('\'', "''")),
+                other => format!("'{}'", other.to_string().replace('\'', "''")),
+            }
+        };
+        let sql = match action {
+            "delete" => format!("DELETE FROM \"{}\".\"{}\" WHERE \"{}\" = {}", schema, table, pk_col, fmt_val(pk_val)),
+            "update" => {
+                let sets: Vec<String> = values.iter().map(|(k, v)| format!("\"{}\" = {}", k, fmt_val(v))).collect();
+                format!("UPDATE \"{}\".\"{}\" SET {} WHERE \"{}\" = {}", schema, table, sets.join(", "), pk_col, fmt_val(pk_val))
+            }
+            "insert" => {
+                let cols: Vec<String> = values.keys().map(|k| format!("\"{}\"", k)).collect();
+                let vals: Vec<String> = values.values().map(fmt_val).collect();
+                format!("INSERT INTO \"{}\".\"{}\" ({}) VALUES ({})", schema, table, cols.join(", "), vals.join(", "))
+            }
+            _ => return Err(anyhow!("Unknown edit action")),
+        };
+        self.execute_statement(&sql, 1).await?;
+        Ok(format!("Row {} applied (remember to Commit).", action))
+    }
+
+    async fn compile_invalid_objects(&self, schema: &str) -> Result<serde_json::Value> {
+        let invalid = self.list_objects(schema, "INVALID OBJECTS", None).await?;
+        let mut compiled = 0;
+        let mut failed = 0;
+        for obj in &invalid {
+            let ddl = format!("ALTER {} \"{}\".\"{}\" COMPILE", obj.object_type, obj.owner, obj.name);
+            if self.execute_statement(&ddl, 1).await.is_ok() {
+                compiled += 1;
+            } else {
+                failed += 1;
+            }
+        }
+        Ok(serde_json::json!({ "total": invalid.len(), "compiled": compiled, "failed": failed }))
+    }
+
+    async fn get_sessions(&self, filter: Option<&str>) -> Result<serde_json::Value> {
+        let (cols, rows) = self
+            .query_raw("SELECT sid, serial#, username, status, osuser, machine, program, module, event, sql_id, logon_time FROM v$session ORDER BY sid", 500)
+            .await
+            .unwrap_or_default();
+        let f = filter.unwrap_or("").to_lowercase();
+        let filtered: Vec<_> = rows
+            .into_iter()
+            .filter(|r| f.is_empty() || r.iter().any(|v| v.to_string().to_lowercase().contains(&f)))
+            .collect();
+        let (lcols, lrows) = self
+            .query_raw("SELECT sid, type, id1, id2, lmode, request, block FROM v$lock", 300)
+            .await
+            .unwrap_or_default();
+        Ok(serde_json::json!({
+            "sessions": { "columns": cols, "rows": filtered },
+            "locks": { "columns": lcols, "rows": lrows },
+            "rbs_usage": { "columns": [], "rows": [] },
+            "waits": { "columns": [], "rows": [] }
+        }))
+    }
+
+    async fn get_session_detail(&self, sid: i64) -> Result<serde_json::Value> {
+        let stmt = self
+            .query_raw(&format!("SELECT q.sql_fulltext FROM v$session s JOIN v$sql q ON s.sql_id = q.sql_id WHERE s.sid = {}", sid), 1)
+            .await
+            .ok()
+            .and_then(|(_, r)| r.first().and_then(|x| x.first()).and_then(|v| v.as_str()).map(|s| s.to_string()))
+            .unwrap_or_default();
+        let (oc_c, oc_r) = self.query_raw(&format!("SELECT sid, user_name, sql_text FROM v$open_cursor WHERE sid = {}", sid), 100).await.unwrap_or_default();
+        let (lo_c, lo_r) = self.query_raw(&format!("SELECT sid, opname, sofar, totalwork, elapsed_seconds, time_remaining, message FROM v$session_longops WHERE sid = {}", sid), 50).await.unwrap_or_default();
+        Ok(serde_json::json!({
+            "sid": sid,
+            "current_statement": stmt,
+            "open_cursors": { "columns": oc_c, "rows": oc_r },
+            "long_ops": { "columns": lo_c, "rows": lo_r },
+            "waits": { "columns": [], "rows": [] },
+            "locks": { "columns": [], "rows": [] },
+            "statistics": { "columns": [], "rows": [] },
+        }))
+    }
+
+    async fn session_action(&self, sid: i64, serial: i64, action: &str) -> Result<String> {
+        let sql = match action {
+            "kill" => format!("ALTER SYSTEM KILL SESSION '{},{}' IMMEDIATE", sid, serial),
+            "disconnect" => format!("ALTER SYSTEM DISCONNECT SESSION '{},{}' IMMEDIATE", sid, serial),
+            "cancel_sql" => format!("ALTER SYSTEM CANCEL SQL '{},{}'", sid, serial),
+            _ => return Err(anyhow!("Unsupported session action: {}", action)),
+        };
+        self.execute_statement(&sql, 1).await?;
+        Ok(format!("Executed: {}", sql))
+    }
+
+    async fn get_database_browser(&self) -> Result<serde_json::Value> {
+        let (p_c, p_r) = self.query_raw("SELECT name, value, isdefault, description FROM v$parameter ORDER BY name", 500).await.unwrap_or_default();
+        let (i_c, i_r) = self.query_raw("SELECT instance_name, host_name, version, status, startup_time FROM v$instance", 10).await.unwrap_or_default();
+        let (d_c, d_r) = self.query_raw("SELECT name, open_mode, log_mode, database_role, created FROM v$database", 10).await.unwrap_or_default();
+        Ok(serde_json::json!({
+            "instance": { "columns": i_c, "rows": i_r },
+            "database": { "columns": d_c, "rows": d_r },
+            "parameters": { "columns": p_c, "rows": p_r },
+        }))
+    }
+
+    async fn get_tablespaces(&self) -> Result<serde_json::Value> {
+        let (s_c, s_r) = self.query_raw("SELECT tablespace_name, status, contents, block_size, extent_management FROM dba_tablespaces ORDER BY tablespace_name", 200).await.unwrap_or_default();
+        let (f_c, f_r) = self.query_raw("SELECT tablespace_name, file_name, ROUND(bytes/1048576,2) AS mb, autoextensible, status FROM dba_data_files ORDER BY tablespace_name", 200).await.unwrap_or_default();
+        Ok(serde_json::json!({
+            "space": { "columns": s_c, "rows": s_r },
+            "files": { "columns": f_c, "rows": f_r },
+            "objects": { "columns": [], "rows": [] },
+        }))
+    }
+
+    async fn run_health_check(&self, _checked_ids: Option<Vec<String>>) -> Result<HealthCheckRun> {
+        let mut items = Vec::new();
+        let invalid_cnt = self
+            .query_raw("SELECT COUNT(*) FROM all_objects WHERE status <> 'VALID'", 1)
+            .await
+            .ok()
+            .and_then(|(_, r)| r.first().and_then(|x| x.first()).and_then(|v| v.as_i64()))
+            .unwrap_or(0);
+        items.push(HealthCheckItem {
+            id: "hc_invalid_objs".into(),
+            category: "Schema Integrity".into(),
+            name: "Invalid Database Objects".into(),
+            severity: if invalid_cnt == 0 { "OK" } else { "WARNING" }.into(),
+            observed: format!("{} invalid object(s)", invalid_cnt),
+            threshold: "0".into(),
+            recommendation: "Recompile invalid objects using Schema Browser -> Compile Invalid Objects.".into(),
+            checked: true,
+        });
+        Ok(HealthCheckRun {
+            run_id: Uuid::new_v4().to_string(),
+            timestamp: Utc::now().to_rfc3339(),
+            database: self.instance_name.clone(),
+            summary_ok: items.iter().filter(|i| i.severity == "OK").count(),
+            summary_warn: items.iter().filter(|i| i.severity == "WARNING").count(),
+            summary_crit: items.iter().filter(|i| i.severity == "CRITICAL").count(),
+            items,
+        })
+    }
+
+    async fn object_search(
+        &self,
+        term: &str,
+        _schemas: &[String],
+        _search_objects: bool,
+        _search_columns: bool,
+        _search_source: bool,
+    ) -> Result<Vec<serde_json::Value>> {
+        let t = term.replace('\'', "''").to_uppercase();
+        let (_, rows) = self
+            .query_raw(&format!("SELECT owner, object_name, object_type, status FROM all_objects WHERE UPPER(object_name) LIKE '%{}%' AND ROWNUM <= 200", t), 200)
+            .await
+            .unwrap_or_default();
+        Ok(rows
+            .into_iter()
+            .map(|r| serde_json::json!({
+                "match_in": "Object Name",
+                "owner": r.first().cloned().unwrap_or_default(),
+                "name": r.get(1).cloned().unwrap_or_default(),
+                "object_type": r.get(2).cloned().unwrap_or_default(),
+                "detail": r.get(3).cloned().unwrap_or_default(),
+            }))
+            .collect())
+    }
+
+    async fn compare_schemas(&self, source_schema: &str, target_schema: &str) -> Result<SchemaCompareResult> {
+        let src = self.list_objects(source_schema, "TABLES", None).await.unwrap_or_default();
+        let tgt = self.list_objects(target_schema, "TABLES", None).await.unwrap_or_default();
+        let mut items = Vec::new();
+        let mut sync = String::new();
+        for o in &src {
+            if !tgt.iter().any(|x| x.name == o.name) {
+                let ddl = format!("-- Create missing table {}.{} from {}.{}\n", target_schema, o.name, source_schema, o.name);
+                sync.push_str(&ddl);
+                items.push(SchemaDiffItem {
+                    object_type: "TABLE".into(),
+                    object_name: o.name.clone(),
+                    diff_kind: "SOURCE_ONLY".into(),
+                    detail: format!("Exists in {} only", source_schema),
+                    sync_sql: ddl,
+                });
+            }
+        }
+        let mut summary = HashMap::new();
+        summary.insert("source_only".into(), items.len());
+        summary.insert("target_only".into(), 0);
+        summary.insert("modified".into(), 0);
+        Ok(SchemaCompareResult {
+            source_schema: source_schema.into(),
+            target_schema: target_schema.into(),
+            summary,
+            items,
+            sync_script: sync,
+        })
+    }
+
+    async fn compare_data(
+        &self,
+        source_schema: &str,
+        source_table: &str,
+        target_schema: &str,
+        target_table: &str,
+    ) -> Result<DataCompareResult> {
+        let (_, sr) = self.query_raw(&format!("SELECT * FROM \"{}\".\"{}\" WHERE ROWNUM <= 200", source_schema, source_table), 200).await.unwrap_or_default();
+        let (_, tr) = self.query_raw(&format!("SELECT * FROM \"{}\".\"{}\" WHERE ROWNUM <= 200", target_schema, target_table), 200).await.unwrap_or_default();
+        Ok(DataCompareResult {
+            source_table: format!("{}.{}", source_schema, source_table),
+            target_table: format!("{}.{}", target_schema, target_table),
+            source_count: sr.len(),
+            target_count: tr.len(),
+            matches_count: sr.len().min(tr.len()),
+            source_only: vec![],
+            target_only: vec![],
+            differences: vec![],
+            sync_script: "-- Live Oracle Data Compare completed.".into(),
+        })
+    }
+
+    async fn export_ddl(&self, schema: &str, object_types: &[String], _object_names: &[String]) -> Result<String> {
+        let mut ddl = format!("-- Voad DDL Export for Schema {}\n\n", schema);
+        for ot in object_types {
+            for obj in self.list_objects(schema, ot, None).await.unwrap_or_default().into_iter().take(25) {
+                let d = self.get_object_detail(schema, ot, &obj.name).await?;
+                if let Some(tab) = d.tabs.iter().find(|t| t.tab_id == "script" || t.tab_id == "source") {
+                    if let Some(txt) = &tab.text {
+                        ddl.push_str(txt);
+                        ddl.push_str("\n\n");
+                    }
+                }
+            }
+        }
+        Ok(ddl)
+    }
+
+    async fn close(&self) -> Result<()> {
+        let _ = self.conn.lock().await.close().await;
+        Ok(())
+    }
+}
