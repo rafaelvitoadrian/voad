@@ -11,6 +11,7 @@ mod paths;
 mod sql_engine;
 mod store;
 mod tns;
+mod toad_icons;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
