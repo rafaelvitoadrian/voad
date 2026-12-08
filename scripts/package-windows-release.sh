@@ -55,14 +55,19 @@ PORT="voad-v$VER-windows-x64-portable.exe"
 sign "$EXE" "$WORK/voad.exe"
 cp "$WORK/voad.exe" "$DIST/$PORT"
 
+WV2_DLL=$(find target/x86_64-pc-windows-gnu/release/build -path '*/x64/WebView2Loader.dll' | head -n1 || true)
+
 # portable zip
 Z="$WORK/zip"; mkdir -p "$Z"
 cp "$WORK/voad.exe" "$Z/voad-portable.exe"; touch "$Z/voad.portable"
+[[ -n "$WV2_DLL" && -f "$WV2_DLL" ]] && cp "$WV2_DLL" "$Z/WebView2Loader.dll"
 cp README.md LICENSE "$Z/"; [[ -f "$DIST/voad-codesign-public.cer" ]] && cp "$DIST/voad-codesign-public.cer" "$Z/"
 (cd "$Z" && zip -qr "$DIST/voad-v$VER-windows-x64-portable.zip" .)
 
 # installer
-makensis -V2 -DVERSION="$VER" -DSRCEXE="$WORK/voad.exe" -DROOT="$ROOT" \
+NSIS_EXTRA=()
+[[ -n "$WV2_DLL" && -f "$WV2_DLL" ]] && NSIS_EXTRA+=("-DWEBVIEW2DLL=$ROOT/$WV2_DLL")
+makensis -V2 -DVERSION="$VER" -DSRCEXE="$WORK/voad.exe" -DROOT="$ROOT" "${NSIS_EXTRA[@]}" \
   -DOUTFILE="$WORK/setup-unsigned.exe" installer/windows/voad.nsi
 sign "$WORK/setup-unsigned.exe" "$DIST/voad-v$VER-windows-x64-setup.exe"
 

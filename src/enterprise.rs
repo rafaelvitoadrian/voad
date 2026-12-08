@@ -62,6 +62,8 @@ async fn runtime_info() -> impl IntoResponse {
         "version": env!("CARGO_PKG_VERSION"),
         "portable": crate::paths::is_portable(),
         "runtime_mode": crate::paths::runtime_mode_label(),
+        "architecture": "Rust Native Desktop (Zero-Port IPC)",
+        "transport": "voad://localhost (in-process, no TCP port)",
         "data_dir": crate::paths::voad_data_dir().to_string_lossy(),
         "tns_admin_dir": crate::tns::resolve_tns_admin_dir().to_string_lossy(),
         "os": std::env::consts::OS,

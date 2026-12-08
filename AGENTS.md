@@ -3,12 +3,13 @@
 ## Project
 - Repo: https://github.com/rafaelvitoadrian/voad (branch `main`, current release `v1.0.0`)
 - Goal: every Toad for Oracle 2020 R2 (14.0.75.662 x64) feature exists and works in Voad, incl. active tabs per object type and login flow.
-- Stack: Rust 2024, axum 0.8 web server + embedded web UI (`web/index.html`, `web/app.js`), `oracle-rs` (pure-Rust Thin driver), `rusqlite` (local store + `ORCL_SANDBOX`).
+- Stack: Rust 2024, native desktop window (`tao` + `wry` WebView2/WebKitGTK/WKWebView) with zero-port in-process custom protocol (`voad://localhost/` -> `axum::Router::oneshot`), embedded UI (`web/index.html`, `web/app.js`), `oracle-rs` (pure-Rust Thin driver), `rusqlite` (local store + `ORCL_SANDBOX`).
 - Reference material (outside repo, may need re-extraction): Toad installer in Google Drive folder `Toad` (file ID `137f1kYyWnfBawqWqVshbcrPauurZmkNZ`) -> MSI -> 592 files + 1,085 Delphi DFM forms. Specs: `toad_reverse_engineering_spec.md`, `voad_vs_toad_gap_analysis.md` in the conversation artifact dir.
 
 ## Layout
-- `src/main.rs` CLI (`serve`, `tnsping`, `exec`, `doctor`, `--portable`, `--no-open`)
-- `src/api.rs` REST routes; `src/enterprise.rs` `/api/enterprise/*` (v1.0.0 modules)
+- `src/main.rs` Native desktop entry point + CLI (`tnsping`, `exec`, `doctor`, `--portable`; zero TCP ports)
+- `src/desktop.rs` Native OS window (`tao`) + OS WebView (`wry`) + in-process `voad://localhost` protocol bridge (`tower::ServiceExt::oneshot`)
+- `src/api.rs` In-process REST routes; `src/enterprise.rs` `/api/enterprise/*` (v1.0.0 modules)
 - `src/db/` backends: `oracle_thin.rs` (real Oracle), `sandbox.rs` (SQLite mock)
 - `src/paths.rs` Portable vs Installed data dir; `src/tns.rs`; `src/store.rs`; `src/sql_engine.rs`; `src/crypto.rs`
 - `build.rs` + `assets/windows/` PE resources (icon, manifest, version info)
@@ -16,7 +17,8 @@
 
 ## Commands
 - Test: `cargo test` ; lint: `cargo clippy --all-targets`
-- Run: `cargo run -- serve --port 7878`
+- Run native desktop app (zero ports): `cargo run` (or `cargo run -- --portable`)
+- Diagnostics: `cargo run -- doctor`
 - Windows cross build: `cargo build --release --target x86_64-pc-windows-gnu` (needs `gcc-mingw-w64-x86-64`)
 - Full release (sign + installer + zip + tar): `scripts/package-windows-release.sh`
 - Scan: `clamscan -r dist/` and `yara`; verify signature: `osslsigncode verify -in <exe>`

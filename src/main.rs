@@ -1,6 +1,12 @@
+#![cfg_attr(
+    all(target_os = "windows", not(debug_assertions)),
+    windows_subsystem = "windows"
+)]
+
 mod api;
 mod crypto;
 mod db;
+mod desktop;
 mod enterprise;
 mod models;
 mod paths;
@@ -10,32 +16,18 @@ mod tns;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
-use std::net::SocketAddr;
 use std::sync::Arc;
-use tower_http::cors::CorsLayer;
 
 #[derive(Parser, Debug)]
 #[command(
     name = "voad",
     version,
-    about = "Voad — Complete Rust Oracle Database IDE & Administration Client (Toad for Oracle 14.0 clean-room Rust implementation)"
+    about = "Voad — Complete Rust Native Oracle Database IDE & Administration Client (Zero-Port Desktop App)"
 )]
 struct Cli {
-    /// Host address to bind the Voad IDE server
-    #[arg(long, default_value = "127.0.0.1")]
-    host: String,
-
-    /// Port to bind the Voad IDE server
-    #[arg(short, long, default_value_t = 7878)]
-    port: u16,
-
     /// Run in Portable Mode (stores all data & network/admin files in ./voad-data next to executable)
     #[arg(long, global = true)]
     portable: bool,
-
-    /// Do not auto-open the desktop UI window on startup
-    #[arg(long, global = true)]
-    no_open: bool,
 
     #[command(subcommand)]
     command: Option<Commands>,
@@ -43,13 +35,6 @@ struct Cli {
 
 #[derive(Subcommand, Debug)]
 enum Commands {
-    /// Run the Voad Desktop IDE web server (headless/server mode by default)
-    Serve {
-        #[arg(long, default_value = "127.0.0.1")]
-        host: String,
-        #[arg(short, long, default_value_t = 7878)]
-        port: u16,
-    },
     /// Execute a real Oracle TNS Ping against a TNS alias or host:port
     Tnsping {
         /// TNS alias (from tnsnames.ora) or hostname
@@ -70,8 +55,23 @@ enum Commands {
     Doctor,
 }
 
-#[tokio::main]
-async fn main() -> Result<()> {
+#[cfg(target_os = "windows")]
+fn attach_parent_console_if_cli() {
+    if std::env::args_os().len() > 1 {
+        const ATTACH_PARENT_PROCESS: u32 = u32::MAX;
+        unsafe extern "system" {
+            fn AttachConsole(dw_process_id: u32) -> i32;
+        }
+        unsafe {
+            let _ = AttachConsole(ATTACH_PARENT_PROCESS);
+        }
+    }
+}
+
+fn main() -> Result<()> {
+    #[cfg(target_os = "windows")]
+    attach_parent_console_if_cli();
+
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -83,8 +83,12 @@ async fn main() -> Result<()> {
     paths::init_portable_mode(cli.portable);
     tns::ensure_default_network_files();
 
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
+
     match cli.command {
-        Some(Commands::Tnsping { target, port }) => {
+        Some(Commands::Tnsping { target, port }) => rt.block_on(async move {
             let (host_opt, port_opt) = if target.contains(':') {
                 let mut parts = target.splitn(2, ':');
                 let h = parts.next().map(|s| s.to_string());
@@ -104,8 +108,8 @@ async fn main() -> Result<()> {
                 std::process::exit(1);
             }
             Ok(())
-        }
-        Some(Commands::Exec { sql, connect }) => {
+        }),
+        Some(Commands::Exec { sql, connect }) => rt.block_on(async move {
             let store = Arc::new(store::UserStore::open()?);
             let mgr = db::SessionManager::new(store);
             let req = if let Some(cs) = connect {
@@ -173,12 +177,13 @@ async fn main() -> Result<()> {
             let qr = live.backend.execute_statement(&sql, 500).await?;
             println!("{}", serde_json::to_string_pretty(&qr)?);
             Ok(())
-        }
+        }),
         Some(Commands::Doctor) => {
             let status = tns::get_network_files_status();
             let store = store::UserStore::open()?;
             let conns = store.list_connections()?;
-            println!("Voad Doctor v{} — Rust Oracle IDE Diagnostics", env!("CARGO_PKG_VERSION"));
+            println!("Voad Doctor v{} — Rust Native Oracle IDE Diagnostics", env!("CARGO_PKG_VERSION"));
+            println!("Architecture   : Rust Native Desktop (Zero-Port In-Process IPC)");
             println!("Runtime Mode   : {}", paths::runtime_mode_label());
             println!("Data Directory : {}", paths::voad_data_dir().display());
             println!("TNS_ADMIN      : {}", status.tns_admin_dir);
@@ -189,47 +194,14 @@ async fn main() -> Result<()> {
             println!("Saved Logins   : {}", conns.len());
             Ok(())
         }
-        Some(Commands::Serve { host, port }) => run_server(&host, port, false).await,
-        None => run_server(&cli.host, cli.port, cfg!(target_os = "windows") && !cli.no_open).await,
-    }
-}
-
-fn try_open_desktop_window(url: &str) {
-    #[cfg(target_os = "windows")]
-    {
-        let app_arg = format!("--app={}", url);
-        if std::process::Command::new("msedge").arg(&app_arg).spawn().is_err() {
-            let _ = std::process::Command::new("cmd")
-                .args(["/C", "start", "", url])
-                .spawn();
+        None => {
+            let store = Arc::new(store::UserStore::open()?);
+            let sessions = Arc::new(db::SessionManager::new(store.clone()));
+            let state = api::AppState { store, sessions };
+            let router = api::router(state);
+            desktop::run_native_window(rt, router)
         }
     }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let _ = url;
-    }
-}
-
-async fn run_server(host: &str, port: u16, auto_open: bool) -> Result<()> {
-    let store = Arc::new(store::UserStore::open()?);
-    let sessions = Arc::new(db::SessionManager::new(store.clone()));
-    let state = api::AppState { store, sessions };
-
-    let app = api::router(state).layer(CorsLayer::permissive());
-    let addr: SocketAddr = format!("{}:{}", host, port).parse()?;
-    let listener = tokio::net::TcpListener::bind(addr).await?;
-    let url = format!("http://{}", addr);
-    println!("============================================================");
-    println!("  Voad v{} — Rust Oracle Database IDE ({})", env!("CARGO_PKG_VERSION"), paths::runtime_mode_label());
-    println!("  Listening on {}", url);
-    println!("  Data Dir: {}", paths::voad_data_dir().display());
-    println!("  Pure-Rust Oracle Thin Driver (oracle-rs) + Local Sandbox");
-    println!("============================================================");
-    if auto_open {
-        try_open_desktop_window(&url);
-    }
-    axum::serve(listener, app).await?;
-    Ok(())
 }
 
 #[cfg(test)]
@@ -289,11 +261,37 @@ FINPROD =
         let ep = sb.explain_plan(sql).await.unwrap();
         assert!(!ep.nodes.is_empty());
     }
-}
 
+    #[tokio::test]
+    async fn test_in_process_zero_port_dispatch() {
+        let store = Arc::new(store::UserStore::open().unwrap());
+        let sessions = Arc::new(db::SessionManager::new(store.clone()));
+        let router = api::router(api::AppState { store, sessions });
 
-#[cfg(test)]
-mod release_tests {
+        let req_root = wry::http::Request::builder()
+            .method("GET")
+            .uri("voad://localhost/")
+            .body(Vec::new())
+            .unwrap();
+        let resp_root = desktop::dispatch_in_process(router.clone(), req_root).await;
+        assert_eq!(resp_root.status().as_u16(), 200);
+        let html = String::from_utf8_lossy(resp_root.body());
+        assert!(html.contains("Voad"));
+
+        let req_info = wry::http::Request::builder()
+            .method("GET")
+            .uri("voad://localhost/api/enterprise/runtime-info")
+            .body(Vec::new())
+            .unwrap();
+        let resp_info = desktop::dispatch_in_process(router, req_info).await;
+        assert_eq!(resp_info.status().as_u16(), 200);
+        let json_val: serde_json::Value = serde_json::from_slice(resp_info.body()).unwrap();
+        assert_eq!(
+            json_val["architecture"],
+            "Rust Native Desktop (Zero-Port IPC)"
+        );
+    }
+
     #[test]
     fn runtime_mode_label_is_known() {
         let l = crate::paths::runtime_mode_label();
