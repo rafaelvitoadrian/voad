@@ -3,12 +3,10 @@
     windows_subsystem = "windows"
 )]
 
-mod api;
 mod crypto;
 mod db;
-mod desktop;
-mod enterprise;
 mod models;
+mod native_ui;
 mod paths;
 mod sql_engine;
 mod store;
@@ -22,7 +20,7 @@ use std::sync::Arc;
 #[command(
     name = "voad",
     version,
-    about = "Voad — Complete Rust Native Oracle Database IDE & Administration Client (Zero-Port Desktop App)"
+    about = "Voad — 100% Pure Native Rust Oracle Database IDE & Administration Client (Zero WebView, Zero Ports)"
 )]
 struct Cli {
     /// Run in Portable Mode (stores all data & network/admin files in ./voad-data next to executable)
@@ -143,7 +141,7 @@ fn main() -> Result<()> {
                     read_only: false,
                     favorite: false,
                     auto_connect: false,
-                    color: "#2b6cb0".into(),
+                    color: "#1f4e8c".into(),
                     alias: String::new(),
                 }
             } else {
@@ -168,7 +166,7 @@ fn main() -> Result<()> {
                     read_only: false,
                     favorite: false,
                     auto_connect: false,
-                    color: "#2b6cb0".into(),
+                    color: "#1f4e8c".into(),
                     alias: String::new(),
                 }
             };
@@ -182,8 +180,8 @@ fn main() -> Result<()> {
             let status = tns::get_network_files_status();
             let store = store::UserStore::open()?;
             let conns = store.list_connections()?;
-            println!("Voad Doctor v{} — Rust Native Oracle IDE Diagnostics", env!("CARGO_PKG_VERSION"));
-            println!("Architecture   : Rust Native Desktop (Zero-Port In-Process IPC)");
+            println!("Voad Doctor v{} — Pure Native Rust Oracle IDE Diagnostics", env!("CARGO_PKG_VERSION"));
+            println!("Architecture   : 100% Pure Native Rust Desktop (eframe/egui — Zero WebView, Zero Ports)");
             println!("Runtime Mode   : {}", paths::runtime_mode_label());
             println!("Data Directory : {}", paths::voad_data_dir().display());
             println!("TNS_ADMIN      : {}", status.tns_admin_dir);
@@ -197,9 +195,7 @@ fn main() -> Result<()> {
         None => {
             let store = Arc::new(store::UserStore::open()?);
             let sessions = Arc::new(db::SessionManager::new(store.clone()));
-            let state = api::AppState { store, sessions };
-            let router = api::router(state);
-            desktop::run_native_window(rt, router)
+            native_ui::run_native_desktop(rt, store, sessions)
         }
     }
 }
@@ -262,34 +258,9 @@ FINPROD =
         assert!(!ep.nodes.is_empty());
     }
 
-    #[tokio::test]
-    async fn test_in_process_zero_port_dispatch() {
-        let store = Arc::new(store::UserStore::open().unwrap());
-        let sessions = Arc::new(db::SessionManager::new(store.clone()));
-        let router = api::router(api::AppState { store, sessions });
-
-        let req_root = wry::http::Request::builder()
-            .method("GET")
-            .uri("voad://localhost/")
-            .body(Vec::new())
-            .unwrap();
-        let resp_root = desktop::dispatch_in_process(router.clone(), req_root).await;
-        assert_eq!(resp_root.status().as_u16(), 200);
-        let html = String::from_utf8_lossy(resp_root.body());
-        assert!(html.contains("Voad"));
-
-        let req_info = wry::http::Request::builder()
-            .method("GET")
-            .uri("voad://localhost/api/enterprise/runtime-info")
-            .body(Vec::new())
-            .unwrap();
-        let resp_info = desktop::dispatch_in_process(router, req_info).await;
-        assert_eq!(resp_info.status().as_u16(), 200);
-        let json_val: serde_json::Value = serde_json::from_slice(resp_info.body()).unwrap();
-        assert_eq!(
-            json_val["architecture"],
-            "Rust Native Desktop (Zero-Port IPC)"
-        );
+    #[test]
+    fn test_all_55_object_types_present() {
+        assert_eq!(native_ui::ALL_55_OBJECT_TYPES.len(), 55);
     }
 
     #[test]

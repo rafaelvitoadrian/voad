@@ -1,16 +1,15 @@
 # AGENTS.md — Voad (Rust Oracle IDE, target: 100% parity with Toad for Oracle 14.0)
 
 ## Project
-- Repo: https://github.com/rafaelvitoadrian/voad (branch `main`, current release `v1.1.0`)
+- Repo: https://github.com/rafaelvitoadrian/voad (branch `main`, current release `v1.2.0`)
 - Goal: every Toad for Oracle 2020 R2 (14.0.75.662 x64) feature exists and works in Voad, incl. active tabs per object type and login flow.
-- Stack: Rust 2024, native desktop window (`tao` + `wry` WebView2/WebKitGTK/WKWebView) with zero-port in-process custom protocol (`voad://localhost/` -> `axum::Router::oneshot`), embedded UI (`web/index.html`, `web/app.js`), `oracle-rs` (pure-Rust Thin driver), `rusqlite` (local store + `ORCL_SANDBOX`).
+- Stack: Rust 2024, 100% Pure Native Rust Desktop GUI (`eframe` / `egui` / `glow` — ZERO WebView, ZERO HTML/JS, ZERO TCP ports, ZERO external DLLs), real Toad 14.0 icon assets (`assets/toad/`, `assets/windows/voad.ico`), `oracle-rs` (pure-Rust Thin driver with auto-reconnect), `rusqlite` (local store + `ORCL_SANDBOX`).
 - Reference material (outside repo, may need re-extraction): Toad installer in Google Drive folder `Toad` (file ID `137f1kYyWnfBawqWqVshbcrPauurZmkNZ`) -> MSI -> 592 files + 1,085 Delphi DFM forms. Specs: `toad_reverse_engineering_spec.md`, `voad_vs_toad_gap_analysis.md` in the conversation artifact dir.
 
 ## Layout
-- `src/main.rs` Native desktop entry point + CLI (`tnsping`, `exec`, `doctor`, `--portable`; zero TCP ports)
-- `src/desktop.rs` Native OS window (`tao`) + OS WebView (`wry`) + in-process `voad://localhost` protocol bridge (`tower::ServiceExt::oneshot`)
-- `src/api.rs` In-process REST routes; `src/enterprise.rs` `/api/enterprise/*` (v1.0.0 modules)
-- `src/db/` backends: `oracle_thin.rs` (real Oracle), `sandbox.rs` (SQLite mock)
+- `src/main.rs` Pure native desktop entry point + CLI (`tnsping`, `exec`, `doctor`, `--portable`; zero TCP ports, zero WebView)
+- `src/native_ui.rs` 100% Pure Native Rust Desktop IDE (`eframe`/`egui` Toad Classic & Dark UI, Login, Editor, 55-type Schema Browser, Session Browser, DB Browser, Tablespaces, Health Check, Query Builder, ER Diagram, Create Object, Compare, Import/Export, Diagnose, Team Coding, utPLSQL, Automation, Options)
+- `src/db/` backends: `oracle_thin.rs` (real Oracle with auto-reconnect), `sandbox.rs` (SQLite mock)
 - `src/paths.rs` Portable vs Installed data dir; `src/tns.rs`; `src/store.rs`; `src/sql_engine.rs`; `src/crypto.rs`
 - `build.rs` + `assets/windows/` PE resources (icon, manifest, version info)
 - `installer/windows/voad.nsi`, `scripts/package-windows-release.sh`, `.github/workflows/{ci,release}.yml`

@@ -15,8 +15,48 @@ use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
+#[derive(Clone)]
+struct OracleConnectParams {
+    host: String,
+    port: u16,
+    service_name: String,
+    sid: String,
+    use_sid: bool,
+    use_tls: bool,
+    wallet_path: String,
+    user: String,
+    password: String,
+}
+
+impl OracleConnectParams {
+    fn build_config(&self) -> Result<Config> {
+        let mut cfg = if self.use_sid && !self.sid.is_empty() {
+            Config::with_sid(&self.host, self.port, &self.sid, &self.user, &self.password)
+        } else {
+            let svc = if !self.service_name.is_empty() {
+                &self.service_name
+            } else {
+                &self.sid
+            };
+            Config::new(&self.host, self.port, svc, &self.user, &self.password)
+        };
+        cfg = cfg.connect_timeout(Duration::from_secs(15));
+        if !self.wallet_path.trim().is_empty() {
+            cfg = cfg
+                .with_wallet(self.wallet_path.trim(), None)
+                .map_err(|e| anyhow!("Oracle Wallet TLS config error: {e}"))?;
+        } else if self.use_tls {
+            cfg = cfg
+                .with_tls()
+                .map_err(|e| anyhow!("Oracle TCPS TLS config error: {e}"))?;
+        }
+        Ok(cfg)
+    }
+}
+
 /// Pure-Rust real Oracle Database backend powered by `oracle-rs` (TNS/TTC wire protocol, no OCI needed).
 pub struct OracleThinBackend {
+    params: OracleConnectParams,
     conn: Mutex<Connection>,
     pub server_version: String,
     pub instance_name: String,
@@ -56,6 +96,15 @@ fn oracle_value_to_json(v: &Value) -> serde_json::Value {
     serde_json::Value::String(format!("{:?}", v))
 }
 
+fn is_socket_dead_error(msg: &str) -> bool {
+    let m = msg.to_lowercase();
+    m.contains("connection closed")
+        || m.contains("broken pipe")
+        || m.contains("reset by peer")
+        || m.contains("unexpected eof")
+        || m.contains("not connected")
+}
+
 impl OracleThinBackend {
     #[allow(clippy::too_many_arguments)]
     pub async fn connect(
@@ -74,45 +123,25 @@ impl OracleThinBackend {
         if host.trim().is_empty() {
             return Err(anyhow!("Oracle host is required for live Direct/TNS connection"));
         }
-        let mut cfg = if use_sid && !sid.is_empty() {
-            Config::with_sid(host, port, sid, user, password)
-        } else {
-            let svc = if !service_name.is_empty() {
-                service_name
-            } else {
-                sid
-            };
-            Config::new(host, port, svc, user, password)
+        let params = OracleConnectParams {
+            host: host.trim().to_string(),
+            port,
+            service_name: service_name.trim().to_string(),
+            sid: sid.trim().to_string(),
+            use_sid,
+            use_tls,
+            wallet_path: wallet_path.trim().to_string(),
+            user: user.trim().to_string(),
+            password: password.to_string(),
         };
-        cfg = cfg.connect_timeout(Duration::from_secs(15));
-        if !wallet_path.trim().is_empty() {
-            cfg = cfg
-                .with_wallet(wallet_path.trim(), None)
-                .map_err(|e| anyhow!("Oracle Wallet TLS config error: {e}"))?;
-        } else if use_tls {
-            cfg = cfg
-                .with_tls()
-                .map_err(|e| anyhow!("Oracle TCPS TLS config error: {e}"))?;
-        }
-
+        let cfg = params.build_config()?;
         let conn = Connection::connect_with_config(cfg)
             .await
             .map_err(|e| anyhow!("Oracle Login failed ({}:{}): {e}", host, port))?;
 
-        // Enable DBMS_OUTPUT buffer on new session
-        let _ = conn.execute("BEGIN DBMS_OUTPUT.ENABLE(1000000); END;", &[]).await;
-
-        let server_version = match conn.query("SELECT banner FROM v$version WHERE ROWNUM = 1", &[]).await {
-            Ok(res) => res
-                .first()
-                .and_then(|r| r.get_string(0))
-                .unwrap_or("Oracle Database")
-                .to_string(),
-            Err(_) => {
-                let si = conn.server_info().await;
-                format!("Oracle Database ({:?})", si)
-            }
-        };
+        // Read version directly from negotiated server_info (avoids v$version ORA-00942 drops)
+        let si = conn.server_info().await;
+        let server_version = format!("Oracle Database ({:?})", si);
 
         let instance_name = match conn
             .query("SELECT SYS_CONTEXT('USERENV', 'INSTANCE_NAME') FROM DUAL", &[])
@@ -123,10 +152,19 @@ impl OracleThinBackend {
                 .and_then(|r| r.get_string(0))
                 .unwrap_or("ORCL")
                 .to_string(),
-            Err(_) => "ORCL".into(),
+            Err(_) => {
+                if !service_name.is_empty() {
+                    service_name.to_uppercase()
+                } else if !sid.is_empty() {
+                    sid.to_uppercase()
+                } else {
+                    "ORCL".into()
+                }
+            }
         };
 
         Ok(Self {
+            params,
             conn: Mutex::new(conn),
             server_version,
             instance_name,
@@ -135,12 +173,46 @@ impl OracleThinBackend {
         })
     }
 
-    async fn query_raw(&self, sql: &str, max_rows: usize) -> Result<(Vec<ColumnMeta>, Vec<Vec<serde_json::Value>>)> {
-        let conn = self.conn.lock().await;
-        let qr = conn
-            .query(sql, &[])
+    async fn reconnect_locked(&self, guard: &mut Connection) -> Result<()> {
+        let cfg = self.params.build_config()?;
+        let new_conn = Connection::connect_with_config(cfg)
             .await
-            .map_err(|e| anyhow!("ORA error: {e}"))?;
+            .map_err(|e| anyhow!("Auto-reconnect failed ({}:{}): {e}", self.params.host, self.params.port))?;
+        *guard = new_conn;
+        Ok(())
+    }
+
+    async fn query_raw(&self, sql: &str, max_rows: usize) -> Result<(Vec<ColumnMeta>, Vec<Vec<serde_json::Value>>)> {
+        let mut conn = self.conn.lock().await;
+        let res = match conn.query(sql, &[]).await {
+            Ok(qr) => Ok(qr),
+            Err(e) => {
+                let msg = e.to_string();
+                if msg.contains("without providing error details") {
+                    // Oracle closed socket after SQL error; reconnect so future queries stay healthy
+                    let _ = self.reconnect_locked(&mut conn).await;
+                    Err(anyhow!("ORA error: {msg}"))
+                } else if is_socket_dead_error(&msg) {
+                    // Socket was already stale/dead before this query; reconnect and retry once
+                    self.reconnect_locked(&mut conn).await?;
+                    conn.query(sql, &[]).await.map_err(|e2| {
+                        let m2 = e2.to_string();
+                        anyhow!("ORA error: {m2}")
+                    })
+                } else {
+                    Err(anyhow!("ORA error: {msg}"))
+                }
+            }
+        };
+        let qr = match res {
+            Ok(qr) => qr,
+            Err(e) => {
+                if is_socket_dead_error(&e.to_string()) {
+                    let _ = self.reconnect_locked(&mut conn).await;
+                }
+                return Err(e);
+            }
+        };
         let columns: Vec<ColumnMeta> = qr
             .columns
             .iter()
@@ -189,24 +261,8 @@ impl OracleBackend for OracleThinBackend {
         let upper = effective.to_uppercase();
         let is_select = upper.starts_with("SELECT") || upper.starts_with("WITH");
 
-        let conn = self.conn.lock().await;
         if is_select {
-            let qr = conn.query(trimmed, &[]).await.map_err(|e| anyhow!("{e}"))?;
-            let columns: Vec<ColumnMeta> = qr
-                .columns
-                .iter()
-                .map(|c| ColumnMeta {
-                    name: c.name.clone(),
-                    data_type: format!("{:?}", c.oracle_type),
-                    nullable: c.nullable,
-                })
-                .collect();
-            let rows: Vec<Vec<serde_json::Value>> = qr
-                .rows
-                .iter()
-                .take(max_rows)
-                .map(|r| r.values().iter().map(oracle_value_to_json).collect())
-                .collect();
+            let (columns, rows) = self.query_raw(trimmed, max_rows).await?;
             let elapsed = start.elapsed().as_millis() as u64;
             let row_cnt = rows.len();
             Ok(QueryResult {
@@ -225,7 +281,30 @@ impl OracleBackend for OracleThinBackend {
                 editable_table: None,
             })
         } else {
-            let res = conn.execute(trimmed, &[]).await.map_err(|e| anyhow!("{e}"))?;
+            let mut conn = self.conn.lock().await;
+            let res = match conn.execute(trimmed, &[]).await {
+                Ok(r) => r,
+                Err(e) => {
+                    let msg = e.to_string();
+                    if msg.contains("without providing error details") {
+                        let _ = self.reconnect_locked(&mut conn).await;
+                        return Err(anyhow!("{msg}"));
+                    } else if is_socket_dead_error(&msg) {
+                        self.reconnect_locked(&mut conn).await?;
+                        match conn.execute(trimmed, &[]).await {
+                            Ok(r2) => r2,
+                            Err(e2) => {
+                                if is_socket_dead_error(&e2.to_string()) {
+                                    let _ = self.reconnect_locked(&mut conn).await;
+                                }
+                                return Err(anyhow!("{e2}"));
+                            }
+                        }
+                    } else {
+                        return Err(anyhow!("{msg}"));
+                    }
+                }
+            };
             let elapsed = start.elapsed().as_millis() as u64;
             let affected = res.rows_affected;
             let stype = upper.split_whitespace().next().unwrap_or("SQL").to_string();

@@ -1,9 +1,9 @@
 [package]
 name = "voad"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2024"
 authors = ["Rafael Vito Adrian"]
-description = "Voad — Complete Rust Native Oracle Database IDE & Administration Client inspired by Toad for Oracle 14.0"
+description = "Voad — 100% Pure Native Rust Oracle Database IDE & Administration Client (Zero WebView, Zero Ports)"
 license = "MIT"
 repository = "https://github.com/rafaelvitoadrian/voad"
 
@@ -15,11 +15,9 @@ strip = "debuginfo"
 
 [dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util"] }
-axum = { version = "0.8", default-features = false, features = ["json", "macros", "query", "matched-path", "original-uri"] }
-tower = { version = "0.5", features = ["util"] }
-http-body-util = "0.1"
-tao = "0.38"
-wry = { version = "0.58", features = ["linux-body"] }
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "clipboard", "x11", "wayland"] }
+egui_extras = { version = "0.38", features = ["image"] }
+image = { version = "0.25", default-features = false, features = ["png", "ico"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite = { version = "0.35", features = ["bundled", "chrono"] }
