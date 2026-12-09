@@ -5,7 +5,7 @@
 ---
 
 ## 1. Project Identity & User Preferences
-- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, release `v1.4.3`)
+- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, release `v1.4.4`)
 - **Goal**: 100% feature & visual parity with **Toad for Oracle 2020 R2 (14.0.75.662 x64)** in **100% Pure Native Rust Desktop** (`eframe` / `egui` / `glow`).
 - **User Rights**: User explicitly stated they have full rights & authorization to replicate Toad including its visual theme and icon assets.
 - **Hard Architecture Requirements**:
@@ -37,6 +37,7 @@
 ---
 
 ## 3. Release History & Current Codebase Layout
+- `v1.4.4`: Native Editor Data Grid paints only visible rows and columns, with Toad Classic header and row selector, keyboard navigation, cell copy, and existing Oracle fetch, exports, and row editing.
 - `v1.4.3`: Login dialog spacing, fixed action button alignment and visible bulk transfer arrows.
 - `v1.4.2`: Toad Login, Add/Edit Login Record and Add Login Records layouts, extracted Toad toolbar assets, encrypted password restoration on selection and restart, LDAP alias resolution, Oracle role authentication flags and XE login coverage. [Database Login](docs/database_login.md).
 - `v1.0.0`: Initial Rust + Axum web UI + Portable/Installer/Signing/ClamAV CI/CD.

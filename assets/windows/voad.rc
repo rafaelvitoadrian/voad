@@ -3,8 +3,8 @@
 1 RT_MANIFEST "voad.manifest"
 
 1 VERSIONINFO
-FILEVERSION 1,4,3,0
-PRODUCTVERSION 1,4,3,0
+FILEVERSION 1,4,4,0
+PRODUCTVERSION 1,4,4,0
 FILEFLAGSMASK 0x3fL
 FILEFLAGS 0x0L
 FILEOS 0x40004L
@@ -17,12 +17,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Rafael Vito Adrian (Voad Open Source)\0"
             VALUE "FileDescription", "Voad — Pure Native Rust Oracle Database IDE (Zero WebView)\0"
-            VALUE "FileVersion", "1.4.3.0\0"
+            VALUE "FileVersion", "1.4.4.0\0"
             VALUE "InternalName", "voad.exe\0"
             VALUE "LegalCopyright", "Copyright (c) 2026 Rafael Vito Adrian. MIT License.\0"
             VALUE "OriginalFilename", "voad.exe\0"
             VALUE "ProductName", "Voad Oracle Database IDE\0"
-            VALUE "ProductVersion", "1.4.3\0"
+            VALUE "ProductVersion", "1.4.4\0"
         END
     END
     BLOCK "VarFileInfo"

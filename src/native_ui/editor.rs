@@ -1233,15 +1233,16 @@ impl VoadApp {
                 .id(editor_id.with("cell"))
                 .open(&mut open)
                 .default_width(640.0)
+                .default_pos(ctx.content_rect().center() - egui::vec2(320., 155.))
                 .show(ctx, |ui| {
                     if ui.button("Copy").clicked() {
                         ctx.copy_text(value.clone());
                     }
-                    egui::ScrollArea::both().max_height(420.0).show(ui, |ui| {
-                        ui.add(egui::TextEdit::multiline(&mut value.as_str()).code_editor());
+                    egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+                        ui.add(egui::TextEdit::multiline(&mut value.as_str()).code_editor().desired_width(f32::INFINITY));
                     });
                 });
-            if !open {
+            if !open || ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
                 tab.tools.long_value = None;
             }
         }

@@ -1,6 +1,293 @@
 use super::*;
-use egui::{Align, Color32, Key, RichText, Stroke, Vec2};
-use egui_extras::{Column, TableBuilder};
+use egui::{Align2, Color32, Key, Modifiers, Painter, Pos2, Rect, Sense, Stroke, Vec2};
+use serde_json::Value;
+use std::borrow::Cow;
+use std::cmp::Ordering;
+use std::ops::Range;
+
+const ROW_HEIGHT: f32 = 21.;
+const HEADER_HEIGHT: f32 = 24.;
+const ROW_SELECTOR: f32 = 21.;
+
+#[derive(Default)]
+pub(super) struct GridView {
+    rows: RowOrder,
+    columns: ColumnLayout,
+    scroll: Vec2,
+}
+
+#[derive(Default)]
+struct RowOrder {
+    len: usize,
+    filter: String,
+    sort: Option<(usize, bool)>,
+    indexes: Vec<usize>,
+    positions: Vec<usize>,
+}
+
+impl RowOrder {
+    fn sync(&mut self, rows: &[Vec<Value>], filter: &str, sort: Option<(usize, bool)>) {
+        if self.len == rows.len() && self.filter == filter && self.sort == sort {
+            return;
+        }
+        self.len = rows.len();
+        self.filter.clear();
+        self.filter.push_str(filter);
+        self.sort = sort;
+        self.indexes.clear();
+        self.positions.clear();
+        if self.plain() {
+            return;
+        }
+        self.indexes
+            .extend(rows.iter().enumerate().filter_map(|(index, row)| {
+                (filter.is_empty()
+                    || row
+                        .iter()
+                        .any(|value| json_cell_to_string(value).to_lowercase().contains(filter)))
+                .then_some(index)
+            }));
+        if let Some((column, ascending)) = sort {
+            self.indexes.sort_by_cached_key(|&row| {
+                let key = SortKey::new(rows[row].get(column));
+                if ascending {
+                    SortDirection::Ascending(key)
+                } else {
+                    SortDirection::Descending(std::cmp::Reverse(key))
+                }
+            });
+        }
+        self.positions.resize(rows.len(), usize::MAX);
+        for (visual, &row) in self.indexes.iter().enumerate() {
+            self.positions[row] = visual;
+        }
+    }
+
+    fn plain(&self) -> bool {
+        self.filter.is_empty() && self.sort.is_none()
+    }
+
+    fn count(&self) -> usize {
+        if self.plain() {
+            self.len
+        } else {
+            self.indexes.len()
+        }
+    }
+
+    fn row(&self, position: usize) -> Option<usize> {
+        if self.plain() {
+            (position < self.len).then_some(position)
+        } else {
+            self.indexes.get(position).copied()
+        }
+    }
+
+    fn position(&self, row: usize) -> Option<usize> {
+        if self.plain() {
+            (row < self.len).then_some(row)
+        } else {
+            self.positions
+                .get(row)
+                .copied()
+                .filter(|&position| position != usize::MAX)
+        }
+    }
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum SortDirection {
+    Ascending(SortKey),
+    Descending(std::cmp::Reverse<SortKey>),
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum SortKey {
+    Null,
+    Number(NumericKey),
+    Text(String),
+}
+
+impl SortKey {
+    fn new(value: Option<&Value>) -> Self {
+        match value {
+            None | Some(Value::Null) => Self::Null,
+            Some(Value::Number(number)) => Self::Number(NumericKey {
+                value: number.as_f64().unwrap_or_default(),
+                integer: number
+                    .as_i64()
+                    .map(i128::from)
+                    .or_else(|| number.as_u64().map(i128::from)),
+            }),
+            Some(value) => Self::Text(json_cell_to_string(value).to_lowercase()),
+        }
+    }
+}
+
+struct NumericKey {
+    value: f64,
+    integer: Option<i128>,
+}
+
+impl Ord for NumericKey {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.value
+            .total_cmp(&other.value)
+            .then_with(|| self.integer.cmp(&other.integer))
+    }
+}
+
+impl PartialOrd for NumericKey {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for NumericKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == Ordering::Equal
+    }
+}
+
+impl Eq for NumericKey {}
+
+#[derive(Default)]
+struct ColumnLayout {
+    widths: Vec<f32>,
+    edges: Vec<f32>,
+}
+
+impl ColumnLayout {
+    fn sync(&mut self, result: &QueryResult) {
+        if self.widths.len() != result.columns.len() {
+            self.widths = (0..result.columns.len())
+                .map(|column| Self::suggest_width(result, column))
+                .collect();
+            self.update_edges();
+        }
+    }
+
+    fn suggest_width(result: &QueryResult, column: usize) -> f32 {
+        let label = result.columns[column].name.chars().count();
+        let width = result
+            .rows
+            .iter()
+            .take(48)
+            .filter_map(|row| row.get(column))
+            .map(|value| preview_text(value).chars().take(68).count())
+            .max()
+            .unwrap_or(0)
+            .max(label);
+        (width as f32 * 7.1 + 19.).clamp(39., 490.)
+    }
+
+    fn update_edges(&mut self) {
+        self.edges.clear();
+        self.edges.push(ROW_SELECTOR);
+        for width in &self.widths {
+            self.edges
+                .push(self.edges.last().copied().unwrap_or(ROW_SELECTOR) + width);
+        }
+    }
+
+    fn width(&self) -> f32 {
+        self.edges.last().copied().unwrap_or(ROW_SELECTOR)
+    }
+
+    fn visible(&self, start: f32, end: f32) -> Range<usize> {
+        if start >= end || self.widths.is_empty() {
+            return 0..0;
+        }
+        let head = self
+            .edges
+            .partition_point(|&edge| edge <= start)
+            .saturating_sub(1)
+            .min(self.widths.len());
+        let tail = self
+            .edges
+            .partition_point(|&edge| edge < end)
+            .min(self.widths.len());
+        head..tail.max(head)
+    }
+
+    fn at(&self, x: f32) -> Option<usize> {
+        if x < ROW_SELECTOR || x >= self.width() {
+            return None;
+        }
+        Some(self.edges.partition_point(|&edge| edge <= x) - 1)
+    }
+
+    fn cell(&self, column: usize, top_left: Pos2, height: f32) -> Rect {
+        Rect::from_min_size(
+            top_left + Vec2::new(self.edges[column], 0.),
+            Vec2::new(self.widths[column], height),
+        )
+    }
+}
+
+fn preview_text(value: &Value) -> Cow<'_, str> {
+    match value {
+        Value::Null => Cow::Borrowed(""),
+        Value::String(value) => {
+            let line = value.lines().next().unwrap_or_default();
+            let end = line
+                .char_indices()
+                .nth(256)
+                .map_or(line.len(), |(index, _)| index);
+            Cow::Borrowed(&line[..end])
+        }
+        value => Cow::Owned(json_cell_to_string(value)),
+    }
+}
+
+fn visible_rows(top: f32, bottom: f32, count: usize) -> Range<usize> {
+    let first = ((top / ROW_HEIGHT).floor() as usize).min(count);
+    let last = ((bottom / ROW_HEIGHT).ceil() as usize).min(count);
+    first..last.max(first)
+}
+
+fn row_at(y: f32, count: usize) -> Option<usize> {
+    if y < 0. {
+        return None;
+    }
+    let index = (y / ROW_HEIGHT) as usize;
+    (index < count).then_some(index)
+}
+
+struct Palette {
+    body: Color32,
+    chrome: Color32,
+    text: Color32,
+    line: Color32,
+    active: Color32,
+    focus: Color32,
+}
+
+impl Palette {
+    fn new(dark: bool) -> Self {
+        let [body, chrome, text, line] = if dark {
+            [27, 45, 231, 75]
+        } else {
+            [255, 239, 18, 170]
+        };
+        Self {
+            body: Color32::from_gray(body),
+            chrome: Color32::from_gray(chrome),
+            text: Color32::from_gray(text),
+            line: Color32::from_gray(line),
+            active: if dark {
+                Color32::from_rgb(39, 69, 96)
+            } else {
+                Color32::from_rgb(220, 235, 249)
+            },
+            focus: if dark {
+                Color32::from_rgb(130, 185, 234)
+            } else {
+                Color32::from_rgb(0, 95, 175)
+            },
+        }
+    }
+}
 
 pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editable: bool) {
     let Some(result) = &tab.last_query else {
@@ -10,259 +297,502 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
         ui.label(&result.message);
         return;
     }
-    let cols = result
-        .columns
-        .iter()
-        .map(|c| c.name.clone())
-        .collect::<Vec<_>>();
     let tools = &mut tab.tools;
-    let needle = tools.grid_filter.to_lowercase();
-    let len = result.rows.len();
-    let mut indexes: Vec<_> = (0..len)
-        .filter(|&i| {
-            needle.is_empty()
-                || result.rows[i]
-                    .iter()
-                    .any(|value| json_cell_to_string(value).to_lowercase().contains(&needle))
-        })
-        .collect();
-    if let Some((column, asc)) = tools.grid_order {
-        indexes.sort_by(|&a, &b| {
-            let a = &result.rows[a][column];
-            let b = &result.rows[b][column];
-            let cmp = match (a.as_f64(), b.as_f64()) {
-                (Some(left), Some(right)) => left.total_cmp(&right),
-                _ => json_cell_to_string(a)
-                    .to_lowercase()
-                    .cmp(&json_cell_to_string(b).to_lowercase()),
-            };
-            if asc { cmp } else { cmp.reverse() }
-        });
+    let palette = Palette::new(ui.visuals().dark_mode);
+    let count = result.rows.len();
+    let filter = tools.grid_filter.trim().to_lowercase();
+    tools
+        .grid_view
+        .rows
+        .sync(&result.rows, &filter, tools.grid_order);
+    tools.grid_view.columns.sync(result);
+    if tools.grid_view.rows.position(tools.grid_row).is_none()
+        && let Some(first) = tools.grid_view.rows.row(0)
+    {
+        tools.grid_row = first;
+        tools.grid_jump = Some(0);
     }
+
+    egui::Frame::new()
+        .fill(palette.body)
+        .inner_margin(egui::Margin::symmetric(5, 2))
+        .show(ui, |ui| {
+            ui.label("Default");
+        });
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Default").strong());
         ui.menu_button(toad_icons::img(toad_icons::SB_FILTER, 16.), |ui| {
-            ui.add(egui::TextEdit::singleline(&mut tools.grid_filter).hint_text("Filter rows…"));
+            if ui
+                .add(egui::TextEdit::singleline(&mut tools.grid_filter).hint_text("Filter rows…"))
+                .changed()
+            {
+                ui.ctx().request_repaint();
+            }
             if ui.button("Clear filter").clicked() {
                 tools.grid_filter.clear();
+                ui.ctx().request_repaint();
                 ui.close();
             }
         })
         .response
         .on_hover_text("Filter dataset");
-        let point = indexes
-            .iter()
-            .position(|&i| i == tools.grid_row)
-            .unwrap_or_default();
-        for (direction, edge, destination, hint) in [
-            (-1., true, 0, "First row"),
-            (-1., false, point.saturating_sub(1), "Previous row"),
-            (
-                1.,
-                false,
-                (point + 1).min(indexes.len().saturating_sub(1)),
-                "Next row",
-            ),
-            (
-                1.,
-                true,
-                indexes.len().saturating_sub(1),
-                "Last fetched row",
-            ),
-        ] {
-            if navigator_button(ui, direction, edge, !indexes.is_empty(), hint).clicked() {
-                tools.grid_row = indexes[destination];
-                tools.grid_jump = Some(destination);
-            }
+        if toad_icons::icon_btn(ui, toad_icons::GRID_COPY, "Copy cell").clicked()
+            && tools.grid_view.rows.position(tools.grid_row).is_some()
+            && let Some(value) = result
+                .rows
+                .get(tools.grid_row)
+                .and_then(|row| row.get(tools.grid_col))
+        {
+            ui.ctx().copy_text(json_cell_to_string(value));
         }
-        if editable && let Some(table) = &result.editable_table {
-            for (button, action) in [("+", "Insert"), ("Edit", "Update"), ("-", "Delete")] {
-                if ui.small_button(button).on_hover_text(action).clicked() {
-                    tools.grid_draft = Draft::open(table, result, tools.grid_row, action);
-                }
-            }
-        }
-        ui.separator();
-        ui.menu_button("Export", |ui| {
+        ui.menu_button(toad_icons::img(toad_icons::GRID_EXPORT, 16.), |ui| {
+            let columns: Vec<_> = result
+                .columns
+                .iter()
+                .map(|column| column.name.clone())
+                .collect();
             render_export_buttons(
                 ui,
-                &cols,
+                &columns,
                 &result.rows,
                 &mut tools.insert_target,
                 &mut tools.export_file,
             );
-        });
+        })
+        .response
+        .on_hover_text("Export dataset");
+        ui.separator();
+        let rows = &tools.grid_view.rows;
+        let point = rows.position(tools.grid_row).unwrap_or(0);
+        let last = rows.count().saturating_sub(1);
+        for (direction, edge, destination, hint) in [
+            (-1., true, 0, "First row"),
+            (-1., false, point.saturating_sub(1), "Previous row"),
+            (1., false, (point + 1).min(last), "Next row"),
+            (1., true, last, "Last fetched row"),
+        ] {
+            if navigator_button(ui, direction, edge, rows.count() > 0, hint).clicked()
+                && let Some(index) = rows.row(destination)
+            {
+                tools.grid_row = index;
+                tools.grid_jump = Some(destination);
+            }
+        }
+        if editable && let Some(table) = &result.editable_table {
+            ui.separator();
+            for (button, action) in [("+", "Insert"), ("Edit", "Update"), ("-", "Delete")] {
+                let can_edit = action == "Insert" || rows.position(tools.grid_row).is_some();
+                if ui
+                    .add_enabled(can_edit, egui::Button::new(button))
+                    .on_hover_text(action)
+                    .clicked()
+                {
+                    tools.grid_draft = Draft::open(table, result, tools.grid_row, action);
+                }
+            }
+        }
     });
-    let is_dark = ui.visuals().dark_mode;
-    let bg = if is_dark {
-        Color32::from_gray(27)
-    } else {
-        Color32::WHITE
-    };
-    let lines = if is_dark {
-        Color32::from_gray(75)
-    } else {
-        Color32::from_gray(170)
-    };
-    let header = if is_dark {
-        Color32::from_gray(45)
-    } else {
-        Color32::from_gray(239)
-    };
-    egui::Frame::new()
-        .fill(bg)
-        .stroke(Stroke::new(1., lines))
-        .show(ui, |ui| {
-            egui::ScrollArea::horizontal()
-                .id_salt((tab.id, "grid_h"))
-                .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing = Vec2::ZERO;
-                    let mut table = TableBuilder::new(ui)
-                        .id_salt((tab.id, "result_grid"))
-                        .resizable(true)
-                        .max_scroll_height((height - 65.).max(72.))
-                        .min_scrolled_height((height - 65.).max(72.))
-                        .cell_layout(egui::Layout::left_to_right(Align::Center))
-                        .column(Column::exact(23.));
-                    for (i, name) in cols.iter().enumerate() {
-                        let suggested = result
-                            .rows
-                            .iter()
-                            .take(16)
-                            .filter_map(|row| row.get(i))
-                            .map(|v| json_cell_to_string(v).chars().count())
-                            .max()
-                            .unwrap_or_default()
-                            .max(name.len());
-                        table = table.column(
-                            Column::initial((suggested as f32 * 7.2 + 17.).clamp(40., 355.))
-                                .at_least(35.)
-                                .clip(true),
-                        );
+
+    let width = ui.available_width();
+    let grid_height = (height - 86.)
+        .max(48.)
+        .min((ui.available_height() - HEADER_HEIGHT - 24.).max(24.));
+    let (header, _) = ui.allocate_exact_size(Vec2::new(width, HEADER_HEIGHT), Sense::hover());
+    let (view, row, col) = (
+        &mut tools.grid_view,
+        &mut tools.grid_row,
+        &mut tools.grid_col,
+    );
+    *col = (*col).min(result.columns.len() - 1);
+    let selection = tools.grid_jump.take();
+    let mut scroll_offset = view.scroll;
+    if let Some(position) = selection {
+        scroll_offset.y = (position as f32 * ROW_HEIGHT - (grid_height - ROW_HEIGHT) * 0.5).max(0.);
+    }
+    let id = ui.scope_id().with(("editor-grid", tab.id));
+    let scroll_style = ui.spacing().scroll;
+    ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
+    let output = egui::ScrollArea::both()
+        .id_salt(id)
+        .max_width(width)
+        .max_height(grid_height)
+        .content_margin(0)
+        .auto_shrink([false, false])
+        .scroll_offset(scroll_offset)
+        .show_viewport(ui, |ui, viewport| {
+            let content = Rect::from_min_size(
+                ui.cursor().min,
+                Vec2::new(
+                    view.columns.width().max(viewport.width()),
+                    (view.rows.count() as f32 * ROW_HEIGHT).max(viewport.height()),
+                ),
+            );
+            ui.allocate_exact_size(content.size(), Sense::hover());
+            let body = viewport
+                .translate(content.min.to_vec2())
+                .intersect(ui.clip_rect());
+            let response = ui.interact(body, id.with("cells"), Sense::click());
+            let mut hit_cell = false;
+            if (response.clicked() || response.secondary_clicked())
+                && let Some(pointer) = response.interact_pointer_pos()
+                && let Some(position) = row_at(pointer.y - content.top(), view.rows.count())
+                && let Some(index) = view.rows.row(position)
+            {
+                *row = index;
+                if pointer.x >= body.left() + ROW_SELECTOR
+                    && let Some(column) = view.columns.at(pointer.x - content.left())
+                {
+                    *col = column;
+                    hit_cell = true;
+                }
+                response.request_focus();
+            }
+
+            if selection.is_some() {
+                response.request_focus();
+            }
+            if response.has_focus() && view.rows.count() > 0 {
+                let page = (viewport.height() / ROW_HEIGHT).floor().max(1.) as isize;
+                if let Some((position, column)) =
+                    move_selection(ui, &view.rows, *row, *col, result.columns.len(), page)
+                    && let Some(index) = view.rows.row(position)
+                {
+                    *row = index;
+                    *col = column;
+                    let top = content.min + Vec2::new(0., position as f32 * ROW_HEIGHT);
+                    let target = view.columns.cell(column, top, ROW_HEIGHT);
+                    let mut target = target;
+                    target.min.x -= ROW_SELECTOR;
+                    ui.scroll_to_rect(target, None);
+                }
+            }
+            let value = view
+                .rows
+                .position(*row)
+                .and_then(|_| result.rows.get(*row))
+                .and_then(|values| values.get(*col));
+            let mut long_value = None;
+            if hit_cell && response.double_clicked() {
+                long_value = value.map(json_cell_to_string);
+            }
+            if response.has_focus()
+                && ui.input(|input| {
+                    input
+                        .events
+                        .iter()
+                        .any(|event| matches!(event, egui::Event::Copy))
+                })
+                && let Some(value) = value
+            {
+                ui.ctx().copy_text(json_cell_to_string(value));
+            }
+            response.context_menu(|ui| {
+                if let Some(value) = value {
+                    if ui.button("Copy cell").clicked() {
+                        ui.ctx().copy_text(json_cell_to_string(value));
+                        ui.close();
                     }
-                    if let Some(row) = tools.grid_jump.take() {
-                        table = table.scroll_to_row(row, Some(Align::Center));
+                    if ui.button("View value").clicked() {
+                        long_value = Some(json_cell_to_string(value));
+                        ui.close();
                     }
-                    table
-                        .header(22., |mut row| {
-                            row.col(|ui| {
-                                grid_cell(ui, "#", lines, Some(header), false, false);
-                            });
-                            for (i, col) in cols.iter().enumerate() {
-                                row.col(|ui| {
-                                    let name = match tools.grid_order {
-                                        Some((column, true)) if column == i => format!("{col} ^"),
-                                        Some((column, false)) if column == i => format!("{col} v"),
-                                        _ => col.clone(),
-                                    };
-                                    if grid_cell(ui, &name, lines, Some(header), false, true)
-                                        .clicked()
-                                    {
-                                        tools.grid_order = Some((
-                                            i,
-                                            tools.grid_order.is_none_or(|(c, asc)| c != i || !asc),
-                                        ));
-                                    }
-                                });
-                            }
-                        })
-                        .body(|body| {
-                            body.rows(20., indexes.len(), |mut row| {
-                                let visual = row.index();
-                                let index = indexes[visual];
-                                let selected = index == tools.grid_row;
-                                row.set_selected(selected);
-                                row.col(|ui| {
-                                    if grid_cell(
-                                        ui,
-                                        if selected { ">" } else { "" },
-                                        lines,
-                                        Some(header),
-                                        false,
-                                        true,
-                                    )
-                                    .clicked()
-                                    {
-                                        tools.grid_row = index;
-                                    }
-                                });
-                                for (column, value) in result.rows[index].iter().enumerate() {
-                                    row.col(|ui| {
-                                        let rendered = json_cell_to_string(value);
-                                        let response = grid_cell(
-                                            ui,
-                                            rendered.lines().next().unwrap_or_default(),
-                                            lines,
-                                            None,
-                                            value.is_number(),
-                                            true,
-                                        );
-                                        if response.clicked() {
-                                            tools.grid_row = index;
-                                            tools.grid_col = column;
-                                            response.request_focus();
-                                        }
-                                        if response.double_clicked() {
-                                            tools.long_value = Some(rendered.clone());
-                                        }
-                                        response.context_menu(|ui| {
-                                            if ui.button("Copy cell").clicked() {
-                                                ui.ctx().copy_text(rendered.clone());
-                                                ui.close();
-                                            }
-                                            if ui.button("View value").clicked() {
-                                                tools.long_value = Some(rendered.clone());
-                                                ui.close();
-                                            }
-                                        });
-                                        if response.has_focus() {
-                                            for (key, delta) in [
-                                                (Key::ArrowDown, 1),
-                                                (Key::ArrowUp, -1),
-                                                (Key::PageDown, 15),
-                                                (Key::PageUp, -15),
-                                            ] {
-                                                if ui.input_mut(|input| {
-                                                    input.consume_key(egui::Modifiers::NONE, key)
-                                                }) {
-                                                    let target = (visual as isize + delta)
-                                                        .clamp(0, indexes.len() as isize - 1)
-                                                        as usize;
-                                                    tools.grid_row = indexes[target];
-                                                    tools.grid_jump = Some(target);
-                                                    tools.grid_focus = true;
-                                                }
-                                            }
-                                        } else if tools.grid_focus
-                                            && selected
-                                            && column == tools.grid_col
-                                        {
-                                            response.request_focus();
-                                            tools.grid_focus = false;
-                                        }
-                                    });
-                                }
-                            })
-                        });
-                });
+                } else {
+                    ui.label("No cell selected");
+                }
+            });
+            paint_body(ui, content, viewport, view, result, (*row, *col), &palette);
+            (viewport.min.x, long_value)
         });
+    ui.spacing_mut().scroll = scroll_style;
+    view.scroll = output.state.clamped_offset();
+    if let Some(value) = output.inner.1 {
+        tools.long_value = Some(value);
+    }
+    paint_header(
+        ui,
+        header,
+        id,
+        output.inner.0,
+        &mut view.columns,
+        result,
+        &mut tools.grid_order,
+        &palette,
+    );
+
     ui.horizontal(|ui| {
-        let n = if len == 0 {
-            0
-        } else {
-            tools.grid_row.min(len - 1) + 1
-        };
+        let displayed = view.rows.position(*row).map_or(0, |position| position + 1);
         ui.label(format!("{} msecs", result.elapsed_ms));
         ui.separator();
         ui.label(if tools.grid_more {
-            format!("Row {n} of {len} fetched so far (more rows exist)")
+            format!("Row {displayed} of {count} fetched so far (more rows exist)")
+        } else if !filter.is_empty() {
+            format!(
+                "Row {displayed} of {} matching ({count} fetched)",
+                view.rows.count()
+            )
         } else {
-            format!("Row {n} of {len}")
+            format!("Row {displayed} of {count}")
         });
-        if !needle.is_empty() {
-            ui.label(format!("{} matching", indexes.len()));
-        }
     });
+}
+
+fn move_selection(
+    ui: &mut egui::Ui,
+    rows: &RowOrder,
+    row: usize,
+    column: usize,
+    columns: usize,
+    page: isize,
+) -> Option<(usize, usize)> {
+    let visible = rows.position(row).unwrap_or(0);
+    let last_row = rows.count().saturating_sub(1);
+    let last_col = columns.saturating_sub(1);
+    for (key, vertical, horizontal) in [
+        (Key::ArrowDown, 1, 0),
+        (Key::ArrowUp, -1, 0),
+        (Key::PageDown, page, 0),
+        (Key::PageUp, -page, 0),
+        (Key::ArrowRight, 0, 1),
+        (Key::ArrowLeft, 0, -1),
+    ] {
+        if ui.input_mut(|input| input.consume_key(Modifiers::NONE, key)) {
+            return Some((
+                visible.saturating_add_signed(vertical).min(last_row),
+                column.saturating_add_signed(horizontal).min(last_col),
+            ));
+        }
+    }
+    for (key, position, col) in [(Key::Home, 0, 0), (Key::End, last_row, last_col)] {
+        if ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, key)) {
+            return Some((position, col));
+        }
+    }
+    None
+}
+
+fn paint_body(
+    ui: &egui::Ui,
+    content: Rect,
+    viewport: Rect,
+    view: &GridView,
+    result: &QueryResult,
+    selection: (usize, usize),
+    palette: &Palette,
+) {
+    let (row, column) = selection;
+    let painter = ui.painter();
+    let visible = viewport
+        .translate(content.min.to_vec2())
+        .intersect(ui.clip_rect());
+    painter.rect_filled(visible, 0., palette.body);
+    let selector_x = content.left() + viewport.left();
+    let cell_clip = Rect::from_min_max(
+        Pos2::new(selector_x + ROW_SELECTOR, visible.top()),
+        visible.max,
+    );
+    let cell_painter = painter.with_clip_rect(cell_clip);
+    let stroke = Stroke::new(1., palette.line);
+    let columns = view
+        .columns
+        .visible(viewport.left() + ROW_SELECTOR, viewport.right());
+    for index in visible_rows(viewport.top(), viewport.bottom(), view.rows.count()) {
+        let Some(source) = view.rows.row(index) else {
+            continue;
+        };
+        let top = content.top() + index as f32 * ROW_HEIGHT;
+        let origin = Pos2::new(content.left(), top);
+        let selector = Rect::from_min_size(
+            Pos2::new(selector_x, top),
+            Vec2::new(ROW_SELECTOR, ROW_HEIGHT),
+        );
+        painter.rect_filled(selector, 0., palette.chrome);
+        borders(painter, selector, stroke);
+        if source == row {
+            let point = selector.center();
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    point + Vec2::new(-3., -4.),
+                    point + Vec2::new(3., 0.),
+                    point + Vec2::new(-3., 4.),
+                ],
+                palette.text,
+                Stroke::NONE,
+            ));
+        }
+        for current in columns.clone() {
+            let cell = view.columns.cell(current, origin, ROW_HEIGHT);
+            if source == row && current == column {
+                cell_painter.rect_filled(cell, 0., palette.active);
+                cell_painter.rect_stroke(
+                    cell.shrink(0.5),
+                    0.,
+                    Stroke::new(1., palette.focus),
+                    egui::StrokeKind::Inside,
+                );
+            }
+            borders(&cell_painter, cell, stroke);
+            if let Some(value) = result.rows[source].get(current) {
+                let number = value.is_number() || numeric_type(&result.columns[current].data_type);
+                draw_text(
+                    &cell_painter,
+                    cell,
+                    preview_text(value).into_owned(),
+                    number,
+                    palette.text,
+                );
+            }
+        }
+    }
+}
+
+fn numeric_type(data_type: &str) -> bool {
+    let base = data_type
+        .split_once('(')
+        .map_or(data_type, |(base, _)| base)
+        .trim();
+    [
+        "number",
+        "numeric",
+        "decimal",
+        "integer",
+        "smallint",
+        "bigint",
+        "float",
+        "binary_float",
+        "binary_double",
+    ]
+    .iter()
+    .any(|ty| ty.eq_ignore_ascii_case(base))
+}
+
+fn paint_header(
+    ui: &mut egui::Ui,
+    header: Rect,
+    id: egui::Id,
+    left: f32,
+    layout: &mut ColumnLayout,
+    result: &QueryResult,
+    order: &mut Option<(usize, bool)>,
+    palette: &Palette,
+) {
+    let painter = ui.painter_at(header);
+    let stroke = Stroke::new(1., palette.line);
+    painter.rect_filled(header, 0., palette.chrome);
+    painter.hline(header.x_range(), header.top(), stroke);
+    painter.hline(header.x_range(), header.bottom(), stroke);
+    let gutter = Rect::from_min_size(header.min, Vec2::new(ROW_SELECTOR, HEADER_HEIGHT));
+    borders(&painter, gutter, stroke);
+    let center = gutter.center();
+    for offset in [-3., 0., 3.] {
+        painter.hline(
+            center.x - 4. ..=center.x + 4.,
+            center.y + offset,
+            Stroke::new(1., palette.text),
+        );
+    }
+
+    let clip = Rect::from_min_max(Pos2::new(gutter.right(), header.top()), header.max);
+    let painter = painter.with_clip_rect(clip);
+    let origin = header.min - Vec2::new(left, 0.);
+    let visible_columns = layout.visible(left + ROW_SELECTOR, left + header.width());
+    for column in visible_columns.clone() {
+        let cell = layout.cell(column, origin, HEADER_HEIGHT);
+        borders(&painter, cell, stroke);
+        let active = order.filter(|(index, _)| *index == column);
+        let mut label = cell;
+        if let Some((_, ascending)) = active {
+            label.max.x -= 13.;
+            let x = cell.right() - 8.;
+            let y = cell.center().y;
+            let sign = if ascending { -1. } else { 1. };
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    Pos2::new(x - 3., y - sign * 2.),
+                    Pos2::new(x + 3., y - sign * 2.),
+                    Pos2::new(x, y + sign * 3.),
+                ],
+                palette.text,
+                Stroke::NONE,
+            ));
+        }
+        let label_hit =
+            Rect::from_min_max(cell.min, Pos2::new(cell.max.x - 4., cell.max.y)).intersect(clip);
+        if label_hit.is_positive() {
+            let response = ui
+                .interact(label_hit, id.with(("sort", column)), Sense::click())
+                .on_hover_text(format!(
+                    "{} · {}",
+                    result.columns[column].name, result.columns[column].data_type
+                ));
+            if response.clicked() {
+                *order = Some((column, active.is_none_or(|(_, ascending)| !ascending)));
+                ui.ctx().request_repaint();
+            }
+        }
+        draw_text(
+            &painter,
+            label,
+            result.columns[column].name.clone(),
+            false,
+            palette.text,
+        );
+    }
+    let mut resized = false;
+    for column in visible_columns {
+        let cell = layout.cell(column, origin, HEADER_HEIGHT);
+        let resize = Rect::from_center_size(cell.right_center(), Vec2::new(8., cell.height()))
+            .intersect(clip);
+        if !resize.is_positive() {
+            continue;
+        }
+        let handle = ui
+            .interact(resize, id.with(("resize", column)), Sense::click_and_drag())
+            .on_hover_and_drag_cursor(egui::CursorIcon::ResizeHorizontal);
+        if handle.double_clicked() {
+            layout.widths[column] = ColumnLayout::suggest_width(result, column);
+            resized = true;
+        } else if handle.dragged() {
+            layout.widths[column] =
+                (layout.widths[column] + handle.drag_delta().x).clamp(37., 1200.);
+            resized = true;
+        }
+    }
+    if resized {
+        layout.update_edges();
+        ui.ctx().request_repaint();
+    }
+}
+
+fn borders(painter: &Painter, rect: Rect, stroke: Stroke) {
+    let x = painter.round_to_pixel_center(rect.right() - 0.5);
+    let y = painter.round_to_pixel_center(rect.bottom() - 0.5);
+    painter.vline(x, rect.y_range(), stroke);
+    painter.hline(rect.x_range(), y, stroke);
+}
+
+fn draw_text(painter: &Painter, rect: Rect, text: String, right: bool, color: Color32) {
+    let rect = rect.shrink2(Vec2::new(4., 1.));
+    if text.is_empty() || !rect.is_positive() {
+        return;
+    }
+    let mut job =
+        egui::text::LayoutJob::simple_singleline(text, egui::FontId::proportional(12.5), color);
+    job.wrap.max_width = rect.width();
+    job.wrap.max_rows = 1;
+    job.wrap.break_anywhere = true;
+    let galley = painter.layout_job(job);
+    let align = if right {
+        Align2::RIGHT_CENTER
+    } else {
+        Align2::LEFT_CENTER
+    };
+    let pos = if right {
+        rect.right_center()
+    } else {
+        rect.left_center()
+    };
+    painter
+        .with_clip_rect(rect)
+        .galley(align.anchor_size(pos, galley.size()).min, galley, color);
 }
 
 fn navigator_button(
@@ -296,38 +826,6 @@ fn navigator_button(
         );
     }
     response
-}
-
-fn grid_cell(
-    ui: &mut egui::Ui,
-    text: &str,
-    stroke: Color32,
-    background: Option<Color32>,
-    numeric: bool,
-    interactive: bool,
-) -> egui::Response {
-    let rect = ui.max_rect();
-    if let Some(fill) = background {
-        ui.painter().rect_filled(rect, 0., fill);
-    }
-    let stroke = Stroke::new(0.7, stroke);
-    ui.painter()
-        .line_segment([rect.right_top(), rect.right_bottom()], stroke);
-    ui.painter()
-        .line_segment([rect.left_bottom(), rect.right_bottom()], stroke);
-    let layout = if numeric {
-        egui::Layout::right_to_left(Align::Center)
-    } else {
-        egui::Layout::left_to_right(Align::Center)
-    };
-    ui.with_layout(layout, |ui| {
-        ui.add(egui::Label::new(text).truncate().sense(if interactive {
-            egui::Sense::click()
-        } else {
-            egui::Sense::hover()
-        }))
-    })
-    .inner
 }
 
 pub(super) fn sql_colors(text: &str, dark: bool) -> egui::text::LayoutJob {
@@ -581,6 +1079,56 @@ impl VoadApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wide_grid_only_resolves_columns_and_rows_intersecting_viewport() {
+        let mut layout = ColumnLayout {
+            widths: vec![60.; 1000],
+            edges: vec![],
+        };
+        layout.update_edges();
+        let start = ROW_SELECTOR + 800. * 60.;
+        assert_eq!(layout.visible(start, start + 120.), 800..802);
+        assert_eq!(layout.visible(start + 59., start + 61.), 800..802);
+        assert_eq!(
+            layout.visible(layout.width(), layout.width() + 5.),
+            1000..1000
+        );
+        assert_eq!(layout.at(start + 60.), Some(801));
+        assert_eq!(layout.at(ROW_SELECTOR - 1.), None);
+        assert_eq!(layout.at(layout.width()), None);
+        let row_top = 10000. * ROW_HEIGHT;
+        assert_eq!(visible_rows(row_top, row_top + 35., 10002), 10000..10002);
+        assert_eq!(visible_rows(row_top, row_top + 35., 0), 0..0);
+        assert_eq!(row_at(-1., 100), None);
+        assert_eq!(row_at(ROW_HEIGHT, 1), None);
+    }
+
+    #[test]
+    fn sorted_rows_keep_original_indexes_and_refresh_on_fetch() {
+        use serde_json::json;
+        let mut rows = vec![
+            vec![json!(90), json!("hide")],
+            vec![json!(9), json!("show")],
+            vec![],
+        ];
+        let mut order = RowOrder::default();
+        order.sync(&rows, "", None);
+        assert_eq!(order.row(2), Some(2));
+        assert!(order.indexes.is_empty());
+        order.sync(&rows, "", Some((0, true)));
+        assert_eq!(order.indexes, [2, 1, 0]);
+        order.sync(&rows, "show", Some((0, false)));
+        assert_eq!(order.position(0), None);
+        assert_eq!(order.position(2), None);
+        rows.push(vec![json!(24), json!("Show more")]);
+        order.sync(&rows, "show", Some((0, false)));
+        assert_eq!(order.row(0), Some(3));
+        assert_eq!(order.position(1), Some(1));
+        assert_eq!(order.row(2), None);
+        assert!(numeric_type(" NUMBER(13, 0) "));
+        assert!(!numeric_type("VARCHAR2(13)"));
+    }
 
     #[test]
     fn edit_requires_a_single_identifier_and_schema_qualifies_it() {

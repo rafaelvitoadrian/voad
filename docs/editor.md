@@ -16,6 +16,8 @@ Open **Database → Editor**. The Editor uses the native egui layout and Toad Cl
 
 ## Fetch and cancellation
 
+The Data Grid draws rows and columns within the viewport. The header and row selector remain visible as you scroll. Click a header to sort, drag its edge to resize, or double-click the edge to fit a sample of loaded data. Use the arrow keys and Page Up/Down to select cells, and Ctrl+Home/End to reach the first or last loaded cell. Double-click a cell to see the full value. The toolbar and context menu can copy the selected cell without clipping its contents.
+
 F9 starts a forward-only Oracle cursor. The grid appends batches until Oracle reports the end of the cursor. Rows become available as they arrive. The grid exposes the first-result time and the number fetched, and Query Viewer records the elapsed job time. Use the grid navigators, header sort, filter, resizable columns, horizontal scrollbar, and double-click viewer. The export menu provides CSV, JSON and INSERT output. Run `EDIT table` to open a single Oracle table with its ROWID and enable insert, update and delete. Review edits in the Post/Revert dialog.
 
 Open **Query Viewer** to see the status, database, start and stop times, duration, SQL, errors, and processed rows. **Cancel Query** sends an Oracle interrupt. During an in-flight call, **Cancel pending** persists until Oracle responds. Already fetched rows remain visible. Use **Editor → Execute read queries in threads** for separate read-only Oracle sessions. DML and scripts use the workspace connection, and each background read has its own Oracle snapshot. Metadata completion uses another session so browsing schema suggestions can continue while a query runs.

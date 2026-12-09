@@ -213,7 +213,7 @@ struct EditorControls {
     grid_row: usize,
     grid_col: usize,
     grid_filter: String,
-    grid_focus: bool,
+    grid_view: editor_grid::GridView,
     grid_draft: Option<editor_grid::Draft>,
     grid_sql: Option<String>,
     grid_reload: Option<String>,
@@ -846,6 +846,11 @@ impl VoadApp {
                             } else {
                                 EditorBottomTab::Messages
                             };
+                            tab.tools.grid_view = Default::default();
+                            tab.tools.grid_jump = None;
+                            tab.tools.grid_col = 0;
+                            tab.tools.grid_row = 0;
+                            tab.tools.grid_order = None;
                             tab.last_query = Some(qr);
                             self.recall_items =
                                 self.store.list_sql_recall(false, None).unwrap_or_default();
