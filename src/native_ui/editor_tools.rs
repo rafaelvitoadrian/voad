@@ -89,6 +89,16 @@ pub fn find_next(text: &str, pattern: &Regex, from: usize) -> Option<Range<usize
     Some(byte_to_char(text, found.start())..byte_to_char(text, found.end()))
 }
 
+pub(super) fn find_previous(text: &str, pattern: &Regex, from: usize) -> Option<Range<usize>> {
+    let byte = char_to_byte(text, from);
+    let found = pattern
+        .find_iter(text)
+        .take_while(|matched| matched.end() <= byte)
+        .last()
+        .or_else(|| pattern.find_iter(text).last())?;
+    Some(byte_to_char(text, found.start())..byte_to_char(text, found.end()))
+}
+
 pub fn goto_line(text: &str, line: usize) -> Option<usize> {
     if line == 0 {
         return None;
@@ -105,6 +115,39 @@ pub fn replace_selection(text: &mut String, range: Range<usize>, replacement: &s
     let end = char_to_byte(text, range.end);
     text.replace_range(start..end, replacement);
     range.start + replacement.chars().count()
+}
+
+pub(super) fn comment_lines(
+    text: &mut String,
+    range: Range<usize>,
+    uncomment: bool,
+) -> Range<usize> {
+    let start = char_to_byte(text, range.start);
+    let end = char_to_byte(text, range.end);
+    let line_start = text[..start].rfind('\n').map_or(0, |pos| pos + 1);
+    let line_end = if end > start && text.as_bytes().get(end - 1) == Some(&b'\n') {
+        end
+    } else {
+        text[end..]
+            .find('\n')
+            .map_or(text.len(), |pos| end + pos + 1)
+    };
+    let mut replacement = String::new();
+    for line in text[line_start..line_end].split_inclusive('\n') {
+        if uncomment {
+            let trimmed = line.trim_start_matches([' ', '\t']);
+            let indent = line.len() - trimmed.len();
+            replacement.push_str(&line[..indent]);
+            replacement.push_str(trimmed.strip_prefix("--").unwrap_or(trimmed));
+        } else {
+            replacement.push_str("--");
+            replacement.push_str(line);
+        }
+    }
+    let start = byte_to_char(text, line_start);
+    let end = start + replacement.chars().count();
+    text.replace_range(line_start..line_end, &replacement);
+    start..end
 }
 
 #[cfg(test)]
@@ -128,10 +171,26 @@ mod tests {
         let pattern = find_pattern("FOO.", false).unwrap();
         assert_eq!(find_next(text, &pattern, 7), Some(7..11));
         assert_eq!(find_next(text, &pattern, 16), Some(2..6));
+        assert_eq!(find_previous(text, &pattern, 7), Some(2..6));
+        assert_eq!(find_previous(text, &pattern, 1), Some(7..11));
+        assert!(find_previous(text, &find_pattern("missing", false).unwrap(), 4).is_none());
         assert!(find_next(text, &find_pattern("FOO.", true).unwrap(), 0).is_none());
         assert!(find_pattern("", false).is_none());
         assert_eq!(goto_line(text, 2), Some(7));
         assert_eq!(goto_line(text, 3), None);
+    }
+
+    #[test]
+    fn comment_keeps_unicode_crlf_and_excludes_the_unselected_line() {
+        let original = "  SELECT 'é';\r\nSELECT 2;\r\nSELECT 3;";
+        let mut sql = original.to_owned();
+        let end = goto_line(&sql, 3).unwrap();
+        let selected = comment_lines(&mut sql, 3..end, false);
+        assert_eq!(sql, "--  SELECT 'é';\r\n--SELECT 2;\r\nSELECT 3;");
+        comment_lines(&mut sql, selected, true);
+        assert_eq!(sql, original);
+        comment_lines(&mut sql, 0..0, true);
+        assert_eq!(sql, original);
     }
 }
 

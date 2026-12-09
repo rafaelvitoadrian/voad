@@ -260,12 +260,12 @@ pub(super) fn render_table(
             let visible = viewport
                 .translate(content.min.to_vec2())
                 .intersect(ui.clip_rect());
-            let response = ui.interact(visible, id.with("cells"), Sense::click());
+            let mut response = ui.interact(visible, id.with("cells"), Sense::click());
             let hit = |point: Pos2| {
                 row_at(point.y - content.top(), view.rows.count())
                     .and_then(|position| view.rows.row(position))
             };
-            if response.clicked()
+            if (response.clicked() || response.secondary_clicked())
                 && let Some(point) = response.interact_pointer_pos()
             {
                 click.row = hit(point);
@@ -278,9 +278,34 @@ pub(super) fn render_table(
                 && let Some(value) = rows[row].get(column)
                 && value.as_str().is_some_and(|text| text.len() > 40)
             {
-                response.on_hover_text(json_cell_to_string(value));
+                response = response.on_hover_text(json_cell_to_string(value));
             }
-            let active = click.row.or(selected).map(|row| (row, None));
+            let selection_id = id.with("selected-row");
+            if let Some(row) = click.row {
+                ui.ctx()
+                    .data_mut(|data| data.insert_temp(selection_id, row));
+            }
+            let active = click
+                .row
+                .or(selected)
+                .or_else(|| ui.ctx().data(|data| data.get_temp::<usize>(selection_id)))
+                .filter(|&row| row < rows.len())
+                .map(|row| (row, None));
+            response.context_menu(|ui| {
+                if let Some((row, _)) = active
+                    && let Some(values) = rows.get(row)
+                    && ui.button("Copy Row").clicked()
+                {
+                    ui.ctx().copy_text(
+                        values
+                            .iter()
+                            .map(json_cell_to_string)
+                            .collect::<Vec<_>>()
+                            .join("\t"),
+                    );
+                    ui.close();
+                }
+            });
             paint_body(ui, content, viewport, &view, data, active, &palette);
             viewport.min.x
         });
@@ -298,6 +323,8 @@ pub(super) fn render_table(
         .data_mut(|store| store.insert_temp(id, view.columns));
     if let Some(sort) = sort {
         sorts.insert(name.to_owned(), sort);
+    } else {
+        sorts.remove(name);
     }
     click
 }
@@ -443,6 +470,11 @@ impl Palette {
 
 pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editable: bool) {
     let Some(result) = &tab.last_query else {
+        let response = ui.add(egui::Label::new("Execute a statement to show rows.")
+            .sense(Sense::focusable_noninteractive()));
+        if std::mem::take(&mut tab.tools.focus_results) {
+            response.request_focus();
+        }
         return;
     };
     if result.columns.is_empty() {
@@ -470,13 +502,7 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
         tools.grid_jump = Some(0);
     }
 
-    egui::Frame::new()
-        .fill(palette.body)
-        .inner_margin(egui::Margin::symmetric(5, 2))
-        .show(ui, |ui| {
-            ui.label("Default");
-        });
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.menu_button(toad_icons::img(toad_icons::SB_FILTER, 16.), |ui| {
             if ui
                 .add(egui::TextEdit::singleline(&mut tools.grid_filter).hint_text("Filter rows…"))
@@ -550,7 +576,7 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
     });
 
     let width = ui.available_width();
-    let grid_height = (height - 86.)
+    let grid_height = (height - 62.)
         .max(48.)
         .min((ui.available_height() - HEADER_HEIGHT - 24.).max(24.));
     let (header, _) = ui.allocate_exact_size(Vec2::new(width, HEADER_HEIGHT), Sense::hover());
@@ -604,7 +630,7 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
                 response.request_focus();
             }
 
-            if selection.is_some() {
+            if selection.is_some() || std::mem::take(&mut tools.focus_results) {
                 response.request_focus();
             }
             if response.has_focus() && view.rows.count() > 0 {
@@ -642,19 +668,86 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
             {
                 ui.ctx().copy_text(json_cell_to_string(value));
             }
-            response.context_menu(|ui| {
+            let keyboard = response.has_focus()
+                && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::F10));
+            let menu_id = id.with("grid-context");
+            let mut popup = egui::Popup::context_menu(&response).id(menu_id);
+            if keyboard {
+                let position = body.left_top() + Vec2::new(20., ROW_HEIGHT);
+                ui.data_mut(|data| data.insert_temp(menu_id, position));
+                popup = popup.open_memory(Some(true.into()));
+            } else if response.secondary_clicked() {
+                ui.data_mut(|data| data.remove::<Pos2>(menu_id));
+            }
+            if let Some(position) = ui.data(|data| data.get_temp::<Pos2>(menu_id)) {
+                popup = popup.at_position(position);
+            }
+            popup.show(|ui| {
                 if let Some(value) = value {
-                    if ui.button("Copy cell").clicked() {
+                    if ui.button("Copy Cell").clicked() {
                         ui.ctx().copy_text(json_cell_to_string(value));
                         ui.close();
                     }
-                    if ui.button("View value").clicked() {
+                    if ui.button("Copy Row").clicked()
+                        && let Some(values) = result.rows.get(*row)
+                    {
+                        ui.ctx().copy_text(
+                            values
+                                .iter()
+                                .map(json_cell_to_string)
+                                .collect::<Vec<_>>()
+                                .join("\t"),
+                        );
+                        ui.close();
+                    }
+                    if ui.button("Popup Editor…").clicked() {
                         long_value = Some(json_cell_to_string(value));
                         ui.close();
                     }
-                } else {
-                    ui.label("No cell selected");
                 }
+                if editable && let Some(table) = &result.editable_table {
+                    for (label, action) in [
+                        ("Insert Row…", "Insert"),
+                        ("Edit Row…", "Update"),
+                        ("Delete Row…", "Delete"),
+                    ] {
+                        if ui
+                            .add_enabled(
+                                action == "Insert" || value.is_some(),
+                                egui::Button::new(label),
+                            )
+                            .clicked()
+                        {
+                            tools.grid_draft = Draft::open(table, result, *row, action);
+                            ui.close();
+                        }
+                    }
+                }
+                ui.separator();
+                ui.menu_button("Export Dataset…", |ui| {
+                    let columns = result
+                        .columns
+                        .iter()
+                        .map(|column| column.name.clone())
+                        .collect::<Vec<_>>();
+                    render_export_buttons(
+                        ui,
+                        &columns,
+                        &result.rows,
+                        &mut tools.insert_target,
+                        &mut tools.export_file,
+                    );
+                });
+                ui.menu_button("Filter Rows", |ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut tools.grid_filter)
+                            .hint_text("Filter rows…"),
+                    );
+                    if ui.button("Clear Filter").clicked() {
+                        tools.grid_filter.clear();
+                        ui.close();
+                    }
+                });
             });
             paint_body(
                 ui,
@@ -944,6 +1037,22 @@ fn paint_header(
                 *order = Some((column, active.is_none_or(|(_, ascending)| !ascending)));
                 ui.ctx().request_repaint();
             }
+            response.context_menu(|ui| {
+                for (label, next) in [
+                    ("Sort Ascending", Some((column, true))),
+                    ("Sort Descending", Some((column, false))),
+                    ("Clear Sort", None),
+                ] {
+                    if ui
+                        .add_enabled(next != *order, egui::Button::new(label))
+                        .clicked()
+                    {
+                        *order = next;
+                        ui.close();
+                        ui.ctx().request_repaint();
+                    }
+                }
+            });
         }
         draw_text(
             &painter,

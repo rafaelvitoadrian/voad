@@ -1,5 +1,32 @@
 use super::*;
 
+fn schema_object_menu(
+    response: &egui::Response,
+    object: (&str, &str, &str),
+    selected: &mut Option<(String, String, String)>,
+    describe: &mut bool,
+    select_sql: &mut Option<String>,
+) {
+    let (owner, kind, name) = object;
+    response.context_menu(|ui| {
+        if ui.button("Describe").clicked() {
+            *selected = Some((owner.to_owned(), kind.to_owned(), name.to_owned()));
+            *describe = true;
+            ui.close();
+        }
+        if ui.button("Copy Qualified Name").clicked() {
+            ui.ctx().copy_text(qualified_name(owner, name));
+            ui.close();
+        }
+        if matches!(kind, "TABLE" | "VIEW" | "MATERIALIZED VIEW" | "SYNONYM")
+            && ui.button("Select * in Editor").clicked()
+        {
+            *select_sql = Some(format!("SELECT * FROM {};", qualified_name(owner, name)));
+            ui.close();
+        }
+    });
+}
+
 impl VoadApp {
     pub(super) fn render_schema_browser(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
@@ -93,7 +120,8 @@ impl VoadApp {
 
         egui::Panel::left("sb_lhs")
             .resizable(true)
-            .default_size(250.0)
+            .default_size((ui.available_width() * 0.23).min(250.))
+            .size_range(120.0..=(ui.available_width() * 0.42).max(120.))
             .show(ui, |ui| {
                 ui.strong(format!(
                     "{}s ({})",
@@ -103,6 +131,8 @@ impl VoadApp {
                 ui.separator();
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     let mut clicked = None;
+                    let mut describe = false;
+                    let mut select_sql = None;
                     if self.workspace.sb_favorites_only {
                         let filter = self.workspace.sb_filter.to_lowercase();
                         for favorite in &self.favorites {
@@ -113,16 +143,21 @@ impl VoadApp {
                             if !label.to_lowercase().contains(&filter) {
                                 continue;
                             }
-                            if ui
-                                .selectable_label(
-                                    self.workspace.sb_selected_name.as_deref() == Some(name),
-                                    label,
-                                )
-                                .clicked()
-                            {
+                            let response = ui.selectable_label(
+                                self.workspace.sb_selected_name.as_deref() == Some(name),
+                                label,
+                            );
+                            if response.clicked() {
                                 clicked =
                                     Some((owner.to_string(), kind.to_string(), name.to_string()));
                             }
+                            schema_object_menu(
+                                &response,
+                                (owner, kind, name),
+                                &mut clicked,
+                                &mut describe,
+                                &mut select_sql,
+                            );
                         }
                     } else {
                         for object in &self.workspace.sb_objects {
@@ -133,22 +168,35 @@ impl VoadApp {
                             } else {
                                 ""
                             };
-                            if ui
-                                .selectable_label(selected, format!("{}{suffix}", object.name))
-                                .clicked()
-                            {
+                            let response =
+                                ui.selectable_label(selected, format!("{}{suffix}", object.name));
+                            if response.clicked() {
                                 clicked = Some((
                                     object.owner.clone(),
-                                    self.workspace.sb_object_type.clone(),
+                                    object.object_type.clone(),
                                     object.name.clone(),
                                 ));
                             }
+                            schema_object_menu(
+                                &response,
+                                (&object.owner, &object.object_type, &object.name),
+                                &mut clicked,
+                                &mut describe,
+                                &mut select_sql,
+                            );
                         }
                     }
                     if let Some((owner, kind, name)) = clicked {
                         self.workspace.sb_schema = owner;
                         self.workspace.sb_object_type = kind;
                         self.load_object_detail(ctx, name);
+                        if describe {
+                            self.workspace.sb_describe_tab = String::new();
+                            self.workspace.sb_describe = true;
+                        }
+                    }
+                    if let Some(sql) = select_sql {
+                        self.workspace.open_editor("Editor", sql);
                     }
                 });
             });

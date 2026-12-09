@@ -1,6 +1,6 @@
 # Editor
 
-Open **Database → Editor**. The Editor uses the native egui layout and Toad Classic icon assets. The connection bar switches workspaces. Each Editor document has its own text, results, selection, and pending job. The divider above the result tabs resizes the statement pane.
+Open **Database → Editor**. The Editor uses the native egui layout and Toad Classic icon assets. The connection bar switches workspaces. Each Editor document has its own text, results, selection, and pending job. Drag the divider to resize Results. The title bar minimizes Results to a right-side tab or closes the pane. Click the right-side tab or use **Editor → Desktop** to reopen it. Closing or minimizing Results preserves fetched rows and the pending job.
 
 | Action | Workflow |
 | --- | --- |
@@ -8,15 +8,22 @@ Open **Database → Editor**. The Editor uses the native egui layout and Toad Cl
 | Ctrl+Enter or Shift+F9 | Execute SQL at the caret, including selected or embedded SQL in a PL/SQL block. |
 | F5 | Run a script in sequence. Script Output shows output, source-line errors, per-statement grids and variables. |
 | Ctrl+E | Generate an Oracle Explain Plan. |
-| Ctrl+T or Ctrl+Space | Open Code Insight at the caret. It also opens after a 1.5-second typing pause. Use the arrow keys, Enter or Tab to insert, and Escape to close. |
+| Ctrl+T, Ctrl+Period or Ctrl+Space | Open Code Insight at the caret. It also opens after a 1.5-second typing pause. Use the arrow keys, Enter or Tab to insert, and Escape to close. |
 | F4 / F8 | Describe the object at the caret / open SQL Recall. |
 | F2 / Shift+F2 | Toggle the full statement pane / full result pane. |
-| Ctrl+S / Ctrl+Shift+S | Save a file / save Named SQL. |
+| F6 | Move focus between the statement editor and Results. |
+| Ctrl+Alt+Page Up / Page Down | Select the previous or next Results tab. |
+| F10 | Open the context menu for the focused SQL editor or data grid. |
+| Ctrl+F / Ctrl+R / F3 / Shift+F3 | Find, Find and Replace, next match, previous match. |
+| Ctrl+B / Ctrl+Shift+B | Comment or uncomment the selected lines. |
+| Ctrl+M / Ctrl+P | Make or Strip Code Statement. |
+| Ctrl+S / Ctrl+Shift+S | Save or Save As. Use **Editor → Save Named SQL** to add an entry to SQL Recall. |
+| Ctrl+Tab / Ctrl+Shift+Tab | Move to the next or previous worksheet in the current connection. |
 | Ctrl+N | Open another SQL Editor document. Use the adjacent type menu for PL/SQL, Text and Hex. |
 
 ## Fetch and cancellation
 
-The Data Grid draws rows and columns within the viewport. The header and row selector remain visible as you scroll. Click a header to sort, drag its edge to resize, or double-click the edge to fit a sample of loaded data. Use the arrow keys and Page Up/Down to select cells, and Ctrl+Home/End to reach the first or last loaded cell. Double-click a cell to see the full value. The toolbar and context menu can copy the selected cell without clipping its contents.
+The Data Grid draws rows and columns within the viewport. The header and row selector remain visible as you scroll. Click a header to sort, drag its edge to resize, or double-click the edge to fit a sample of loaded data. Use the arrow keys and Page Up/Down to select cells, and Ctrl+Home/End to reach the first or last loaded cell. Double-click a cell to see the full value. Right-click a cell to copy it, copy its row, inspect the full value, filter, export the dataset or edit an editable row. Right-click a column header to sort or clear the sort.
 
 F9 starts a forward-only Oracle cursor. The grid appends batches until Oracle reports the end of the cursor. Rows become available as they arrive. The grid exposes the first-result time and the number fetched, and Query Viewer records the elapsed job time. Use the grid navigators, header sort, filter, resizable columns, horizontal scrollbar, and double-click viewer. The export menu provides CSV, JSON and INSERT output. Run `EDIT table` to open a single Oracle table with its ROWID and enable insert, update and delete. Review edits in the Post/Revert dialog.
 

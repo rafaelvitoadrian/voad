@@ -141,6 +141,45 @@ enum EditorBottomTab {
     QueryViewer,
 }
 
+impl EditorBottomTab {
+    const ALL: [Self; 8] = [Self::Messages, Self::DataGrid, Self::AutoTrace, Self::DbmsOutput,
+        Self::QueryViewer, Self::ExplainPlan, Self::ScriptOutput, Self::CodeAnalysis];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Messages => "Messages",
+            Self::DataGrid => "Data Grid",
+            Self::AutoTrace => "Trace",
+            Self::DbmsOutput => "DBMS Output",
+            Self::QueryViewer => "Query Viewer",
+            Self::ExplainPlan => "Explain Plan",
+            Self::ScriptOutput => "Script Output",
+            Self::CodeAnalysis => "Code Analysis",
+        }
+    }
+
+    fn icon(self) -> (&'static str, &'static [u8]) {
+        match self {
+            Self::Messages => toad_icons::ED_MESSAGES,
+            Self::DataGrid => toad_icons::ED_GRID,
+            Self::AutoTrace => toad_icons::ED_TRACE,
+            Self::DbmsOutput => toad_icons::ED_DBMS,
+            Self::QueryViewer => toad_icons::ED_QUERY_VIEWER,
+            Self::ExplainPlan => toad_icons::EXPLAIN_PLAN,
+            Self::ScriptOutput => toad_icons::RUN_SCRIPT,
+            Self::CodeAnalysis => toad_icons::ANALYZE,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum ResultsPane {
+    #[default]
+    Docked,
+    Collapsed,
+    Hidden,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum EditorLeftTab {
     Navigator,
@@ -202,6 +241,11 @@ struct EditorControls {
     save_name: Option<String>,
     fullscreen: bool,
     fullscreen_grid: bool,
+    results_pane: ResultsPane,
+    focus_results: bool,
+    open_context_menu: bool,
+    rename: Option<String>,
+    reset_split: bool,
     completion: Option<editor_tools::Completion>,
     completion_token: usize,
     completion_loading: bool,
@@ -343,6 +387,7 @@ struct ConnectionWorkspace {
     busy: bool,
     grid_sorts: HashMap<String, (usize, bool)>,
     pending_editor_saves: std::collections::VecDeque<usize>,
+    pending_editor_close: Vec<usize>,
     toolbar_layout: Option<(String, String)>,
     toolbar_layout_name: String,
     toolbar_layout_dialog: bool,
@@ -472,6 +517,7 @@ impl ConnectionWorkspace {
             busy: false,
             grid_sorts: HashMap::new(),
             pending_editor_saves: Default::default(),
+            pending_editor_close: Vec::new(),
             toolbar_layout: None,
             toolbar_layout_name: String::new(),
             toolbar_layout_dialog: false,
@@ -1465,11 +1511,21 @@ impl VoadApp {
                     {
                         tab.last_analysis = Some(sql_engine::analyze_code(&tab.sql));
                         tab.bottom_tab = EditorBottomTab::CodeAnalysis;
+                        tab.tools.results_pane = ResultsPane::Docked;
                         ui.close();
+                    }
+                    if self.workspace.view() == Some(ActiveView::Editor) {
+                        self.editor_desktop_menu(ui);
                     }
                     if ui.button("SQL Recall (F8)").clicked() {
                         self.recall_items = self.store.list_sql_recall(false, None).unwrap_or_default();
                         self.workspace.show_recall_modal = true;
+                        ui.close();
+                    }
+                    if self.workspace.view() == Some(ActiveView::Editor)
+                        && ui.button("Save Named SQL…").clicked()
+                    {
+                        self.workspace.editor_tabs[self.workspace.active_editor_idx].tools.save_name = Some(String::new());
                         ui.close();
                     }
                 });
@@ -1532,6 +1588,12 @@ impl VoadApp {
                     }
                 });
 
+                ui.menu_button("Window", |ui| {
+                    if ui.button("Minimize").clicked() {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+                        ui.close();
+                    }
+                });
                 ui.menu_button("Help", |ui| {
                     if ui.button("About Voad Native").clicked() {
                         self.show_about = true;
@@ -1541,22 +1603,22 @@ impl VoadApp {
 
                 ui.separator();
                 // Inline Jump Search right next to Help (exact Toad layout!)
-                let jump_resp = ui.add(
-                    egui::TextEdit::singleline(&mut self.jump_query)
-                        .desired_width(180.0)
-                        .hint_text("Jump Search...(Ctrl+J)"),
-                );
+                let jump_width = (ui.available_width() - 12.).clamp(85., 180.);
+                let jump_resp = ui.add(egui::TextEdit::singleline(&mut self.jump_query)
+                    .desired_width(jump_width).hint_text("Jump Search...(Ctrl+J)"));
                 if ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::J)) {
                     jump_resp.request_focus();
                 }
 
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.available_width() > 85. {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let theme_label = if self.dark_mode { "Toad Dark" } else { "Toad Classic" };
                     if ui.small_button(theme_label).clicked() {
                         self.dark_mode = !self.dark_mode;
                         apply_toad_theme(ctx, self.dark_mode);
                     }
-                });
+                    });
+                }
             });
 
             // Jump Search quick dropdown when typing
@@ -1610,6 +1672,11 @@ impl VoadApp {
                 if self.active_sessions.is_empty() {
                     ui.colored_label(egui::Color32::GRAY, "(Not connected — click New Connection or Connect Sandbox)");
                 } else {
+                    let tabs_width = (ui.available_width() - 186.).max(150.);
+                    egui::ScrollArea::horizontal()
+                        .id_salt("connections")
+                        .max_width(tabs_width)
+                        .show(ui, |ui| ui.horizontal(|ui| {
                     let mut to_select = None;
                     let mut to_disconnect = None;
                     for s in &self.active_sessions {
@@ -1639,6 +1706,7 @@ impl VoadApp {
                     if let Some(sid) = to_disconnect {
                         self.end_toolbar_connection(ctx, sid);
                     }
+                        }));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.small_button("Connect Sandbox (HR)").clicked() {
@@ -1690,7 +1758,10 @@ impl VoadApp {
                             self.workspace.activate(window);
                         }
                         if let Some(window) = close {
-                            self.workspace.close(window);
+                            match window {
+                                WindowId::Editor(id) => self.request_editor_close(ctx, vec![id]),
+                                WindowId::Tool(_) => self.workspace.close(window),
+                            }
                         }
                     });
                 });
@@ -2292,6 +2363,7 @@ impl VoadApp {
 
     fn render_modals(&mut self, ctx: &egui::Context) {
         self.render_workspace_save_dialog(ctx);
+        self.render_editor_close_dialog(ctx);
         self.render_database_login(ctx);
 
         if self.show_tns_editor {
@@ -2412,13 +2484,8 @@ impl eframe::App for VoadApp {
                 if self.connecting || self.workspace.busy {
                     ui.spinner();
                 }
-                ui.label(&self.workspace.status_text);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(format!(
-                        "Mode: {} | Pure Rust Native",
-                        crate::paths::runtime_mode_label()
-                    ));
-                });
+                ui.add(egui::Label::new(&self.workspace.status_text).truncate())
+                    .on_hover_text(&self.workspace.status_text);
             });
         });
 
@@ -2910,8 +2977,9 @@ pub fn run_native_desktop(
 ) -> Result<()> {
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Voad for Oracle")
+        .with_minimize_button(true)
         .with_inner_size([1440.0, 900.0])
-        .with_min_inner_size([960.0, 640.0]);
+        .with_min_inner_size([680.0, 460.0]);
     if let Some(icon) = load_window_icon() {
         viewport = viewport.with_icon(Arc::new(icon));
     }
@@ -3052,6 +3120,17 @@ mod tests {
         );
         assert_eq!(app.workspace.editor_tabs[0].sql, "SELECT 7\nFROM DUAL");
         assert!(!app.workspace.editor_tabs[0].tools.find_open);
+        chord(&mut app, egui::Key::R, egui::Modifiers::CTRL);
+        assert!(app.workspace.editor_tabs[0].tools.find_open);
+        app.workspace.editor_tabs[0].tools.find_open = false;
+        chord(&mut app, egui::Key::S, egui::Modifiers::CTRL | egui::Modifiers::SHIFT);
+        assert_eq!(app.workspace.editor_tabs[0].tools.file_dialog, Some((true, String::new())));
+        app.workspace.editor_tabs[0].tools.file_dialog = None;
+        let tools = &mut app.workspace.editor_tabs[0].tools;
+        tools.results_pane = ResultsPane::Collapsed;
+        chord(&mut app, egui::Key::PageDown, egui::Modifiers::CTRL | egui::Modifiers::ALT);
+        assert!(app.workspace.editor_tabs[0].tools.results_pane == ResultsPane::Docked);
+        assert_eq!(app.workspace.editor_tabs[0].bottom_tab, EditorBottomTab::AutoTrace);
         chord(&mut app, egui::Key::F2, egui::Modifiers::NONE);
         assert!(app.workspace.editor_tabs[0].tools.fullscreen);
         chord(&mut app, egui::Key::F9, egui::Modifiers::NONE);

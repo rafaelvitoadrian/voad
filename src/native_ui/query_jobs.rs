@@ -342,12 +342,26 @@ impl Viewer {
                                     6 => job.rows.to_string(),
                                     _ => job.sql.lines().next().unwrap_or_default().into(),
                                 };
-                                if ui
-                                    .selectable_label(self.selected == Some(job.id), value)
-                                    .clicked()
-                                {
+                                let response = ui.selectable_label(self.selected == Some(job.id), value);
+                                if response.clicked() || response.secondary_clicked() {
                                     self.selected = Some(job.id);
                                 }
+                                response.context_menu(|ui| {
+                                    if ui.button("Copy SQL").clicked() {
+                                        ui.ctx().copy_text(job.sql.clone());
+                                        ui.close();
+                                    }
+                                    if ui.button("Show SQL").clicked() {
+                                        self.selected = Some(job.id);
+                                        self.errors = false;
+                                        ui.close();
+                                    }
+                                    if ui.button("Show Error").clicked() {
+                                        self.selected = Some(job.id);
+                                        self.errors = true;
+                                        ui.close();
+                                    }
+                                });
                             });
                         }
                     })

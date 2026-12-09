@@ -37,6 +37,14 @@ pub(super) struct LoginUi {
     dialog: Option<LoginDialog>,
 }
 
+enum LoginRowAction {
+    Connect,
+    Test,
+    Edit,
+    Delete,
+    Copy,
+}
+
 enum LoginDialog {
     Record(Box<Record>),
     Bulk(Box<Bulk>),
@@ -605,12 +613,12 @@ impl VoadApp {
         }
         let mut open = true;
         let size = ctx.content_rect().size();
-        let width = (size.x - 32.).min(920.);
-        let height = (size.y - 80.).min(578.);
+        let width = (size.x - 32.).clamp(300., 920.);
+        let height = (size.y - 40.).clamp(270., 625.);
         egui::Window::new("Toad for Oracle Database Login")
-            .id(egui::Id::new("database-login"))
+            .id(egui::Id::unique("database-login"))
             .title_bar(false)
-            .default_size(egui::vec2(width, height))
+            .fixed_size(egui::vec2(width, height))
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .show(ctx, |ui| {
@@ -634,52 +642,34 @@ impl VoadApp {
                         }
                     });
                 });
-                ui.add_space(3.);
                 ui.add_enabled_ui(!self.connecting && self.login_ui.dialog.is_none(), |ui| {
                     self.login_toolbar(ctx, ui);
                     ui.separator();
-                    ui.horizontal_top(|ui| {
-                        let left_width = (width - 242.).max(240.);
-                        ui.vertical(|ui| {
-                            ui.set_width(left_width);
-                            self.login_table(ctx, ui, (height - 84.).max(225.));
-                        });
-                        ui.vertical(|ui| {
-                            ui.set_width(226.);
-                            login_form(
-                                ui,
-                                &mut self.login_req,
-                                &self.login_ui.aliases,
-                                &mut self.login_ui.more,
+                    let body_height = (ui.available_height() - 41.).max(140.);
+                    if width >= 700. {
+                        ui.horizontal_top(|ui| {
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(width - 240., body_height),
+                                egui::Layout::top_down(egui::Align::Min),
+                                |ui| {
+                                    ui.set_width(width - 240.);
+                                    self.login_table(ctx, ui, body_height - 12.);
+                                },
                             );
-                            ui.label("Color:");
-                            color_picker(ui, &mut self.login_req.color);
-                            ui.add_space(6.);
-                            box_frame(ui).show(ui, |ui| {
-                                ui.label("Installed Clients");
-                                ui.add_enabled(
-                                    false,
-                                    egui::Checkbox::new(&mut false, "Connect using Oracle Client"),
-                                );
-                                ui.add_enabled(false, egui::Button::new("Voad Oracle Thin"));
-                                let kind = if self.login_req.method == ConnectMethod::Ldap {
-                                    "ldap"
-                                } else {
-                                    "sqlnet"
-                                };
-                                if ui
-                                    .button(if kind == "ldap" {
-                                        "LDAP Editor"
-                                    } else {
-                                        "SQLNET Editor"
-                                    })
-                                    .clicked()
-                                {
-                                    self.open_login_network_editor(kind);
-                                }
-                            });
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(230., body_height),
+                                egui::Layout::top_down(egui::Align::Min),
+                                |ui| {
+                                    ui.set_width(230.);
+                                    self.login_details(ui, body_height);
+                                },
+                            );
                         });
-                    });
+                    } else {
+                        let table_height = (body_height * 0.3).max(75.);
+                        self.login_table(ctx, ui, table_height);
+                        self.login_details(ui, (body_height - table_height - 14.).max(64.));
+                    }
                 });
                 ui.separator();
                 ui.horizontal(|ui| {
@@ -727,6 +717,21 @@ impl VoadApp {
         }
     }
 
+    fn login_details(&mut self, ui: &mut egui::Ui, height: f32) {
+        egui::ScrollArea::vertical().id_salt("login-fields")
+            .max_height(height).auto_shrink([false, true])
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
+            .show(ui, |ui| {
+                login_form(ui, &mut self.login_req, &self.login_ui.aliases, &mut self.login_ui.more);
+                ui.label("Color:");
+                color_picker(ui, &mut self.login_req.color);
+                let kind = if self.login_req.method == ConnectMethod::Ldap { "ldap" } else { "sqlnet" };
+                if ui.button(if kind == "ldap" { "LDAP Editor" } else { "SQLNET Editor" }).clicked() {
+                    self.open_login_network_editor(kind);
+                }
+            });
+    }
+
     fn open_login_network_editor(&mut self, kind: &str) {
         self.tns_kind = kind.to_owned();
         self.tns_content = tns::read_network_file(kind)
@@ -736,7 +741,7 @@ impl VoadApp {
     }
 
     fn login_toolbar(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if icon(ui, login_icon!("add"), "Add Login Record").clicked() {
                 self.login_ui.dialog = Some(LoginDialog::Record(Box::new(Record {
                     req: blank_login(self.options.save_passwords_default),
@@ -846,6 +851,7 @@ impl VoadApp {
         }
         let mut picked = None;
         let mut connect = false;
+        let mut row_action = None;
         let mut flags = None;
         let mut drop_rect = None;
         let mut entries = Vec::new();
@@ -862,21 +868,26 @@ impl VoadApp {
         }
         box_frame(ui).inner_margin(1).show(ui, |ui| {
             ui.horizontal(|ui| {
-                let label = self.login_ui.group.map_or("Drag a column header here to group by that column", |idx| HEADERS[idx]);
-                let area = ui.add_sized([(ui.available_width() - 210.).max(40.), 27.], egui::Label::new(label).truncate());
+                let label = self.login_ui.group.map_or("Drag a column header here to group", |idx| HEADERS[idx]);
+                let search = (ui.available_width() * 0.35).clamp(108., 185.);
+                let area = ui.add_sized([(ui.available_width() - search - 37.).max(40.), 27.], egui::Label::new(label).truncate().sense(egui::Sense::click()))
+                    .on_hover_text(label);
                 drop_rect = Some(area.rect);
                 area.context_menu(|ui| {
                     if ui.button("Clear grouping").clicked() { self.login_ui.group = None; ui.close(); }
                 });
-                ui.add(egui::TextEdit::singleline(&mut self.login_filter).desired_width(185.).hint_text("Enter text to search…"));
+                ui.add(egui::TextEdit::singleline(&mut self.login_filter).desired_width(search).hint_text("Search logins…"));
                 if icon(ui, toad_icons::OBJECT_SEARCH, "Clear search").clicked() { self.login_filter.clear(); }
             });
             egui::Frame::new().fill(ui.visuals().extreme_bg_color).show(ui, |ui| {
-                ui.set_min_height(height);
-                egui::ScrollArea::horizontal().id_salt("login-columns").show(ui, |ui| {
+                egui::ScrollArea::horizontal().id_salt("login-columns")
+                    .auto_shrink([false, true]).show(ui, |ui| {
+                    ui.set_min_width(735.);
                     TableBuilder::new(ui).striped(false)
                         .column(Column::exact(17.))
-                        .columns(Column::initial(124.).at_least(54.).resizable(true), 3)
+                        .column(Column::initial(90.).at_least(54.).resizable(true))
+                        .column(Column::initial(157.).at_least(65.).resizable(true))
+                        .column(Column::initial(138.).at_least(77.).resizable(true))
                         .column(Column::exact(88.))
                         .column(Column::exact(72.))
                         .column(Column::initial(110.).resizable(true))
@@ -925,6 +936,20 @@ impl VoadApp {
                                                 .on_hover_text(caption);
                                             if response.clicked() { picked = Some(r.id.clone()); }
                                             if response.double_clicked() { picked = Some(r.id.clone()); connect = true; }
+                                            response.context_menu(|ui| {
+                                                for (label, action) in [
+                                                    ("Connect", LoginRowAction::Connect),
+                                                    ("Test Connection", LoginRowAction::Test),
+                                                    ("Edit Login Record…", LoginRowAction::Edit),
+                                                    ("Delete Login Record…", LoginRowAction::Delete),
+                                                    ("Copy User and Database", LoginRowAction::Copy),
+                                                ] {
+                                                    if ui.button(label).clicked() {
+                                                        row_action = Some((r.id.clone(), action));
+                                                        ui.close();
+                                                    }
+                                                }
+                                            });
                                         }
                                     } else if column == 0 {
                                         ui.strong(group.filter(|g| !g.is_empty()).unwrap_or("(empty)"));
@@ -939,6 +964,22 @@ impl VoadApp {
             self.select_login(&id);
             if connect {
                 self.launch_login(ctx, self.login_req.clone());
+            }
+        }
+        if let Some((id, action)) = row_action {
+            self.select_login(&id);
+            match action {
+                LoginRowAction::Connect => self.launch_login(ctx, self.login_req.clone()),
+                LoginRowAction::Test => self.test_login(ctx, self.login_req.clone()),
+                LoginRowAction::Edit => {
+                    let details = self.saved_connections.iter().find(|r| r.id == id)
+                        .map(|r| LoginDetails::read(&r.custom_notes)).unwrap_or_default();
+                    self.login_ui.dialog = Some(LoginDialog::Record(Box::new(Record {
+                        req: self.login_req.clone(), more: false, connect: false, details,
+                    })));
+                }
+                LoginRowAction::Delete => self.login_ui.dialog = Some(LoginDialog::Delete(id)),
+                LoginRowAction::Copy => ctx.copy_text(format!("{}@{}", self.login_req.user, self.login_req.database)),
             }
         }
         if let Some((id, save, auto)) = flags {
@@ -966,7 +1007,9 @@ impl VoadApp {
             return;
         };
         let mut keep = true;
-        let response = egui::Modal::new(egui::Id::new("login-subdialog")).show(ctx, |ui| {
+        let response = egui::Modal::new(egui::Id::unique("login-subdialog")).show(ctx, |ui| {
+            egui::ScrollArea::vertical().max_height((ctx.content_rect().height() - 42.).max(180.))
+                .show(ui, |ui| {
             match &mut dialog {
                 LoginDialog::Record(record) => keep = self.render_login_record(ctx, ui, record),
                 LoginDialog::Bulk(record) => keep = self.render_bulk_logins(ui, record),
@@ -1079,6 +1122,7 @@ impl VoadApp {
                     });
                 }
             }
+                });
             if !self.login_status.is_empty() {
                 ui.label(&self.login_status);
             }
@@ -1094,7 +1138,8 @@ impl VoadApp {
         ui: &mut egui::Ui,
         record: &mut Record,
     ) -> bool {
-        ui.set_width(724.);
+        let width = (ctx.content_rect().width() - 44.).clamp(510., 724.);
+        ui.set_width(width);
         ui.heading(if record.req.connection_id.is_some() {
             "Edit Login Record"
         } else {
@@ -1124,7 +1169,8 @@ impl VoadApp {
                 });
             });
             ui.vertical(|ui| {
-                ui.set_width(482.);
+                let width = width - 238.;
+                ui.set_width(width);
                 box_frame(ui).show(ui, |ui| {
                     ui.set_min_height(88.);
                     ui.checkbox(
@@ -1148,13 +1194,14 @@ impl VoadApp {
                         .fill(ui.visuals().extreme_bg_color)
                         .stroke(ui.visuals().widgets.inactive.bg_stroke)
                         .show(ui, |ui| {
-                            ui.set_min_size(egui::vec2(460., 143.));
+                            let field_width = ((ui.available_width() - 35.) * 0.5).max(75.);
+                            ui.set_min_height(143.);
                             egui::ScrollArea::vertical()
                                 .max_height(133.)
                                 .min_scrolled_height(114.)
                                 .show(ui, |ui| {
                                     ui.horizontal(|ui| {
-                                        ui.add_sized([188., 20.], egui::Label::new("Name"));
+                                        ui.add_sized([field_width, 20.], egui::Label::new("Name"));
                                         ui.label("Value");
                                     });
                                     for (idx, (name, value)) in
@@ -1163,12 +1210,12 @@ impl VoadApp {
                                         ui.horizontal(|ui| {
                                             ui.add(
                                                 egui::TextEdit::singleline(name)
-                                                    .desired_width(182.)
+                                                    .desired_width(field_width)
                                                     .hint_text("Name"),
                                             );
                                             ui.add(
                                                 egui::TextEdit::singleline(value)
-                                                    .desired_width(218.)
+                                                    .desired_width(field_width)
                                                     .hint_text("Value"),
                                             );
                                             if ui
@@ -1194,7 +1241,6 @@ impl VoadApp {
                     }
                 });
                 box_frame(ui).show(ui, |ui| {
-                    ui.set_min_width(460.);
                     ui.label("Color");
                     color_picker(ui, &mut record.req.color);
                 });
