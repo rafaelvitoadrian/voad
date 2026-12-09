@@ -1,4 +1,3 @@
-
 use std::ops::Range;
 
 use eframe::egui;
@@ -133,5 +132,286 @@ mod tests {
         assert!(find_pattern("", false).is_none());
         assert_eq!(goto_line(text, 2), Some(7));
         assert_eq!(goto_line(text, 3), None);
+    }
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum BindType {
+    #[default]
+    Text,
+    Number,
+    Null,
+}
+
+pub(super) struct BindInput {
+    pub name: String,
+    pub text: String,
+    pub kind: BindType,
+}
+
+impl BindInput {
+    pub fn value(&self) -> anyhow::Result<oracle_rs::Value> {
+        use oracle_rs::Value;
+        Ok(match self.kind {
+            BindType::Text => Value::String(self.text.clone()),
+            BindType::Number => {
+                let text = self.text.trim();
+                if let Ok(integer) = text.parse::<i64>() {
+                    Value::Integer(integer)
+                } else {
+                    let number = text
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|n| n.is_finite())
+                        .ok_or_else(|| anyhow::anyhow!("{} requires a valid number", self.name))?;
+                    Value::Float(number)
+                }
+            }
+            BindType::Null => Value::Null,
+        })
+    }
+}
+
+pub(super) fn bind_inputs(sql: &str) -> Vec<BindInput> {
+    let mut seen = std::collections::HashSet::new();
+    crate::sql_engine::bind_names(sql)
+        .into_iter()
+        .filter(|n| seen.insert(n.clone()))
+        .map(|name| BindInput {
+            name,
+            text: String::new(),
+            kind: BindType::Text,
+        })
+        .collect()
+}
+
+pub(super) fn bind_values(
+    sql: &str,
+    inputs: &[BindInput],
+) -> anyhow::Result<Vec<oracle_rs::Value>> {
+    let mut names = crate::sql_engine::bind_names(sql);
+    if crate::sql_engine::is_plsql_unit(sql) {
+        let mut seen = std::collections::HashSet::new();
+        names.retain(|n| seen.insert(n.clone()));
+    }
+    names
+        .iter()
+        .map(|name| {
+            inputs
+                .iter()
+                .find(|input| &input.name == name)
+                .ok_or_else(|| anyhow::anyhow!("Bind variable {name} has no value"))?
+                .value()
+        })
+        .collect()
+}
+
+pub(super) struct Completion {
+    pub range: Range<usize>,
+    pub entries: Vec<crate::db::editor::Suggestion>,
+    pub selected: usize,
+}
+
+pub(super) fn completion_request(
+    sql: &str,
+    caret: usize,
+    schema: &str,
+) -> Option<(Range<usize>, String, crate::db::editor::Scope)> {
+    use crate::db::editor::Scope;
+    let byte = char_to_byte(sql, caret);
+    if crate::sql_engine::code_tokens(sql).any(|token| {
+        let text = token.as_str();
+        token.start() < byte
+            && byte < token.end()
+            && (text.starts_with("--") || text.starts_with("/*") || text.contains('\''))
+    }) {
+        return None;
+    }
+    let range = word_range(sql, caret, false);
+    let start = char_to_byte(sql, range.start);
+    let prefix = sql[start..byte].to_ascii_uppercase();
+    let previous = sql[..start].trim_end();
+    let identifier = |name: &str| {
+        if name.starts_with('"') {
+            name.trim_matches('"').into()
+        } else {
+            name.to_ascii_uppercase()
+        }
+    };
+    if let Some(left) = previous.strip_suffix('.') {
+        let expr = left
+            .rsplit(|ch: char| !(ch.is_alphanumeric() || matches!(ch, '_' | '$' | '#' | '.' | '"')))
+            .next()
+            .unwrap_or_default();
+        let (owner, name) = expr
+            .rsplit_once('.')
+            .map(|(owner, name)| (Some(identifier(owner)), identifier(name)))
+            .unwrap_or((None, identifier(expr)));
+        if owner.is_none() {
+            static REFERENCES: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+                Regex::new(
+                r#"(?i)\b(?:FROM|JOIN|UPDATE|INTO)\s+((?:"[^"]+"|[\w$#]+)(?:\.(?:"[^"]+"|[\w$#]+))?)(?:\s+(?:AS\s+)?([\w$#]+))?"#).unwrap()
+            });
+            let statement = statement_at_cursor(sql, Some(caret..caret));
+            for entry in REFERENCES.captures_iter(&statement) {
+                let table = entry.get(1).unwrap().as_str();
+                let (table_owner, table) = table.rsplit_once('.').unwrap_or((schema, table));
+                let alias = entry.get(2).map_or(table, |m| m.as_str());
+                if name.eq_ignore_ascii_case(alias)
+                    || name.eq_ignore_ascii_case(table.trim_matches('"'))
+                {
+                    return Some((
+                        range,
+                        prefix,
+                        Scope::Columns {
+                            owner: identifier(table_owner),
+                            table: identifier(table),
+                        },
+                    ));
+                }
+            }
+        }
+        return Some((range, prefix, Scope::Qualified { name, owner }));
+    }
+    let after = previous
+        .split_whitespace()
+        .next_back()
+        .unwrap_or_default()
+        .to_ascii_uppercase();
+    let scope = if matches!(
+        after.as_str(),
+        "FROM" | "JOIN" | "INTO" | "UPDATE" | "TABLE"
+    ) {
+        Scope::Objects
+    } else {
+        Scope::Any
+    };
+    Some((range, prefix, scope))
+}
+
+pub(super) fn snippet_at_cursor(sql: &str, cursor: Option<Range<usize>>) -> String {
+    let statement = statement_at_cursor(sql, cursor.clone());
+    let Some(cursor) = cursor.filter(|r| r.is_empty()) else {
+        return statement;
+    };
+    if !crate::sql_engine::is_plsql_unit(&statement) {
+        return statement;
+    }
+    let pos = char_to_byte(sql, cursor.start);
+    let mut start = None;
+    for token in crate::sql_engine::code_tokens(sql) {
+        if token.start() > pos {
+            break;
+        }
+        let word = token.as_str().to_ascii_uppercase();
+        if word == ";" {
+            start = None;
+        }
+        if matches!(
+            word.as_str(),
+            "SELECT" | "INSERT" | "UPDATE" | "DELETE" | "MERGE"
+        ) && start.is_none()
+        {
+            start = Some(token.start());
+        }
+    }
+    if let Some(start) = start {
+        let end = crate::sql_engine::code_tokens(&sql[pos..])
+            .find(|token| token.as_str() == ";")
+            .map_or(sql.len(), |token| pos + token.start());
+        return sql[start..end].trim().into();
+    }
+    statement
+}
+
+pub(super) fn hex_document(bytes: &[u8]) -> String {
+    bytes
+        .chunks(16)
+        .map(|row| {
+            row.iter()
+                .map(|byte| format!("{byte:02X}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+pub(super) fn save_document(path: &str, text: &str, hex: bool) -> std::io::Result<()> {
+    if !hex {
+        return std::fs::write(path, text);
+    }
+    let data = text
+        .split_whitespace()
+        .map(|byte| {
+            if byte.len() != 2 {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "Use two hexadecimal digits per byte.",
+                ));
+            }
+            u8::from_str_radix(byte, 16)
+                .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidInput, error))
+        })
+        .collect::<std::io::Result<Vec<_>>>()?;
+    std::fs::write(path, data)
+}
+
+#[cfg(test)]
+mod completion_tests {
+    use super::*;
+    use crate::db::editor::Scope;
+    #[test]
+    fn recognizes_from_context_aliases_and_qualified_names() {
+        let sql = "SELECT * FROM ";
+        assert_eq!(
+            completion_request(sql, sql.len(), "HR").unwrap().2,
+            Scope::Objects
+        );
+        let sql = "SELECT t.de FROM VOAD_RELEASE_TEST t";
+        let choice = completion_request(sql, 11, "VOAD_QA").unwrap();
+        assert_eq!(choice.1, "DE");
+        assert_eq!(
+            choice.2,
+            Scope::Columns {
+                owner: "VOAD_QA".into(),
+                table: "VOAD_RELEASE_TEST".into()
+            }
+        );
+        let sql = "SELECT VOAD_QA.VOAD_RELEASE_TEST.";
+        assert_eq!(
+            completion_request(sql, sql.len(), "HR").unwrap().2,
+            Scope::Qualified {
+                name: "VOAD_RELEASE_TEST".into(),
+                owner: Some("VOAD_QA".into())
+            }
+        );
+        let sql = "SELECT 'do not complete' FROM dual";
+        assert!(completion_request(sql, 14, "HR").is_none());
+    }
+
+    #[test]
+    fn binds_ignore_literals_and_validate_numbers() {
+        let sql = "SELECT :id, ':ignore', :id FROM dual -- :ignore";
+        let mut bind = bind_inputs(sql);
+        assert_eq!(bind.len(), 1);
+        bind[0].kind = BindType::Number;
+        bind[0].text = "99".into();
+        assert_eq!(bind_values(sql, &bind).unwrap().len(), 2);
+        bind[0].text = "NaN".into();
+        assert!(bind_values(sql, &bind).is_err());
+    }
+
+    #[test]
+    fn snippet_selects_embedded_sql_and_hex_is_roundtrip() {
+        let sql = "BEGIN\n SELECT 7 FROM DUAL;\nEND;";
+        assert_eq!(snippet_at_cursor(sql, Some(13..13)), "SELECT 7 FROM DUAL");
+        let path = std::env::temp_dir().join(format!("voad-hex-{}", uuid::Uuid::new_v4()));
+        let name = path.to_str().unwrap();
+        assert!(save_document(name, "AA GG", true).is_err());
+        assert!(!path.exists());
+        save_document(name, &hex_document(&[0, 42, 255]), true).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), [0, 42, 255]);
+        std::fs::remove_file(path).unwrap();
     }
 }

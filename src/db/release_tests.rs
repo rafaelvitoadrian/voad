@@ -844,3 +844,196 @@ async fn oracle_session_browser_blocker_waiter_flow() -> Result<()> {
         .await?;
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "requires disposable Oracle XE"]
+async fn oracle_editor_fetch_cancel_and_session_reuse() -> Result<()> {
+    use super::editor::Settings;
+    use std::time::Duration;
+    let backend = oracle_from_env("VOAD_TEST_ORACLE", false).await?;
+    let (_sender, cancel) = tokio::sync::watch::channel(false);
+    let mut numbers = Vec::new();
+    let mut pages = 0;
+    let result = backend.execute_editor(
+        "SELECT LEVEL AS N, RPAD('VOAD',220,'X') AS TEXT FROM DUAL CONNECT BY LEVEL <= 1450 ORDER BY N",
+        &Settings::default(), cancel, &mut |page| {
+            pages += 1;
+            numbers.extend(page.rows.iter().map(|row| row[0].as_u64().unwrap()));
+            assert!(page.rows.iter().all(|row| row[1].as_str().is_some_and(|s| s.len() == 220)));
+        },
+    ).await?;
+    assert_eq!(numbers, (1..=1450).collect::<Vec<_>>());
+    assert_eq!(result.rows_affected, 1450);
+    assert!(pages > 2 && !result.cancelled);
+    eprintln!("Oracle returned all 1450 rows across {pages} fetches");
+
+    let (_wide_sender, wide_cancel) = tokio::sync::watch::channel(false);
+    let mut wide_rows = 0;
+    backend.execute_editor("SELECT LEVEL AS N, RPAD(TO_CHAR(LEVEL), 650, 'X') AS TXT FROM DUAL CONNECT BY LEVEL <= 180",
+        &Settings::default(),wide_cancel,&mut |page| {
+            for row in &page.rows {
+                wide_rows+=1;
+                assert_eq!(row[0],json!(wide_rows));
+                assert!(row[1].as_str().unwrap().starts_with(&wide_rows.to_string()));
+                assert_eq!(row[1].as_str().unwrap().len(),650);
+            }
+        }).await.context("multi-packet wide rows")?;
+    assert_eq!(wide_rows, 180);
+    let catalog = backend
+        .editor_suggestions("VOAD_QA", "VOAD_RELEASE", &super::editor::Scope::Objects)
+        .await?;
+    assert!(catalog.iter().any(|item| item.name == "VOAD_RELEASE_TEST"));
+    let fields = backend
+        .editor_suggestions(
+            "VOAD_QA",
+            "DE",
+            &super::editor::Scope::Columns {
+                owner: "VOAD_QA".into(),
+                table: "VOAD_RELEASE_TEST".into(),
+            },
+        )
+        .await?;
+    assert_eq!(fields[0].name, "DETAILS");
+    let missing = backend
+        .editor_suggestions(
+            "VOAD_QA",
+            "VOAD_MISSING_OBJECT",
+            &super::editor::Scope::Objects,
+        )
+        .await?;
+    assert!(missing.is_empty());
+    let (_lob_sender, lob_cancel) = tokio::sync::watch::channel(false);
+    let mut lob_rows = Vec::new();
+    backend
+        .execute_editor(
+            "SELECT DETAILS FROM VOAD_RELEASE_TEST WHERE ID=1 AND SEQ=1",
+            &Settings::default(),
+            lob_cancel,
+            &mut |page| lob_rows.extend(page.rows),
+        )
+        .await?;
+    assert!(
+        lob_rows[0][0]
+            .as_str()
+            .is_some_and(|value| value.len() >= 2000)
+    );
+    let (send, cancel) = tokio::sync::watch::channel(false);
+    let mut rows = Vec::new();
+    backend
+        .execute_editor(
+            "SELECT CAST(:1 AS NUMBER) FROM DUAL",
+            &Settings {
+                bindings: vec![oracle_rs::Value::Integer(71)],
+                ..Settings::default()
+            },
+            cancel,
+            &mut |page| rows.extend(page.rows),
+        )
+        .await?;
+    assert_eq!(rows, vec![vec![json!(71)]]);
+    drop(send);
+
+    backend
+        .execute_statement(
+            "UPDATE VOAD_RELEASE_TEST SET NAME='VOAD transaction' WHERE ID=1 AND SEQ=1",
+            1,
+        )
+        .await?;
+    let (send, cancel) = tokio::sync::watch::channel(false);
+    let trigger = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let _ = send.send(true);
+    });
+    let finished=tokio::time::timeout(Duration::from_secs(8),backend.execute_editor(
+        "SELECT /*+ NO_PARALLEL */ SUM(MOD(a.n*b.n+c.n,7919)) FROM (SELECT LEVEL n FROM DUAL CONNECT BY LEVEL <= 1200) a CROSS JOIN (SELECT LEVEL n FROM DUAL CONNECT BY LEVEL <= 1200) b CROSS JOIN (SELECT LEVEL n FROM DUAL CONNECT BY LEVEL <= 300) c",&Settings::default(),cancel,&mut |_|{},
+    )).await.context("Oracle did not acknowledge Cancel Query")??;
+    trigger.await?;
+    assert!(
+        finished.cancelled,
+        "Unexpected completion: {}",
+        finished.message
+    );
+    let row = backend
+        .execute_statement("SELECT NAME FROM VOAD_RELEASE_TEST WHERE ID=1 AND SEQ=1", 1)
+        .await?;
+    assert_eq!(
+        row.rows[0][0], "VOAD transaction",
+        "Cancel changed the Oracle transaction"
+    );
+    backend.rollback().await?;
+    eprintln!("Oracle acknowledged cancellation and the session retained its transaction");
+    let (_sender, cancel) = tokio::sync::watch::channel(false);
+    let output = backend
+        .execute_editor(
+            "BEGIN DBMS_OUTPUT.PUT_LINE('VOAD XE line'); END;",
+            &Settings {
+                dbms_output: true,
+                ..Settings::default()
+            },
+            cancel,
+            &mut |_| {},
+        )
+        .await?;
+    assert_eq!(output.dbms_output, ["VOAD XE line"]);
+
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires disposable Oracle XE"]
+async fn oracle_editor_script_stop_fetch_and_readonly_worker() -> Result<()> {
+    use super::editor::{Settings, run_script};
+    let backend = oracle_from_env("VOAD_TEST_ORACLE", false).await?;
+    let (tx, cancel) = tokio::sync::watch::channel(false);
+    let mut received = 0;
+    let outcome = backend
+        .execute_editor(
+            "SELECT LEVEL AS N FROM DUAL CONNECT BY LEVEL <= 900",
+            &Settings::default(),
+            cancel,
+            &mut |page| {
+                received += page.rows.len();
+                tx.send_replace(true);
+            },
+        )
+        .await?;
+    assert!(outcome.cancelled && received > 0 && received < 900);
+
+    let (_tx, cancel) = tokio::sync::watch::channel(false);
+    let (script,cancelled)=run_script(&backend,
+        "DEFINE X=5\nPROMPT XE script\nSELECT &X AS X FROM DUAL;\nWHENEVER SQLERROR EXIT ROLLBACK\nSELECT NO_SUCH_COLUMN FROM DUAL;\nSELECT 99 FROM DUAL;",
+        &Settings::default(),cancel).await;
+    assert!(!cancelled);
+    assert_eq!(script.error_count, 1);
+    assert_eq!(script.statements.len(), 2);
+    assert_eq!(script.statements[0].rows[0][0], json!(5));
+    assert!(script.script_output.contains("XE script"));
+    let limited = oracle_from_env("VOAD_TEST_LIMITED", true).await?;
+    let (_tx, cancel) = tokio::sync::watch::channel(false);
+    let flags = Settings {
+        worker_schema: Some("VOAD_LIMITED".into()),
+        ..Settings::default()
+    };
+    let mut rows = Vec::new();
+    limited
+        .execute_editor(
+            "SELECT USER FROM DUAL",
+            &flags,
+            cancel.clone(),
+            &mut |page| rows.extend(page.rows),
+        )
+        .await?;
+    assert_eq!(rows[0][0], "VOAD_LIMITED");
+    assert!(
+        limited
+            .execute_editor(
+                "UPDATE VOAD_RELEASE_TEST SET NAME='forbidden'",
+                &flags,
+                cancel,
+                &mut |_| {}
+            )
+            .await
+            .is_err()
+    );
+    Ok(())
+}

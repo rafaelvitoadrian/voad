@@ -5,7 +5,7 @@
 ---
 
 ## 1. Project Identity & User Preferences
-- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, release `v1.3.1`)
+- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, release `v1.4.0`)
 - **Goal**: 100% feature & visual parity with **Toad for Oracle 2020 R2 (14.0.75.662 x64)** in **100% Pure Native Rust Desktop** (`eframe` / `egui` / `glow`).
 - **User Rights**: User explicitly stated they have full rights & authorization to replicate Toad including its visual theme and icon assets.
 - **Hard Architecture Requirements**:
@@ -99,3 +99,7 @@
 The opt-in `oracle_release_smoke` test uses a development PDB. Give the test owner `CREATE SESSION`, `CREATE TABLE`, `CREATE PROCEDURE`, `SELECT_CATALOG_ROLE`, `AUDIT_VIEWER`, `ALTER SYSTEM`, and execute permission on `SYS.DBMS_MONITOR`. Create `VOAD_RELEASE_TEST(ID NUMBER, SEQ NUMBER, NAME VARCHAR2(100), DETAILS CLOB, PRIMARY KEY(ID, SEQ))` in the owner's schema. Insert a row with `ID=1`, `SEQ=1`, and a 2,000-character CLOB. A second user with only `CREATE SESSION` exercises the limited-access path.
 
 Set `VOAD_TEST_ORACLE_HOST`, `VOAD_TEST_ORACLE_PORT`, `VOAD_TEST_ORACLE_SERVICE`, `VOAD_TEST_ORACLE_USER`, `VOAD_TEST_ORACLE_PASSWORD`, `VOAD_TEST_LIMITED_USER`, and `VOAD_TEST_LIMITED_PASSWORD` for the disposable PDB, then run `cargo test oracle_ -- --ignored --test-threads=1 --nocapture`. Run the two tests sequentially because they use the same fixture table.
+
+## 7. Voad v1.4.0
+
+The Editor streams Oracle cursor batches to a virtualized native grid. The Query Viewer tracks statement and script jobs, and Cancel Query interrupts the active TTC operation while retaining the Oracle session. Read-only queries can run on independent Oracle sessions. Code Insight uses a separate catalog connection, understands aliases, and inserts suggestions at the caret. See [Editor workflows and tests](docs/editor.md).

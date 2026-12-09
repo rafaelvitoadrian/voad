@@ -1,5 +1,7 @@
 mod editor;
 mod editor_tools;
+mod editor_grid;
+mod query_jobs;
 mod schema_browser;
 mod session_browser;
 mod tablespaces;
@@ -134,6 +136,7 @@ enum EditorBottomTab {
     AutoTrace,
     DbmsOutput,
     CodeAnalysis,
+    QueryViewer,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -142,9 +145,21 @@ enum EditorLeftTab {
     Snippets,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+enum DocumentKind { #[default] Sql, PlSql, Text, Hex }
+
+impl DocumentKind {
+    fn label(self)->&'static str {
+        match self {Self::Sql=>"SQL",Self::PlSql=>"PL/SQL",Self::Text=>"Text",Self::Hex=>"Hex"}
+    }
+
+    fn executable(self)->bool { matches!(self,Self::Sql|Self::PlSql) }
+}
+
 struct EditorTab {
     id: usize,
     tools: EditorControls,
+    kind: DocumentKind,
     title: String,
     sql: String,
     bottom_tab: EditorBottomTab,
@@ -159,7 +174,8 @@ impl EditorTab {
     fn new(id: usize, title: String, sql: String) -> Self {
         Self {
             id,
-            tools: EditorControls::default(),
+            kind: DocumentKind::Sql,
+            tools: EditorControls {saved_sql:sql.clone(), ..EditorControls::default()},
             title,
             sql,
             bottom_tab: EditorBottomTab::DataGrid,
@@ -183,12 +199,36 @@ struct EditorControls {
     goto: Option<String>,
     save_name: Option<String>,
     fullscreen: bool,
-    completion: Option<(std::ops::Range<usize>, Vec<String>)>,
+    fullscreen_grid: bool,
+    completion: Option<editor_tools::Completion>,
+    completion_token: usize,
+    completion_loading: bool,
     describe: Option<ObjectDetailResponse>,
     describe_tab: String,
     long_value: Option<String>,
     export_file: Option<(String, String)>,
     insert_target: String,
+    grid_more: bool,
+    grid_row: usize,
+    grid_col: usize,
+    grid_filter: String,
+    grid_focus: bool,
+    grid_draft: Option<editor_grid::Draft>,
+    grid_sql: Option<String>,
+    grid_reload: Option<String>,
+    caret_anchor: Option<egui::Pos2>,
+    completion_due: Option<Instant>,
+    navigator_open: bool,
+    script_tab: usize,
+    saved_sql: String,
+    file_path: Option<String>,
+    file_dialog: Option<(bool,String)>,
+    grid_order: Option<(usize, bool)>,
+    grid_jump: Option<usize>,
+    dbms_output_enabled: bool,
+    trace_enabled: bool,
+    bind_dialog: Option<(String, Vec<editor_tools::BindInput>)>,
+    script_prompt: Option<(String, std::collections::BTreeMap<String,String>)>,
 }
 
 struct RowEdit {
@@ -265,14 +305,15 @@ enum AsyncMsg {
 enum WorkspaceMsg {
     SchemasLoaded(Vec<String>),
     StatementDone(usize, Result<QueryResult, String>),
-    ScriptDone(usize, Result<ScriptExecutionResult, String>),
+    QueryJob(u64, query_jobs::Event),
     ExplainDone(usize, Result<ExplainPlanResult, String>),
     TxMessage(String),
     EditorCompletion(
         usize,
         String,
         std::ops::Range<usize>,
-        Result<Vec<String>, String>,
+        usize,
+        Result<Vec<crate::db::editor::Suggestion>, String>,
     ),
     EditorDescribe(usize, Result<ObjectDetailResponse, String>),
     ObjectsLoaded(usize, Result<Vec<SchemaObjectSummary>, String>),
@@ -300,6 +341,7 @@ struct ConnectionWorkspace {
     grid_sorts: HashMap<String, (usize, bool)>,
     schemas: Vec<String>,
     editor_tabs: Vec<EditorTab>,
+    query_viewer: query_jobs::Viewer,
     active_editor_idx: usize,
     editor_left_tab: EditorLeftTab,
     snippet_filter: String,
@@ -423,6 +465,7 @@ impl ConnectionWorkspace {
             grid_sorts: HashMap::new(),
             schemas: vec![schema.into()],
             editor_tabs: Vec::new(),
+            query_viewer: query_jobs::Viewer::default(),
             active_editor_idx: 0,
             editor_left_tab: EditorLeftTab::Navigator,
             snippet_filter: String::new(),
@@ -570,6 +613,7 @@ impl ConnectionWorkspace {
             .get(self.active_editor_idx)
             .map(|tab| tab.id);
         if let WindowId::Editor(id) = window {
+            self.query_viewer.cancel_editor(id);
             self.editor_tabs.retain(|tab| tab.id != id);
             self.active_editor_idx = self
                 .editor_tabs
@@ -805,25 +849,11 @@ impl VoadApp {
                     }
                 }
             }
-            WorkspaceMsg::ScriptDone(idx, res) => {
-                if let Some(tab) = workspace.editor_tabs.iter_mut().find(|tab| tab.id == idx) {
-                    let ts = chrono::Local::now().format("%H:%M:%S");
-                    match res {
-                        Ok(sr) => {
-                            tab.messages.push(format!(
-                                "[{ts}] Script finished: {} statements, {} errors ({} ms)",
-                                sr.statements.len(),
-                                sr.error_count,
-                                sr.total_elapsed_ms
-                            ));
-                            tab.last_script = Some(sr);
-                            tab.bottom_tab = EditorBottomTab::ScriptOutput;
-                        }
-                        Err(e) => {
-                            tab.messages.push(format!("[{ts}] Script ERROR: {e}"));
-                            tab.bottom_tab = EditorBottomTab::Messages;
-                        }
-                    }
+            WorkspaceMsg::QueryJob(id, event) => {
+                let editor = workspace.editor_tabs.get(workspace.active_editor_idx).map(|tab|tab.id);
+                let reload=workspace.query_viewer.receive(&mut workspace.editor_tabs,&mut workspace.status_text,id,event,editor);
+                if active && let Some(sql)=reload {
+                    self.launch_editor_job(ctx,sql,vec![],false,Default::default());
                 }
             }
             WorkspaceMsg::ExplainDone(idx, res) => {
@@ -846,18 +876,13 @@ impl VoadApp {
                     }
                 }
             }
-            WorkspaceMsg::EditorCompletion(id, revision, range, result) => {
-                if let Some(tab) = workspace
-                    .editor_tabs
-                    .iter_mut()
-                    .find(|tab| tab.id == id && tab.sql == revision)
-                {
-                    match result {
-                        Ok(items) => tab.tools.completion = Some((range, items)),
-                        Err(error) => {
-                            workspace.status_text = format!("Autocomplete error: {error}")
-                        }
-                    }
+            WorkspaceMsg::EditorCompletion(id, revision, range, token, result) => {
+                if let Some(tab)=workspace.editor_tabs.iter_mut().find(|tab|tab.id==id && tab.tools.completion_token==token) {
+                    tab.tools.completion_loading=false;
+                    if tab.sql==revision {match result {
+                        Ok(entries)=>tab.tools.completion=Some(editor_tools::Completion {range,entries,selected:0}),
+                        Err(error)=>workspace.status_text=format!("Code Insight: {error}"),
+                    }}
                 }
             }
             WorkspaceMsg::EditorDescribe(id, result) => {
@@ -1070,108 +1095,31 @@ impl VoadApp {
     }
 
     fn run_statement(&mut self, ctx: &egui::Context) {
-        let Some(sid) = self.active_session_id.clone() else {
-            self.workspace.status_text = "No active connection. Click New Connection first.".into();
-            self.show_login_modal = true;
-            return;
-        };
-        let Some(tab) = self
-            .workspace
-            .editor_tabs
-            .get(self.workspace.active_editor_idx)
-        else {
-            return;
-        };
-        let idx = tab.id;
-        let cursor = editor_tools::cursor_range(ctx, self.editor_id());
-        let sql = editor_tools::statement_at_cursor(&tab.sql, cursor);
-        if sql_engine::strip_leading_comments(&sql).is_empty() {
-            self.workspace.status_text = "Enter a SQL statement first.".into();
+        let Some(tab)=self.workspace.editor_tabs.get(self.workspace.active_editor_idx) else {return;};
+        if !tab.kind.executable(){return;}
+        let sql=editor_tools::statement_at_cursor(&tab.sql,editor_tools::cursor_range(ctx,self.editor_id()));
+        if sql_engine::strip_leading_comments(&sql).trim().is_empty() {
+            self.workspace.status_text="Enter a SQL statement first.".into();
             return;
         }
-        let max_rows = self.options.fetch_limit.max(100);
-        self.workspace.busy = true;
-        self.workspace.status_text = "Executing SQL statement...".into();
-        let sessions = self.sessions.clone();
-        let store = self.store.clone();
-        let tx = self.tx.clone();
-        let ctx = ctx.clone();
-        self.rt.spawn(async move {
-            let res = match sessions.get(&sid).await {
-                Ok(live) => {
-                    let info = live.info.read().await.clone();
-                    let r = live.backend.execute_statement(&sql, max_rows).await;
-                    if let Ok(ref qr) = r {
-                        let _ = store.add_sql_recall(
-                            &sql,
-                            &format!("{}@{}", info.user, info.database),
-                            qr.elapsed_ms,
-                            "OK",
-                            None,
-                        );
-                    }
-                    r.map_err(|e| e.to_string())
-                }
-                Err(e) => Err(e.to_string()),
-            };
-            let _ = tx.send(AsyncMsg::Workspace(
-                sid,
-                WorkspaceMsg::StatementDone(idx, res),
-            ));
-            ctx.request_repaint();
-        });
+        let bindings=editor_tools::bind_inputs(&sql);
+        if bindings.is_empty() {self.launch_editor_job(ctx,sql,vec![],false,Default::default());}
+        else {self.workspace.editor_tabs[self.workspace.active_editor_idx].tools.bind_dialog=Some((sql,bindings));}
     }
 
     fn run_script(&mut self, ctx: &egui::Context) {
-        let Some(sid) = self.active_session_id.clone() else {
-            self.show_login_modal = true;
-            return;
-        };
-        let Some(tab) = self
-            .workspace
-            .editor_tabs
-            .get(self.workspace.active_editor_idx)
-        else {
-            return;
-        };
-        let idx = tab.id;
-        let script = tab.sql.clone();
-        if sql_engine::strip_leading_comments(&script).is_empty() {
-            self.workspace.status_text = "Enter a SQL script first.".into();
+        let Some(tab)=self.workspace.editor_tabs.get(self.workspace.active_editor_idx) else {return;};
+        if !tab.kind.executable(){return;}
+        let sql=tab.sql.clone();
+        if sql_engine::strip_leading_comments(&sql).trim().is_empty() {
+            self.workspace.status_text="Enter a SQL script first.".into();
             return;
         }
-        let max_rows = self.options.fetch_limit.max(100);
-        self.workspace.busy = true;
-        let sessions = self.sessions.clone();
-        let tx = self.tx.clone();
-        let store = self.store.clone();
-        let ctx = ctx.clone();
-        self.rt.spawn(async move {
-            let res = match sessions.get(&sid).await {
-                Ok(live) => {
-                    let result = live.backend.execute_script(&script, max_rows).await;
-                    if let Ok(report) = &result {
-                        let info = live.info.read().await;
-                        let status = if report.error_count == 0 {
-                            "OK"
-                        } else {
-                            "ERROR"
-                        };
-                        let _ = store.add_sql_recall(
-                            &script,
-                            &format!("{}@{}", info.user, info.database),
-                            report.total_elapsed_ms,
-                            status,
-                            None,
-                        );
-                    }
-                    result.map_err(|error| error.to_string())
-                }
-                Err(e) => Err(e.to_string()),
-            };
-            let _ = tx.send(AsyncMsg::Workspace(sid, WorkspaceMsg::ScriptDone(idx, res)));
-            ctx.request_repaint();
-        });
+        let names=crate::db::editor::substitution_names(&sql);
+        if names.is_empty(){self.launch_editor_job(ctx,sql,vec![],true,Default::default());}
+        else {self.workspace.editor_tabs[self.workspace.active_editor_idx].tools.script_prompt=Some(
+            (sql,names.into_iter().map(|name|(name,String::new())).collect())
+        );}
     }
 
     fn run_explain(&mut self, ctx: &egui::Context) {
@@ -1460,6 +1408,8 @@ impl VoadApp {
                 });
 
                 ui.menu_button("Editor", |ui| {
+                    ui.checkbox(&mut self.workspace.query_viewer.threaded,"Execute read queries in threads");
+
                     if ui.button("Execute Statement (F9)").clicked() {
                         self.run_statement(ctx);
                         ui.close();

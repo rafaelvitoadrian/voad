@@ -1,0 +1,38 @@
+# Editor
+
+Open **Database → Editor**. The Editor uses the native egui layout and Toad Classic icon assets. The connection bar switches workspaces. Each Editor document has its own text, results, selection, and pending job. The divider above the result tabs resizes the statement pane.
+
+| Action | Workflow |
+| --- | --- |
+| F9 | Execute the selected text or the statement at the caret. Type the bind values if the Variables dialog opens. |
+| Ctrl+Enter or Shift+F9 | Execute SQL at the caret, including selected or embedded SQL in a PL/SQL block. |
+| F5 | Run a script in sequence. Script Output shows output, source-line errors, per-statement grids and variables. |
+| Ctrl+E | Generate an Oracle Explain Plan. |
+| Ctrl+T or Ctrl+Space | Open Code Insight at the caret. It also opens after a 1.5-second typing pause. Use the arrow keys, Enter or Tab to insert, and Escape to close. |
+| F4 / F8 | Describe the object at the caret / open SQL Recall. |
+| F2 / Shift+F2 | Toggle the full statement pane / full result pane. |
+| Ctrl+S / Ctrl+Shift+S | Save a file / save Named SQL. |
+| Ctrl+N | Open another SQL Editor document. Use the adjacent type menu for PL/SQL, Text and Hex. |
+
+## Fetch and cancellation
+
+F9 starts a forward-only Oracle cursor. The grid appends batches until Oracle reports the end of the cursor. Rows become available as they arrive. The grid exposes the first-result time and the number fetched, and Query Viewer records the elapsed job time. Use the grid navigators, header sort, filter, resizable columns, horizontal scrollbar, and double-click viewer. The export menu provides CSV, JSON and INSERT output. Run `EDIT table` to open a single Oracle table with its ROWID and enable insert, update and delete. Review edits in the Post/Revert dialog.
+
+Open **Query Viewer** to see the status, database, start and stop times, duration, SQL, errors, and processed rows. **Cancel Query** sends an Oracle interrupt. During an in-flight call, **Cancel pending** persists until Oracle responds. Already fetched rows remain visible. Use **Editor → Execute read queries in threads** for separate read-only Oracle sessions. DML and scripts use the workspace connection, and each background read has its own Oracle snapshot. Metadata completion uses another session so browsing schema suggestions can continue while a query runs.
+
+**Trace** can gather session statistics from Oracle dynamic performance views when accessible. Enable **DBMS Output** before executing PL/SQL to retrieve the session buffer after the statement. Script controls include `@file`, `DEFINE`, `UNDEFINE`, `ACCEPT`, `PROMPT`, `SET ECHO`, `SET SERVEROUTPUT`, `SET AUTOCOMMIT`, `WHENEVER SQLERROR`, and `SPOOL`.
+
+## Verification
+
+```shell
+cargo test
+cargo clippy --all-targets
+cargo check --target x86_64-pc-windows-gnu
+cargo test oracle_ -- --ignored --test-threads=1 --nocapture
+```
+
+Set the Oracle XE fixture variables from MEMORY.md before the last command. The Editor tests cover results across multiple Oracle fetches and network packets, CLOB text, typed binds, catalog completion, actual Oracle cancellation with transaction preservation, cancellation between batches, DBMS output, script errors and read-only worker sessions.
+
+## Toad parity gaps
+
+Interactive PL/SQL step debugging, Profiling, TKPROF integration, external RMAN, external TSR/SQL*Plus and the remaining SQL*Plus commands are still gaps. The autocompletion catalog handles Oracle objects, schemas, columns, package members and common relation aliases. Toad's entire SQL parser and custom Code Insight mappings require further work.

@@ -1,0 +1,609 @@
+use super::*;
+use crate::db::editor::{Outcome, Page, Settings};
+use chrono::{DateTime, Local};
+use tokio::sync::watch;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Status {
+    Queued,
+    Running,
+    Fetching,
+    CancelPending,
+    Finished,
+    Cancelled,
+    Error,
+}
+
+impl Status {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Queued => "Queued",
+            Self::Running => "Running",
+            Self::Fetching => "Fetching",
+            Self::CancelPending => "Cancel pending",
+            Self::Finished => "Finished",
+            Self::Cancelled => "Cancelled",
+            Self::Error => "Error",
+        }
+    }
+    fn active(self) -> bool {
+        matches!(
+            self,
+            Self::Queued | Self::Running | Self::Fetching | Self::CancelPending
+        )
+    }
+}
+
+pub(super) struct Job {
+    id: u64,
+    editor: usize,
+    database: String,
+    sql: String,
+    kind: &'static str,
+    status: Status,
+    started: DateTime<Local>,
+    stopped: Option<DateTime<Local>>,
+    clock: Instant,
+    elapsed_ms: u64,
+    rows: u64,
+    error: String,
+    cancel: watch::Sender<bool>,
+    editable_table: Option<String>,
+}
+
+impl Job {
+    fn cancel(&mut self) {
+        if self.status.active() && self.status != Status::CancelPending {
+            self.status = Status::CancelPending;
+            self.cancel.send_replace(true);
+        }
+    }
+    fn elapsed(&self) -> u64 {
+        if self.status.active() {
+            self.clock.elapsed().as_millis() as u64
+        } else {
+            self.elapsed_ms
+        }
+    }
+}
+
+pub(super) enum Event {
+    Running,
+    Page(Page),
+    Done(Result<Outcome, String>),
+    Script(Result<ScriptExecutionResult, String>, bool),
+}
+
+pub(super) struct Viewer {
+    pub(super) threaded: bool,
+    transaction_queue: Arc<tokio::sync::Semaphore>,
+    serial: u64,
+    jobs: Vec<Job>,
+    selected: Option<u64>,
+    errors: bool,
+    filter: String,
+    active_only: bool,
+}
+
+impl Default for Viewer {
+    fn default() -> Self {
+        Self {
+            threaded: false,
+            transaction_queue: Arc::new(tokio::sync::Semaphore::new(1)),
+            serial: 0,
+            jobs: Vec::new(),
+            selected: None,
+            errors: false,
+            filter: String::new(),
+            active_only: false,
+        }
+    }
+}
+
+impl Viewer {
+    pub(super) fn is_running(&self, editor: usize) -> bool {
+        self.jobs
+            .iter()
+            .any(|job| job.editor == editor && job.status.active())
+    }
+
+    pub(super) fn editor_status(&self, editor: usize) -> Option<(&'static str, u64)> {
+        self.jobs
+            .iter()
+            .rev()
+            .find(|j| j.editor == editor && j.status.active())
+            .map(|j| (j.status.label(), j.elapsed()))
+    }
+
+    pub(super) fn cancel_editor(&mut self, editor: usize) {
+        if let Some(job) = self
+            .jobs
+            .iter_mut()
+            .rev()
+            .find(|job| job.editor == editor && job.status.active())
+        {
+            job.cancel();
+        }
+    }
+
+    pub(super) fn receive(
+        &mut self,
+        tabs: &mut [EditorTab],
+        status_text: &mut String,
+        id: u64,
+        event: Event,
+        visible: Option<usize>,
+    ) -> Option<String> {
+        let Some(job) = self
+            .jobs
+            .iter_mut()
+            .find(|job| job.id == id && job.status.active())
+        else {
+            return None;
+        };
+        let tab = tabs.iter_mut().find(|tab| tab.id == job.editor);
+        let mut reload = None;
+        match event {
+            Event::Running => {
+                if job.status == Status::Queued {
+                    job.status = Status::Running;
+                }
+            }
+            Event::Page(page) => {
+                if job.status != Status::CancelPending {
+                    job.status = Status::Fetching;
+                }
+                job.rows += page.rows.len() as u64;
+                if let Some(tab) = tab {
+                    if let Some(query) = &mut tab.last_query {
+                        query.rows.extend(page.rows);
+                        query.rows_affected = job.rows;
+                    } else {
+                        tab.last_query = Some(QueryResult {
+                            columns: page.columns,
+                            rows: page.rows,
+                            rows_affected: job.rows,
+                            elapsed_ms: page.first_ms,
+                            statement_type: "SELECT".into(),
+                            message: String::new(),
+                            dbms_output: vec![],
+                            auto_trace: vec![],
+                            warnings: vec![],
+                            editable_table: job.editable_table.clone(),
+                        });
+                        tab.bottom_tab = EditorBottomTab::DataGrid;
+                    }
+                    tab.tools.grid_more = page.more;
+                }
+            }
+            Event::Done(result) => {
+                job.stopped = Some(Local::now());
+                job.elapsed_ms = job.clock.elapsed().as_millis() as u64;
+                let message = match result {
+                    Ok(outcome) => {
+                        job.status = if outcome.cancelled {
+                            Status::Cancelled
+                        } else {
+                            Status::Finished
+                        };
+                        job.rows = job.rows.max(outcome.rows_affected);
+                        if let Some(tab) = tab {
+                            tab.tools.grid_more = false;
+                            if let Some(result) = &mut tab.last_query {
+                                result.message = outcome.message.clone();
+                                result.dbms_output = outcome.dbms_output;
+                                result.auto_trace = outcome.trace;
+                            } else {
+                                tab.bottom_tab = EditorBottomTab::Messages;
+                                tab.last_query = Some(QueryResult {
+                                    columns: vec![],
+                                    rows: vec![],
+                                    rows_affected: outcome.rows_affected,
+                                    elapsed_ms: outcome.elapsed_ms,
+                                    statement_type: job.kind.into(),
+                                    message: outcome.message.clone(),
+                                    dbms_output: outcome.dbms_output,
+                                    auto_trace: outcome.trace,
+                                    warnings: vec![],
+                                    editable_table: None,
+                                });
+                            }
+                            tab.messages.push(outcome.message.clone());
+                            if let Some(sql) = tab.tools.grid_reload.take()
+                                && visible == Some(job.editor)
+                                && !outcome.cancelled
+                            {
+                                reload = Some(sql);
+                            }
+                        }
+                        outcome.message
+                    }
+                    Err(error) => {
+                        job.status = Status::Error;
+                        job.error = error.clone();
+                        if let Some(tab) = tab {
+                            tab.tools.grid_more = false;
+                            tab.tools.grid_reload = None;
+                            tab.messages.push(format!("ERROR: {error}"));
+                            tab.bottom_tab = EditorBottomTab::Messages;
+                        }
+                        error
+                    }
+                };
+                if visible == Some(job.editor) {
+                    *status_text = message;
+                }
+            }
+            Event::Script(result, cancelled) => {
+                job.stopped = Some(Local::now());
+                job.elapsed_ms = job.clock.elapsed().as_millis() as u64;
+                match result {
+                    Ok(report) => {
+                        job.rows = report.statements.iter().map(|row| row.rows_affected).sum();
+                        job.status = if cancelled {
+                            Status::Cancelled
+                        } else if report.error_count == 0 {
+                            Status::Finished
+                        } else {
+                            Status::Error
+                        };
+                        job.error = report
+                            .statements
+                            .iter()
+                            .filter(|s| !s.ok)
+                            .map(|s| s.message.as_str())
+                            .collect::<Vec<_>>()
+                            .join("\n");
+                        if let Some(tab) = tab {
+                            tab.last_script = Some(report);
+                            tab.bottom_tab = EditorBottomTab::ScriptOutput;
+                        }
+                    }
+                    Err(error) => {
+                        job.status = Status::Error;
+                        job.error = error.clone();
+                        if let Some(tab) = tab {
+                            tab.messages.push(error);
+                        }
+                    }
+                }
+                if visible == Some(job.editor) {
+                    *status_text = job.status.label().into();
+                }
+            }
+        }
+        reload
+    }
+
+    pub(super) fn render(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) -> Option<usize> {
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.filter)
+                    .hint_text("SQL contains…")
+                    .desired_width(180.),
+            );
+            ui.checkbox(&mut self.active_only, "Running only");
+            if ui.button("Clear finished").clicked() {
+                self.jobs.retain(|j| j.status.active());
+            }
+        });
+        let needle = self.filter.to_lowercase();
+        let cols = [
+            "Database",
+            "Status",
+            "Start Time",
+            "Stop Time",
+            "Execution Time",
+            "Type",
+            "Rows Processed",
+            "SQL",
+        ];
+        let widths = [185., 106., 100., 100., 93., 59., 90., 320.];
+        egui::ScrollArea::horizontal().show(ui, |ui| {
+            let visible: Vec<_> = self
+                .jobs
+                .iter()
+                .enumerate()
+                .filter(|(_, j)| {
+                    (!self.active_only || j.status.active())
+                        && j.sql.to_lowercase().contains(&needle)
+                })
+                .map(|(i, _)| i)
+                .collect();
+            let mut table = egui_extras::TableBuilder::new(ui)
+                .id_salt("editor_jobs")
+                .resizable(true)
+                .max_scroll_height(100.)
+                .striped(false);
+            for width in widths {
+                table = table.column(egui_extras::Column::initial(width).clip(true));
+            }
+            table
+                .header(21., |mut row| {
+                    for col in cols {
+                        row.col(|ui| {
+                            ui.label(col);
+                        });
+                    }
+                })
+                .body(|body| {
+                    body.rows(20., visible.len(), |mut row| {
+                        let job = &self.jobs[visible[row.index()]];
+                        let values = [
+                            job.database.clone(),
+                            job.status.label().into(),
+                            job.started.format("%H:%M:%S").to_string(),
+                            job.stopped
+                                .map(|t| t.format("%H:%M:%S").to_string())
+                                .unwrap_or_default(),
+                            format!("{} msecs", job.elapsed()),
+                            job.kind.into(),
+                            job.rows.to_string(),
+                            job.sql.lines().next().unwrap_or_default().into(),
+                        ];
+                        for value in values {
+                            row.col(|ui| {
+                                if ui
+                                    .selectable_label(self.selected == Some(job.id), value)
+                                    .clicked()
+                                {
+                                    self.selected = Some(job.id);
+                                }
+                            });
+                        }
+                    })
+                });
+        });
+        if self.jobs.iter().any(|j| j.status.active()) {
+            ctx.request_repaint_after(Duration::from_millis(150));
+        }
+        let Some(job) = self
+            .jobs
+            .iter_mut()
+            .find(|job| Some(job.id) == self.selected)
+        else {
+            return None;
+        };
+        let mut open = None;
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut self.errors, false, "SQL");
+            ui.selectable_value(&mut self.errors, true, "Error");
+            if ui
+                .add_enabled(
+                    job.status.active() && job.status != Status::CancelPending,
+                    egui::Button::new("Cancel Query"),
+                )
+                .clicked()
+            {
+                job.cancel();
+            }
+            if ui.button("Go to Editor").clicked() {
+                open = Some(job.editor);
+            }
+        });
+        egui::ScrollArea::both()
+            .id_salt("query_viewer_detail")
+            .show(ui, |ui| {
+                ui.monospace(if self.errors { &job.error } else { &job.sql });
+            });
+        open
+    }
+}
+
+impl VoadApp {
+    pub(super) fn launch_editor_job(
+        &mut self,
+        ctx: &egui::Context,
+        sql: String,
+        bindings: Vec<oracle_rs::Value>,
+        script: bool,
+        substitutions: std::collections::BTreeMap<String, String>,
+    ) {
+        let Some(sid) = self.active_session_id.clone() else {
+            self.show_login_modal = true;
+            return;
+        };
+        let label = self
+            .active_session()
+            .map(|s| s.alias.clone())
+            .unwrap_or_default();
+        let (statement, editable_table) = if script {
+            (sql.clone(), None)
+        } else {
+            editor_grid::editable_sql(&sql, &self.workspace.editor_schema)
+        };
+        let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
+        let editor = tab.id;
+        let viewer = &mut self.workspace.query_viewer;
+        if viewer.is_running(editor) {
+            return;
+        }
+        let (sender, mut cancel) = watch::channel(false);
+        viewer.serial += 1;
+        let id = viewer.serial;
+        if viewer.jobs.len() >= 200
+            && let Some(index) = viewer.jobs.iter().position(|j| !j.status.active())
+        {
+            viewer.jobs.remove(index);
+        }
+        let kind = if script {
+            "Script"
+        } else {
+            match sql_engine::strip_leading_comments(&sql)
+                .split_whitespace()
+                .next()
+                .unwrap_or("")
+                .to_uppercase()
+                .as_str()
+            {
+                "SELECT" | "WITH" => "Select",
+                "BEGIN" | "DECLARE" => "PL/SQL",
+                "CREATE" | "ALTER" | "DROP" => "DDL",
+                _ => "Statement",
+            }
+        };
+        viewer.jobs.push(Job {
+            id,
+            editor,
+            database: label.clone(),
+            sql: sql.clone(),
+            kind,
+            status: Status::Queued,
+            started: Local::now(),
+            stopped: None,
+            clock: Instant::now(),
+            elapsed_ms: 0,
+            rows: 0,
+            error: String::new(),
+            cancel: sender,
+            editable_table: editable_table.clone(),
+        });
+        tab.tools.grid_sql = if editable_table.is_some() {
+            Some(sql.clone())
+        } else {
+            None
+        };
+        viewer.selected = Some(id);
+        tab.last_query = None;
+        tab.tools.grid_more = false;
+        tab.tools.grid_row = 0;
+        tab.tools.grid_order = None;
+        if script {
+            tab.bottom_tab = EditorBottomTab::ScriptOutput;
+            tab.last_script = None;
+        }
+        self.workspace.status_text = "Statement processing…".into();
+        let schema = self.workspace.editor_schema.clone();
+        let independent = viewer.threaded
+            && !script
+            && editable_table.is_none()
+            && kind == "Select"
+            && !statement.to_ascii_uppercase().contains("FOR UPDATE");
+        let queue = viewer.transaction_queue.clone();
+        let settings = Settings {
+            worker_schema: independent.then_some(schema),
+            bindings,
+            dbms_output: tab.tools.dbms_output_enabled,
+            auto_trace: tab.tools.trace_enabled,
+            auto_commit: self.options.auto_commit,
+            substitutions,
+            script_path: tab.tools.file_path.as_deref().map(std::path::PathBuf::from),
+        };
+        let (sessions, tx, store, ctx) = (
+            self.sessions.clone(),
+            self.tx.clone(),
+            self.store.clone(),
+            ctx.clone(),
+        );
+        self.rt.spawn(async move {
+            let send=|event| {
+                let _=tx.send(AsyncMsg::Workspace(sid.clone(),WorkspaceMsg::QueryJob(id,event)));
+                ctx.request_repaint();
+            };
+            let _permit=if independent {None}else {
+                tokio::select! {
+                    permit=queue.acquire_owned()=>permit.ok(),
+                    cancelled=async {cancel.wait_for(|flag|*flag).await.is_ok()}=>{
+                        if cancelled {send(Event::Done(Ok(Outcome::cancelled())));}
+                        return;
+                    }
+                }
+            };
+            if *cancel.borrow() {send(Event::Done(Ok(Outcome::cancelled())));return;}
+            send(Event::Running);
+            let start=Instant::now();
+            let (event,success)=match sessions.get(&sid).await {
+                Ok(live) if script => {
+                    let (report,cancelled)=crate::db::editor::run_script(live.backend.as_ref(),&sql,&settings,cancel).await;
+                    let success=!cancelled && report.error_count==0;
+                    (Event::Script(Ok(report),cancelled),success)
+                }
+                Ok(live)=> {
+                    let result=live.backend.execute_editor(&statement,&settings,cancel,&mut |page|send(Event::Page(page))).await;
+                    let success=result.as_ref().is_ok_and(|r|!r.cancelled);
+                    (Event::Done(result.map_err(|e|e.to_string())),success)
+                }
+                Err(error)=>(Event::Done(Err(error.to_string())),false),
+            };
+            if success {let _=store.add_sql_recall(&sql,&label,start.elapsed().as_millis() as u64,"OK",None);}
+            tracing::info!(target:"voad::editor",job=id,kind,success,elapsed_ms=start.elapsed().as_millis() as u64,"Editor execution ended");
+            send(event);
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn tracks_batches_cancel_and_rejects_late_or_unknown_operations() {
+        let mut viewer = Viewer::default();
+        let (cancel, watch) = watch::channel(false);
+        viewer.jobs.push(Job {
+            id: 7,
+            editor: 1,
+            database: "XE".into(),
+            sql: "SELECT".into(),
+            kind: "Select",
+            status: Status::Queued,
+            started: Local::now(),
+            stopped: None,
+            clock: Instant::now(),
+            elapsed_ms: 0,
+            rows: 0,
+            error: String::new(),
+            cancel,
+            editable_table: None,
+        });
+        let mut tabs = vec![EditorTab::new(1, "Editor 1".into(), String::new())];
+        let mut status = String::new();
+        viewer.receive(&mut tabs, &mut status, 8, Event::Running, Some(1));
+        assert_eq!(viewer.jobs[0].status, Status::Queued);
+        viewer.receive(&mut tabs, &mut status, 7, Event::Running, Some(1));
+        viewer.receive(
+            &mut tabs,
+            &mut status,
+            7,
+            Event::Page(Page {
+                columns: vec![crate::models::ColumnMeta {
+                    name: "N".into(),
+                    data_type: "NUMBER".into(),
+                    nullable: false,
+                }],
+                rows: vec![vec![json!(1)]],
+                first_ms: 1,
+                more: true,
+            }),
+            Some(1),
+        );
+        viewer.cancel_editor(1);
+        assert!(*watch.borrow());
+        assert_eq!(viewer.jobs[0].status, Status::CancelPending);
+        viewer.receive(
+            &mut tabs,
+            &mut status,
+            7,
+            Event::Done(Ok(Outcome::cancelled())),
+            Some(1),
+        );
+        viewer.receive(
+            &mut tabs,
+            &mut status,
+            7,
+            Event::Page(Page {
+                columns: vec![],
+                rows: vec![vec![json!(2)]],
+                first_ms: 1,
+                more: false,
+            }),
+            Some(1),
+        );
+        assert_eq!(viewer.jobs[0].status, Status::Cancelled);
+        assert_eq!(
+            tabs[0].last_query.as_ref().unwrap().rows,
+            vec![vec![json!(1)]]
+        );
+    }
+}

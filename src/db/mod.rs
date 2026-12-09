@@ -1,3 +1,4 @@
+pub mod editor;
 pub mod oracle_thin;
 pub mod sandbox;
 pub mod session_browser;
@@ -20,6 +21,40 @@ use uuid::Uuid;
 #[async_trait]
 pub trait OracleBackend: Send + Sync {
     async fn execute_statement(&self, sql: &str, max_rows: usize) -> Result<QueryResult>;
+    async fn execute_editor(&self, sql: &str, settings: &editor::Settings, cancel: editor::Cancel,
+        emit: editor::Emit<'_>) -> Result<editor::Outcome> {
+        if *cancel.borrow() { return Ok(editor::Outcome::cancelled()); }
+        if !settings.bindings.is_empty() { return Err(anyhow!("Bind values require a live Oracle connection")); }
+        let result=self.execute_statement(sql, usize::MAX).await?;
+        for (index, page) in result.rows.chunks(500).enumerate() {
+            if *cancel.borrow() { return Ok(editor::Outcome::cancelled()); }
+            emit(editor::Page { columns: if index==0 { result.columns.clone() } else { vec![] },
+                rows:page.to_vec(), first_ms:result.elapsed_ms, more:(index+1)*500<result.rows.len() });
+        }
+        if result.rows.is_empty() && !result.columns.is_empty() {
+            emit(editor::Page { columns:result.columns, rows:vec![], first_ms:result.elapsed_ms, more:false });
+        }
+        Ok(editor::Outcome { rows_affected:result.rows_affected, elapsed_ms:result.elapsed_ms,
+            message:result.message, dbms_output:result.dbms_output, trace:result.auto_trace, cancelled:false })
+    }
+    async fn editor_suggestions(&self, owner:&str, prefix:&str, scope:&editor::Scope) -> Result<Vec<editor::Suggestion>> {
+        use editor::{Scope,Suggestion,SuggestionKind};
+        if let Scope::Columns {owner,table}=scope {
+            let detail=self.get_object_detail(owner,"TABLE",table).await?;
+            let columns=detail.tabs.iter().find(|tab|tab.tab_id.eq_ignore_ascii_case("columns"))
+                .into_iter().flat_map(|tab|&tab.rows);
+            return Ok(columns.filter_map(|row|row.first()?.as_str()).filter(|name|name.starts_with(prefix))
+                .map(|name|Suggestion{name:name.into(),kind:SuggestionKind::Column,detail:table.clone()}).collect());
+        }
+        let schema=match scope {Scope::Qualified {name,owner:None}=>name.as_str(),_=>owner};
+        let mut result=Vec::new();
+        for object_type in ["TABLE","VIEW","SYNONYM","PACKAGE"] {
+            let objects=self.list_objects(schema,object_type,Some(prefix)).await?;
+            result.extend(objects.into_iter().filter(|item|item.name.starts_with(prefix))
+                .map(|item|Suggestion{name:item.name,kind:SuggestionKind::from_catalog(object_type),detail:item.owner}));
+        }
+        Ok(result)
+    }
     async fn execute_script(&self, script: &str, max_rows: usize) -> Result<ScriptExecutionResult>;
     async fn explain_plan(&self, sql: &str) -> Result<ExplainPlanResult>;
     async fn commit(&self) -> Result<String>;

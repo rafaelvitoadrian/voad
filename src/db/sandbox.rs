@@ -960,6 +960,7 @@ impl OracleBackend for OracleSandbox {
             }
         }
         Ok(ScriptExecutionResult {
+            environment:Default::default(),
             statements: results,
             script_output: out_text,
             dbms_output: dbms_all,

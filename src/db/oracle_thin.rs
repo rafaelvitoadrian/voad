@@ -1,3 +1,4 @@
+mod editor;
 mod session_browser;
 
 use crate::db::OracleBackend;
@@ -60,6 +61,7 @@ impl OracleConnectParams {
 pub struct OracleThinBackend {
     params: OracleConnectParams,
     conn: Mutex<Connection>,
+    editor_catalog: Mutex<Option<Connection>>,
     pub server_version: String,
     pub instance_name: String,
     #[allow(dead_code)]
@@ -227,6 +229,7 @@ impl OracleThinBackend {
         Ok(Self {
             params,
             conn: Mutex::new(conn),
+            editor_catalog: Mutex::new(None),
             server_version,
             instance_name,
             user: user.to_uppercase(),
@@ -345,6 +348,13 @@ impl OracleThinBackend {
 
 #[async_trait]
 impl OracleBackend for OracleThinBackend {
+    async fn execute_editor(&self, sql: &str, settings: &crate::db::editor::Settings,
+        cancel: crate::db::editor::Cancel, emit: crate::db::editor::Emit<'_>) -> Result<crate::db::editor::Outcome> {
+        self.run_editor(sql, settings, cancel, emit).await
+    }
+    async fn editor_suggestions(&self, owner:&str,prefix:&str,scope:&crate::db::editor::Scope) -> Result<Vec<crate::db::editor::Suggestion>> {
+        self.lookup_editor_catalog(owner,prefix,scope).await
+    }
     async fn execute_statement(&self, sql: &str, max_rows: usize) -> Result<QueryResult> {
         let trimmed = sql.trim();
         let trimmed = trimmed.strip_suffix("\n/").unwrap_or(trimmed).trim_end();
@@ -471,6 +481,7 @@ impl OracleBackend for OracleThinBackend {
             }
         }
         Ok(ScriptExecutionResult {
+            environment:Default::default(),
             statements: results,
             script_output: out_text,
             dbms_output: Vec::new(),

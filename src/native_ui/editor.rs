@@ -11,75 +11,67 @@ impl VoadApp {
     }
 
     fn editor_completion(&mut self, ctx: &egui::Context) {
-        let idx = self.workspace.active_editor_idx;
-        let tab = &self.workspace.editor_tabs[idx];
-        let id = tab.id;
+        use crate::db::editor::{Scope, Suggestion, SuggestionKind};
+        let index = self.workspace.active_editor_idx;
+        let editor_id = self.editor_id();
+        let schema = self.workspace.editor_schema.clone();
+        let tab = &mut self.workspace.editor_tabs[index];
         let sql = tab.sql.clone();
-        let cursor = editor_tools::cursor_range(ctx, self.editor_id())
-            .map_or(sql.chars().count(), |r| r.end);
-        let range = editor_tools::word_range(&sql, cursor, false);
-        let prefix = sql[editor_tools::char_to_byte(&sql, range.start)
-            ..editor_tools::char_to_byte(&sql, cursor)]
-            .to_uppercase();
-        let keywords: Vec<_> = sql_engine::ORACLE_KEYWORDS
-            .iter()
-            .filter(|word| word.starts_with(&prefix))
-            .map(|word| (*word).to_string())
-            .collect();
-        let Some(sid) = self.active_session_id.clone() else {
-            self.workspace.editor_tabs[idx].tools.completion = Some((range, keywords));
+        let caret =
+            editor_tools::cursor_range(ctx, editor_id).map_or(sql.chars().count(), |r| r.end);
+        let Some((range, prefix, scope)) = editor_tools::completion_request(&sql, caret, &schema)
+        else {
             return;
         };
-        let schema = self.workspace.editor_schema.clone();
-        let sessions = self.sessions.clone();
-        let tx = self.tx.clone();
-        let ctx = ctx.clone();
+        let mut entries = if scope == Scope::Any {
+            sql_engine::ORACLE_KEYWORDS
+                .iter()
+                .filter(|name| name.starts_with(&prefix))
+                .map(|name| Suggestion {
+                    name: (*name).into(),
+                    kind: SuggestionKind::Keyword,
+                    detail: "SQL".into(),
+                })
+                .collect::<Vec<_>>()
+        } else {
+            Vec::new()
+        };
+        tab.tools.completion_due = None;
+        tab.tools.completion_token += 1;
+        let token = tab.tools.completion_token;
+        let Some(sid) = self.active_session_id.clone() else {
+            tab.tools.completion = Some(editor_tools::Completion {
+                range,
+                entries,
+                selected: 0,
+            });
+            return;
+        };
+        tab.tools.completion_loading = true;
+        tab.tools.completion = Some(editor_tools::Completion {
+            range: range.clone(),
+            entries: entries.clone(),
+            selected: 0,
+        });
+        let id = tab.id;
+        let (sessions, tx, ctx) = (self.sessions.clone(), self.tx.clone(), ctx.clone());
         self.rt.spawn(async move {
-            let mut matches = keywords;
-            if let Ok(live) = sessions.get(&sid).await {
-                for object_type in [
-                    "TABLE",
-                    "VIEW",
-                    "MATERIALIZED VIEW",
-                    "SYNONYM",
-                    "SEQUENCE",
-                    "PACKAGE",
-                    "FUNCTION",
-                    "PROCEDURE",
-                    "TYPE",
-                ] {
-                    match live
-                        .backend
-                        .list_objects(&schema, object_type, Some(&prefix))
-                        .await
-                    {
-                        Ok(items) => matches.extend(
-                            items
-                                .into_iter()
-                                .map(|object| object.name)
-                                .filter(|name| name.to_uppercase().starts_with(&prefix)),
-                        ),
-                        Err(error) => {
-                            let _ = tx.send(AsyncMsg::Workspace(
-                                sid,
-                                WorkspaceMsg::EditorCompletion(
-                                    id,
-                                    sql,
-                                    range,
-                                    Err(error.to_string()),
-                                ),
-                            ));
-                            ctx.request_repaint();
-                            return;
-                        }
-                    }
-                }
+            let result = async {
+                let live = sessions.get(&sid).await?;
+                entries.extend(
+                    live.backend
+                        .editor_suggestions(&schema, &prefix, &scope)
+                        .await?,
+                );
+                entries.sort_by(|a, b| a.name.cmp(&b.name).then(a.kind.cmp(&b.kind)));
+                entries.dedup_by(|a, b| a.name == b.name);
+                Ok::<_, anyhow::Error>(entries)
             }
-            matches.sort_unstable();
-            matches.dedup();
+            .await
+            .map_err(|error| error.to_string());
             let _ = tx.send(AsyncMsg::Workspace(
                 sid,
-                WorkspaceMsg::EditorCompletion(id, sql, range, Ok(matches)),
+                WorkspaceMsg::EditorCompletion(id, sql, range, token, result),
             ));
             ctx.request_repaint();
         });
@@ -166,6 +158,27 @@ impl VoadApp {
         );
     }
 
+    pub(super) fn cancel_active_editor(&mut self) {
+        let id = self.workspace.editor_tabs[self.workspace.active_editor_idx].id;
+        self.workspace.query_viewer.cancel_editor(id);
+        self.workspace.status_text = "Cancel pending, please wait…".into();
+    }
+
+    fn editor_save_file(&mut self) {
+        let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
+        if let Some(path) = &tab.tools.file_path {
+            match editor_tools::save_document(path, &tab.sql, tab.kind == DocumentKind::Hex) {
+                Ok(()) => {
+                    tab.tools.saved_sql = tab.sql.clone();
+                    self.workspace.status_text = "SQL file saved.".into();
+                }
+                Err(e) => self.workspace.status_text = e.to_string(),
+            }
+        } else {
+            tab.tools.file_dialog = Some((true, String::new()));
+        }
+    }
+
     fn editor_shortcuts(&mut self, ctx: &egui::Context) {
         use egui::{Key, Modifiers};
         if self.show_login_modal || self.workspace.show_recall_modal {
@@ -177,8 +190,54 @@ impl VoadApp {
             })
         };
         let index = self.workspace.active_editor_idx;
-        if key(Modifiers::NONE, Key::F9) || key(Modifiers::CTRL, Key::Enter) {
+        let editor_id = self.editor_id();
+        let tab = &mut self.workspace.editor_tabs[index];
+        if let Some(popup) = &mut tab.tools.completion {
+            if !popup.entries.is_empty() {
+                let count = popup.entries.len();
+                if key(Modifiers::NONE, Key::ArrowDown) {
+                    popup.selected = (popup.selected + 1).min(count - 1);
+                }
+                if key(Modifiers::NONE, Key::ArrowUp) {
+                    popup.selected = popup.selected.saturating_sub(1);
+                }
+                if key(Modifiers::NONE, Key::PageDown) {
+                    popup.selected = (popup.selected + 12).min(count - 1);
+                }
+                if key(Modifiers::NONE, Key::PageUp) {
+                    popup.selected = popup.selected.saturating_sub(12);
+                }
+                if key(Modifiers::NONE, Key::Enter) || key(Modifiers::NONE, Key::Tab) {
+                    let item = &popup.entries[popup.selected];
+                    let value = completion_insert(item);
+                    let pos =
+                        editor_tools::replace_selection(&mut tab.sql, popup.range.clone(), &value);
+                    tab.tools.completion = None;
+                    tab.tools.completion_token += 1;
+                    editor_tools::set_cursor(ctx, editor_id, pos..pos);
+                    return;
+                }
+            }
+        }
+        if key(Modifiers::NONE, Key::F9) {
             self.run_statement(ctx);
+        }
+        if key(Modifiers::CTRL, Key::Enter) || key(Modifiers::SHIFT, Key::F9) {
+            let tab = &self.workspace.editor_tabs[index];
+            if tab.kind.executable() {
+                let sql = editor_tools::snippet_at_cursor(
+                    &tab.sql,
+                    editor_tools::cursor_range(ctx, self.editor_id()),
+                );
+                if !sql.trim().is_empty() {
+                    let bindings = editor_tools::bind_inputs(&sql);
+                    if bindings.is_empty() {
+                        self.launch_editor_job(ctx, sql, vec![], false, Default::default());
+                    } else {
+                        self.workspace.editor_tabs[index].tools.bind_dialog = Some((sql, bindings));
+                    }
+                }
+            }
         }
         if key(Modifiers::NONE, Key::F5) {
             self.run_script(ctx);
@@ -189,8 +248,27 @@ impl VoadApp {
         if key(Modifiers::NONE, Key::F4) {
             self.describe_editor_selection(ctx);
         }
-        if key(Modifiers::CTRL, Key::Space) {
+        if key(Modifiers::CTRL, Key::Space) || key(Modifiers::CTRL, Key::T) {
             self.editor_completion(ctx);
+        }
+        if key(Modifiers::NONE, Key::Escape) {
+            let tab = &mut self.workspace.editor_tabs[index];
+            if tab.tools.completion.take().is_some() {
+                tab.tools.completion_due = None;
+                tab.tools.completion_token += 1;
+                tab.tools.completion_loading = false;
+            } else if self.workspace.query_viewer.is_running(tab.id) {
+                self.cancel_active_editor();
+            }
+        }
+        if key(Modifiers::CTRL, Key::S) {
+            self.editor_save_file();
+        }
+        if key(Modifiers::CTRL, Key::O) {
+            self.workspace.editor_tabs[index].tools.file_dialog = Some((false, String::new()));
+        }
+        if key(Modifiers::CTRL | Modifiers::SHIFT, Key::S) {
+            self.workspace.editor_tabs[index].tools.save_name = Some(String::new());
         }
         if key(Modifiers::NONE, Key::F8) {
             self.recall_items = self.store.list_sql_recall(false, None).unwrap_or_default();
@@ -203,15 +281,25 @@ impl VoadApp {
         }
         let editor_id = self.editor_id();
         let tab = &mut self.workspace.editor_tabs[index];
+        if key(Modifiers::SHIFT, Key::F2) {
+            tab.tools.fullscreen_grid = !tab.tools.fullscreen_grid;
+            tab.tools.fullscreen = false;
+        }
         if key(Modifiers::NONE, Key::F2) {
             tab.tools.fullscreen = !tab.tools.fullscreen;
+            tab.tools.fullscreen_grid = false;
+        }
+        if key(Modifiers::NONE, Key::F6) {
+            if ctx.memory(|memory| memory.has_focus(editor_id)) {
+                ctx.memory_mut(|memory| memory.surrender_focus(editor_id));
+            } else {
+                ctx.memory_mut(|memory| memory.request_focus(editor_id));
+            }
         }
         if key(Modifiers::CTRL, Key::G) {
             tab.tools.goto = Some(String::new());
         }
-        if key(Modifiers::CTRL, Key::S) {
-            tab.tools.save_name = Some(String::new());
-        }
+
         if key(Modifiers::CTRL | Modifiers::SHIFT, Key::F) {
             tab.sql = sql_engine::format_sql(&tab.sql, true, false);
         } else if key(Modifiers::CTRL, Key::F) {
@@ -286,60 +374,95 @@ impl VoadApp {
         let fullscreen = self.workspace.editor_tabs[self.workspace.active_editor_idx]
             .tools
             .fullscreen;
-        // Editor Action Toolbar with real Toad icons
+        let tab_idx = self.workspace.active_editor_idx;
+        let has_sql = self.workspace.editor_tabs[tab_idx].kind.executable();
+        let full_grid = self.workspace.editor_tabs[tab_idx].tools.fullscreen_grid;
+        let running = self
+            .workspace
+            .query_viewer
+            .is_running(self.workspace.editor_tabs[tab_idx].id);
         ui.horizontal_wrapped(|ui| {
-            if toad_icons::icon_text_btn(ui, toad_icons::RUN_STMT, "Run (F9)", false).clicked() {
-                self.run_statement(ctx);
+            if toad_icons::icon_btn(ui, toad_icons::ED_SQL, "New SQL Tab (Ctrl+N)").clicked() {
+                self.workspace.open_editor("Editor", String::new());
             }
-            if toad_icons::icon_text_btn(ui, toad_icons::RUN_SCRIPT, "Script (F5)", false).clicked()
-            {
-                self.run_script(ctx);
+            ui.menu_button("▾", |ui| {
+                for kind in [DocumentKind::PlSql, DocumentKind::Text, DocumentKind::Hex] {
+                    if ui.button(format!("New {} tab", kind.label())).clicked() {
+                        self.workspace.open_editor("Editor", String::new());
+                        self.workspace.editor_tabs[self.workspace.active_editor_idx].kind = kind;
+                        ui.close();
+                    }
+                }
+            });
+            if toad_icons::icon_btn(ui, toad_icons::ED_OPEN, "Open file").clicked() {
+                self.workspace.editor_tabs[self.workspace.active_editor_idx]
+                    .tools
+                    .file_dialog = Some((false, String::new()));
             }
-            if toad_icons::icon_text_btn(ui, toad_icons::EXPLAIN_PLAN, "Explain Plan", false)
-                .clicked()
-            {
-                self.run_explain(ctx);
+            if toad_icons::icon_btn(ui, toad_icons::ED_SAVE, "Save SQL file (Ctrl+S)").clicked() {
+                self.editor_save_file();
             }
-            if toad_icons::icon_text_btn(ui, toad_icons::ANALYZE, "Analyze", false).clicked() {
+            ui.separator();
+            if toad_icons::icon_btn(ui, toad_icons::FORMAT, "Format SQL (Ctrl+Shift+F)").clicked() {
+                let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
+                tab.sql = sql_engine::format_sql(&tab.sql, true, false);
+            }
+            if toad_icons::icon_btn(ui, toad_icons::RECALL, "SQL Recall (F8)").clicked() {
+                self.recall_items = self.store.list_sql_recall(false, None).unwrap_or_default();
+                self.workspace.show_recall_modal = true;
+            }
+            if toad_icons::icon_btn(ui, toad_icons::ANALYZE, "Analyze Code").clicked() {
                 let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
                 tab.last_analysis = Some(sql_engine::analyze_code(&tab.sql));
                 tab.bottom_tab = EditorBottomTab::CodeAnalysis;
             }
-            if toad_icons::icon_text_btn(ui, toad_icons::FORMAT, "Format", false).clicked() {
-                let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
-                tab.sql = sql_engine::format_sql(&tab.sql, true, false);
-            }
-            if ui.button("Describe (F4)").clicked() {
-                self.describe_editor_selection(ctx);
-            }
-            if ui.button("New SQL Tab").clicked() {
-                self.workspace.open_editor("Editor", String::new());
-            }
-            if toad_icons::icon_text_btn(ui, toad_icons::RECALL, "Recall (F8)", false).clicked() {
-                self.recall_items = self.store.list_sql_recall(false, None).unwrap_or_default();
-                self.workspace.show_recall_modal = true;
-            }
-            ui.separator();
-            ui.label("Schema:");
+            egui::ComboBox::from_id_salt("editor_recent_sql")
+                .selected_text("Top 20")
+                .width(95.)
+                .show_ui(ui, |ui| {
+                    for stmt in self.recall_items.iter().take(20) {
+                        let label = stmt
+                            .name
+                            .as_deref()
+                            .unwrap_or_else(|| stmt.sql.lines().next().unwrap_or_default());
+                        if ui.selectable_label(false, label).clicked() {
+                            self.workspace.editor_tabs[self.workspace.active_editor_idx].sql =
+                                stmt.sql.clone();
+                            ui.close();
+                        }
+                    }
+                });
             let mut selected_schema = self.workspace.editor_schema.clone();
             egui::ComboBox::from_id_salt("editor_schema_cb")
                 .selected_text(&selected_schema)
+                .width(130.)
                 .show_ui(ui, |ui| {
-                    for sc in &self.workspace.schemas {
+                    let login = self
+                        .active_session()
+                        .map(|session| session.user.as_str())
+                        .unwrap_or_default();
+                    ui.strong("Logon Schema");
+                    ui.selectable_value(&mut selected_schema, login.to_string(), login);
+                    ui.separator();
+                    ui.strong("Other Schemas");
+                    for sc in self
+                        .workspace
+                        .schemas
+                        .iter()
+                        .filter(|sc| !sc.eq_ignore_ascii_case(login))
+                    {
                         ui.selectable_value(&mut selected_schema, sc.clone(), sc);
                     }
                 });
             if selected_schema != self.workspace.editor_schema {
                 self.workspace.editor_schema = selected_schema.clone();
                 if let Some(sid) = self.active_session_id.clone() {
-                    let sessions = self.sessions.clone();
-                    let tx = self.tx.clone();
-                    let ctx = ctx.clone();
+                    let (sessions, tx, ctx) = (self.sessions.clone(), self.tx.clone(), ctx.clone());
                     self.rt.spawn(async move {
                         if let Ok(live) = sessions.get(&sid).await {
-                            let r = live.backend.set_current_schema(&selected_schema).await;
-                            let msg = match r {
-                                Ok(_) => {
+                            let msg = match live.backend.set_current_schema(&selected_schema).await
+                            {
+                                Ok(()) => {
                                     live.info.write().await.current_schema =
                                         selected_schema.clone();
                                     format!("Current schema set to {selected_schema}")
@@ -353,12 +476,109 @@ impl VoadApp {
                 }
             }
         });
-
         ui.separator();
+        ui.horizontal(|ui| {
+            for (icon, tip, action) in [
+                (toad_icons::RUN_STMT, "Execute Statement (F9)", 0),
+                (toad_icons::ED_STOP, "Cancel Query (Esc)", 1),
+                (toad_icons::RUN_SCRIPT, "Execute Script (F5)", 2),
+                (toad_icons::EXPLAIN_PLAN, "Explain Plan (Ctrl+E)", 3),
+            ] {
+                let enabled = if action == 1 {
+                    running
+                } else {
+                    !running && has_sql
+                };
+                if ui
+                    .add_enabled(
+                        enabled,
+                        egui::Button::image(toad_icons::img(icon, 16.)).frame(false),
+                    )
+                    .on_hover_text(tip)
+                    .clicked()
+                {
+                    match action {
+                        0 => self.run_statement(ctx),
+                        1 => self.cancel_active_editor(),
+                        2 => self.run_script(ctx),
+                        _ => self.run_explain(ctx),
+                    }
+                }
+            }
+            ui.separator();
+            if toad_icons::icon_btn(ui, toad_icons::ED_QUERY_VIEWER, "Query Viewer").clicked() {
+                self.workspace.editor_tabs[self.workspace.active_editor_idx].bottom_tab =
+                    EditorBottomTab::QueryViewer;
+            }
+        });
+        if let Some((status, elapsed)) = self
+            .workspace
+            .query_viewer
+            .editor_status(self.workspace.editor_tabs[self.workspace.active_editor_idx].id)
+        {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(format!("{status} · {:.1} s", elapsed as f64 / 1000.));
+            });
+            ctx.request_repaint_after(Duration::from_millis(150));
+        }
+        ui.separator();
+        if !fullscreen {
+            ui.horizontal_wrapped(|ui| {
+                let active = self.workspace.editor_tabs[self.workspace.active_editor_idx].id;
+                let tabs = self
+                    .workspace
+                    .editor_tabs
+                    .iter()
+                    .map(|tab| (tab.id, tab.title.clone(), tab.sql != tab.tools.saved_sql))
+                    .collect::<Vec<_>>();
+                for (id, title, modified) in tabs {
+                    let label = if modified {
+                        format!("{title} *")
+                    } else {
+                        title
+                    };
+                    if toad_icons::icon_text_btn(ui, toad_icons::ED_SQL, &label, id == active)
+                        .clicked()
+                    {
+                        self.workspace.activate(WindowId::Editor(id));
+                    }
+                    if self.workspace.editor_tabs.len() > 1
+                        && ui
+                            .small_button("×")
+                            .on_hover_text("Close Editor tab")
+                            .clicked()
+                    {
+                        self.workspace.close(WindowId::Editor(id));
+                    }
+                }
+                if ui.small_button("+").on_hover_text("New SQL tab").clicked() {
+                    self.workspace.open_editor("Editor", String::new());
+                }
+            });
+            ui.separator();
+            if toad_icons::icon_text_btn(
+                ui,
+                toad_icons::ED_NAV,
+                "Navigator",
+                self.workspace.editor_tabs[self.workspace.active_editor_idx]
+                    .tools
+                    .navigator_open,
+            )
+            .clicked()
+            {
+                let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
+                tab.tools.navigator_open = !tab.tools.navigator_open;
+            }
+        }
 
         self.render_editor_find(ctx, ui);
         let avail_h = ui.available_height();
-        if !fullscreen {
+        if !fullscreen
+            && self.workspace.editor_tabs[self.workspace.active_editor_idx]
+                .tools
+                .navigator_open
+        {
             egui::Panel::left("editor_nav_panel")
                 .resizable(true)
                 .default_size(190.0)
@@ -402,67 +622,100 @@ impl VoadApp {
 
         egui::CentralPanel::default().show(ui, |ui| {
             let editor_id = self.editor_id();
-            let editor_h = if fullscreen { avail_h } else { (avail_h * 0.44).max(160.0) };
-            egui::ScrollArea::vertical()
-                .id_salt("sql_editor_scroll")
-                .max_height(editor_h)
-                .show(ui, |ui| {
-                    let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
-                    ui.add_sized(
-                        [ui.available_width(), editor_h - 8.0],
-                        egui::TextEdit::multiline(&mut tab.sql)
-                            .id(editor_id)
-                            .code_editor()
-                            .lock_focus(true)
-                            .hint_text("Type SQL or PL/SQL here... (Press F9 to execute)"),
-                    );
-                });
+            let editor_h=if fullscreen {avail_h}else{(avail_h*0.47).max(115.)};
+            let mut render_text=|ui:&mut egui::Ui| {
+                let editor_h=ui.available_height().max(75.);
+                let editor_width=(ui.available_width()-48.).max(160.);
+                egui::ScrollArea::both().id_salt("sql_editor_scroll").max_height(editor_h).show(ui,|ui|{
+                ui.horizontal_top(|ui|{
+                    let tab=&mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
+                    let dark=ui.visuals().dark_mode;
+                    let gutter=egui::Frame::new().fill(if dark{egui::Color32::from_gray(42)}else{egui::Color32::from_gray(239)});
+                    let caret=editor_tools::cursor_range(ctx,editor_id).unwrap_or_default().end;
+                    let line=tab.sql[..editor_tools::char_to_byte(&tab.sql,caret)].bytes().filter(|b|*b==b'\n').count()+1;
+                    gutter.show(ui,|ui|{
+                        ui.set_min_width(34.);
+                        ui.spacing_mut().item_spacing.y=0.;
+                        let count=tab.sql.lines().count().max(line);
+                        for i in 1..=count {
+                            let label=if line==i {format!("{i:>3} ▸")}else{format!("{i:>3}  ")};
+                            ui.label(egui::RichText::new(label).monospace().size(13.).color(egui::Color32::GRAY));
+                        }
+                    });
+                    let mut syntax=|ui:&egui::Ui,text:&dyn egui::TextBuffer,_wrap:f32| {
+                        ui.fonts_mut(|fonts| if tab.kind.executable() {
+                            fonts.layout_job(editor_grid::sql_colors(text.as_str(),dark))
+                        } else {
+                            fonts.layout_no_wrap(text.as_str().to_owned(),egui::FontId::monospace(13.),
+                                if dark{egui::Color32::WHITE}else{egui::Color32::BLACK})
+                        })
+                    };
+                    let edit=egui::TextEdit::multiline(&mut tab.sql).id(editor_id).code_editor().lock_focus(true)
+                        .desired_width(editor_width).desired_rows((editor_h/18.) as usize).layouter(&mut syntax)
+                        .background_color(if dark{egui::Color32::from_gray(24)}else{egui::Color32::WHITE}).show(ui);
+                    if let Some(range)=edit.cursor_range {
+                        let rect=edit.galley.pos_from_cursor(range.primary).translate(edit.galley_pos.to_vec2());
+                        tab.tools.caret_anchor=Some(rect.left_bottom());
+                        let x=edit.galley_pos.x+81.*7.8;
+                        if x<edit.text_clip_rect.right() {
+                            ui.painter().with_clip_rect(edit.text_clip_rect).line_segment(
+                                [egui::pos2(x,edit.text_clip_rect.top()),egui::pos2(x,edit.text_clip_rect.bottom())],
+                                egui::Stroke::new(0.6,egui::Color32::from_gray(190)));
+                        }
+                    }
+                    if edit.response.changed() && tab.kind.executable() {
+                        tab.tools.completion=None;
+                        tab.tools.completion_token+=1;
+                        tab.tools.completion_loading=false;
+                        tab.tools.completion_due=Some(Instant::now()+Duration::from_millis(1500));
+                    }
+                    tab.tools.completion_due.is_some_and(|due|Instant::now()>=due)&&edit.response.has_focus()
+                }).inner
+                }).inner
+            };
+            let result=if full_grid {false} else if fullscreen {render_text(ui)} else {
+                egui::Panel::top("editor_statement_split").resizable(true).default_size(editor_h)
+                    .size_range(80.0..=(ui.available_height()-75.).max(80.))
+                    .show(ui,render_text).inner
+            };
+            if result {
+                self.workspace.editor_tabs[self.workspace.active_editor_idx].tools.completion_due=None;
+                self.editor_completion(ctx);
+            } else if let Some(due)=self.workspace.editor_tabs[self.workspace.active_editor_idx].tools.completion_due {
+                let wait=due.saturating_duration_since(Instant::now());
+                if !wait.is_zero(){ctx.request_repaint_after(wait);}
+            }
 
-            if fullscreen { return; }
+            if fullscreen || !has_sql { return; }
             ui.separator();
 
             let tab_idx = self.workspace.active_editor_idx;
-            ui.horizontal_wrapped(|ui| {
-                let tab = &mut self.workspace.editor_tabs[tab_idx];
-                ui.selectable_value(&mut tab.bottom_tab, EditorBottomTab::DataGrid, "Data Grid");
-                ui.selectable_value(&mut tab.bottom_tab, EditorBottomTab::Messages, "Messages");
-                ui.selectable_value(&mut tab.bottom_tab, EditorBottomTab::ExplainPlan, "Explain Plan");
-                ui.selectable_value(&mut tab.bottom_tab, EditorBottomTab::ScriptOutput, "Script Output");
-                ui.selectable_value(&mut tab.bottom_tab, EditorBottomTab::AutoTrace, "Auto Trace");
-                ui.selectable_value(&mut tab.bottom_tab, EditorBottomTab::DbmsOutput, "DBMS Output");
-                ui.selectable_value(&mut tab.bottom_tab, EditorBottomTab::CodeAnalysis, "Code Analysis");
-
-                if tab.bottom_tab == EditorBottomTab::DataGrid && let Some(qr) = &tab.last_query && !qr.columns.is_empty() {
-                    let columns: Vec<_> = qr.columns.iter().map(|c| c.name.clone()).collect();
-                    render_export_buttons(ui, &columns, &qr.rows, &mut tab.tools.insert_target, &mut tab.tools.export_file);
-                }
+            ui.horizontal_wrapped(|ui|{
+                let tab=&mut self.workspace.editor_tabs[tab_idx];
+                for (item,label,icon) in [
+                    (EditorBottomTab::Messages,"Messages",toad_icons::ED_MESSAGES),
+                    (EditorBottomTab::DataGrid,"Data Grid",toad_icons::ED_GRID),
+                    (EditorBottomTab::AutoTrace,"Trace",toad_icons::ED_TRACE),
+                    (EditorBottomTab::DbmsOutput,if tab.tools.dbms_output_enabled{"DBMS Output"}else{"DBMS Output (disabled)"},toad_icons::ED_DBMS),
+                    (EditorBottomTab::QueryViewer,"Query Viewer",toad_icons::ED_QUERY_VIEWER),
+                    (EditorBottomTab::ExplainPlan,"Explain Plan",toad_icons::EXPLAIN_PLAN),
+                    (EditorBottomTab::ScriptOutput,"Script Output",toad_icons::RUN_SCRIPT),
+                ] {if toad_icons::icon_text_btn(ui,icon,label,tab.bottom_tab==item).clicked(){tab.bottom_tab=item;}}
             });
             ui.separator();
-
-            let active_bottom = self.workspace.editor_tabs[tab_idx].bottom_tab;
-            egui::ScrollArea::both()
-                .id_salt("editor_bottom_scroll")
-                .show(ui, |ui| match active_bottom {
-                    EditorBottomTab::DataGrid => {
-                        if let Some(qr) = self.workspace.editor_tabs[tab_idx].last_query.clone() {
-                            if qr.columns.is_empty() {
-                                ui.label(&qr.message);
-                            } else {
-                                let cols: Vec<String> = qr.columns.iter().map(|c| c.name.clone()).collect();
-                                if let Some(index) = render_toad_grid(ui, "editor_data_grid", &cols, &qr.rows, &mut self.workspace.grid_sorts, None) {
-                                    let values = cols.iter().zip(&qr.rows[index])
-                                        .filter(|(_, value)| value.as_str().is_some_and(|text| text.chars().count() > 80 || text.contains('\n')))
-                                        .map(|(column, value)| format!("{column}\n{}", json_cell_to_string(value)))
-                                        .collect::<Vec<_>>();
-                                    if !values.is_empty() {
-                                        self.workspace.editor_tabs[tab_idx].tools.long_value = Some(values.join("\n\n"));
-                                    }
-                                }
-                            }
-                        } else {
-                            ui.colored_label(egui::Color32::GRAY, "Run a SELECT statement (F9) to view results.");
-                        }
-                    }
+            let active_bottom=self.workspace.editor_tabs[tab_idx].bottom_tab;
+            if active_bottom==EditorBottomTab::DataGrid {
+                let height=ui.available_height();
+                let editable=!running&&self.active_session().is_some_and(|session|!session.read_only);
+                editor_grid::render(ui,&mut self.workspace.editor_tabs[tab_idx],height,editable);
+                return;
+            }
+            if active_bottom==EditorBottomTab::QueryViewer {
+                if let Some(editor)=self.workspace.query_viewer.render(ctx,ui) {self.workspace.activate(WindowId::Editor(editor));}
+                return;
+            }
+            egui::ScrollArea::both().id_salt("editor_bottom_scroll").show(ui,|ui|match active_bottom {
+                    EditorBottomTab::DataGrid|EditorBottomTab::QueryViewer=>{},
                     EditorBottomTab::Messages => {
                         for m in &self.workspace.editor_tabs[tab_idx].messages {
                             let color = if m.contains("ERROR") {
@@ -497,13 +750,34 @@ impl VoadApp {
                         }
                     }
                     EditorBottomTab::ScriptOutput => {
-                        if let Some(sr) = &self.workspace.editor_tabs[tab_idx].last_script {
-                            ui.code(&sr.script_output);
-                        } else {
-                            ui.colored_label(egui::Color32::GRAY, "Run Script (F5) to view script output.");
-                        }
+                        let tab=&mut self.workspace.editor_tabs[tab_idx];
+                        ui.horizontal(|ui| {for (i, label) in ["Output","Errors","Grids","Environment"].into_iter().enumerate(){
+                            ui.selectable_value(&mut tab.tools.script_tab,i,label);
+                        }});
+                        if let Some(report)=&mut tab.last_script {match tab.tools.script_tab {
+                            0=>{ ui.monospace(&report.script_output); },
+                            1=>{ for entry in report.statements.iter().filter(|entry|!entry.ok) {
+                                if ui.button(&entry.message).clicked() && let Some(i)=editor_tools::goto_line(&tab.sql,entry.index) {
+                                    editor_tools::set_cursor(ctx,editor_id,i..i);
+                                }
+                            }},
+                            2=>{for entry in report.statements.iter().filter(|entry|!entry.columns.is_empty()){
+                                ui.collapsing(format!("Line {} · {} rows",entry.index,entry.row_count),|ui|{
+                                    let cols=entry.columns.iter().map(|col|col.name.clone()).collect::<Vec<_>>();
+                                    render_toad_grid(ui,&format!("script_{}",entry.index),&cols,&entry.rows,&mut self.workspace.grid_sorts,None);
+                                });
+                            }},
+                            _=>{
+                                egui::Grid::new("script_environment").striped(true).show(ui,|ui|{
+                                    ui.strong("Variable");ui.strong("Value");ui.end_row();
+                                    for (name,value) in &report.environment {ui.label(name);ui.monospace(value);ui.end_row();}
+                                });
+                            }
+                        }}
                     }
                     EditorBottomTab::AutoTrace => {
+                        let tools=&mut self.workspace.editor_tabs[tab_idx].tools;
+                        ui.checkbox(&mut tools.trace_enabled,"Auto Trace enabled");
                         if let Some(qr) = &self.workspace.editor_tabs[tab_idx].last_query {
                             egui::Grid::new("autotrace_grid").striped(true).show(ui, |ui| {
                                 ui.strong("Statistic");
@@ -520,6 +794,7 @@ impl VoadApp {
                         }
                     }
                     EditorBottomTab::DbmsOutput => {
+                        ui.checkbox(&mut self.workspace.editor_tabs[tab_idx].tools.dbms_output_enabled,"Enabled");
                         if let Some(qr) = &self.workspace.editor_tabs[tab_idx].last_query {
                             if qr.dbms_output.is_empty() {
                                 ui.colored_label(egui::Color32::GRAY, "(No DBMS_OUTPUT lines)");
@@ -626,12 +901,149 @@ impl VoadApp {
         if self.workspace.view() != Some(ActiveView::Editor) || self.show_login_modal {
             return;
         }
+        self.render_grid_draft(ctx);
         let editor_id = self.editor_id();
         let label = self
             .active_session()
             .map(|session| format!("{}@{}", session.user, session.database))
             .unwrap_or_default();
-        let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
+        let index = self.workspace.active_editor_idx;
+        if let Some((sql, mut values)) =
+            self.workspace.editor_tabs[index].tools.script_prompt.take()
+        {
+            let (mut run, mut open) = (false, true);
+            egui::Window::new("Script Variables")
+                .id(editor_id.with("substitutions"))
+                .open(&mut open)
+                .show(ctx, |ui| {
+                    egui::Grid::new("script_variables").show(ui, |ui| {
+                        for (name, value) in &mut values {
+                            ui.label(name);
+                            ui.text_edit_singleline(value);
+                            ui.end_row();
+                        }
+                    });
+                    run = ui.button("Execute Script").clicked();
+                });
+            if run {
+                self.launch_editor_job(ctx, sql, vec![], true, values);
+            } else if open {
+                self.workspace.editor_tabs[index].tools.script_prompt = Some((sql, values));
+            }
+        }
+        let pending_bind = self.workspace.editor_tabs[index].tools.bind_dialog.take();
+        if let Some((sql, mut inputs)) = pending_bind {
+            let (mut accept, mut abort) = (false, false);
+            let mut open = true;
+            egui::Window::new("Variables")
+                .id(editor_id.with("bindings"))
+                .collapsible(false)
+                .open(&mut open)
+                .show(ctx, |ui| {
+                    egui::Grid::new("bind_inputs").show(ui, |ui| {
+                        for input in &mut inputs {
+                            ui.label(&input.name);
+                            use editor_tools::BindType;
+                            egui::ComboBox::from_id_salt(&input.name)
+                                .selected_text(match input.kind {
+                                    BindType::Text => "VARCHAR2",
+                                    BindType::Number => "NUMBER",
+                                    BindType::Null => "NULL",
+                                })
+                                .show_ui(ui, |ui| {
+                                    ui.selectable_value(
+                                        &mut input.kind,
+                                        BindType::Text,
+                                        "VARCHAR2",
+                                    );
+                                    ui.selectable_value(
+                                        &mut input.kind,
+                                        BindType::Number,
+                                        "NUMBER",
+                                    );
+                                    ui.selectable_value(&mut input.kind, BindType::Null, "NULL");
+                                });
+                            ui.add_enabled(
+                                input.kind != BindType::Null,
+                                egui::TextEdit::singleline(&mut input.text)
+                                    .hint_text("Literal value"),
+                            );
+                            ui.end_row();
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        accept = ui.button("OK").clicked();
+                        abort = ui.button("Cancel").clicked();
+                    });
+                });
+            if accept {
+                match editor_tools::bind_values(&sql, &inputs) {
+                    Ok(values) => {
+                        self.launch_editor_job(ctx, sql, values, false, Default::default())
+                    }
+                    Err(error) => {
+                        self.workspace.status_text = error.to_string();
+                        self.workspace.editor_tabs[index].tools.bind_dialog = Some((sql, inputs));
+                    }
+                }
+            } else if open && !abort {
+                self.workspace.editor_tabs[index].tools.bind_dialog = Some((sql, inputs));
+            }
+        }
+        let tab = &mut self.workspace.editor_tabs[index];
+        if let Some((saving, mut path)) = tab.tools.file_dialog.take() {
+            let mut open = true;
+            let mut submit = false;
+            egui::Window::new(if saving {
+                "Save SQL File"
+            } else {
+                "Open SQL File"
+            })
+            .id(editor_id.with("file"))
+            .open(&mut open)
+            .show(ctx, |ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut path)
+                        .hint_text("Path to SQL file")
+                        .desired_width(380.),
+                );
+                submit = ui.button(if saving { "Save" } else { "Open" }).clicked()
+                    && !path.trim().is_empty();
+            });
+            if submit {
+                let is_hex = tab.kind == DocumentKind::Hex;
+                let result = if saving {
+                    editor_tools::save_document(&path, &tab.sql, is_hex).map(|_| None)
+                } else if is_hex {
+                    std::fs::read(&path).map(|bytes| Some(editor_tools::hex_document(&bytes)))
+                } else {
+                    std::fs::read_to_string(&path).map(Some)
+                };
+                match result {
+                    Ok(data) => {
+                        if let Some(sql) = data {
+                            tab.sql = sql;
+                        }
+                        tab.tools.file_path = Some(path.clone());
+                        tab.tools.saved_sql = tab.sql.clone();
+                        if let Some(name) = std::path::Path::new(&path).file_name() {
+                            tab.title = name.to_string_lossy().into_owned();
+                        }
+                        self.workspace.status_text = if saving {
+                            "SQL file saved.".into()
+                        } else {
+                            "SQL file opened.".into()
+                        };
+                    }
+                    Err(error) => {
+                        self.workspace.status_text = error.to_string();
+                        tab.tools.file_dialog = Some((saving, path));
+                    }
+                }
+            } else if open {
+                tab.tools.file_dialog = Some((saving, path));
+            }
+        }
         if let Some(mut line) = tab.tools.goto.take() {
             let mut open = true;
             let mut submit = false;
@@ -697,32 +1109,101 @@ impl VoadApp {
                 tab.tools.save_name = Some(name);
             }
         }
-        if let Some((range, matches)) = tab.tools.completion.take() {
-            let mut open = true;
+        if let Some(popup) = tab.tools.completion.as_ref() {
+            use crate::db::editor::SuggestionKind;
+            let anchor = tab
+                .tools
+                .caret_anchor
+                .unwrap_or_else(|| egui::pos2(40., 110.));
+            let window = ctx.content_rect();
+            let position = egui::pos2(
+                anchor.x.min(window.right() - 305.),
+                if anchor.y + 290. > window.bottom() {
+                    (anchor.y - 280.).max(window.top())
+                } else {
+                    anchor.y
+                },
+            );
             let mut chosen = None;
-            egui::Window::new("SQL Autocomplete")
-                .id(editor_id.with("completion"))
-                .open(&mut open)
-                .collapsible(false)
+            let mut close = false;
+            egui::Area::new(editor_id.with("completion"))
+                .fixed_pos(position)
+                .order(egui::Order::Foreground)
                 .show(ctx, |ui| {
-                    if matches.is_empty() {
-                        ui.label("No matching objects or keywords.");
-                    }
-                    egui::ScrollArea::vertical()
-                        .max_height(260.0)
+                    egui::Frame::popup(ui.style())
+                        .corner_radius(0.)
                         .show(ui, |ui| {
-                            for item in &matches {
-                                if ui.selectable_label(false, item).clicked() {
-                                    chosen = Some(item);
+                            ui.set_min_width(290.);
+                            ui.horizontal(|ui| {
+                                if toad_icons::icon_btn(
+                                    ui,
+                                    toad_icons::SB_CANCEL,
+                                    "Close Code Insight",
+                                )
+                                .clicked()
+                                {
+                                    close = true;
                                 }
+                                ui.label(
+                                    tab.tools
+                                        .completion_loading
+                                        .then_some("Loading schema objects…")
+                                        .unwrap_or("Code Insight"),
+                                );
+                            });
+                            ui.separator();
+                            egui::ScrollArea::vertical().max_height(238.).show_rows(
+                                ui,
+                                18.,
+                                popup.entries.len(),
+                                |ui, visible| {
+                                    for i in visible {
+                                        let item = &popup.entries[i];
+                                        let icon = match item.kind {
+                                            SuggestionKind::Schema => toad_icons::SB_USER,
+                                            SuggestionKind::Table | SuggestionKind::View => {
+                                                toad_icons::ED_GRID
+                                            }
+                                            SuggestionKind::Package => toad_icons::EDITOR,
+                                            SuggestionKind::Column => toad_icons::SB_COLUMNS,
+                                            _ => toad_icons::ED_SQL,
+                                        };
+                                        let response = toad_icons::icon_text_btn(
+                                            ui,
+                                            icon,
+                                            &item.name,
+                                            i == popup.selected,
+                                        )
+                                        .on_hover_text(&item.detail);
+                                        if i == popup.selected
+                                            && ctx.input(|input| {
+                                                input.key_pressed(egui::Key::ArrowDown)
+                                                    || input.key_pressed(egui::Key::ArrowUp)
+                                            })
+                                        {
+                                            response.scroll_to_me(Some(egui::Align::Center));
+                                        }
+                                        if response.clicked() {
+                                            chosen = Some(completion_insert(item));
+                                        }
+                                    }
+                                },
+                            );
+                            if popup.entries.is_empty() && !tab.tools.completion_loading {
+                                ui.label("No matching objects");
                             }
                         });
                 });
-            if let Some(text) = chosen {
-                let position = editor_tools::replace_selection(&mut tab.sql, range, text);
-                editor_tools::set_cursor(ctx, editor_id, position..position);
-            } else if open {
-                tab.tools.completion = Some((range, matches));
+            if let Some(value) = chosen {
+                let end =
+                    editor_tools::replace_selection(&mut tab.sql, popup.range.clone(), &value);
+                editor_tools::set_cursor(ctx, editor_id, end..end);
+                close = true;
+            }
+            if close {
+                tab.tools.completion = None;
+                tab.tools.completion_token += 1;
+                tab.tools.completion_loading = false;
             }
         }
         if let Some(detail) = tab.tools.describe.as_ref()
@@ -795,5 +1276,15 @@ impl VoadApp {
                 self.workspace.snippet_draft = Some(snippet);
             }
         }
+    }
+}
+
+fn completion_insert(item: &crate::db::editor::Suggestion) -> String {
+    if item.name.chars().any(|ch| {
+        !ch.is_ascii_uppercase() && !ch.is_ascii_digit() && !matches!(ch, '_' | '$' | '#')
+    }) {
+        format!("\"{}\"", item.name.replace('"', "\"\""))
+    } else {
+        item.name.clone()
     }
 }

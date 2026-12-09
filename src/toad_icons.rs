@@ -68,3 +68,15 @@ pub const SB_EDITOR: (&str, &[u8]) = ("bytes://session_editor.png", include_byte
 pub const SB_SGA: (&str, &[u8]) = ("bytes://session_sga.png", include_bytes!("../assets/toad/icons/session_sga.png"));
 pub const SB_GO_TO: (&str, &[u8]) = ("bytes://session_go_to.png", include_bytes!("../assets/toad/icons/session_go_to.png"));
 pub const SB_USER: (&str, &[u8]) = ("bytes://session_user.png", include_bytes!("../assets/toad/icons/session_user.png"));
+
+// Editor images referenced by TFormToadEditor.
+pub const ED_STOP: (&str, &[u8]) = ("bytes://ed_stop.png", include_bytes!("../assets/toad/icons/ed_stop.png"));
+pub const ED_MESSAGES: (&str, &[u8]) = ("bytes://ed_messages.png", include_bytes!("../assets/toad/icons/ed_messages.png"));
+pub const ED_GRID: (&str, &[u8]) = ("bytes://ed_grid.png", include_bytes!("../assets/toad/icons/ed_grid.png"));
+pub const ED_TRACE: (&str, &[u8]) = ("bytes://ed_trace.png", include_bytes!("../assets/toad/icons/ed_trace.png"));
+pub const ED_DBMS: (&str, &[u8]) = ("bytes://ed_dbms.png", include_bytes!("../assets/toad/icons/ed_dbms.png"));
+pub const ED_QUERY_VIEWER: (&str, &[u8]) = ("bytes://ed_query_viewer.png", include_bytes!("../assets/toad/icons/ed_query_viewer.png"));
+pub const ED_SQL: (&str, &[u8]) = ("bytes://ed_sql.png", include_bytes!("../assets/toad/icons/ed_sql.png"));
+pub const ED_OPEN: (&str, &[u8]) = ("bytes://ed_open.png", include_bytes!("../assets/toad/icons/ed_open.png"));
+pub const ED_SAVE: (&str, &[u8]) = ("bytes://ed_save.png", include_bytes!("../assets/toad/icons/ed_save.png"));
+pub const ED_NAV: (&str, &[u8]) = ("bytes://ed_nav.png", include_bytes!("../assets/toad/icons/ed_nav.png"));

@@ -232,6 +232,8 @@ pub struct ScriptStatementResult {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ScriptExecutionResult {
+    #[serde(default,skip_serializing_if="std::collections::BTreeMap::is_empty")]
+    pub environment: std::collections::BTreeMap<String,String>,
     pub statements: Vec<ScriptStatementResult>,
     pub script_output: String,
     pub dbms_output: Vec<String>,

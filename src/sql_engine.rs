@@ -567,3 +567,15 @@ mod formatter_tests {
         assert_eq!(format_sql("", true, false), "");
     }
 }
+
+pub(crate) fn bind_names(sql: &str) -> Vec<String> {
+    SQL_TOKEN.find_iter(sql).filter_map(|token| {
+        let name = token.as_str().strip_prefix(':')?;
+        (!name.is_empty() && !matches!(name.to_ascii_uppercase().as_str(), "NEW" | "OLD"))
+            .then(|| name.to_ascii_uppercase())
+    }).collect()
+}
+
+pub(crate) fn code_tokens(sql: &str) -> impl Iterator<Item = regex::Match<'_>> {
+    SQL_TOKEN.find_iter(sql)
+}
