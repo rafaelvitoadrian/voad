@@ -772,6 +772,7 @@ impl VoadApp {
                         info.user, info.database, info.server_version, info.current_schema
                     );
                     self.saved_connections = self.store.list_connections().unwrap_or_default();
+                    self.sort_login_connections();
                     self.load_schemas(ctx, sid);
                 }
                 AsyncMsg::Connected(Err(e)) => {

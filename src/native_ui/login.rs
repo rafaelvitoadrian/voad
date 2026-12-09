@@ -159,6 +159,35 @@ fn icon(ui: &mut egui::Ui, asset: (&'static str, &'static [u8]), tip: &str) -> e
     .on_hover_text(tip)
 }
 
+fn arrow(
+    ui: &mut egui::Ui,
+    along: egui::Vec2,
+    count: usize,
+    enabled: bool,
+    label: &str,
+) -> egui::Response {
+    let response = ui.add_enabled(
+        enabled,
+        egui::Button::new("").min_size(egui::vec2(21., 20.)),
+    );
+    let across = egui::vec2(-along.y, along.x);
+    for index in 0..count {
+        let center =
+            response.rect.center() + along * (index as f32 * 5. - (count - 1) as f32 * 2.5);
+        let color = ui.style().interact(&response).fg_stroke.color;
+        ui.painter().add(egui::Shape::convex_polygon(
+            vec![
+                center - along * 2. + across * 3.,
+                center + along * 2.,
+                center - along * 2. - across * 3.,
+            ],
+            color,
+            egui::Stroke::NONE,
+        ));
+    }
+    response.on_hover_text(label)
+}
+
 fn text(ui: &mut egui::Ui, label: &str, value: &mut String, password: bool) {
     let label = ui.label(label);
     ui.add(
@@ -406,6 +435,18 @@ fn validate(req: &ConnectRequest) -> anyhow::Result<()> {
 }
 
 impl VoadApp {
+    pub(super) fn sort_login_connections(&mut self) {
+        self.active_sessions.sort_by_key(|session| {
+            self.saved_connections
+                .iter()
+                .position(|record| {
+                    record.user.eq_ignore_ascii_case(&session.user)
+                        && record.database.eq_ignore_ascii_case(&session.database)
+                })
+                .unwrap_or(usize::MAX)
+        });
+    }
+
     pub(super) fn refresh_logins(&mut self) {
         match self.store.list_connections() {
             Ok(rows) => self.saved_connections = rows,
@@ -652,6 +693,7 @@ impl VoadApp {
                         egui::vec2(status_width.max(60.), 22.),
                         egui::Layout::left_to_right(egui::Align::Center),
                         |ui| {
+                            ui.set_min_width(status_width.max(60.));
                             ui.add(egui::Label::new(status).truncate())
                                 .on_hover_text(status);
                         },
@@ -703,7 +745,8 @@ impl VoadApp {
                     details: LoginDetails::default(),
                 })));
             }
-            ui.menu_button("⌄", |ui| {
+            let dropdown = arrow(ui, egui::Vec2::Y, 1, true, "Add multiple login records");
+            egui::Popup::menu(&dropdown).show(|ui| {
                 if ui.button("Add Login Records").clicked() {
                     self.login_ui.dialog = Some(LoginDialog::Bulk(Box::new(Bulk {
                         req: blank_login(self.options.save_passwords_default),
@@ -715,9 +758,7 @@ impl VoadApp {
                     })));
                     ui.close();
                 }
-            })
-            .response
-            .on_hover_text("Add multiple login records");
+            });
             ui.add_enabled_ui(self.login_req.connection_id.is_some(), |ui| {
                 if icon(ui, login_icon!("edit"), "Edit Login Record").clicked()
                     || icon(ui, login_icon!("fields"), "Edit Custom Columns").clicked()
@@ -833,7 +874,7 @@ impl VoadApp {
             egui::Frame::new().fill(ui.visuals().extreme_bg_color).show(ui, |ui| {
                 ui.set_min_height(height);
                 egui::ScrollArea::horizontal().id_salt("login-columns").show(ui, |ui| {
-                    TableBuilder::new(ui)
+                    TableBuilder::new(ui).striped(false)
                         .column(Column::exact(17.))
                         .columns(Column::initial(124.).at_least(54.).resizable(true), 3)
                         .column(Column::exact(88.))
@@ -1025,6 +1066,7 @@ impl VoadApp {
                             match self.store.reorder_connections(&ids) {
                                 Ok(()) => {
                                     self.refresh_logins();
+                                    self.sort_login_connections();
                                     keep = false;
                                 }
                                 Err(e) => self.login_status = e.to_string(),
@@ -1101,36 +1143,43 @@ impl VoadApp {
                 box_frame(ui).show(ui, |ui| {
                     ui.label("Custom Columns");
                     let mut remove = None;
-                    egui::ScrollArea::vertical()
-                        .max_height(133.)
-                        .min_scrolled_height(114.)
+                    egui::Frame::new()
+                        .fill(ui.visuals().extreme_bg_color)
+                        .stroke(ui.visuals().widgets.inactive.bg_stroke)
                         .show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.add_sized([188., 20.], egui::Label::new("Name"));
-                                ui.label("Value");
-                            });
-                            for (idx, (name, value)) in record.details.fields.iter_mut().enumerate()
-                            {
-                                ui.horizontal(|ui| {
-                                    ui.add(
-                                        egui::TextEdit::singleline(name)
-                                            .desired_width(182.)
-                                            .hint_text("Name"),
-                                    );
-                                    ui.add(
-                                        egui::TextEdit::singleline(value)
-                                            .desired_width(218.)
-                                            .hint_text("Value"),
-                                    );
-                                    if ui
-                                        .small_button("×")
-                                        .on_hover_text("Remove column")
-                                        .clicked()
+                            ui.set_min_size(egui::vec2(460., 143.));
+                            egui::ScrollArea::vertical()
+                                .max_height(133.)
+                                .min_scrolled_height(114.)
+                                .show(ui, |ui| {
+                                    ui.horizontal(|ui| {
+                                        ui.add_sized([188., 20.], egui::Label::new("Name"));
+                                        ui.label("Value");
+                                    });
+                                    for (idx, (name, value)) in
+                                        record.details.fields.iter_mut().enumerate()
                                     {
-                                        remove = Some(idx);
+                                        ui.horizontal(|ui| {
+                                            ui.add(
+                                                egui::TextEdit::singleline(name)
+                                                    .desired_width(182.)
+                                                    .hint_text("Name"),
+                                            );
+                                            ui.add(
+                                                egui::TextEdit::singleline(value)
+                                                    .desired_width(218.)
+                                                    .hint_text("Value"),
+                                            );
+                                            if ui
+                                                .small_button("×")
+                                                .on_hover_text("Remove column")
+                                                .clicked()
+                                            {
+                                                remove = Some(idx);
+                                            }
+                                        });
                                     }
                                 });
-                            }
                         });
                     if let Some(idx) = remove {
                         record.details.fields.remove(idx);
@@ -1144,6 +1193,7 @@ impl VoadApp {
                     }
                 });
                 box_frame(ui).show(ui, |ui| {
+                    ui.set_min_width(460.);
                     ui.label("Color");
                     color_picker(ui, &mut record.req.color);
                 });
@@ -1210,57 +1260,76 @@ impl VoadApp {
                 text(ui, "Password:", &mut bulk.req.password, true);
                 text(ui, "Available Databases:", &mut bulk.filter, false);
                 ui.checkbox(&mut bulk.hide_saved, "Hide databases with login records");
-                box_frame(ui).show(ui, |ui| {
-                    ui.label("Name");
-                    egui::ScrollArea::vertical()
-                        .id_salt("available")
-                        .max_height(150.)
-                        .min_scrolled_height(130.)
-                        .show(ui, |ui| {
-                            for name in &available {
-                                let response =
-                                    ui.selectable_label(bulk.from.as_ref() == Some(name), name);
-                                if response.clicked() {
-                                    bulk.from = Some(name.clone());
+                box_frame(ui)
+                    .fill(ui.visuals().extreme_bg_color)
+                    .show(ui, |ui| {
+                        ui.set_min_size(egui::vec2(215., 161.));
+                        ui.label("Name");
+                        egui::ScrollArea::vertical()
+                            .id_salt("available")
+                            .max_height(150.)
+                            .min_scrolled_height(130.)
+                            .show(ui, |ui| {
+                                for name in &available {
+                                    let response =
+                                        ui.selectable_label(bulk.from.as_ref() == Some(name), name);
+                                    if response.clicked() {
+                                        bulk.from = Some(name.clone());
+                                    }
+                                    if response.double_clicked() {
+                                        bulk.selected.insert(name.clone());
+                                    }
                                 }
-                                if response.double_clicked() {
-                                    bulk.selected.insert(name.clone());
-                                }
-                            }
-                        });
-                });
+                            });
+                    });
             });
             ui.vertical(|ui| {
                 ui.add_space(172.);
-                if ui
-                    .add_enabled(bulk.from.is_some(), egui::Button::new("▸"))
-                    .on_hover_text("Move selected database")
-                    .clicked()
+                if arrow(
+                    ui,
+                    egui::Vec2::X,
+                    1,
+                    bulk.from.is_some(),
+                    "Move selected database",
+                )
+                .clicked()
                     && let Some(name) = bulk.from.take()
                     && available.contains(&name)
                 {
                     bulk.selected.insert(name);
                 }
-                if ui
-                    .button("»")
-                    .on_hover_text("Move all available databases")
-                    .clicked()
+                if arrow(
+                    ui,
+                    egui::Vec2::X,
+                    2,
+                    !available.is_empty(),
+                    "Move all available databases",
+                )
+                .clicked()
                 {
                     bulk.selected.extend(available.iter().cloned());
                     bulk.from = None;
                 }
-                if ui
-                    .add_enabled(bulk.to.is_some(), egui::Button::new("◂"))
-                    .on_hover_text("Remove selected database")
-                    .clicked()
+                if arrow(
+                    ui,
+                    -egui::Vec2::X,
+                    1,
+                    bulk.to.is_some(),
+                    "Remove selected database",
+                )
+                .clicked()
                     && let Some(name) = bulk.to.take()
                 {
                     bulk.selected.remove(&name);
                 }
-                if ui
-                    .button("«")
-                    .on_hover_text("Remove all selected databases")
-                    .clicked()
+                if arrow(
+                    ui,
+                    -egui::Vec2::X,
+                    2,
+                    !bulk.selected.is_empty(),
+                    "Remove all selected databases",
+                )
+                .clicked()
                 {
                     bulk.selected.clear();
                     bulk.to = None;
@@ -1274,29 +1343,32 @@ impl VoadApp {
                 ui.label("Connect Using:");
                 ui.add_enabled(false, egui::Button::new("Voad Oracle Thin"));
                 ui.label("Selected Databases:");
-                box_frame(ui).show(ui, |ui| {
-                    ui.label("Name");
-                    let mut remove = None;
-                    egui::ScrollArea::vertical()
-                        .id_salt("selected")
-                        .max_height(167.)
-                        .min_scrolled_height(147.)
-                        .show(ui, |ui| {
-                            for name in &bulk.selected {
-                                let response =
-                                    ui.selectable_label(bulk.to.as_ref() == Some(name), name);
-                                if response.clicked() {
-                                    bulk.to = Some(name.clone());
+                box_frame(ui)
+                    .fill(ui.visuals().extreme_bg_color)
+                    .show(ui, |ui| {
+                        ui.set_min_size(egui::vec2(225., 183.));
+                        ui.label("Name");
+                        let mut remove = None;
+                        egui::ScrollArea::vertical()
+                            .id_salt("selected")
+                            .max_height(167.)
+                            .min_scrolled_height(147.)
+                            .show(ui, |ui| {
+                                for name in &bulk.selected {
+                                    let response =
+                                        ui.selectable_label(bulk.to.as_ref() == Some(name), name);
+                                    if response.clicked() {
+                                        bulk.to = Some(name.clone());
+                                    }
+                                    if response.double_clicked() {
+                                        remove = Some(name.clone());
+                                    }
                                 }
-                                if response.double_clicked() {
-                                    remove = Some(name.clone());
-                                }
-                            }
-                        });
-                    if let Some(name) = remove {
-                        bulk.selected.remove(&name);
-                    }
-                });
+                            });
+                        if let Some(name) = remove {
+                            bulk.selected.remove(&name);
+                        }
+                    });
             });
         });
         ui.separator();

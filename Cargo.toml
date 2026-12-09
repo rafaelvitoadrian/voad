@@ -1,6 +1,6 @@
 [package]
 name = "voad"
-version = "1.4.2"
+version = "1.4.3"
 edition = "2024"
 authors = ["Rafael Vito Adrian"]
 description = "Voad — 100% Pure Native Rust Oracle Database IDE & Administration Client (Zero WebView, Zero Ports)"
