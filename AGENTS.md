@@ -1,7 +1,7 @@
 # AGENTS.md — Voad (Rust Oracle IDE, target: 100% parity with Toad for Oracle 14.0)
 
 ## Project
-- Repo: https://github.com/rafaelvitoadrian/voad (branch `main`, release `v1.3.0`)
+- Repo: https://github.com/rafaelvitoadrian/voad (branch `main`, release `v1.3.1`)
 - Goal: every Toad for Oracle 2020 R2 (14.0.75.662 x64) feature exists and works in Voad, incl. active tabs per object type and login flow.
 - Stack: Rust 2024, 100% Pure Native Rust Desktop GUI (`eframe` / `egui` / `glow` — ZERO WebView, ZERO HTML/JS, ZERO TCP ports, ZERO external DLLs), real Toad 14.0 icon assets (`assets/toad/`, `assets/windows/voad.ico`), `oracle-rs` (pure-Rust Thin driver with auto-reconnect), `rusqlite` (local store + `ORCL_SANDBOX`).
 - Reference material (outside repo, may need re-extraction): Toad installer in Google Drive folder `Toad` (file ID `137f1kYyWnfBawqWqVshbcrPauurZmkNZ`) -> MSI -> 592 files + 1,085 Delphi DFM forms. Specs: `toad_reverse_engineering_spec.md`, `voad_vs_toad_gap_analysis.md` in the conversation artifact dir.
@@ -11,7 +11,7 @@
 - `docs/toad_reverse_engineering_spec.md` & `docs/voad_vs_toad_gap_analysis.md` Reverse-engineered Toad 14.0 specs & gap matrix
 - `src/main.rs` Pure native desktop entry point + CLI (`tnsping`, `exec`, `doctor`, `--portable`; zero TCP ports, zero WebView)
 - `src/native_ui.rs` and `src/native_ui/` 100% Pure Native Rust Desktop IDE (`eframe`/`egui` Toad Classic & Dark UI, Login, Editor, 55-type Schema Browser, Session Browser, DB Browser, Tablespaces, Health Check, Query Builder, ER Diagram, Create Object, Compare, Import/Export, Diagnose, Team Coding, utPLSQL, Automation, Options)
-- `src/toad_icons.rs` + `assets/toad/icons/` 29 real 16×16 Toad icons extracted from `Toad.exe` `TFRMBITMAPS` (with 1-bit transparency mask)
+- `src/toad_icons.rs` + `assets/toad/icons/` contain the original 16×16 icons from `Toad.exe` `TFRMBITMAPS`.
 - `src/db/` backends: `oracle_thin.rs` (real Oracle with auto-reconnect, `OracleDate` formatting, live Session Browser & Tablespaces queries), `sandbox.rs` (SQLite mock)
 - `src/paths.rs` Portable vs Installed data dir; `src/tns.rs`; `src/store.rs`; `src/sql_engine.rs`; `src/crypto.rs`
 - `build.rs` + `assets/windows/` PE resources (real Toad `MAINICON`, manifest, version info)
@@ -21,7 +21,7 @@
 - Test: `cargo test` ; lint: `cargo clippy --all-targets`
 - Run native desktop app (zero ports): `cargo run` (or `cargo run -- --portable`)
 - Diagnostics: `cargo run -- doctor`
-- Live Oracle smoke test: `cargo test oracle_release_smoke -- --ignored` using the disposable fixture in `MEMORY.md`.
+- Live Oracle integration: `cargo test oracle_ -- --ignored --test-threads=1` using the disposable fixture in `MEMORY.md`. Session Browser details are in `docs/session_browser.md`.
 - Windows cross build: `cargo build --release --target x86_64-pc-windows-gnu` (needs `gcc-mingw-w64-x86-64`)
 - Full release (sign + installer + zip + tar): `scripts/package-windows-release.sh`
 - Scan: `clamscan -r dist/` and `yara`; verify signature: `osslsigncode verify -in <exe>`
@@ -49,7 +49,7 @@
 
 ### B. Missing / not equal to Toad
 - [ ] B1 PL/SQL Debugger (DBMS_DEBUG_JDWP: breakpoints, step in/over/out, watch, call stack, modify vars)
-- [ ] B2 Session Browser: kill/disconnect session, blocking lock tree, session SQL/plan/waits/long ops
+- [x] B2 Session Browser: kill and disconnect, blocker/waiter navigation, session SQL and plan, waits and long operations
 - [ ] B3 Export/Import: Export Dataset to Excel/PDF/XML/HTML/CSV/JSON/INSERTs, Export Wizard, Data Pump/EXP/IMP runners
 - [ ] B4 SQL*Plus-compatible Script Runner (`@file`, `DEFINE`, `ACCEPT`, `SPOOL`, `WHENEVER`, `SET`, `PROMPT`, substitution vars)
 - [ ] B5 Git/SVN integration for Team Coding (commit, diff, history, branches)

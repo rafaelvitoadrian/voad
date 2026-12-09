@@ -1,3 +1,5 @@
+mod session_browser;
+
 use crate::db::OracleBackend;
 use crate::models::{
     AutoTraceStat, ColumnMeta, ConnectAs, DataCompareResult, ExplainPlanNode, ExplainPlanResult,
@@ -1226,6 +1228,22 @@ impl OracleBackend for OracleThinBackend {
         };
         self.execute_statement(&sql, 1).await?;
         Ok(format!("Executed: {}", sql))
+    }
+
+    async fn browser_snapshot(&self, request: &super::session_browser::SnapshotRequest) -> Result<serde_json::Value> {
+        self.load_browser_snapshot(request).await
+    }
+
+    async fn browser_details(&self, key: super::session_browser::SessionKey, rac: bool, section: &str) -> Result<serde_json::Value> {
+        self.load_browser_details(key, rac, section).await
+    }
+
+    async fn browser_sql(&self, key: super::session_browser::SessionKey, rac: bool, cursor: Option<&str>) -> Result<super::session_browser::SqlInspection> {
+        self.load_browser_sql(key, rac, cursor).await
+    }
+
+    async fn browser_action(&self, key: super::session_browser::SessionKey, rac: bool, action: super::session_browser::SessionAction, sql_id: Option<&str>) -> Result<String> {
+        self.apply_browser_action(key, rac, action, sql_id).await
     }
 
     async fn get_database_browser(&self) -> Result<serde_json::Value> {

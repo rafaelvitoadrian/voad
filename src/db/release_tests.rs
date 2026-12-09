@@ -469,3 +469,378 @@ async fn oracle_release_smoke() -> Result<()> {
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn sandbox_browser_uses_identity_filters_and_safe_actions() -> Result<()> {
+    use super::session_browser::{
+        self as browser, Condition, Operator, Preset, SessionAction, SessionKey, SnapshotRequest,
+        TraceStats,
+    };
+    let backend = sandbox::OracleSandbox::open("HR", false)?;
+    let snapshot = backend
+        .browser_snapshot(&SnapshotRequest {
+            top: "locks".into(),
+            ..Default::default()
+        })
+        .await?;
+    let (cols, rows) = browser::read_table(&snapshot["sessions"]).unwrap();
+    assert!(!rows.is_empty());
+    let key = rows
+        .iter()
+        .filter_map(|row| SessionKey::read(&cols, row))
+        .find(|key| key.sid == 108)
+        .unwrap();
+    let links = browser::read_table(&snapshot["links"]).unwrap();
+    assert!(
+        links
+            .1
+            .iter()
+            .any(|row| browser::link_key(&links.0, row, "WAITER") == Some(key))
+    );
+    let filtered = backend
+        .browser_snapshot(&SnapshotRequest {
+            preset: Preset::Active,
+            quick_field: "SID".into(),
+            quick: "108".into(),
+            custom: Some(browser::SavedFilter {
+                name: "HR only".into(),
+                any: false,
+                conditions: vec![Condition {
+                    field: "USERNAME".into(),
+                    operator: Operator::Equals,
+                    value: "HR".into(),
+                }],
+            }),
+            ..Default::default()
+        })
+        .await?;
+    assert_eq!(filtered["sessions"]["rows"].as_array().unwrap().len(), 1);
+    assert!(
+        backend
+            .browser_details(
+                SessionKey {
+                    serial: key.serial + 1,
+                    ..key
+                },
+                false,
+                "session_kv"
+            )
+            .await
+            .is_err()
+    );
+    assert!(
+        backend
+            .browser_sql(key, false, None)
+            .await?
+            .text
+            .contains("UPDATE")
+    );
+    backend
+        .browser_action(
+            key,
+            false,
+            SessionAction::TraceOn {
+                waits: true,
+                binds: false,
+                plan_stats: TraceStats::First,
+            },
+            None,
+        )
+        .await?;
+    backend
+        .browser_action(key, false, SessionAction::TraceOff, None)
+        .await?;
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires the disposable Oracle XE fixture documented in MEMORY.md"]
+async fn oracle_session_browser_blocker_waiter_flow() -> Result<()> {
+    use super::session_browser::{
+        self as browser, Condition, Operator, Preset, SessionAction, SessionKey, SnapshotRequest,
+        TraceStats,
+    };
+    use std::time::Duration;
+    let monitor = oracle_from_env("VOAD_TEST_ORACLE", false).await?;
+    let blocker = oracle_from_env("VOAD_TEST_ORACLE", false).await?;
+    let waiter = oracle_from_env("VOAD_TEST_ORACLE", false).await?;
+    let limited = oracle_from_env("VOAD_TEST_LIMITED", true).await?;
+    for (session, module) in [
+        (&monitor, "VOAD SB MONITOR"),
+        (&blocker, "VOAD SB BLOCKER"),
+        (&waiter, "VOAD SB WAITER"),
+    ] {
+        session
+            .execute_statement(
+                &format!("BEGIN DBMS_APPLICATION_INFO.SET_MODULE('{module}',NULL); END;"),
+                1,
+            )
+            .await?;
+    }
+    let sessions = monitor
+        .browser_snapshot(&SnapshotRequest {
+            top: "sessions".into(),
+            rac: true,
+            preset: Preset::Toad,
+            ..Default::default()
+        })
+        .await
+        .context("RAC-compatible session list on XE")?;
+    let (cols, rows) = browser::read_table(&sessions["sessions"]).unwrap();
+    let get = |name| {
+        rows.iter()
+            .find(|row| browser::cell(&cols, row, "MODULE").and_then(Value::as_str) == Some(name))
+            .and_then(|row| SessionKey::read(&cols, row))
+    };
+    let block_key = get("VOAD SB BLOCKER").context("blocker identity")?;
+    let wait_key = get("VOAD SB WAITER").context("waiter identity")?;
+    let monitor_key = get("VOAD SB MONITOR").context("monitor identity")?;
+    assert_ne!(block_key, wait_key);
+    assert!(
+        monitor
+            .browser_action(monitor_key, false, SessionAction::Kill, None)
+            .await
+            .is_err()
+    );
+    assert!(
+        monitor
+            .browser_details(
+                SessionKey {
+                    serial: wait_key.serial + 1,
+                    ..wait_key
+                },
+                false,
+                "session_kv"
+            )
+            .await
+            .is_err()
+    );
+    assert!(
+        limited
+            .browser_action(wait_key, false, SessionAction::Kill, None)
+            .await
+            .is_err()
+    );
+    let filtered = monitor
+        .browser_snapshot(&SnapshotRequest {
+            top: "sessions".into(),
+            quick_field: "MODULE".into(),
+            quick: "VOAD SB WAITER".into(),
+            custom: Some(browser::SavedFilter {
+                name: "SID".into(),
+                any: false,
+                conditions: vec![Condition {
+                    field: "SID".into(),
+                    operator: Operator::Equals,
+                    value: wait_key.sid.to_string(),
+                }],
+            }),
+            ..Default::default()
+        })
+        .await
+        .context("server-side structured filter")?;
+    assert_eq!(filtered["sessions"]["rows"].as_array().unwrap().len(), 1);
+    let update = "UPDATE VOAD_RELEASE_TEST SET NAME='VOAD SB cancelled row' WHERE ID=1 AND SEQ=1";
+    let held = blocker
+        .execute_statement(
+            "UPDATE VOAD_RELEASE_TEST SET NAME=NAME WHERE ID=1 AND SEQ=1",
+            1,
+        )
+        .await
+        .context("holding fixture row lock")?;
+    assert_eq!(held.rows_affected, 1);
+    let waiting = tokio::spawn(async move {
+        let result = waiter.execute_statement(update, 1).await;
+        (waiter, result)
+    });
+    let flow = tokio::time::timeout(Duration::from_secs(22), async {
+        loop {
+            let snapshot = monitor
+                .browser_snapshot(&SnapshotRequest {
+                    top: "locks".into(),
+                    ..Default::default()
+                })
+                .await?;
+            anyhow::ensure!(
+                snapshot["links"]["error"].is_null(),
+                "Oracle blocker query: {}",
+                snapshot["links"]["error"]
+            );
+            let (cols, rows) = browser::read_table(&snapshot["links"]).unwrap();
+            if let Some(row) = rows.iter().find(|row| {
+                browser::link_key(&cols, row, "BLOCKER") == Some(block_key)
+                    && browser::link_key(&cols, row, "WAITER") == Some(wait_key)
+            }) {
+                assert_eq!(
+                    browser::cell(&cols, row, "LOCK_TYPE").and_then(Value::as_str),
+                    Some("TX")
+                );
+                assert_eq!(
+                    browser::cell(&cols, row, "OBJECT_NAME").and_then(Value::as_str),
+                    Some("VOAD_RELEASE_TEST")
+                );
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        let details = monitor
+            .browser_details(wait_key, false, "waits")
+            .await
+            .context("waiter details")?;
+        assert!(details["current_waits"]["error"].is_null());
+        let inspect = monitor
+            .browser_sql(wait_key, false, None)
+            .await
+            .context("live cursor SQL and statistics")?;
+        assert!(inspect.text.contains(update));
+        assert!(
+            inspect.information["rows"]
+                .as_array()
+                .is_some_and(|rows| !rows.is_empty())
+        );
+        assert!(
+            inspect.plan.contains("VOAD_RELEASE_TEST"),
+            "{}",
+            inspect.plan
+        );
+        assert!(
+            monitor
+                .browser_action(
+                    wait_key,
+                    false,
+                    SessionAction::CancelSql,
+                    Some("0000000000000")
+                )
+                .await
+                .is_err()
+        );
+        monitor
+            .browser_action(
+                wait_key,
+                false,
+                SessionAction::CancelSql,
+                Some(&inspect.sql_id),
+            )
+            .await
+            .context("cancel the exact waiting SQL")?;
+        Ok::<_, anyhow::Error>(())
+    })
+    .await;
+    let outcome = match flow {
+        Ok(Ok(())) => Some(tokio::time::timeout(Duration::from_secs(12), waiting).await),
+        _ => None,
+    };
+    blocker.rollback().await?;
+    flow.context("waiting for the Oracle blocker/SQL flow")??;
+    let (_waiter, waiter_outcome) = outcome
+        .unwrap()
+        .context("Oracle did not cancel the SQL while it was blocked")??;
+    // oracle-rs 0.1.7 on XE can return zero affected rows for a cancelled DML.
+    if let Ok(result) = waiter_outcome {
+        assert_eq!(result.rows_affected, 0);
+    }
+    let row = monitor
+        .execute_statement(
+            &format!(
+                "SELECT status, sql_id FROM v$session WHERE sid={} AND serial#={}",
+                wait_key.sid, wait_key.serial
+            ),
+            1,
+        )
+        .await?;
+    assert_eq!(row.rows[0][0], "INACTIVE");
+    eprintln!("Oracle cancelled the blocked SQL while the row lock was held");
+    for tab in [
+        "session_kv",
+        "process_kv",
+        "io",
+        "waits",
+        "open_cursors",
+        "open_cursors_full",
+        "access",
+        "locks",
+        "rbs_usage",
+        "long_ops",
+        "statistics",
+    ] {
+        let detail = monitor
+            .browser_details(block_key, false, tab)
+            .await
+            .with_context(|| format!("{tab} details"))?;
+        assert!(
+            detail[tab]["error"].is_null(),
+            "{tab}: {}",
+            detail[tab]["error"]
+        );
+        assert!(
+            detail[tab]["columns"]
+                .as_array()
+                .is_some_and(|cols| !cols.is_empty()),
+            "{tab}"
+        );
+        eprintln!("Oracle detail loaded: {tab}");
+    }
+    eprintln!("Loading overall waits");
+    let waits = monitor
+        .browser_snapshot(&SnapshotRequest {
+            top: "waits".into(),
+            ..Default::default()
+        })
+        .await?;
+    assert!(
+        waits["wait_system"]["error"].is_null(),
+        "{}",
+        waits["wait_system"]["error"]
+    );
+    assert!(
+        waits["wait_events"]["error"].is_null(),
+        "{}",
+        waits["wait_events"]["error"]
+    );
+    assert!(browser::read_table(&waits["wait_events"]).is_some_and(|(_, rows)| rows.len() > 24));
+    assert!(
+        waits["waits"]["error"].is_null(),
+        "{}",
+        waits["waits"]["error"]
+    );
+    eprintln!("Loading rollback segment usage");
+    let rbs = monitor
+        .browser_snapshot(&SnapshotRequest {
+            top: "rbs_usage".into(),
+            ..Default::default()
+        })
+        .await?;
+    assert!(
+        rbs["rbs_usage"]["error"].is_null(),
+        "{}",
+        rbs["rbs_usage"]["error"]
+    );
+    eprintln!("Checking Oracle trace and disconnect");
+    monitor
+        .browser_action(
+            block_key,
+            false,
+            SessionAction::TraceOn {
+                waits: true,
+                binds: false,
+                plan_stats: TraceStats::Never,
+            },
+            None,
+        )
+        .await?;
+    monitor
+        .browser_action(block_key, false, SessionAction::TraceOff, None)
+        .await?;
+    monitor
+        .browser_action(
+            block_key,
+            false,
+            SessionAction::Disconnect { immediate: false },
+            None,
+        )
+        .await?;
+    monitor
+        .browser_action(wait_key, false, SessionAction::Kill, None)
+        .await?;
+    Ok(())
+}

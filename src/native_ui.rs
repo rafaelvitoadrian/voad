@@ -255,45 +255,6 @@ const SESSION_DETAIL_TABS: &[(&str, &str)] = &[
     ("statistics", "Statistics"),
 ];
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum SessionPreset {
-    All,
-    Active,
-    User,
-    Blocking,
-    Toad,
-}
-
-impl SessionPreset {
-    const ALL: [Self; 5] = [
-        Self::All,
-        Self::Active,
-        Self::User,
-        Self::Blocking,
-        Self::Toad,
-    ];
-
-    fn label(self) -> &'static str {
-        match self {
-            Self::All => "All",
-            Self::Active => "Active Only",
-            Self::User => "User Sessions",
-            Self::Blocking => "Blocking/Waiting",
-            Self::Toad => "Toad/Voad",
-        }
-    }
-
-    fn filter(self) -> Option<&'static str> {
-        match self {
-            Self::All => None,
-            Self::Active => Some("preset:active"),
-            Self::User => Some("preset:user"),
-            Self::Blocking => Some("preset:wait_lock"),
-            Self::Toad => Some("preset:toad"),
-        }
-    }
-}
-
 enum AsyncMsg {
     Connected(Result<ActiveSessionInfo, String>),
     Disconnected(String),
@@ -319,10 +280,7 @@ enum WorkspaceMsg {
     TableDataLoaded(usize, Result<(QueryResult, Vec<String>), String>),
     SchemaChangeDone(usize, bool, Result<String, String>),
     CompileInvalidDone(Result<serde_json::Value, String>),
-    SessionsLoaded(usize, Result<serde_json::Value, String>),
-    SessionDetailLoaded(usize, Result<serde_json::Value, String>),
-    SessionPlanDone(usize, Result<ExplainPlanResult, String>),
-    SessionActionDone(Result<String, String>),
+    SessionBrowser(session_browser::Message),
     DbBrowserLoaded(Result<serde_json::Value, String>),
     TablespacesLoaded(Result<serde_json::Value, String>),
     HealthCheckDone(Result<HealthCheckRun, String>),
@@ -369,25 +327,8 @@ struct ConnectionWorkspace {
     sb_confirmation: Option<(String, String)>,
     sb_row_edit: Option<RowEdit>,
     sb_export_file: Option<(String, String)>,
-    sess_filter: String,
-    sess_preset: SessionPreset,
-    sess_auto_refresh: bool,
-    sess_interval: u64,
-    sess_refresh_due: Option<Instant>,
-    sess_fetch_details: bool,
-    sess_format: bool,
-    sess_list_request: usize,
-    sess_list_pending: bool,
-    sess_detail_request: usize,
-    sess_plan: Option<ExplainPlanResult>,
-    sess_confirm: Option<(i64, i64, &'static str)>,
-    sess_top_tab: String,
-    sess_detail_tab: String,
-    sess_data: Option<serde_json::Value>,
-    sess_selected_sid: Option<i64>,
-    sess_selected_serial: Option<i64>,
-    sess_detail: Option<serde_json::Value>,
-    sess_last_refresh: String,
+    session_browser: session_browser::State,
+
     db_browser_data: Option<serde_json::Value>,
     db_browser_tab: String,
     db_browser_filter: String,
@@ -439,6 +380,7 @@ pub struct VoadApp {
     tx: mpsc::UnboundedSender<AsyncMsg>,
     rx: mpsc::UnboundedReceiver<AsyncMsg>,
     dark_mode: bool,
+    window_title: String,
     jump_query: String,
     saved_connections: Vec<SavedConnection>,
     active_sessions: Vec<ActiveSessionInfo>,
@@ -508,25 +450,7 @@ impl ConnectionWorkspace {
             sb_confirmation: None,
             sb_row_edit: None,
             sb_export_file: None,
-            sess_filter: String::new(),
-            sess_preset: SessionPreset::All,
-            sess_auto_refresh: false,
-            sess_interval: 10,
-            sess_refresh_due: None,
-            sess_fetch_details: true,
-            sess_format: false,
-            sess_list_request: 0,
-            sess_list_pending: false,
-            sess_detail_request: 0,
-            sess_plan: None,
-            sess_confirm: None,
-            sess_top_tab: "sessions".into(),
-            sess_detail_tab: "session_kv".into(),
-            sess_data: None,
-            sess_selected_sid: None,
-            sess_selected_serial: None,
-            sess_detail: None,
-            sess_last_refresh: String::new(),
+            session_browser: session_browser::State::default(),
             db_browser_data: None,
             db_browser_tab: String::new(),
             db_browser_filter: String::new(),
@@ -719,6 +643,7 @@ impl VoadApp {
             tx,
             rx,
             dark_mode: false,
+            window_title: String::new(),
             jump_query: String::new(),
             saved_connections,
             active_sessions: Vec::new(),
@@ -783,12 +708,14 @@ impl VoadApp {
         while let Ok(msg) = self.rx.try_recv() {
             match msg {
                 AsyncMsg::Connected(Ok(info)) => {
+                    tracing::info!(user=%info.user, database=%info.database, sandbox=info.is_sandbox, read_only=info.read_only, "database login succeeded");
                     self.connecting = false;
                     let sid = info.session_id.clone();
                     let schema = info.current_schema.clone();
                     self.active_sessions.retain(|s| s.session_id != sid);
                     self.active_sessions.push(info.clone());
                     self.select_connection(Some(sid.clone()), &schema);
+                    self.load_session_browser_settings();
                     self.regenerate_create_ddl();
                     self.show_login_modal = false;
                     self.login_status = format!("Connected: {}@{}", info.user, info.database);
@@ -800,6 +727,7 @@ impl VoadApp {
                     self.load_schemas(ctx, sid);
                 }
                 AsyncMsg::Connected(Err(e)) => {
+                    tracing::warn!("database login failed");
                     self.connecting = false;
                     self.login_status = format!("Connection failed: {e}");
                     self.workspace.status_text = format!("Connection failed: {e}");
@@ -1015,69 +943,10 @@ impl VoadApp {
             WorkspaceMsg::CompileInvalidDone(Err(error)) => {
                 workspace.status_text = format!("Compile invalid failed: {error}");
             }
-            WorkspaceMsg::SessionsLoaded(request, res) => {
-                if request == workspace.sess_list_request {
-                    workspace.sess_list_pending = false;
-                    match res {
-                        Ok(data) => {
-                            let selected = workspace
-                                .sess_selected_sid
-                                .zip(workspace.sess_selected_serial);
-                            let present = data
-                                .get("sessions")
-                                .and_then(extract_tabular)
-                                .is_some_and(|(columns, rows)| {
-                                    rows.iter()
-                                        .any(|row| session_key(&columns, row) == selected)
-                                });
-                            if selected.is_some() && !present {
-                                workspace.sess_selected_sid = None;
-                                workspace.sess_selected_serial = None;
-                                workspace.sess_detail = None;
-                                workspace.sess_plan = None;
-                                workspace.sess_detail_request += 1;
-                            }
-                            workspace.sess_last_refresh =
-                                chrono::Local::now().format("%d/%m/%Y %H:%M:%S").to_string();
-                            workspace.sess_data = Some(data);
-                            workspace.status_text = "Session Browser refreshed.".into();
-                            refresh_detail = workspace.sess_fetch_details
-                                && workspace.sess_selected_sid.is_some();
-                        }
-                        Err(error) => {
-                            workspace.status_text = format!("Session Browser error: {error}")
-                        }
-                    }
-                }
-            }
-            WorkspaceMsg::SessionDetailLoaded(request, res) => {
-                if request == workspace.sess_detail_request && workspace.sess_fetch_details {
-                    match res {
-                        Ok(data) => workspace.sess_detail = Some(data),
-                        Err(error) => {
-                            workspace.sess_detail = None;
-                            workspace.status_text = format!("Session detail error: {error}");
-                        }
-                    }
-                }
-            }
-            WorkspaceMsg::SessionPlanDone(request, res) => {
-                if request == workspace.sess_detail_request && workspace.sess_fetch_details {
-                    match res {
-                        Ok(plan) => workspace.sess_plan = Some(plan),
-                        Err(error) => {
-                            workspace.status_text = format!("Explain Plan error: {error}")
-                        }
-                    }
-                }
-            }
-            WorkspaceMsg::SessionActionDone(Ok(m)) => {
-                workspace.status_text = m;
-                workspace.sess_data = None;
-                refresh_sessions = true;
-            }
-            WorkspaceMsg::SessionActionDone(Err(e)) => {
-                workspace.status_text = format!("Session action error: {e}");
+            WorkspaceMsg::SessionBrowser(message) => {
+                let outcome = workspace.session_browser.receive(message, &mut workspace.status_text);
+                refresh_sessions = outcome == session_browser::Refresh::Snapshot;
+                refresh_detail = outcome == session_browser::Refresh::Details;
             }
             WorkspaceMsg::DbBrowserLoaded(Ok(v)) => {
                 if workspace.db_browser_tab.is_empty() {
@@ -1165,11 +1034,8 @@ impl VoadApp {
         if refresh_sessions && active {
             self.load_sessions(ctx);
         }
-        if refresh_detail
-            && active
-            && let Some(sid) = self.workspace.sess_selected_sid
-        {
-            self.load_session_detail(ctx, sid);
+        if refresh_detail && active {
+            self.load_session_detail(ctx);
         }
     }
 
@@ -1442,92 +1308,6 @@ impl VoadApp {
         });
     }
 
-    fn load_sessions(&mut self, ctx: &egui::Context) {
-        let Some(sid) = self.active_session_id.clone() else {
-            return;
-        };
-        let filter = self.workspace.sess_preset.filter();
-        self.workspace.sess_list_request += 1;
-        let request = self.workspace.sess_list_request;
-        self.workspace.sess_list_pending = true;
-        self.workspace.sess_refresh_due =
-            Some(Instant::now() + Duration::from_secs(self.workspace.sess_interval));
-        self.workspace.busy = true;
-        let sessions = self.sessions.clone();
-        let tx = self.tx.clone();
-        let ctx = ctx.clone();
-        self.rt.spawn(async move {
-            let res = match sessions.get(&sid).await {
-                Ok(live) => live
-                    .backend
-                    .get_sessions(filter)
-                    .await
-                    .map_err(|e| e.to_string()),
-                Err(e) => Err(e.to_string()),
-            };
-            let _ = tx.send(AsyncMsg::Workspace(
-                sid,
-                WorkspaceMsg::SessionsLoaded(request, res),
-            ));
-            ctx.request_repaint();
-        });
-    }
-
-    fn load_session_detail(&mut self, ctx: &egui::Context, target_sid: i64) {
-        let Some(sid) = self.active_session_id.clone() else {
-            return;
-        };
-        if !self.workspace.sess_fetch_details {
-            return;
-        }
-        let request = self.workspace.sess_detail_request;
-        self.workspace.busy = true;
-        let sessions = self.sessions.clone();
-        let tx = self.tx.clone();
-        let ctx = ctx.clone();
-        self.rt.spawn(async move {
-            let res = match sessions.get(&sid).await {
-                Ok(live) => live
-                    .backend
-                    .get_session_detail(target_sid)
-                    .await
-                    .map_err(|e| e.to_string()),
-                Err(e) => Err(e.to_string()),
-            };
-            let _ = tx.send(AsyncMsg::Workspace(
-                sid,
-                WorkspaceMsg::SessionDetailLoaded(request, res),
-            ));
-            ctx.request_repaint();
-        });
-    }
-
-    fn explain_session_statement(&mut self, ctx: &egui::Context, sql: String) {
-        let Some(sid) = self.active_session_id.clone() else {
-            return;
-        };
-        let request = self.workspace.sess_detail_request;
-        let sessions = self.sessions.clone();
-        let tx = self.tx.clone();
-        let ctx = ctx.clone();
-        self.workspace.busy = true;
-        self.rt.spawn(async move {
-            let res = match sessions.get(&sid).await {
-                Ok(live) => live
-                    .backend
-                    .explain_plan(&sql)
-                    .await
-                    .map_err(|e| e.to_string()),
-                Err(e) => Err(e.to_string()),
-            };
-            let _ = tx.send(AsyncMsg::Workspace(
-                sid,
-                WorkspaceMsg::SessionPlanDone(request, res),
-            ));
-            ctx.request_repaint();
-        });
-    }
-
     fn load_db_browser(&mut self, ctx: &egui::Context) {
         let Some(sid) = self.active_session_id.clone() else {
             return;
@@ -1707,51 +1487,32 @@ impl VoadApp {
                 });
 
                 ui.menu_button("Database", |ui| {
-                    if ui.button("Schema Browser").clicked() {
-                        self.switch_view(ctx, ActiveView::SchemaBrowser);
-                        ui.close();
-                    }
-                    if ui.button("Session Browser").clicked() {
-                        self.switch_view(ctx, ActiveView::SessionBrowser);
-                        ui.close();
-                    }
-                    if ui.button("Database Browser").clicked() {
-                        self.switch_view(ctx, ActiveView::DatabaseBrowser);
-                        ui.close();
-                    }
-                    if ui.button("Tablespaces").clicked() {
-                        self.switch_view(ctx, ActiveView::Tablespaces);
-                        ui.close();
-                    }
-                    if ui.button("DB Health Check").clicked() {
-                        self.switch_view(ctx, ActiveView::HealthCheck);
-                        ui.close();
-                    }
+                    let mut item=|ui:&mut egui::Ui, label:&str, view:ActiveView|{
+                        if toad_icons::icon_text_btn(ui,view.window_label().0,label,false).clicked(){
+                            self.switch_view(ctx,view);
+                            ui.close();
+                        }
+                    };
+                    item(ui,"Editor",ActiveView::Editor);
+                    item(ui,"Schema Browser",ActiveView::SchemaBrowser);
                     ui.separator();
-                    if ui.button("Create Object Wizard").clicked() {
-                        self.switch_view(ctx, ActiveView::CreateObject);
-                        ui.close();
-                    }
-                    if ui.button("Visual Query Builder").clicked() {
-                        self.switch_view(ctx, ActiveView::QueryBuilder);
-                        ui.close();
-                    }
-                    if ui.button("ER Diagram").clicked() {
-                        self.switch_view(ctx, ActiveView::ErDiagram);
-                        ui.close();
-                    }
-                    if ui.button("Compare Schemas / Data").clicked() {
-                        self.switch_view(ctx, ActiveView::Compare);
-                        ui.close();
-                    }
-                    if ui.button("Export DDL / Import CSV / Data Gen").clicked() {
-                        self.switch_view(ctx, ActiveView::ImportExport);
-                        ui.close();
-                    }
-                    if ui.button("Diagnose / SGA / AWR / ASM / NLS").clicked() {
-                        self.switch_view(ctx, ActiveView::Diagnose);
-                        ui.close();
-                    }
+                    ui.menu_button("Administer",|ui|{item(ui,"Tablespaces",ActiveView::Tablespaces);});
+                    ui.menu_button("Compare",|ui|{item(ui,"Compare Schemas / Data",ActiveView::Compare);});
+                    ui.menu_button("Create",|ui|{item(ui,"Create Object Wizard",ActiveView::CreateObject);});
+                    ui.menu_button("Diagnose",|ui|{
+                        item(ui,"DB Health Check",ActiveView::HealthCheck);
+                        item(ui,"Diagnose / SGA / AWR / ASM / NLS",ActiveView::Diagnose);
+                    });
+                    ui.menu_button("Export",|ui|{item(ui,"Export DDL",ActiveView::ImportExport);});
+                    ui.menu_button("Import",|ui|{item(ui,"Import CSV / Data Generator",ActiveView::ImportExport);});
+                    ui.menu_button("Monitor",|ui|{
+                        item(ui,"Database Browser",ActiveView::DatabaseBrowser);
+                        item(ui,"Session Browser",ActiveView::SessionBrowser);
+                    });
+                    ui.menu_button("Optimize",|ui|{item(ui,"SGA / Top SQL",ActiveView::Diagnose);});
+                    ui.menu_button("Report",|ui|{item(ui,"ER Diagram",ActiveView::ErDiagram);});
+                    ui.separator();
+                    item(ui,"Visual Query Builder",ActiveView::QueryBuilder);
                 });
 
                 ui.menu_button("Team Coding", |ui| {
@@ -1903,7 +1664,7 @@ impl VoadApp {
                     for s in &self.active_sessions {
                         let is_cur = self.active_session_id.as_deref() == Some(s.session_id.as_str());
                         let label = format!("{}@{}", s.user, s.database);
-                        if toad_icons::icon_text_btn(ui, toad_icons::NEW_CONN, &label, is_cur).clicked() {
+                        if classic_tab(ui, toad_icons::SB_CONNECTION, &label, is_cur).clicked() {
                             to_select = Some(s.session_id.clone());
                         }
                         if ui.small_button("x").on_hover_text("Disconnect").clicked() {
@@ -1919,7 +1680,7 @@ impl VoadApp {
                             .unwrap_or_default();
                         self.select_connection(Some(sid), &schema);
                         if self.workspace.view() == Some(ActiveView::SessionBrowser)
-                            && self.workspace.sess_data.is_none()
+                            && self.workspace.session_browser.snapshot.is_none()
                         {
                             self.load_sessions(ctx);
                         }
@@ -1973,7 +1734,7 @@ impl VoadApp {
                             };
                             ui.push_id(format!("{window:?}"), |ui| {
                                 let selected = self.workspace.active_window == Some(window);
-                                if toad_icons::icon_text_btn(ui, icon, title, selected).clicked() {
+                                if classic_tab(ui, icon, title, selected).clicked() {
                                     activate = Some(window);
                                 }
                                 if ui.small_button("×").on_hover_text("Close window").clicked() {
@@ -2907,6 +2668,16 @@ impl eframe::App for VoadApp {
         self.poll_async(&ctx);
         self.render_menu_bar(&ctx, ui);
         self.render_toolbar_and_conn_bar(&ctx, ui);
+        let target=self.active_session().map(|s|(s.user.as_str(),s.database.as_str()));
+        let window=self.workspace.active_window.and_then(|window|match window {
+            WindowId::Editor(id)=>self.workspace.editor_tabs.iter().find(|tab|tab.id==id).map(|tab|tab.title.as_str()),
+            WindowId::Tool(view)=>Some(view.window_label().1),
+        });
+        let title=native_title(target,window);
+        if title!=self.window_title {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.window_title=title;
+        }
 
         // Toad Classic Bottom Status Bar (CAPS | NUM | INS | Session | Mode)
         egui::Panel::bottom("status_bar").show(ui, |ui| {
@@ -3228,30 +2999,10 @@ fn drop_object_ddl(kind: &str, qualified: &str) -> Option<String> {
     Some(format!("DROP {verb} {qualified}"))
 }
 
-fn session_key(columns: &[String], row: &[serde_json::Value]) -> Option<(i64, i64)> {
-    let sid = columns
-        .iter()
-        .position(|column| column.eq_ignore_ascii_case("SID"))?;
-    let serial = columns.iter().position(|column| {
-        column.eq_ignore_ascii_case("SERIAL#") || column.eq_ignore_ascii_case("SERIAL")
-    })?;
-    Some((row.get(sid)?.as_i64()?, row.get(serial)?.as_i64()?))
-}
-
-fn filter_grid_rows(
-    rows: Vec<Vec<serde_json::Value>>,
-    filter: &str,
-) -> Vec<Vec<serde_json::Value>> {
-    let needle = filter.trim().to_lowercase();
-    if needle.is_empty() {
-        return rows;
-    }
-    rows.into_iter()
-        .filter(|row| {
-            row.iter()
-                .any(|cell| json_cell_to_string(cell).to_lowercase().contains(&needle))
-        })
-        .collect()
+fn filter_grid_rows(rows: Vec<Vec<serde_json::Value>>, filter: &str) -> Vec<Vec<serde_json::Value>> {
+    let filter=filter.trim().to_lowercase();
+    if filter.is_empty(){return rows;}
+    rows.into_iter().filter(|row|row.iter().any(|value|json_cell_to_string(value).to_lowercase().contains(&filter))).collect()
 }
 
 fn prettify_tab_name(k: &str) -> String {
@@ -3484,20 +3235,68 @@ fn render_toad_grid(
 }
 
 fn apply_toad_theme(ctx: &egui::Context, dark: bool) {
-    if dark {
-        ctx.set_visuals(egui::Visuals::dark());
+    let mut visuals = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
+    visuals.window_corner_radius = egui::CornerRadius::ZERO;
+    visuals.menu_corner_radius = egui::CornerRadius::ZERO;
+    visuals.window_shadow = egui::epaint::Shadow::NONE;
+    visuals.popup_shadow = egui::epaint::Shadow::NONE;
+    let colors = if dark {
+        [egui::Color32::from_gray(47), egui::Color32::from_gray(53), egui::Color32::from_gray(62),
+         egui::Color32::from_gray(80), egui::Color32::from_gray(103)]
     } else {
-        // Exact Toad for Oracle Classic Light Flat Theme (matching user's reference screenshot)
-        let mut v = egui::Visuals::light();
-        v.panel_fill = egui::Color32::from_rgb(243, 243, 243);
-        v.window_fill = egui::Color32::from_rgb(245, 245, 245);
-        v.extreme_bg_color = egui::Color32::WHITE;
-        v.faint_bg_color = egui::Color32::from_rgb(247, 249, 252);
-        v.selection.bg_fill = egui::Color32::from_rgb(0, 120, 215); // Toad Blue #0078D7
-        v.selection.stroke = egui::Stroke::new(1.0, egui::Color32::WHITE);
-        v.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, egui::Color32::from_rgb(214, 214, 214));
-        ctx.set_visuals(v);
+        [egui::Color32::from_gray(238), egui::Color32::from_gray(237), egui::Color32::from_gray(229),
+         egui::Color32::from_rgb(216,232,246), egui::Color32::from_gray(189)]
+    };
+    visuals.panel_fill = colors[0];
+    visuals.window_fill = colors[0];
+    visuals.faint_bg_color = colors[0];
+    if !dark {
+        visuals.extreme_bg_color = egui::Color32::WHITE;
     }
+    visuals.selection.bg_fill = egui::Color32::from_rgb(0,120,215);
+    visuals.selection.stroke = egui::Stroke::new(1.,egui::Color32::WHITE);
+    for (widget,fill) in [
+        (&mut visuals.widgets.noninteractive,colors[0]),
+        (&mut visuals.widgets.inactive,colors[1]),
+        (&mut visuals.widgets.hovered,colors[3]),
+        (&mut visuals.widgets.active,colors[2]),
+        (&mut visuals.widgets.open,colors[3]),
+    ] {
+        widget.corner_radius = egui::CornerRadius::ZERO;
+        widget.expansion = 0.;
+        widget.bg_fill = fill;
+        widget.weak_bg_fill = fill;
+        widget.bg_stroke = egui::Stroke::new(1.,colors[4]);
+    }
+    let theme=if dark {egui::Theme::Dark}else{egui::Theme::Light};
+    ctx.set_theme(theme);
+    ctx.set_visuals_of(theme,visuals);
+    ctx.style_mut_of(theme,|style| {
+        style.spacing.button_padding = egui::vec2(5.,2.);
+        style.spacing.item_spacing = egui::vec2(4.,3.);
+        style.spacing.interact_size.y = 21.;
+    });
+    ctx.send_viewport_cmd(egui::ViewportCommand::SetTheme(if dark{
+        egui::SystemTheme::Dark
+    }else{egui::SystemTheme::Light}));
+}
+
+fn classic_tab(ui:&mut egui::Ui,icon:(&'static str,&'static [u8]),text:&str,active:bool)->egui::Response {
+    let mut button=egui::Button::image_and_text(toad_icons::img(icon,16.),text)
+        .corner_radius(egui::CornerRadius::ZERO).min_size(egui::vec2(0.,23.));
+    if active {
+        let fill=if ui.visuals().dark_mode {egui::Color32::from_gray(72)}else{egui::Color32::WHITE};
+        button=button.fill(fill).stroke(egui::Stroke::new(1.,ui.visuals().widgets.inactive.bg_stroke.color));
+    }
+    ui.add(button)
+}
+
+fn native_title(connection:Option<(&str,&str)>,window:Option<&str>)->String {
+    let mut title=connection.map_or_else(||"Voad for Oracle".into(),|(user,database)|format!("{user}@{database} - Voad for Oracle"));
+    if let Some(window)=window{
+        title.push_str(&format!(" - [{window}]"));
+    }
+    title
 }
 
 fn load_window_icon() -> Option<egui::IconData> {
@@ -3516,11 +3315,7 @@ pub fn run_native_desktop(
     sessions: Arc<SessionManager>,
 ) -> Result<()> {
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title(format!(
-            "Voad v{} — Toad for Oracle Rust Native IDE ({})",
-            env!("CARGO_PKG_VERSION"),
-            crate::paths::runtime_mode_label()
-        ))
+        .with_title("Voad for Oracle")
         .with_inner_size([1440.0, 900.0])
         .with_min_inner_size([960.0, 640.0]);
     if let Some(icon) = load_window_icon() {
@@ -3536,7 +3331,7 @@ pub fn run_native_desktop(
     let _rt_guard = rt;
 
     eframe::run_native(
-        "Voad — Toad for Oracle Rust Native IDE",
+        "Voad for Oracle",
         native_options,
         Box::new(move |cc| Ok(Box::new(VoadApp::new(cc, rt_handle, store, sessions)))),
     )

@@ -5,7 +5,7 @@
 ---
 
 ## 1. Project Identity & User Preferences
-- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, release `v1.3.0`)
+- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, release `v1.3.1`)
 - **Goal**: 100% feature & visual parity with **Toad for Oracle 2020 R2 (14.0.75.662 x64)** in **100% Pure Native Rust Desktop** (`eframe` / `egui` / `glow`).
 - **User Rights**: User explicitly stated they have full rights & authorization to replicate Toad including its visual theme and icon assets.
 - **Hard Architecture Requirements**:
@@ -88,8 +88,14 @@
 - Tablespaces renders the five storage views, including temporary files and the current user's metadata fallback. Resize and Add Datafile generate SQL for an Editor tab.
 - Verification includes positive and negative unit tests, egui shortcut and workspace tests, and a live Oracle XE 21c smoke test covering the Thin driver, CLOBs, catalog categories, composite keys, trace and storage queries.
 
+## 6. Voad v1.3.1
+
+- Session Browser groups Oracle sessions and parallel workers by program, user, instance and other columns. Custom filters and layout preferences persist locally. The four top tabs and eleven detail tabs use Oracle dynamic performance views. The selection and action identity includes instance, container, SID and serial.
+- Current Statement and Open Cursors show full SQL when available, cached cursor plans and SQL metrics. Session actions revalidate the target, and SQL cancellation additionally checks the active SQL ID. See `docs/session_browser.md` for test coverage and remaining Toad differences.
+- The native window title follows the current connection and active tool. Menus, window tabs and toolbar controls use square borders and original Toad icons.
+
 ### Disposable Oracle test fixture
 
 The opt-in `oracle_release_smoke` test uses a development PDB. Give the test owner `CREATE SESSION`, `CREATE TABLE`, `CREATE PROCEDURE`, `SELECT_CATALOG_ROLE`, `AUDIT_VIEWER`, `ALTER SYSTEM`, and execute permission on `SYS.DBMS_MONITOR`. Create `VOAD_RELEASE_TEST(ID NUMBER, SEQ NUMBER, NAME VARCHAR2(100), DETAILS CLOB, PRIMARY KEY(ID, SEQ))` in the owner's schema. Insert a row with `ID=1`, `SEQ=1`, and a 2,000-character CLOB. A second user with only `CREATE SESSION` exercises the limited-access path.
 
-Set `VOAD_TEST_ORACLE_HOST`, `VOAD_TEST_ORACLE_PORT`, `VOAD_TEST_ORACLE_SERVICE`, `VOAD_TEST_ORACLE_USER`, `VOAD_TEST_ORACLE_PASSWORD`, `VOAD_TEST_LIMITED_USER`, and `VOAD_TEST_LIMITED_PASSWORD` for the disposable PDB, then run `cargo test oracle_release_smoke -- --ignored`.
+Set `VOAD_TEST_ORACLE_HOST`, `VOAD_TEST_ORACLE_PORT`, `VOAD_TEST_ORACLE_SERVICE`, `VOAD_TEST_ORACLE_USER`, `VOAD_TEST_ORACLE_PASSWORD`, `VOAD_TEST_LIMITED_USER`, and `VOAD_TEST_LIMITED_PASSWORD` for the disposable PDB, then run `cargo test oracle_ -- --ignored --test-threads=1 --nocapture`. Run the two tests sequentially because they use the same fixture table.

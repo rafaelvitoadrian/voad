@@ -194,6 +194,7 @@ fn main() -> Result<()> {
             Ok(())
         }
         None => {
+            tracing::info!(version=env!("CARGO_PKG_VERSION"), mode=paths::runtime_mode_label(), "starting Voad desktop");
             let store = Arc::new(store::UserStore::open()?);
             let sessions = Arc::new(db::SessionManager::new(store.clone()));
             native_ui::run_native_desktop(rt, store, sessions)

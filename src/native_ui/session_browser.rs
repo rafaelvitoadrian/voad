@@ -1,106 +1,814 @@
-
 use super::*;
+use crate::db::session_browser as db;
+use db::{
+    Condition, Operator, Preset, SavedFilter, SessionAction, SessionKey, SnapshotRequest,
+    SqlInspection, TraceStats,
+};
+use eframe::egui::{Align, Id, Key};
+use egui_extras::{Column, TableBuilder};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
 
-impl VoadApp {
-    pub(super) fn render_session_browser(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
-        let mut refresh = false;
-        let mut copy_csv = false;
-        ui.horizontal_wrapped(|ui| {
-            refresh |=
-                toad_icons::icon_text_btn(ui, toad_icons::REFRESH, "Refresh", false).clicked();
-            copy_csv = ui.button("Copy CSV").clicked();
-            ui.separator();
-            let selection = self
-                .workspace
-                .sess_selected_sid
-                .zip(self.workspace.sess_selected_serial);
-            ui.add_enabled_ui(
-                selection.is_some() && !self.active_session().is_some_and(|s| s.read_only),
-                |ui| {
-                    for (id, label) in [
-                        ("kill", "Kill Session (IMMEDIATE)"),
-                        ("disconnect", "Disconnect"),
-                        ("cancel_sql", "Cancel SQL"),
-                        ("trace_on", "Trace ON"),
-                        ("trace_off", "Trace OFF"),
-                    ] {
-                        let clicked = if id == "kill" {
-                            toad_icons::icon_text_btn(ui, toad_icons::KILL, label, false).clicked()
-                        } else {
-                            ui.button(label).clicked()
-                        };
-                        if clicked && let Some((sid, serial)) = selection {
-                            if matches!(id, "kill" | "disconnect" | "cancel_sql") {
-                                self.workspace.sess_confirm = Some((sid, serial, id));
-                            } else {
-                                self.run_session_action(ctx, sid, serial, id);
-                            }
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct Preferences {
+    vertical: bool,
+    group: String,
+    hidden_columns: BTreeSet<String>,
+    enabled_columns: BTreeSet<String>,
+    detail_order: Vec<String>,
+    hidden_details: BTreeSet<String>,
+    auto_refresh: bool,
+    seconds: u64,
+    fetch_details: bool,
+    format_sql: bool,
+    exclude_background: bool,
+    exclude_workers: bool,
+    exclude_toad: bool,
+    filters: Vec<SavedFilter>,
+}
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            vertical: true,
+            group: "PROGRAM".into(),
+            hidden_columns: BTreeSet::new(),
+            enabled_columns: [
+                "SID",
+                "USERNAME",
+                "STATUS",
+                "OSUSER",
+                "MACHINE",
+                "SERVER",
+                "MODULE",
+                "ACTION",
+                "LOGON_TIME",
+                "LAST_CALL_CALC",
+                "SQL_ID",
+                "CON_ID",
+                "INST_ID",
+            ]
+            .map(str::to_owned)
+            .into_iter()
+            .collect(),
+            detail_order: SESSION_DETAIL_TABS
+                .iter()
+                .map(|(id, _)| (*id).into())
+                .collect(),
+            hidden_details: BTreeSet::new(),
+            auto_refresh: true,
+            seconds: 120,
+            fetch_details: true,
+            format_sql: true,
+            exclude_background: true,
+            exclude_workers: false,
+            exclude_toad: false,
+            filters: Vec::new(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum Refresh {
+    None,
+    Snapshot,
+    Details,
+}
+
+type DetailResult = Vec<(SessionKey, Result<Value, String>)>;
+
+pub(super) enum Message {
+    Snapshot(u64, Result<Value, String>),
+    Details(u64, String, DetailResult),
+    Sql(u64, Result<SqlInspection, String>),
+    Estimate(u64, Result<String, String>),
+    Batch(Vec<(SessionKey, Result<String, String>)>),
+    Probe(u64, Result<Value, String>),
+}
+
+#[derive(Clone, Copy, Eq, PartialEq, Default)]
+enum WaitSummary {
+    #[default]
+    Recent,
+    BySession,
+    ByWait,
+}
+#[derive(Clone, Copy, Eq, PartialEq, Default)]
+enum TimeUnit {
+    Seconds,
+    #[default]
+    Hundredths,
+    Milliseconds,
+}
+impl TimeUnit {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Seconds => "Seconds",
+            Self::Hundredths => "Hundredths",
+            Self::Milliseconds => "Milliseconds",
+        }
+    }
+    fn convert(self, micros: f64) -> f64 {
+        match self {
+            Self::Seconds => micros / 1_000_000.,
+            Self::Hundredths => micros / 10_000.,
+            Self::Milliseconds => micros / 1_000.,
+        }
+    }
+}
+#[derive(Clone, Copy, Eq, PartialEq, Default)]
+enum LockFilter {
+    #[default]
+    All,
+    Blocking,
+    Blocked,
+}
+impl LockFilter {
+    fn label(self) -> &'static str {
+        match self {
+            Self::All => "Show All",
+            Self::Blocking => "Blocking Only",
+            Self::Blocked => "Blocked Only",
+        }
+    }
+    fn matches(self, block: i64, request: i64) -> bool {
+        match self {
+            Self::All => true,
+            Self::Blocking => block > 0,
+            Self::Blocked => request > 0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Eq, PartialEq, Default)]
+enum SqlTab {
+    #[default]
+    Statement,
+    Plan,
+    Information,
+}
+
+#[derive(Clone)]
+struct PendingAction {
+    action: SessionAction,
+    targets: Vec<(SessionKey, Option<String>)>,
+}
+#[derive(Default)]
+struct GridOutput {
+    row: Option<usize>,
+    double_click: bool,
+    additive: bool,
+}
+
+pub(super) struct State {
+    prefs: Preferences,
+    saved_prefs: String,
+    pub(super) snapshot: Option<Value>,
+    snapshot_id: u64,
+    details_id: u64,
+    sql_id: u64,
+    probe_id: u64,
+    snapshot_running: bool,
+    detail_running: bool,
+    action_running: bool,
+    refresh_at: Option<Instant>,
+    snapshot_stale: bool,
+    refresh_error: Option<String>,
+    last_refresh: Option<String>,
+    top: String,
+    detail: String,
+    selection: BTreeSet<SessionKey>,
+    details: DetailResult,
+    rac: bool,
+    quick: String,
+    quick_due: Option<Instant>,
+    navigation_target: Option<SessionKey>,
+    quick_field: String,
+    preset: Preset,
+    custom: Option<usize>,
+    filter_editor: Option<SavedFilter>,
+    filter_edit_index: Option<usize>,
+    filter_window: bool,
+    filter_probe: Option<Result<Value, String>>,
+    filter_lookup: Option<String>,
+    show_columns: bool,
+    show_details: bool,
+    collapsed: BTreeSet<String>,
+    multi: bool,
+    include_statistics: bool,
+    stats_class: String,
+    show_system: bool,
+    show_detail_system: bool,
+    lock_filter: LockFilter,
+    focused_lock: Option<SessionKey>,
+    blocked_view: bool,
+    wait_mode: WaitSummary,
+    wait_unit: TimeUnit,
+    exclude_idle: bool,
+    wait_filter: Option<String>,
+    wait_session: Option<SessionKey>,
+    wait_window: db::WaitWindow,
+    advice: Option<String>,
+    cursor: Option<String>,
+    cursor_session: Option<SessionKey>,
+    cursor_full_grid: bool,
+    sql: Option<Result<SqlInspection, String>>,
+    sql_tab: SqlTab,
+    estimated_plan: Option<Result<String, String>>,
+    pending: Option<PendingAction>,
+    action_results: Vec<(SessionKey, Result<String, String>)>,
+    export: Option<(String, String)>,
+}
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            prefs: Preferences::default(),
+            saved_prefs: String::new(),
+            snapshot: None,
+            snapshot_id: 0,
+            details_id: 0,
+            sql_id: 0,
+            probe_id: 0,
+            snapshot_running: false,
+            detail_running: false,
+            action_running: false,
+            refresh_at: None,
+            snapshot_stale: true,
+            refresh_error: None,
+            last_refresh: None,
+            top: "sessions".into(),
+            detail: "session_kv".into(),
+            selection: BTreeSet::new(),
+            details: vec![],
+            rac: false,
+            quick: String::new(),
+            quick_due: None,
+            navigation_target: None,
+            quick_field: String::new(),
+            preset: Preset::All,
+            custom: None,
+            filter_editor: None,
+            filter_edit_index: None,
+            filter_window: false,
+            filter_probe: None,
+            filter_lookup: None,
+            show_columns: false,
+            show_details: false,
+            collapsed: BTreeSet::new(),
+            multi: true,
+            include_statistics: false,
+            stats_class: String::new(),
+            show_system: false,
+            show_detail_system: false,
+            lock_filter: LockFilter::default(),
+            focused_lock: None,
+            blocked_view: true,
+            wait_mode: WaitSummary::default(),
+            wait_unit: TimeUnit::default(),
+            exclude_idle: false,
+            wait_filter: None,
+            wait_session: None,
+            wait_window: db::WaitWindow::default(),
+            advice: None,
+            cursor: None,
+            cursor_session: None,
+            cursor_full_grid: false,
+            sql: None,
+            sql_tab: SqlTab::default(),
+            estimated_plan: None,
+            pending: None,
+            action_results: vec![],
+            export: None,
+        }
+    }
+}
+
+impl State {
+    fn request(&self) -> SnapshotRequest {
+        SnapshotRequest {
+            rac: self.rac,
+            top: self.top.clone(),
+            preset: self.preset,
+            quick: self.quick.clone(),
+            quick_field: self.quick_field.clone(),
+            exclude_background: self.prefs.exclude_background,
+            exclude_workers: self.prefs.exclude_workers,
+            exclude_toad_background: self.prefs.exclude_toad,
+            custom: self
+                .custom
+                .and_then(|index| self.prefs.filters.get(index).cloned()),
+            navigation_target: self.navigation_target,
+        }
+    }
+
+    fn valid_selection(&self, key: SessionKey) -> bool {
+        self.snapshot
+            .as_ref()
+            .and_then(|s| db::read_table(&s["sessions"]))
+            .is_some_and(|(cols, rows)| {
+                rows.iter()
+                    .any(|row| SessionKey::read(&cols, row) == Some(key))
+            })
+    }
+
+    fn reset_details(&mut self) {
+        self.details_id += 1;
+        self.detail_running = false;
+        self.details.clear();
+        self.cursor = None;
+        self.cursor_session = None;
+        self.clear_sql();
+    }
+
+    fn clear_sql(&mut self) {
+        self.sql_id += 1;
+        self.sql = None;
+        self.estimated_plan = None;
+    }
+
+    fn select(&mut self, keys: impl IntoIterator<Item = SessionKey>, additive: bool) {
+        if !additive {
+            self.selection.clear();
+        }
+        let keys: Vec<_> = keys.into_iter().collect();
+        let remove = additive && keys.iter().all(|key| self.selection.contains(key));
+        for key in keys {
+            if remove {
+                self.selection.remove(&key);
+            } else {
+                self.selection.insert(key);
+            }
+        }
+        self.reset_details();
+    }
+
+    fn cancel_read(&mut self) {
+        // Let Oracle finish the in-flight read. Ignore its result so the
+        // shared socket stays synchronized for the next command.
+        self.snapshot_id += 1;
+        self.snapshot_running = false;
+        self.reset_details();
+        self.refresh_at = Some(Instant::now() + Duration::from_secs(self.prefs.seconds));
+    }
+
+    pub(super) fn receive(&mut self, message: Message, status: &mut String) -> Refresh {
+        match message {
+            Message::Snapshot(id, result) if id == self.snapshot_id => {
+                self.snapshot_running = false;
+                self.refresh_error = None;
+                match result {
+                    Ok(value) => {
+                        if let Some(system) = value
+                            .get("wait_system")
+                            .or_else(|| value.get("wait_events"))
+                        {
+                            self.wait_window.record(Instant::now(), system);
+                        }
+                        let keys = db::read_table(&value["sessions"])
+                            .map(|(cols, rows)| {
+                                rows.iter()
+                                    .filter_map(|row| SessionKey::read(&cols, row))
+                                    .collect::<BTreeSet<_>>()
+                            })
+                            .unwrap_or_default();
+                        let selected = self.selection.len();
+                        self.selection.retain(|key| keys.contains(key));
+                        if selected != self.selection.len() {
+                            self.reset_details();
+                        }
+                        self.last_refresh =
+                            Some(chrono::Local::now().format("%H:%M:%S").to_string());
+                        self.snapshot = Some(value);
+                        self.snapshot_stale = false;
+                        *status = format!("Session Browser refreshed · {} session(s)", keys.len());
+                        if self.prefs.fetch_details {
+                            return Refresh::Details;
                         }
                     }
-                },
-            );
-            ui.separator();
-            if ui
-                .checkbox(&mut self.workspace.sess_auto_refresh, "Auto Refresh")
-                .changed()
-            {
-                self.workspace.sess_refresh_due = None;
+                    Err(error) => {
+                        self.snapshot_stale = true;
+                        self.pending = None;
+                        self.refresh_error = Some(error.clone());
+                        *status = format!("Session Browser: {error}");
+                    }
+                }
             }
+            Message::Details(id, section, result)
+                if id == self.details_id && section == self.detail && self.prefs.fetch_details =>
+            {
+                self.detail_running = false;
+                self.details = result;
+            }
+            Message::Sql(id, result) if id == self.sql_id && self.prefs.fetch_details => {
+                self.sql = Some(result)
+            }
+            Message::Estimate(id, result) if id == self.sql_id && self.prefs.fetch_details => {
+                self.estimated_plan = Some(result)
+            }
+            Message::Batch(result) => {
+                self.action_running = false;
+                let successes = result.iter().filter(|(_, r)| r.is_ok()).count();
+                *status = format!(
+                    "Session action: {successes} succeeded, {} failed",
+                    result.len() - successes
+                );
+                self.action_results = result;
+                return Refresh::Snapshot;
+            }
+            Message::Probe(id, result) if id == self.probe_id => self.filter_probe = Some(result),
+            _ => {}
+        }
+        Refresh::None
+    }
+
+    fn action_targets(&self, action: SessionAction) -> Vec<(SessionKey, Option<String>)> {
+        if self.snapshot_stale || self.snapshot_running || self.action_running {
+            return vec![];
+        }
+        let Some(data) = &self.snapshot else {
+            return vec![];
+        };
+        let Some((cols, rows)) = db::read_table(&data["sessions"]) else {
+            return vec![];
+        };
+        rows.iter()
+            .filter_map(|row| {
+                let key = SessionKey::read(&cols, row)?;
+                if !self.selection.contains(&key) {
+                    return None;
+                }
+                if db::cell(&cols, row, "QC_SID").is_some_and(|v| !v.is_null())
+                    || db::cell(&cols, row, "TYPE").is_some_and(|v| v == "BACKGROUND")
+                {
+                    return None;
+                }
+                let monitor = Some(key.sid) == data["monitor_sid"].as_i64()
+                    && Some(key.instance) == data["local_instance"].as_i64();
+                if monitor
+                    && matches!(
+                        action,
+                        SessionAction::Kill
+                            | SessionAction::Disconnect { .. }
+                            | SessionAction::CancelSql
+                    )
+                {
+                    return None;
+                }
+                let sql_id = db::cell(&cols, row, "SQL_ID")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+                if action == SessionAction::CancelSql && sql_id.is_none() {
+                    return None;
+                }
+                Some((key, sql_id))
+            })
+            .collect()
+    }
+}
+
+impl VoadApp {
+    pub(super) fn load_session_browser_settings(&mut self) {
+        let connection = self.store.conn.lock().unwrap();
+        let raw = connection.query_row(
+            "SELECT value FROM kv_settings WHERE key='session_browser'",
+            [],
+            |row| row.get::<_, String>(0),
+        );
+        if let Ok(raw) = raw
+            && let Ok(prefs) = serde_json::from_str::<Preferences>(&raw)
+        {
+            self.workspace.session_browser.prefs = prefs;
+            self.workspace.session_browser.saved_prefs = raw;
+        }
+    }
+
+    fn save_session_browser_settings(&mut self) {
+        let state = &mut self.workspace.session_browser;
+        let Ok(encoded) = serde_json::to_string(&state.prefs) else {
+            return;
+        };
+        if encoded == state.saved_prefs {
+            return;
+        }
+        let result = self.store.conn.lock().unwrap().execute(
+            "INSERT INTO kv_settings(key,value) VALUES ('session_browser',?1)
+             ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            [&encoded],
+        );
+        if result.is_ok() {
+            state.saved_prefs = encoded;
+        } else {
+            tracing::warn!("Could not persist Session Browser preferences");
+        }
+    }
+
+    pub(super) fn load_sessions(&mut self, ctx: &egui::Context) {
+        let Some(sid) = self.active_session_id.clone() else {
+            return;
+        };
+        let state = &mut self.workspace.session_browser;
+        state.snapshot_id += 1;
+        state.snapshot_running = true;
+        state.quick_due = None;
+        let seconds = if state.top == "waits" && state.wait_mode == WaitSummary::Recent {
+            state.prefs.seconds.clamp(1, 10)
+        } else {
+            state.prefs.seconds.max(1)
+        };
+        state.refresh_at = Some(Instant::now() + Duration::from_secs(seconds));
+        let request_id = state.snapshot_id;
+        let request = state.request();
+        let (manager, tx, ctx) = (self.sessions.clone(), self.tx.clone(), ctx.clone());
+        self.rt.spawn(async move {
+            let start=Instant::now();
+            let result=match manager.get(&sid).await {Ok(live)=>live.backend.browser_snapshot(&request).await,Err(error)=>Err(error)};
+            let count=result.as_ref().ok().and_then(|data|data["sessions"]["rows"].as_array()).map_or(0,Vec::len);
+            let failed_views = result.as_ref().ok().and_then(Value::as_object).into_iter()
+                .flatten().filter(|(_,view)| view.get("error").is_some()).map(|(name,_)|name.as_str()).collect::<Vec<_>>();
+            tracing::info!(target:"voad::session_browser",tab=%request.top,elapsed_ms=start.elapsed().as_millis() as u64,rows=count,ok=result.is_ok(),?failed_views,"snapshot");
+            let _=tx.send(AsyncMsg::Workspace(sid,WorkspaceMsg::SessionBrowser(Message::Snapshot(request_id,result.map_err(|error|error.to_string())))));
+            ctx.request_repaint();
+        });
+    }
+
+    pub(super) fn load_session_detail(&mut self, ctx: &egui::Context) {
+        let Some(sid) = self.active_session_id.clone() else {
+            return;
+        };
+        let state = &mut self.workspace.session_browser;
+        if !state.prefs.fetch_details || state.selection.is_empty() {
+            return;
+        }
+        if state.detail == "current_statement" {
+            if state.selection.len() == 1 {
+                self.inspect_session_sql(ctx, None);
+            }
+            return;
+        }
+        state.details_id += 1;
+        let generation = state.details_id;
+        let (section, rac, with_stats) =
+            (state.detail.clone(), state.rac, state.include_statistics);
+        let full_cursor_grid = state.cursor_full_grid;
+        let keys: Vec<_> = state
+            .selection
+            .iter()
+            .filter(|&&key| state.valid_selection(key))
+            .copied()
+            .collect();
+        if keys.is_empty() {
+            return;
+        }
+        state.detail_running = true;
+        let (manager, tx, ctx) = (self.sessions.clone(), self.tx.clone(), ctx.clone());
+        self.rt.spawn(async move {
+            let start=Instant::now();
+            let mut result=Vec::with_capacity(keys.len());
+            let live=manager.get(&sid).await;
+            for key in keys {
+                let data=match &live {
+                    Ok(live)=>{
+                        let detail_query = if section=="open_cursors" && full_cursor_grid { "open_cursors_full" } else { &section };
+                        let mut result=live.backend.browser_details(key,rac,detail_query).await;
+                        if detail_query=="open_cursors_full" && let Ok(value)=&mut result {
+                            value["open_cursors"]=value["open_cursors_full"].take();
+                        }
+                        if with_stats && section=="session_kv" && let Ok(value)=&mut result {
+                            match live.backend.browser_details(key,rac,"statistics").await {
+                                Ok(stats)=>value["statistics"]=stats["statistics"].clone(),
+                                Err(error)=>value["statistics"]=json!({"error":error.to_string()}),
+                            }
+                        }
+                        result.map_err(|error|error.to_string())
+                    }
+                    Err(error)=>Err(error.to_string()),
+                };
+                result.push((key,data));
+            }
+            tracing::info!(target:"voad::session_browser",tab=%section,elapsed_ms=start.elapsed().as_millis() as u64,
+                sessions=result.len(),failed=result.iter().filter(|(_,r)|r.is_err()).count(),"details");
+            let _=tx.send(AsyncMsg::Workspace(sid,WorkspaceMsg::SessionBrowser(Message::Details(generation,section,result))));
+            ctx.request_repaint();
+        });
+    }
+
+    fn inspect_session_sql(&mut self, ctx: &egui::Context, cursor: Option<(SessionKey, String)>) {
+        let Some(sid) = self.active_session_id.clone() else {
+            return;
+        };
+        let state = &mut self.workspace.session_browser;
+        let Some(key) = cursor
+            .as_ref()
+            .map(|(key, _)| *key)
+            .or_else(|| state.selection.first().copied())
+        else {
+            return;
+        };
+        if !state.valid_selection(key) {
+            return;
+        }
+        state.cursor = cursor.as_ref().map(|(_, id)| id.clone());
+        state.cursor_session = cursor.as_ref().map(|(key, _)| *key);
+        state.clear_sql();
+        let generation = state.sql_id;
+        let rac = state.rac;
+        let (manager, tx, ctx) = (self.sessions.clone(), self.tx.clone(), ctx.clone());
+        self.rt.spawn(async move {
+            let result=match manager.get(&sid).await {
+                Ok(live)=>live.backend.browser_sql(key,rac,cursor.as_ref().map(|(_,id)|id.as_str())).await,
+                Err(error)=>Err(error),
+            };
+            tracing::info!(target:"voad::session_browser",has_cursor=cursor.is_some(),ok=result.is_ok(),"SQL inspection");
+            let _=tx.send(AsyncMsg::Workspace(sid,WorkspaceMsg::SessionBrowser(Message::Sql(generation,result.map_err(|error|error.to_string())))));
+            ctx.request_repaint();
+        });
+    }
+
+    fn estimate_session_sql(&mut self, ctx: &egui::Context, text: String) {
+        let Some(sid) = self.active_session_id.clone() else {
+            return;
+        };
+        let generation = self.workspace.session_browser.sql_id;
+        let (manager, tx, ctx) = (self.sessions.clone(), self.tx.clone(), ctx.clone());
+        self.rt.spawn(async move {
+            let result = match manager.get(&sid).await {
+                Ok(live) => live
+                    .backend
+                    .explain_plan(&text)
+                    .await
+                    .map(|plan| plan.dbms_xplan_text),
+                Err(error) => Err(error),
+            };
+            let _ = tx.send(AsyncMsg::Workspace(
+                sid,
+                WorkspaceMsg::SessionBrowser(Message::Estimate(
+                    generation,
+                    result.map_err(|error| error.to_string()),
+                )),
+            ));
+            ctx.request_repaint();
+        });
+    }
+
+    fn execute_session_batch(&mut self, ctx: &egui::Context, pending: PendingAction) {
+        let Some(sid) = self.active_session_id.clone() else {
+            return;
+        };
+        let state = &mut self.workspace.session_browser;
+        let current = state.action_targets(pending.action);
+        if pending.targets.is_empty()
+            || !pending
+                .targets
+                .iter()
+                .all(|target| current.contains(target))
+        {
+            self.workspace.status_text =
+                "Session selection changed. Refresh and confirm the action again.".into();
+            return;
+        }
+        state.action_running = true;
+        state.action_results.clear();
+        let rac = state.rac;
+        let (manager, tx, ctx) = (self.sessions.clone(), self.tx.clone(), ctx.clone());
+        self.rt.spawn(async move {
+            let action=pending.action;
+            let live=manager.get(&sid).await;
+            let mut result=Vec::new();
+            for (key,sql) in pending.targets {
+                let res=match &live {
+                    Ok(live)=>live.backend.browser_action(key,rac,action,sql.as_deref()).await.map_err(|e|e.to_string()),
+                    Err(e)=>Err(e.to_string()),
+                };
+                tracing::info!(target:"voad::session_browser",action=action.label(),instance=key.instance,sid=key.sid,serial=key.serial,ok=res.is_ok(),"session action");
+                result.push((key,res));
+            }
+            let _=tx.send(AsyncMsg::Workspace(sid,WorkspaceMsg::SessionBrowser(Message::Batch(result))));
+            ctx.request_repaint();
+        });
+    }
+
+    fn preview_session_filter(&mut self, ctx: &egui::Context, filter: Option<SavedFilter>) {
+        let Some(sid) = self.active_session_id.clone() else {
+            return;
+        };
+        let state = &mut self.workspace.session_browser;
+        state.probe_id += 1;
+        state.filter_probe = None;
+        let generation = state.probe_id;
+        let mut options = state.request();
+        options.top = "sessions".into();
+        options.preset = Preset::All;
+        options.quick.clear();
+        options.custom = filter;
+        if let Some(lookup) = &state.filter_lookup {
+            options.quick_field = lookup.clone();
+            // A non-empty probe requests the optional I/O or process joins when necessary.
+        }
+        let (manager, tx, ctx) = (self.sessions.clone(), self.tx.clone(), ctx.clone());
+        self.rt.spawn(async move {
+            let result = match manager.get(&sid).await {
+                Ok(live) => live.backend.browser_snapshot(&options).await,
+                Err(error) => Err(error),
+            };
+            let _ = tx.send(AsyncMsg::Workspace(
+                sid,
+                WorkspaceMsg::SessionBrowser(Message::Probe(
+                    generation,
+                    result.map_err(|error| error.to_string()),
+                )),
+            ));
+            ctx.request_repaint();
+        });
+    }
+
+    pub(super) fn render_session_browser(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+        let mut refresh = ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::F5));
+        let details = ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::F6));
+        let mut change_fetch = false;
+        let connection = self
+            .active_session()
+            .map(|session| format!("{}@{}", session.user, session.database));
+        ui.horizontal_wrapped(|ui| {
+            ui.menu_button(toad_icons::img(toad_icons::SB_CONNECTION, 16.0), |ui| {
+                let sessions: Vec<_> = self
+                    .active_sessions
+                    .iter()
+                    .map(|s| {
+                        (
+                            s.session_id.clone(),
+                            s.current_schema.clone(),
+                            format!("{}@{}", s.user, s.database),
+                        )
+                    })
+                    .collect();
+                for (id, schema, label) in sessions {
+                    if ui
+                        .selectable_label(self.active_session_id.as_ref() == Some(&id), label)
+                        .clicked()
+                    {
+                        self.select_connection(Some(id), &schema);
+                        self.workspace.open_tool(ActiveView::SessionBrowser);
+                        refresh = true;
+                        ui.close();
+                    }
+                }
+            })
+            .response
+            .on_hover_text(connection.as_deref().unwrap_or("Select connection"));
+            if toad_icons::icon_btn(ui, toad_icons::SB_REFRESH, "Refresh (F5)").clicked() {
+                refresh = true;
+            }
+            let state = &mut self.workspace.session_browser;
             if ui
-                .add(
-                    egui::DragValue::new(&mut self.workspace.sess_interval)
-                        .range(1..=3600)
-                        .suffix(" s"),
+                .add_enabled(
+                    state.snapshot_running || state.detail_running,
+                    egui::Button::image(toad_icons::img(toad_icons::SB_CANCEL, 16.0)),
                 )
-                .changed()
+                .on_hover_text("Cancel refresh")
+                .clicked()
             {
-                self.workspace.sess_refresh_due =
-                    Some(Instant::now() + Duration::from_secs(self.workspace.sess_interval));
+                state.cancel_read();
+                self.workspace.status_text = "Session Browser refresh cancelled.".into();
             }
-            if ui
-                .checkbox(&mut self.workspace.sess_fetch_details, "Fetch Details")
-                .changed()
-            {
-                self.workspace.sess_detail_request += 1;
-                self.workspace.sess_detail = None;
-                self.workspace.sess_plan = None;
-                if let Some(sid) = self.workspace.sess_selected_sid {
-                    self.load_session_detail(ctx, sid);
+            ui.separator();
+            ui.checkbox(&mut state.prefs.auto_refresh, "Auto Refresh");
+            ui.add(
+                egui::DragValue::new(&mut state.prefs.seconds)
+                    .range(1..=3600)
+                    .suffix(" s"),
+            )
+            .on_hover_text("Refresh interval");
+            change_fetch = ui
+                .checkbox(&mut state.prefs.fetch_details, "Fetch details")
+                .changed();
+            if ui.checkbox(&mut state.rac, "Use RAC views").changed() {
+                state.select([], false);
+                state.wait_window = db::WaitWindow::default();
+                refresh = true;
+            }
+        });
+        if change_fetch {
+            self.workspace.session_browser.reset_details();
+        }
+        let state = &mut self.workspace.session_browser;
+        ui.horizontal(|ui| {
+            for &(id, label) in SESSION_TOP_TABS {
+                if ui.selectable_label(state.top == id, label).clicked() && state.top != id {
+                    state.top = id.into();
+                    refresh = true;
                 }
             }
         });
-        ui.horizontal_wrapped(|ui| {
-            for &(key, label) in SESSION_TOP_TABS {
-                ui.selectable_value(&mut self.workspace.sess_top_tab, key.into(), label);
-            }
-            ui.separator();
-            let previous = self.workspace.sess_preset;
-            egui::ComboBox::from_id_salt("session_presets")
-                .selected_text(previous.label())
-                .show_ui(ui, |ui| {
-                    for preset in SessionPreset::ALL {
-                        ui.selectable_value(
-                            &mut self.workspace.sess_preset,
-                            preset,
-                            preset.label(),
-                        );
-                    }
-                });
-            refresh |= previous != self.workspace.sess_preset;
-            ui.add(
-                egui::TextEdit::singleline(&mut self.workspace.sess_filter)
-                    .hint_text("Search rows"),
-            );
-        });
-        if self.workspace.sess_auto_refresh
+        ui.separator();
+        let recent = state.top == "waits" && state.wait_mode == WaitSummary::Recent;
+        if (state.prefs.auto_refresh || recent)
+            && !state.snapshot_running
             && self.active_session_id.is_some()
-            && !self.workspace.sess_list_pending
         {
-            let now = Instant::now();
-            let wait = self
-                .workspace
-                .sess_refresh_due
-                .map_or(Duration::ZERO, |due| due.saturating_duration_since(now));
+            let wait = state.refresh_at.map_or(Duration::ZERO, |due| {
+                due.saturating_duration_since(Instant::now())
+            });
             if wait.is_zero() {
                 refresh = true;
             } else {
@@ -110,213 +818,2098 @@ impl VoadApp {
         if refresh {
             self.load_sessions(ctx);
         }
-        ui.separator();
+        if details || change_fetch {
+            self.load_session_detail(ctx);
+        }
+        let top = self.workspace.session_browser.top.clone();
+        if top == "sessions" {
+            let state = &self.workspace.session_browser;
+            let vertical = state.prefs.vertical;
+            let height = (ui.available_height() * 0.52).max(140.0);
+            if vertical {
+                egui::Panel::top("session_list_split")
+                    .resizable(true)
+                    .default_size(height)
+                    .size_range(130.0..=ui.available_height().max(130.0))
+                    .show(ui, |ui| self.render_sessions(ctx, ui));
+            } else {
+                egui::Panel::left("session_list_side")
+                    .resizable(true)
+                    .default_size((ui.available_width() * 0.55).max(400.0))
+                    .size_range(300.0..=ui.available_width().max(300.0))
+                    .show(ui, |ui| self.render_sessions(ctx, ui));
+            }
+            egui::CentralPanel::default().show(ui, |ui| self.render_details(ctx, ui));
+        } else {
+            match top.as_str() {
+                "locks" => self.render_lock_view(ctx, ui, false),
+                "rbs_usage" => self.render_rbs(ctx, ui),
+                "waits" => self.render_waits_view(ctx, ui),
+                _ => {}
+            }
+        }
+        self.render_session_browser_dialogs(ctx);
+        self.save_session_browser_settings();
+    }
 
-        let selection = self
-            .workspace
-            .sess_selected_sid
-            .zip(self.workspace.sess_selected_serial);
-        let mut clicked = None;
-        let mut count = 0;
-        let top_height = (ui.available_height() * 0.50).max(120.0);
-        egui::ScrollArea::both()
-            .id_salt("sess_top")
-            .max_height(top_height)
-            .show(ui, |ui| {
-                let Some((cols, rows)) = self
-                    .workspace
-                    .sess_data
+    fn render_sessions(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+        let read_only = self
+            .active_session()
+            .is_none_or(|session| session.read_only);
+        let mut change_filter = false;
+        let mut refresh_detail = false;
+        let state = &mut self.workspace.session_browser;
+        ui.horizontal_wrapped(|ui| {
+            let trace = SessionAction::TraceOn {
+                waits: true,
+                binds: false,
+                plan_stats: TraceStats::First,
+            };
+            for (icon, action) in [
+                (
+                    toad_icons::SB_DISCONNECT,
+                    SessionAction::Disconnect { immediate: true },
+                ),
+                (toad_icons::SB_KILL, SessionAction::Kill),
+                (toad_icons::SB_CANCEL_SQL, SessionAction::CancelSql),
+                (toad_icons::SB_TRACE_ON, trace),
+                (toad_icons::SB_TRACE_OFF, SessionAction::TraceOff),
+            ] {
+                let targets = state.action_targets(action);
+                if ui
+                    .add_enabled(
+                        !read_only && !targets.is_empty(),
+                        egui::Button::image(toad_icons::img(icon, 16.0)),
+                    )
+                    .on_hover_text(action.label())
+                    .clicked()
+                {
+                    state.pending = Some(PendingAction { action, targets });
+                }
+            }
+            ui.separator();
+            if toad_icons::icon_btn(ui, toad_icons::SB_FILTER, "Session Browser Filters").clicked()
+            {
+                state.filter_window = true;
+            }
+            ui.menu_button(toad_icons::img(toad_icons::SB_GROUP, 16.0), |ui| {
+                for &(field, label) in db::GROUP_FIELDS {
+                    if ui
+                        .selectable_value(&mut state.prefs.group, field.into(), label)
+                        .clicked()
+                    {
+                        state.collapsed.clear();
+                        ui.close();
+                    }
+                }
+                if ui.button("Expand All").clicked() {
+                    state.collapsed.clear();
+                    ui.close();
+                }
+                if ui.button("Collapse All").clicked() {
+                    if let Some((cols, rows)) = state
+                        .snapshot
+                        .as_ref()
+                        .and_then(|data| db::read_table(&data["sessions"]))
+                    {
+                        state.collapsed = rows
+                            .iter()
+                            .map(|row| group_value(&cols, row, &state.prefs.group))
+                            .collect();
+                    }
+                    ui.close();
+                }
+            })
+            .response
+            .on_hover_text("Group by");
+            if toad_icons::icon_btn(ui, toad_icons::SB_COLUMNS, "Visible columns").clicked() {
+                state.show_columns = true;
+            }
+            if toad_icons::icon_btn(ui, toad_icons::SB_LAYOUT, "Flip form layout").clicked() {
+                state.prefs.vertical = !state.prefs.vertical;
+            }
+            if toad_icons::icon_btn(ui, toad_icons::SB_DETAIL, "Refresh detail panel (F6)")
+                .clicked()
+            {
+                refresh_detail = true;
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            let label = state
+                .custom
+                .and_then(|i| state.prefs.filters.get(i))
+                .map_or(state.preset.label(), |filter| filter.name.as_str())
+                .to_owned();
+            egui::ComboBox::from_id_salt("session_preset")
+                .selected_text(label)
+                .show_ui(ui, |ui| {
+                    for preset in Preset::ALL {
+                        if ui
+                            .selectable_label(
+                                state.custom.is_none() && state.preset == preset,
+                                preset.label(),
+                            )
+                            .clicked()
+                        {
+                            state.preset = preset;
+                            state.custom = None;
+                            change_filter = true;
+                            ui.close();
+                        }
+                    }
+                    for (i, filter) in state.prefs.filters.iter().enumerate() {
+                        if ui
+                            .selectable_label(state.custom == Some(i), &filter.name)
+                            .clicked()
+                        {
+                            state.preset = Preset::All;
+                            state.custom = Some(i);
+                            change_filter = true;
+                            ui.close();
+                        }
+                    }
+                });
+            ui.menu_button("Exclude", |ui| {
+                change_filter |= ui
+                    .checkbox(
+                        &mut state.prefs.exclude_background,
+                        "NULL and SYSTEM OS users",
+                    )
+                    .changed();
+                change_filter |= ui
+                    .checkbox(&mut state.prefs.exclude_workers, "Parallel workers")
+                    .changed();
+                change_filter |= ui
+                    .checkbox(&mut state.prefs.exclude_toad, "Background Toad sessions")
+                    .changed();
+            });
+            let label = db::FILTER_FIELDS
+                .iter()
+                .find(|(field, _)| *field == state.quick_field)
+                .map_or("Any column", |(_, label)| *label);
+            egui::ComboBox::from_id_salt("quick_field")
+                .selected_text(label)
+                .show_ui(ui, |ui| {
+                    for &(field, label) in db::FILTER_FIELDS {
+                        change_filter |= ui
+                            .selectable_value(&mut state.quick_field, field.into(), label)
+                            .changed()
+                            && !state.quick.is_empty();
+                    }
+                });
+            let response = ui.add(
+                egui::TextEdit::singleline(&mut state.quick)
+                    .desired_width(190.0)
+                    .hint_text("Enter text to search..."),
+            );
+            if response.changed() {
+                state.snapshot_stale = true;
+                state.select([], false);
+                state.quick_due = Some(Instant::now() + Duration::from_millis(300));
+            }
+            change_filter |= response.lost_focus() && ctx.input(|i| i.key_pressed(Key::Enter));
+            change_filter |= ui.button("Search").clicked();
+            if ui.small_button("Clear").clicked() {
+                state.quick.clear();
+                change_filter = true;
+            }
+        });
+        if let Some(due) = state.quick_due {
+            let delay = due.saturating_duration_since(Instant::now());
+            if delay.is_zero() {
+                change_filter = true;
+            } else {
+                ctx.request_repaint_after(delay);
+            }
+        }
+        if change_filter {
+            state.snapshot_stale = true;
+            state.navigation_target = None;
+            state.select([], false);
+        }
+        let status = state
+            .refresh_error
+            .as_deref()
+            .or(if state.snapshot_running {
+                Some("Refreshing Sessions…")
+            } else {
+                None
+            });
+        if let Some(status) = status {
+            ui.label(status);
+        }
+        let mut select = None;
+        let mut context_action = None;
+        if let Some((cols, rows)) = state
+            .snapshot
+            .as_ref()
+            .and_then(|s| db::read_table(&s["sessions"]))
+        {
+            let count = rows.len();
+            let last_refresh = state.last_refresh.as_deref().unwrap_or("—");
+            ui.horizontal(|ui| {
+                ui.label(format!(
+                    "{count} session(s)  ·  {} selected  ·  Last refresh {last_refresh}",
+                    state.selection.len()
+                ));
+                if state.navigation_target.is_some()
+                    && ui.small_button("Clear linked session").clicked()
+                {
+                    change_filter = true;
+                    state.navigation_target = None;
+                }
+                if state
+                    .snapshot
                     .as_ref()
-                    .and_then(|data| data.get(&self.workspace.sess_top_tab))
-                    .and_then(extract_tabular)
-                else {
-                    ui.label("Refresh to load Oracle sessions.");
-                    return;
-                };
-                let rows = filter_grid_rows(rows, &self.workspace.sess_filter);
-                count = rows.len();
-                if copy_csv {
+                    .is_some_and(|s| s["truncated"] == true)
+                {
+                    ui.label("First 2,000 matching sessions");
+                }
+                if ui.small_button("Copy CSV").clicked() {
                     ctx.copy_text(rows_to_csv(&cols, &rows));
                 }
-                let selected = selection.and_then(|key| {
-                    rows.iter()
-                        .position(|row| session_key(&cols, row) == Some(key))
+                if ui.small_button("Save to File…").clicked() {
+                    state.export = Some(("sessions.csv".into(), rows_to_csv(&cols, &rows)));
+                }
+            });
+            let visible: Vec<usize> = cols
+                .iter()
+                .enumerate()
+                .filter_map(|(i, col)| {
+                    (state.prefs.enabled_columns.contains(col)
+                        && !state.prefs.hidden_columns.contains(col))
+                    .then_some(i)
+                })
+                .collect();
+            let items = session_lines(&cols, &rows, &state.prefs.group, &state.collapsed);
+            let monitor = state
+                .snapshot
+                .as_ref()
+                .and_then(|s| s["monitor_sid"].as_i64());
+            let local = state
+                .snapshot
+                .as_ref()
+                .and_then(|s| s["local_instance"].as_i64());
+            let mut toggle = None;
+            let mut sorts = self.workspace.grid_sorts.clone();
+            ui.separator();
+            let mut items = items;
+            if let Some((column, asc)) = sorts.get("session_tree").copied()
+                && let Some(source) = visible.get(column).copied()
+            {
+                let mut start = 0;
+                while start < items.len() {
+                    if matches!(items[start], Line::Group(..)) {
+                        start += 1;
+                        continue;
+                    }
+                    let end = (start + 1..items.len())
+                        .find(|&index| matches!(items[index], Line::Group(..)))
+                        .unwrap_or(items.len());
+                    if !items[start..end]
+                        .iter()
+                        .any(|line| matches!(line, Line::Row(_, true)))
+                    {
+                        items[start..end].sort_by(|a, b| {
+                            let value = |item: &Line| match item {
+                                Line::Row(i, _) => &rows[*i][source],
+                                Line::Group(..) => &Value::Null,
+                            };
+                            let a = value(a);
+                            let b = value(b);
+                            let order = match (a.as_f64(), b.as_f64()) {
+                                (Some(a), Some(b)) => a.total_cmp(&b),
+                                _ => db::text(a).to_lowercase().cmp(&db::text(b).to_lowercase()),
+                            };
+                            if asc { order } else { order.reverse() }
+                        });
+                    }
+                    start = end;
+                }
+            }
+            egui::ScrollArea::horizontal().show(ui, |ui| {
+                let mut table = TableBuilder::new(ui)
+                    .striped(false)
+                    .resizable(true)
+                    .cell_layout(egui::Layout::left_to_right(Align::Center))
+                    .id_salt("classic_session_tree")
+                    .column(Column::initial(205.0).at_least(90.0));
+                for &source in &visible {
+                    let width = match cols[source].as_str() {
+                        "LOGON_TIME" | "LAST_CALL_CALC" => 146.0,
+                        "MACHINE" => 112.0,
+                        "MODULE" | "ACTION" => 135.0,
+                        _ => 84.0,
+                    };
+                    table = table.column(Column::initial(width).at_least(55.0));
+                }
+                table
+                    .header(22.0, |mut header| {
+                        header.col(|ui| {
+                            ui.strong("Program / UserName");
+                        });
+                        for (column, &source) in visible.iter().enumerate() {
+                            header.col(|ui| {
+                                if ui.small_button(&cols[source]).clicked() {
+                                    let asc = sorts
+                                        .get("session_tree")
+                                        .is_none_or(|(old, asc)| *old != column || !*asc);
+                                    sorts.insert("session_tree".into(), (column, asc));
+                                }
+                            });
+                        }
+                    })
+                    .body(|body| {
+                        body.rows(20.0, items.len(), |mut row| match &items[row.index()] {
+                            Line::Group(name, keys, open) => {
+                                row.col(|ui| {
+                                    ui.horizontal(|ui| {
+                                        if ui
+                                            .small_button(if *open { "−" } else { "+" })
+                                            .on_hover_text("Expand or collapse group")
+                                            .clicked()
+                                        {
+                                            toggle = Some(name.clone());
+                                        }
+                                        if ui
+                                            .selectable_label(
+                                                keys.iter()
+                                                    .all(|key| state.selection.contains(key)),
+                                                format!("{name} ({})", keys.len()),
+                                            )
+                                            .clicked()
+                                        {
+                                            select = Some((
+                                                keys.clone(),
+                                                ctx.input(|i| {
+                                                    i.modifiers.ctrl || i.modifiers.command
+                                                }),
+                                            ));
+                                        }
+                                    });
+                                });
+                                for _ in &visible {
+                                    row.col(|_| {});
+                                }
+                            }
+                            Line::Row(index, worker) => {
+                                let values = &rows[*index];
+                                let Some(key) = SessionKey::read(&cols, values) else {
+                                    return;
+                                };
+                                let selected = state.selection.contains(&key);
+                                row.set_selected(selected);
+                                let own = monitor == Some(key.sid) && local == Some(key.instance);
+                                let background = db::cell(&cols, values, "TYPE")
+                                    .is_some_and(|v| v == "BACKGROUND");
+                                let label = db::cell(&cols, values, "USERNAME")
+                                    .map(db::text)
+                                    .filter(|s| !s.is_empty())
+                                    .unwrap_or_else(|| {
+                                        db::cell(&cols, values, "PROGRAM")
+                                            .map(db::text)
+                                            .unwrap_or_default()
+                                    });
+                                row.col(|ui| {
+                                    ui.horizontal(|ui| {
+                                        ui.add_space(if *worker { 30.0 } else { 16.0 });
+                                        ui.add(toad_icons::img(toad_icons::SB_USER, 16.0));
+                                        let response = ui.selectable_label(
+                                            selected,
+                                            egui::RichText::new(label).color(if own {
+                                                egui::Color32::DARK_RED
+                                            } else {
+                                                ui.visuals().text_color()
+                                            }),
+                                        );
+                                        if response.clicked() {
+                                            select = Some((
+                                                vec![key],
+                                                ctx.input(|i| {
+                                                    i.modifiers.ctrl || i.modifiers.command
+                                                }),
+                                            ));
+                                        }
+                                        response.context_menu(|ui| {
+                                            for action in [
+                                                SessionAction::Kill,
+                                                SessionAction::Disconnect { immediate: true },
+                                                SessionAction::TraceOn {
+                                                    waits: true,
+                                                    binds: false,
+                                                    plan_stats: TraceStats::First,
+                                                },
+                                                SessionAction::TraceOff,
+                                            ] {
+                                                if ui
+                                                    .add_enabled(
+                                                        !read_only
+                                                            && !state.snapshot_stale
+                                                            && !background
+                                                            && !*worker
+                                                            && (!own
+                                                                || matches!(
+                                                                    action,
+                                                                    SessionAction::TraceOn { .. }
+                                                                        | SessionAction::TraceOff
+                                                                )),
+                                                        egui::Button::new(action.label()),
+                                                    )
+                                                    .clicked()
+                                                {
+                                                    context_action = Some((key, action));
+                                                    ui.close();
+                                                }
+                                            }
+                                        });
+                                    });
+                                });
+                                for &source in &visible {
+                                    row.col(|ui| {
+                                        let label =
+                                            values.get(source).map(db::text).unwrap_or_default();
+                                        if ui.selectable_label(selected, label).clicked() {
+                                            select = Some((
+                                                vec![key],
+                                                ctx.input(|i| {
+                                                    i.modifiers.ctrl || i.modifiers.command
+                                                }),
+                                            ));
+                                        }
+                                    });
+                                }
+                            }
+                        })
+                    });
+            });
+            self.workspace.grid_sorts = sorts;
+            if let Some(g) = toggle
+                && !state.collapsed.remove(&g)
+            {
+                state.collapsed.insert(g);
+            }
+        } else if !state.snapshot_running && state.refresh_error.is_none() {
+            ui.label("Connect to Oracle, then refresh Sessions.");
+        }
+        if let Some((keys, additive)) = select {
+            state.select(keys, additive);
+            refresh_detail = true;
+        }
+        if let Some((key, action)) = context_action {
+            state.select([key], false);
+            let targets = state.action_targets(action);
+            if !targets.is_empty() {
+                state.pending = Some(PendingAction { action, targets });
+            }
+            refresh_detail = true;
+        }
+        if change_filter {
+            self.load_sessions(ctx);
+        } else if refresh_detail {
+            self.load_session_detail(ctx);
+        }
+    }
+
+    fn go_to_session(&mut self, ctx: &egui::Context, key: SessionKey) {
+        let state = &mut self.workspace.session_browser;
+        state.top = "sessions".into();
+        state.detail = "session_kv".into();
+        state.collapsed.clear();
+        if !state.valid_selection(key) {
+            state.navigation_target = Some(key);
+        }
+        state.select([key], false);
+        self.load_sessions(ctx);
+    }
+
+    fn render_lock_view(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, detail: bool) {
+        let state = &mut self.workspace.session_browser;
+        let mut jump = None;
+        let combined = detail.then(|| {
+            let data = successful_details(ui, &state.details);
+            let mut combined = json!({});
+            for section in ["locks", "system_locks", "links"] {
+                let (cols, rows) = merge_details(&data, section, false);
+                combined[section] =
+                    db::table(&cols.iter().map(String::as_str).collect::<Vec<_>>(), rows);
+            }
+            combined
+        });
+        let source = if detail {
+            combined.as_ref()
+        } else {
+            state.snapshot.as_ref()
+        };
+        let Some(value) = source else {
+            return;
+        };
+        let system = if detail {
+            &mut state.show_detail_system
+        } else {
+            &mut state.show_system
+        };
+        ui.horizontal(|ui| {
+            ui.selectable_value(system, false, "User");
+            ui.selectable_value(system, true, "System");
+            if !*system {
+                egui::ComboBox::from_id_salt("lock_filter")
+                    .selected_text(state.lock_filter.label())
+                    .show_ui(ui, |ui| {
+                        for filter in [LockFilter::All, LockFilter::Blocking, LockFilter::Blocked] {
+                            ui.selectable_value(&mut state.lock_filter, filter, filter.label());
+                        }
+                    });
+            }
+        });
+        let grid = if *system { "system_locks" } else { "locks" };
+        if let Some((cols, mut rows)) = get_table(ui, &value[grid]) {
+            if !*system {
+                rows.retain(|row| {
+                    let block = db::cell(&cols, row, "BLOCK")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(0);
+                    let request = db::cell(&cols, row, "MODE_REQUESTED")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(0);
+                    state.lock_filter.matches(block, request)
                 });
-                if cols.is_empty() {
-                    ui.label("This view is unavailable for the current connection.");
-                } else if let Some(index) = render_toad_grid(
+            }
+            translate_lock_modes(&cols, &mut rows);
+            let id = if detail { "detail_locks" } else { "top_locks" };
+            let selected = rows.iter().position(|row| {
+                SessionKey::read(&cols, row) == state.focused_lock && state.focused_lock.is_some()
+            });
+            if let Some(index) = standard_grid(
+                ui,
+                id,
+                &cols,
+                &rows,
+                &mut self.workspace.grid_sorts,
+                selected,
+                155.0,
+            )
+            .row
+            {
+                state.focused_lock = SessionKey::read(&cols, &rows[index]);
+            }
+            if let Some(key) = state.focused_lock
+                && toad_icons::icon_btn(ui, toad_icons::SB_GO_TO, "Go to Session").clicked()
+            {
+                jump = Some(key);
+            }
+        }
+        if !*system {
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut state.blocked_view, true, "Blocked locks");
+                ui.selectable_value(&mut state.blocked_view, false, "Blocking locks");
+            });
+            let counterpart = if state.blocked_view {
+                "WAITER"
+            } else {
+                "BLOCKER"
+            };
+            let focus = if state.blocked_view {
+                "BLOCKER"
+            } else {
+                "WAITER"
+            };
+            if let Some((cols, mut rows)) = get_table(ui, &value["links"]) {
+                rows.retain(|row| {
+                    let related = db::link_key(&cols, row, focus);
+                    state.focused_lock.map_or_else(
+                        || !detail || related.is_some_and(|key| state.selection.contains(&key)),
+                        |focused| related == Some(focused),
+                    )
+                });
+                let mut seen = BTreeSet::new();
+                rows.retain(|row| {
+                    seen.insert((
+                        db::link_key(&cols, row, "WAITER"),
+                        db::link_key(&cols, row, "BLOCKER"),
+                        db::cell(&cols, row, "LOCK_TYPE").map(db::text),
+                    ))
+                });
+                if let Some(i) = standard_grid(
                     ui,
-                    &format!("sessions_{}", self.workspace.sess_top_tab),
+                    "lock_links",
                     &cols,
                     &rows,
                     &mut self.workspace.grid_sorts,
-                    selected,
-                ) {
-                    clicked = session_key(&cols, &rows[index]);
+                    None,
+                    200.0,
+                )
+                .row && let Some(key) = db::link_key(&cols, &rows[i], counterpart)
+                {
+                    jump = Some(key);
                 }
-            });
-        if let Some((sid, serial)) = clicked {
-            self.workspace.sess_selected_sid = Some(sid);
-            self.workspace.sess_selected_serial = Some(serial);
-            self.workspace.sess_detail_request += 1;
-            self.workspace.sess_detail = None;
-            self.workspace.sess_plan = None;
-            self.load_session_detail(ctx, sid);
+            }
         }
-        ui.separator();
+        if let Some(key) = jump {
+            self.go_to_session(ctx, key);
+        }
+    }
+
+    fn render_rbs(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+        let state = &self.workspace.session_browser;
+        let Some((cols, rows)) = state
+            .snapshot
+            .as_ref()
+            .and_then(|data| get_table(ui, &data["rbs_usage"]))
+        else {
+            return;
+        };
+        if let Some(index) = standard_grid(
+            ui,
+            "rbs_top",
+            &cols,
+            &rows,
+            &mut self.workspace.grid_sorts,
+            None,
+            ui.available_height() - 28.0,
+        )
+        .row && let Some(key) = SessionKey::read(&cols, &rows[index])
+        {
+            self.go_to_session(ctx, key);
+        }
+    }
+
+    fn render_waits_view(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+        let state = &mut self.workspace.session_browser;
+        let mut jump = None;
         ui.horizontal_wrapped(|ui| {
-            for &(key, label) in SESSION_DETAIL_TABS {
-                ui.selectable_value(&mut self.workspace.sess_detail_tab, key.into(), label);
+            ui.selectable_value(&mut state.wait_mode, WaitSummary::Recent, "Last 60 seconds");
+            ui.selectable_value(&mut state.wait_mode, WaitSummary::BySession, "By Session");
+            ui.selectable_value(&mut state.wait_mode, WaitSummary::ByWait, "By Wait");
+            ui.checkbox(&mut state.exclude_idle, "Exclude Idle Events");
+            unit_picker(ui, "wait_units", &mut state.wait_unit);
+        });
+        let Some(data) = &state.snapshot else {
+            return;
+        };
+        let summary = if state.wait_mode == WaitSummary::Recent {
+            let summary = state.wait_window.summary(state.exclude_idle);
+            if let Some((elapsed, summary)) = summary {
+                ui.label(format!(
+                    "Measured over {:.0}s from Oracle wait counters",
+                    elapsed.as_secs_f32()
+                ));
+                summary
+            } else {
+                ui.label("Collecting the first two wait samples…");
+                Value::Null
+            }
+        } else {
+            wait_summary(&data["wait_events"], state.wait_mode, state.exclude_idle)
+        };
+        if let Some((cols, mut rows)) = db::read_table(&summary) {
+            let mut display = cols.clone();
+            apply_wait_unit(&mut display, &mut rows, state.wait_unit);
+            if let Some(index) = standard_grid(
+                ui,
+                "wait_summary",
+                &display,
+                &rows,
+                &mut self.workspace.grid_sorts,
+                None,
+                165.0,
+            )
+            .row
+            {
+                state.wait_filter = db::cell(&cols, &rows[index], "EVENT")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+                state.wait_session = SessionKey::read(&cols, &rows[index]);
+            }
+        }
+        ui.horizontal(|ui| {
+            ui.strong(if state.wait_mode == WaitSummary::Recent {
+                "Current Waits"
+            } else {
+                "Wait Details"
+            });
+            if let Some(event) = &state.wait_filter {
+                ui.label(event);
+            }
+            if state.wait_filter.is_some() || state.wait_session.is_some() {
+                if ui.small_button("Clear").clicked() {
+                    state.wait_filter = None;
+                    state.wait_session = None;
+                }
+            }
+            if let Some(key) = state.wait_session
+                && toad_icons::icon_btn(ui, toad_icons::SB_GO_TO, "Go to Session").clicked()
+            {
+                jump = Some(key);
             }
         });
-        egui::ScrollArea::both()
-            .id_salt("sess_detail")
-            .max_height((ui.available_height() - 24.0).max(60.0))
-            .show(ui, |ui| {
-                let Some(detail) = self.workspace.sess_detail.as_ref() else {
-                    ui.label(if self.workspace.sess_fetch_details {
-                        "Select a session to load details."
-                    } else {
-                        "Fetch Details is disabled."
-                    });
-                    return;
-                };
-                let tab = self.workspace.sess_detail_tab.as_str();
-                if tab == "current_statement" {
-                    let sql = detail
-                        .get(tab)
-                        .and_then(|v| v.as_str())
-                        .unwrap_or_default()
-                        .to_owned();
-                    if sql.trim().is_empty() {
-                        ui.label("No statement is available for this session.");
-                        return;
+        let table = if state.wait_mode == WaitSummary::Recent {
+            "waits"
+        } else {
+            "wait_events"
+        };
+        if let Some((cols, mut rows)) = get_table(ui, &data[table]) {
+            rows.retain(|row| {
+                !(state.exclude_idle
+                    && db::cell(&cols, row, "WAIT_CLASS").is_some_and(|v| v == "Idle"))
+                    && state.wait_filter.as_deref().is_none_or(|event| {
+                        db::cell(&cols, row, "EVENT").and_then(Value::as_str) == Some(event)
+                    })
+                    && state
+                        .wait_session
+                        .is_none_or(|key| SessionKey::read(&cols, row) == Some(key))
+            });
+            let mut display = cols.clone();
+            apply_wait_unit(&mut display, &mut rows, state.wait_unit);
+            egui::ScrollArea::horizontal().show(ui, |ui| {
+                let clicked = standard_grid(
+                    ui,
+                    "wait_details_top",
+                    &display,
+                    &rows,
+                    &mut self.workspace.grid_sorts,
+                    None,
+                    180.0,
+                );
+                if let Some(i) = clicked.row {
+                    state.wait_session = SessionKey::read(&cols, &rows[i]);
+                    if clicked.double_click {
+                        state.advice = db::cell(&cols, &rows[i], "EVENT").map(db::text);
                     }
-                    ui.horizontal_wrapped(|ui| {
-                        ui.checkbox(&mut self.workspace.sess_format, "Format Statement");
-                        if ui.button("Explain Plan").clicked() {
-                            self.explain_session_statement(ctx, sql.clone());
-                        }
-                        if ui.button("Send to Editor").clicked() {
-                            self.workspace.open_editor("Editor", sql.clone());
-                        }
-                        if ui.button("Copy SQL").clicked() {
-                            ctx.copy_text(if self.workspace.sess_format {
-                                sql_engine::format_sql(&sql, true, false)
-                            } else {
-                                sql.clone()
-                            });
-                        }
-                    });
-                    let shown = if self.workspace.sess_format {
-                        sql_engine::format_sql(&sql, true, false)
-                    } else {
-                        sql
-                    };
-                    ui.add(
-                        egui::TextEdit::multiline(&mut shown.as_str())
-                            .code_editor()
-                            .desired_width(f32::INFINITY),
-                    );
-                    if let Some(plan) = &self.workspace.sess_plan {
-                        ui.separator();
-                        ui.code(&plan.dbms_xplan_text);
-                    }
-                } else if let Some(pairs) = detail.get(tab).and_then(|v| v.as_array()) {
-                    egui::Grid::new(format!("session_detail_{tab}"))
-                        .striped(true)
-                        .show(ui, |ui| {
-                            ui.strong("Attribute");
-                            ui.strong("Value");
-                            ui.end_row();
-                            for pair in pairs.iter().filter_map(|v| v.as_array()) {
-                                if let [key, value] = pair.as_slice() {
-                                    ui.strong(json_cell_to_string(key));
-                                    ui.label(json_cell_to_string(value));
-                                    ui.end_row();
-                                }
-                            }
-                        });
-                } else if let Some((cols, rows)) = detail
-                    .get(tab)
-                    .and_then(extract_tabular)
-                    .filter(|(cols, _)| !cols.is_empty())
+                }
+            });
+        }
+        if let Some(key) = jump {
+            self.go_to_session(ctx, key);
+        }
+    }
+
+    fn render_details(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+        let state = &mut self.workspace.session_browser;
+        let mut changed = false;
+        let visible = state.prefs.detail_order.clone();
+        ui.horizontal_wrapped(|ui| {
+            for id in visible {
+                if state.prefs.hidden_details.contains(&id) {
+                    continue;
+                }
+                if let Some(&(id, label)) = SESSION_DETAIL_TABS.iter().find(|&&(key, _)| key == id)
                 {
-                    render_toad_grid(
+                    let response = ui.selectable_label(state.detail == id, label);
+                    if response.clicked() && state.detail != id {
+                        state.detail = id.into();
+                        changed = true;
+                    }
+                    response.context_menu(|ui| {
+                        if ui.button("Configure…").clicked() {
+                            state.show_details = true;
+                            ui.close();
+                        }
+                    });
+                }
+            }
+            if ui
+                .small_button("⋯")
+                .on_hover_text("Configure detail tabs")
+                .clicked()
+            {
+                state.show_details = true;
+            }
+        });
+        ui.separator();
+        if changed {
+            state.reset_details();
+            state.sql_tab = SqlTab::Statement;
+            self.load_session_detail(ctx);
+        }
+        let state = &mut self.workspace.session_browser;
+        if !state.prefs.fetch_details {
+            ui.label("Fetch details is off.");
+            return;
+        }
+        if state.selection.is_empty() {
+            ui.label("Select one or more sessions.");
+            return;
+        }
+        if state.detail_running {
+            ui.spinner();
+        }
+        if state.detail == "locks" {
+            self.render_lock_view(ctx, ui, true);
+            return;
+        }
+        if state.detail == "current_statement" {
+            if state.selection.len() != 1 {
+                ui.label("Select a single session to view the current statement.");
+            } else {
+                self.render_sql_inspection(ctx, ui, false);
+            }
+            return;
+        }
+        let section = state.detail.as_str();
+        if matches!(section, "session_kv" | "process_kv" | "io") {
+            let mut reload = false;
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut state.multi, true, "Multi");
+                ui.selectable_value(&mut state.multi, false, "Single");
+                if section == "session_kv" {
+                    reload = ui
+                        .checkbox(&mut state.include_statistics, "Include V$Sesstat Data")
+                        .changed();
+                }
+            });
+            if reload {
+                self.load_session_detail(ctx);
+                return;
+            }
+        }
+        if section == "waits" {
+            unit_picker(ui, "detail_wait_units", &mut state.wait_unit);
+        }
+        let selected = successful_details(ui, &state.details);
+        if selected.is_empty() {
+            return;
+        }
+        if section == "open_cursors" {
+            let (cols, rows) = merge_details(&selected, "open_cursors", true);
+            let cursor = state.cursor.as_deref();
+            let selected_row = rows.iter().position(|row| {
+                db::cell(&cols, row, "SQL_ID").and_then(Value::as_str) == cursor
+                    && cursor.is_some()
+                    && SessionKey::read(&cols, row) == state.cursor_session
+            });
+            if ui
+                .checkbox(&mut state.cursor_full_grid, "Full SQL in Grid")
+                .changed()
+            {
+                self.load_session_detail(ctx);
+                return;
+            }
+            let clicked = egui::ScrollArea::horizontal()
+                .show(ui, |ui| {
+                    standard_grid(
                         ui,
-                        &format!("session_detail_{tab}"),
+                        "open_cursors",
+                        &cols,
+                        &rows,
+                        &mut self.workspace.grid_sorts,
+                        selected_row,
+                        125.0,
+                    )
+                })
+                .inner;
+            let cursor = clicked.row.and_then(|i| {
+                Some((
+                    SessionKey::read(&cols, &rows[i])?,
+                    db::cell(&cols, &rows[i], "SQL_ID")?.as_str()?.to_owned(),
+                ))
+            });
+            if let Some(cursor) = cursor {
+                self.inspect_session_sql(ctx, Some(cursor));
+            }
+            self.render_sql_inspection(ctx, ui, true);
+            return;
+        }
+        let multi = state.multi;
+        let include_stats = state.include_statistics;
+        let time_unit = state.wait_unit;
+        let section = section.to_owned();
+        let mut wait_advice = None;
+        egui::ScrollArea::both().show(ui, |ui| {
+            let max_height = if section == "waits" {
+                125.0
+            } else {
+                (ui.available_height() - 23.).max(85.)
+            };
+            if section == "waits" {
+                ui.strong("Current Waits");
+                let (cols, rows) = merge_details(&selected, "current_waits", true);
+                if let Some(index) = standard_grid(
+                    ui,
+                    "current_wait",
+                    &cols,
+                    &rows,
+                    &mut self.workspace.grid_sorts,
+                    None,
+                    max_height,
+                )
+                .row
+                {
+                    wait_advice = db::cell(&cols, &rows[index], "EVENT").map(db::text);
+                }
+                ui.strong("Total Waits");
+            }
+            if !multi && matches!(section.as_str(), "session_kv" | "process_kv" | "io") {
+                render_single_details(ui, selected[0].1, &section, &mut self.workspace.grid_sorts);
+            } else {
+                let (mut cols, mut rows) = merge_details(&selected, &section, true);
+                if section == "statistics" {
+                    let class = cols.iter().position(|c| c == "CLASS");
+                    let classes: BTreeSet<_> = class
+                        .map(|i| rows.iter().filter_map(|r| r.get(i).map(db::text)).collect())
+                        .unwrap_or_default();
+                    ui.horizontal(|ui| {
+                        ui.label("Class");
+                        egui::ComboBox::from_id_salt("stat_class")
+                            .selected_text(if state.stats_class.is_empty() {
+                                "All"
+                            } else {
+                                &state.stats_class
+                            })
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut state.stats_class, String::new(), "All");
+                                for class in classes {
+                                    ui.selectable_value(
+                                        &mut state.stats_class,
+                                        class.clone(),
+                                        class,
+                                    );
+                                }
+                            });
+                    });
+                    if !state.stats_class.is_empty()
+                        && let Some(i) = class
+                    {
+                        rows.retain(|row| db::text(&row[i]) == state.stats_class);
+                    }
+                }
+                if section == "waits" {
+                    apply_wait_unit(&mut cols, &mut rows, time_unit);
+                }
+                standard_grid(
+                    ui,
+                    "session_detail",
+                    &cols,
+                    &rows,
+                    &mut self.workspace.grid_sorts,
+                    None,
+                    max_height,
+                );
+            }
+            if section == "session_kv" && include_stats {
+                ui.separator();
+                ui.strong("Session Statistics");
+                let (cols, rows) = merge_details(&selected, "statistics", true);
+                standard_grid(
+                    ui,
+                    "session_extra_stats",
+                    &cols,
+                    &rows,
+                    &mut self.workspace.grid_sorts,
+                    None,
+                    155.,
+                );
+            }
+        });
+        if wait_advice.is_some() {
+            state.advice = wait_advice;
+        }
+    }
+
+    fn render_sql_inspection(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, cursor: bool) {
+        let state = &mut self.workspace.session_browser;
+        ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(
+                &mut state.sql_tab,
+                SqlTab::Statement,
+                if cursor {
+                    "Full Statement"
+                } else {
+                    "Statement"
+                },
+            );
+            ui.selectable_value(&mut state.sql_tab, SqlTab::Plan, "Explain Plan");
+            ui.selectable_value(&mut state.sql_tab, SqlTab::Information, "Information");
+        });
+        let inspection = match state.sql.as_ref() {
+            Some(Ok(data)) => data,
+            Some(Err(error)) => {
+                ui.colored_label(egui::Color32::DARK_RED, error);
+                return;
+            }
+            None => {
+                ui.label(if cursor {
+                    "Select an open cursor."
+                } else {
+                    "Loading statement…"
+                });
+                return;
+            }
+        };
+        if inspection.text.is_empty() {
+            ui.label("The SQL text is unavailable or has aged out of the shared pool.");
+            return;
+        }
+        let mut edit = false;
+        let mut estimate = false;
+        ui.horizontal_wrapped(|ui| {
+            if !inspection.sql_id.is_empty() {
+                ui.label(format!(
+                    "SQL {}  Child {}",
+                    inspection.sql_id,
+                    inspection.child.map_or("—".into(), |c| c.to_string())
+                ));
+            }
+            if toad_icons::icon_btn(ui, toad_icons::SB_COPY_SQL, "Copy text to clipboard").clicked()
+            {
+                ctx.copy_text(if state.prefs.format_sql {
+                    sql_engine::format_sql(&inspection.text, true, false)
+                } else {
+                    inspection.text.clone()
+                });
+            }
+            edit = toad_icons::icon_btn(ui, toad_icons::SB_EDITOR, "Load in Editor").clicked();
+            if toad_icons::icon_btn(ui, toad_icons::SB_SGA, "Show SQL statistics in SGA").clicked()
+            {
+                state.sql_tab = SqlTab::Information;
+            }
+            ui.checkbox(&mut state.prefs.format_sql, "Format Statement");
+            if state.sql_tab == SqlTab::Plan {
+                estimate = ui
+                    .button("Explain as connected user")
+                    .on_hover_text(
+                        "Generate an estimated plan in the monitor connection's current schema",
+                    )
+                    .clicked();
+            }
+        });
+        let text = inspection.text.clone();
+        match state.sql_tab {
+            SqlTab::Statement => {
+                let shown = if state.prefs.format_sql {
+                    sql_engine::format_sql(&text, true, false)
+                } else {
+                    text.clone()
+                };
+                egui::ScrollArea::both()
+                    .max_height((ui.available_height() - 12.).max(70.))
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::TextEdit::multiline(&mut shown.as_str())
+                                .code_editor()
+                                .desired_width(f32::INFINITY),
+                        );
+                    });
+            }
+            SqlTab::Plan => {
+                egui::ScrollArea::both().show(ui, |ui| {
+                    ui.strong("Actual Cursor Plan");
+                    if inspection.plan.is_empty() {
+                        ui.label("No cursor plan available.");
+                    } else {
+                        ui.code(&inspection.plan);
+                    }
+                    if let Some(estimate) = &state.estimated_plan {
+                        ui.separator();
+                        ui.strong("Estimated Plan · Connected Schema");
+                        ui.code(estimate.as_ref().unwrap_or_else(|e| e));
+                    }
+                });
+            }
+            SqlTab::Information => {
+                if let Some((cols, rows)) = get_table(ui, &inspection.information) {
+                    standard_grid(
+                        ui,
+                        "sql_information",
                         &cols,
                         &rows,
                         &mut self.workspace.grid_sorts,
                         None,
+                        (ui.available_height() - 12.).max(70.),
                     );
-                } else {
-                    ui.label("No detail rows available.");
                 }
-            });
-        ui.horizontal(|ui| {
-            ui.label(format!("{count} row(s)"));
-            if let Some((sid, serial)) = self
-                .workspace
-                .sess_selected_sid
-                .zip(self.workspace.sess_selected_serial)
-            {
-                ui.label(format!("SID {sid}, serial {serial}"));
             }
-            if !self.workspace.sess_last_refresh.is_empty() {
-                ui.label(format!("Last refresh {}", self.workspace.sess_last_refresh));
-            }
-        });
-
-        if let Some((sid, serial, action)) = self.workspace.sess_confirm {
-            egui::Window::new("Confirm Session Action")
-                .collapsible(false)
-                .show(ctx, |ui| {
-                    ui.label(format!(
-                        "{} for SID {sid}, serial {serial}?",
-                        action.replace('_', " ")
-                    ));
-                    ui.horizontal(|ui| {
-                        if ui.button("Confirm").clicked() {
-                            self.workspace.sess_confirm = None;
-                            self.run_session_action(ctx, sid, serial, action);
-                        }
-                        if ui.button("Cancel").clicked() {
-                            self.workspace.sess_confirm = None;
-                        }
-                    });
-                });
+        }
+        if edit {
+            self.workspace.open_editor("Editor", text.clone());
+        }
+        if estimate {
+            self.estimate_session_sql(ctx, text);
         }
     }
 
-    fn run_session_action(
-        &mut self,
-        ctx: &egui::Context,
-        target_sid: i64,
-        serial: i64,
-        action: &'static str,
-    ) {
-        let Some(sid) = self.active_session_id.clone() else {
-            return;
-        };
-        let sessions = self.sessions.clone();
-        let tx = self.tx.clone();
-        let ctx = ctx.clone();
-        self.workspace.busy = true;
-        self.rt.spawn(async move {
-            let res = match sessions.get(&sid).await {
-                Ok(live) => live
-                    .backend
-                    .session_action(target_sid, serial, action)
-                    .await
-                    .map_err(|e| e.to_string()),
-                Err(e) => Err(e.to_string()),
-            };
-            let _ = tx.send(AsyncMsg::Workspace(
-                sid,
-                WorkspaceMsg::SessionActionDone(res),
-            ));
-            ctx.request_repaint();
+    fn render_session_browser_dialogs(&mut self, ctx: &egui::Context) {
+        let mut run = None;
+        let mut preview = None;
+        let mut reload = false;
+        let state = &mut self.workspace.session_browser;
+        if let Some(mut pending) = state.pending.take() {
+            let mut open = true;
+            let mut clicked = false;
+            egui::Window::new(pending.action.label())
+                .id(Id::unique("session_batch_confirmation"))
+                .open(&mut open)
+                .collapsible(false)
+                .show(ctx, |ui| {
+                    if let SessionAction::Disconnect { immediate } = &mut pending.action {
+                        ui.radio_value(immediate, true, "Immediate");
+                        ui.radio_value(immediate, false, "Post Transaction");
+                    }
+                    if let SessionAction::TraceOn {
+                        waits,
+                        binds,
+                        plan_stats,
+                    } = &mut pending.action
+                    {
+                        ui.checkbox(waits, "Include Waits");
+                        ui.checkbox(binds, "Include Binds");
+                        egui::ComboBox::from_id_salt("trace_stats")
+                            .selected_text(plan_stats.oracle())
+                            .show_ui(ui, |ui| {
+                                for mode in [TraceStats::Never, TraceStats::First, TraceStats::All]
+                                {
+                                    ui.selectable_value(plan_stats, mode, mode.oracle());
+                                }
+                            });
+                    }
+                    ui.label(format!("{} target session(s)", pending.targets.len()));
+                    egui::ScrollArea::vertical()
+                        .max_height(150.)
+                        .show(ui, |ui| {
+                            for (key, sql) in &pending.targets {
+                                ui.monospace(if pending.action == SessionAction::CancelSql {
+                                    format!("{key} / {}", sql.as_deref().unwrap_or("—"))
+                                } else {
+                                    key.to_string()
+                                });
+                            }
+                        });
+                    clicked = ui.button("Confirm").clicked();
+                });
+            if clicked {
+                run = Some(pending);
+            } else if open {
+                state.pending = Some(pending);
+            }
+        }
+        if !state.action_results.is_empty() {
+            let mut open = true;
+            egui::Window::new("Session Action Results")
+                .open(&mut open)
+                .show(ctx, |ui| {
+                    egui::ScrollArea::both().max_height(220.).show(ui, |ui| {
+                        for (key, result) in &state.action_results {
+                            match result {
+                                Ok(message) => {
+                                    ui.label(message);
+                                }
+                                Err(error) => {
+                                    ui.colored_label(
+                                        egui::Color32::DARK_RED,
+                                        format!("{key}: {error}"),
+                                    );
+                                }
+                            }
+                        }
+                    });
+                });
+            if !open {
+                state.action_results.clear();
+            }
+        }
+        if state.show_columns {
+            let columns = state
+                .snapshot
+                .as_ref()
+                .and_then(|data| db::read_table(&data["sessions"]))
+                .map(|(cols, _)| cols)
+                .unwrap_or_default();
+            egui::Window::new("Visible Columns")
+                .open(&mut state.show_columns)
+                .show(ctx, |ui| {
+                    egui::ScrollArea::vertical()
+                        .max_height(430.)
+                        .show(ui, |ui| {
+                            for name in columns {
+                                let mut visible = state.prefs.enabled_columns.contains(&name)
+                                    && !state.prefs.hidden_columns.contains(&name);
+                                if ui.checkbox(&mut visible, &name).changed() {
+                                    if visible {
+                                        state.prefs.enabled_columns.insert(name.clone());
+                                        state.prefs.hidden_columns.remove(&name);
+                                    } else {
+                                        state.prefs.hidden_columns.insert(name);
+                                    }
+                                }
+                            }
+                        });
+                });
+        }
+        if state.show_details {
+            egui::Window::new("Configure Detail Tabs")
+                .open(&mut state.show_details)
+                .show(ctx, |ui| {
+                    let mut move_tab = None;
+                    for (i, id) in state.prefs.detail_order.iter().enumerate() {
+                        let label = SESSION_DETAIL_TABS
+                            .iter()
+                            .find(|(key, _)| *key == id)
+                            .map_or(id.as_str(), |(_, label)| *label);
+                        ui.horizontal(|ui| {
+                            let mut visible = !state.prefs.hidden_details.contains(id);
+                            if ui
+                                .add_enabled(
+                                    state.detail != *id,
+                                    egui::Checkbox::new(&mut visible, label),
+                                )
+                                .changed()
+                            {
+                                if visible {
+                                    state.prefs.hidden_details.remove(id);
+                                } else {
+                                    state.prefs.hidden_details.insert(id.clone());
+                                }
+                            }
+                            if ui.add_enabled(i > 0, egui::Button::new("↑")).clicked() {
+                                move_tab = Some((i, i - 1));
+                            }
+                            if ui
+                                .add_enabled(
+                                    i + 1 < state.prefs.detail_order.len(),
+                                    egui::Button::new("↓"),
+                                )
+                                .clicked()
+                            {
+                                move_tab = Some((i, i + 1));
+                            }
+                        });
+                    }
+                    if let Some((a, b)) = move_tab {
+                        state.prefs.detail_order.swap(a, b);
+                    }
+                });
+        }
+        if state.filter_window {
+            let mut open = true;
+            egui::Window::new("Session Browser Filters")
+                .open(&mut open)
+                .default_width(640.)
+                .show(ctx, |ui| {
+                    if ui.button("Add…").clicked() {
+                        state.filter_editor = Some(SavedFilter::default());
+                        state.filter_edit_index = None;
+                        state.filter_probe = None;
+                        state.filter_lookup = None;
+                    }
+                    let mut remove = None;
+                    for (index, filter) in state.prefs.filters.iter().enumerate() {
+                        ui.horizontal(|ui| {
+                            if ui
+                                .selectable_label(state.custom == Some(index), &filter.name)
+                                .clicked()
+                            {
+                                state.custom = Some(index);
+                                state.preset = Preset::All;
+                                reload = true;
+                            }
+                            if ui.small_button("Edit…").clicked() {
+                                state.filter_editor = Some(filter.clone());
+                                state.filter_edit_index = Some(index);
+                                state.filter_probe = None;
+                                state.filter_lookup = None;
+                            }
+                            if ui.small_button("Delete").clicked() {
+                                remove = Some(index);
+                            }
+                        });
+                    }
+                    if let Some(index) = remove {
+                        state.prefs.filters.remove(index);
+                        state.custom = state.custom.and_then(|current| {
+                            if current == index {
+                                None
+                            } else if current > index {
+                                Some(current - 1)
+                            } else {
+                                Some(current)
+                            }
+                        });
+                        reload = true;
+                    }
+                });
+            state.filter_window = open;
+        }
+        if let Some(mut filter) = state.filter_editor.take() {
+            let mut open = true;
+            let mut save = false;
+            let mut filter_error = None;
+            egui::Window::new("Edit Session Filter")
+                .open(&mut open)
+                .default_width(680.)
+                .show(ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("Filter name");
+                        ui.text_edit_singleline(&mut filter.name);
+                        ui.radio_value(&mut filter.any, false, "All conditions (AND)");
+                        ui.radio_value(&mut filter.any, true, "Any condition (OR)");
+                    });
+                    let mut remove = None;
+                    let mut lookup = None;
+                    for (index, condition) in filter.conditions.iter_mut().enumerate() {
+                        ui.push_id(index, |ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                egui::ComboBox::from_id_salt("field")
+                                    .selected_text(&condition.field)
+                                    .show_ui(ui, |ui| {
+                                        for &(field, label) in db::FILTER_FIELDS
+                                            .iter()
+                                            .filter(|(field, _)| !field.is_empty())
+                                        {
+                                            ui.selectable_value(
+                                                &mut condition.field,
+                                                field.into(),
+                                                label,
+                                            );
+                                        }
+                                    });
+                                egui::ComboBox::from_id_salt("op")
+                                    .selected_text(condition.operator.label())
+                                    .show_ui(ui, |ui| {
+                                        for op in Operator::ALL {
+                                            ui.selectable_value(
+                                                &mut condition.operator,
+                                                op,
+                                                op.label(),
+                                            );
+                                        }
+                                    });
+                                ui.add_enabled(
+                                    !matches!(
+                                        condition.operator,
+                                        Operator::IsNull | Operator::IsNotNull
+                                    ),
+                                    egui::TextEdit::singleline(&mut condition.value)
+                                        .desired_width(125.),
+                                );
+                                if ui.small_button("Lookup").clicked() {
+                                    lookup = Some(condition.field.clone());
+                                }
+                                if ui.small_button("×").clicked() {
+                                    remove = Some(index);
+                                }
+                            })
+                        });
+                    }
+                    if let Some(index) = remove {
+                        filter.conditions.remove(index);
+                    }
+                    if ui.button("+ Condition").clicked() {
+                        filter.conditions.push(Condition::default());
+                    }
+                    let expressions = filter
+                        .conditions
+                        .iter()
+                        .map(db::filter_expression)
+                        .collect::<Result<Vec<_>>>();
+                    match &expressions {
+                        Ok(expressions) if !expressions.is_empty() => {
+                            ui.code(expressions.join(if filter.any { " OR " } else { " AND " }));
+                        }
+                        Err(error) => {
+                            filter_error = Some(error.to_string());
+                        }
+                        _ => {}
+                    }
+                    if let Some(error) = &filter_error {
+                        ui.colored_label(egui::Color32::DARK_RED, error);
+                    }
+                    ui.horizontal(|ui| {
+                        let valid = !filter.conditions.is_empty() && expressions.is_ok();
+                        if ui.add_enabled(valid, egui::Button::new("Test")).clicked() {
+                            state.filter_lookup = None;
+                            preview = Some(Some(filter.clone()));
+                        }
+                        save = ui
+                            .add_enabled(
+                                valid && !filter.name.trim().is_empty(),
+                                egui::Button::new("Save"),
+                            )
+                            .clicked();
+                    });
+                    if let Some(field) = lookup {
+                        state.filter_lookup = Some(field);
+                        preview = Some(None);
+                    }
+                    if let Some(result) = &state.filter_probe {
+                        match result {
+                            Ok(data) => {
+                                if let Some((cols, rows)) = db::read_table(&data["sessions"]) {
+                                    if let Some(field) = &state.filter_lookup {
+                                        let values: BTreeSet<_> = rows
+                                            .iter()
+                                            .filter_map(|row| db::cell(&cols, row, field))
+                                            .map(db::text)
+                                            .filter(|v| !v.is_empty())
+                                            .collect();
+                                        ui.label(format!("Lookup · {field}"));
+                                        egui::ScrollArea::vertical().max_height(155.).show(
+                                            ui,
+                                            |ui| {
+                                                for value in values {
+                                                    if ui.selectable_label(false, &value).clicked()
+                                                        && let Some(condition) = filter
+                                                            .conditions
+                                                            .iter_mut()
+                                                            .find(|c| &c.field == field)
+                                                    {
+                                                        condition.value = value;
+                                                    }
+                                                }
+                                            },
+                                        );
+                                    } else {
+                                        ui.label(format!(
+                                            "Filter Test · {} matching row(s)",
+                                            rows.len()
+                                        ));
+                                        egui::ScrollArea::horizontal().show(ui, |ui| {
+                                            standard_grid(
+                                                ui,
+                                                "filter_preview",
+                                                &cols,
+                                                &rows,
+                                                &mut self.workspace.grid_sorts,
+                                                None,
+                                                160.,
+                                            );
+                                        });
+                                    }
+                                }
+                            }
+                            Err(error) => {
+                                ui.colored_label(egui::Color32::DARK_RED, error);
+                            }
+                        }
+                    }
+                });
+            if save {
+                if let Some(index) = state.filter_edit_index {
+                    state.prefs.filters[index] = filter;
+                    state.custom = Some(index);
+                } else {
+                    state.prefs.filters.push(filter);
+                    state.custom = Some(state.prefs.filters.len() - 1);
+                }
+                state.preset = Preset::All;
+                reload = true;
+            } else if open {
+                state.filter_editor = Some(filter);
+            }
+        }
+        if let Some(event) = &state.advice {
+            let mut open = true;
+            egui::Window::new("Wait Event Advice")
+                .open(&mut open)
+                .show(ctx, |ui| {
+                    ui.strong(event);
+                    ui.label(wait_advice(event));
+                });
+            if !open {
+                state.advice = None;
+            }
+        }
+        render_export_dialog(
+            ctx,
+            Id::unique("session_export"),
+            &mut state.export,
+            &mut self.workspace.status_text,
+        );
+        if let Some(pending) = run {
+            self.execute_session_batch(ctx, pending);
+        }
+        if let Some(filter) = preview {
+            self.preview_session_filter(ctx, filter);
+        }
+        if reload {
+            self.workspace.session_browser.snapshot_stale = true;
+            self.workspace.session_browser.select([], false);
+            self.load_sessions(ctx);
+        }
+    }
+}
+
+fn get_table(ui: &mut egui::Ui, data: &Value) -> Option<(Vec<String>, db::Rows)> {
+    if let Some(error) = data.get("error").and_then(Value::as_str) {
+        ui.colored_label(egui::Color32::DARK_RED, error);
+        return None;
+    }
+    db::read_table(data)
+}
+
+fn unit_picker(ui: &mut egui::Ui, id: &str, unit: &mut TimeUnit) {
+    egui::ComboBox::from_id_salt(id)
+        .selected_text(unit.label())
+        .show_ui(ui, |ui| {
+            for value in [
+                TimeUnit::Seconds,
+                TimeUnit::Hundredths,
+                TimeUnit::Milliseconds,
+            ] {
+                ui.selectable_value(unit, value, value.label());
+            }
         });
+}
+
+fn apply_wait_unit(cols: &mut [String], rows: &mut [Vec<Value>], unit: TimeUnit) {
+    for (i, name) in cols.iter_mut().enumerate() {
+        let micros = matches!(name.as_str(), "TIME_WAITED_MICRO" | "WAIT_TIME_MICRO");
+        if micros {
+            *name = format!("{} ({})", name.trim_end_matches("_MICRO"), unit.label());
+            for row in &mut *rows {
+                if let Some(value) = row.get_mut(i)
+                    && let Some(number) = value.as_f64()
+                {
+                    *value = json!((unit.convert(number) * 100.0).round() / 100.);
+                }
+            }
+        }
+    }
+}
+
+fn wait_summary(data: &Value, mode: WaitSummary, exclude_idle: bool) -> Value {
+    let Some((cols, rows)) = db::read_table(data) else {
+        return Value::Null;
+    };
+    type Group = (i64, i64, i64, i64, String, String);
+    let mut groups = BTreeMap::<Group, (u64, u64, u64, BTreeSet<i64>)>::new();
+    for row in rows {
+        let integer = |field| {
+            db::cell(&cols, &row, field)
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+        };
+        let field = |name| {
+            db::cell(&cols, &row, name)
+                .map(db::text)
+                .unwrap_or_default()
+        };
+        let class = field("WAIT_CLASS");
+        if exclude_idle && class == "Idle" {
+            continue;
+        }
+        let (instance, container, sid) = (integer("INST_ID"), integer("CON_ID"), integer("SID"));
+        let key = if mode == WaitSummary::BySession {
+            (
+                instance,
+                container,
+                sid,
+                integer("SERIAL#"),
+                field("USERNAME"),
+                field("PROGRAM"),
+            )
+        } else {
+            (instance, container, 0, 0, field("EVENT"), class)
+        };
+        let counters = groups.entry(key).or_default();
+        counters.0 += integer("TOTAL_WAITS").max(0) as u64;
+        counters.1 += integer("TOTAL_TIMEOUTS").max(0) as u64;
+        counters.2 += integer("TIME_WAITED_MICRO").max(0) as u64;
+        counters.3.insert(sid);
+    }
+    let mut rows: Vec<_> = groups
+        .into_iter()
+        .map(
+            |((inst, con, sid, serial, name, kind), (count, timeouts, micros, sessions))| {
+                if mode == WaitSummary::BySession {
+                    vec![
+                        json!(inst),
+                        json!(sid),
+                        json!(serial),
+                        json!(con),
+                        json!(name),
+                        json!(kind),
+                        json!(count),
+                        json!(timeouts),
+                        json!(micros),
+                    ]
+                } else {
+                    vec![
+                        json!(inst),
+                        json!(con),
+                        json!(name),
+                        json!(kind),
+                        json!(count),
+                        json!(timeouts),
+                        json!(micros),
+                        json!(sessions.len()),
+                    ]
+                }
+            },
+        )
+        .collect();
+    let time_index = if mode == WaitSummary::BySession { 8 } else { 6 };
+    rows.sort_by_key(|row| std::cmp::Reverse(row[time_index].as_u64().unwrap_or_default()));
+    if mode == WaitSummary::BySession {
+        db::table(
+            &[
+                "INST_ID",
+                "SID",
+                "SERIAL#",
+                "CON_ID",
+                "USERNAME",
+                "PROGRAM",
+                "WAIT_COUNT",
+                "TIMEOUTS",
+                "TIME_WAITED_MICRO",
+            ],
+            rows,
+        )
+    } else {
+        db::table(
+            &[
+                "INST_ID",
+                "CON_ID",
+                "EVENT",
+                "WAIT_CLASS",
+                "WAIT_COUNT",
+                "TIMEOUTS",
+                "TIME_WAITED_MICRO",
+                "SESSIONS",
+            ],
+            rows,
+        )
+    }
+}
+
+fn translate_lock_modes(cols: &[String], rows: &mut [Vec<Value>]) {
+    for name in ["MODE_HELD", "MODE_REQUESTED"] {
+        if let Some(i) = cols.iter().position(|col| col == name) {
+            for row in &mut *rows {
+                if let Some(cell) = row.get_mut(i)
+                    && let Some(mode) = cell.as_u64()
+                {
+                    let label = [
+                        "None",
+                        "Null",
+                        "Row-S",
+                        "Row-X",
+                        "Share",
+                        "S/Row-X",
+                        "Exclusive",
+                    ]
+                    .get(mode as usize)
+                    .copied();
+                    if let Some(label) = label {
+                        *cell = json!(format!("{label} ({mode})"));
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn wait_advice(event: &str) -> &'static str {
+    if event.starts_with("enq: TX") {
+        "Inspect the blocking session, the affected object, and its open transaction in Locks. Confirm the transaction owner before taking action."
+    } else if event.starts_with("enq: TM") {
+        "Check the object and requested lock mode. Review DDL or concurrent DML touching the same table."
+    } else if event == "db file sequential read" {
+        "Review the cursor's actual plan and physical reads. Compare read latency with expected single-block I/O."
+    } else if event == "log file sync" {
+        "Compare commit frequency and redo write latency. Review log file parallel write alongside this event."
+    } else if event == "SQL*Net message from client" {
+        "This is normally an idle client wait. Use Exclude Idle Events to focus on database waits."
+    } else {
+        "Compare the wait class, time and P1/P2/P3 with Oracle's wait-event reference. Review the session SQL and blocking relationship."
+    }
+}
+
+fn single_table(data: &Value, section: &str) -> Option<(Vec<String>, db::Rows)> {
+    if let Some((cols, rows)) = db::read_table(&data[section]) {
+        if cols == ["Parameter", "Value"] {
+            return Some((cols, rows));
+        }
+        let row = rows.first()?;
+        return Some((
+            vec!["Parameter".into(), "Value".into()],
+            cols.into_iter()
+                .zip(row)
+                .map(|(name, value)| vec![json!(name), value.clone()])
+                .collect(),
+        ));
+    }
+    let rows = data
+        .get(section)?
+        .as_array()?
+        .iter()
+        .filter_map(|row| row.as_array().cloned())
+        .collect();
+    Some((vec!["Parameter".into(), "Value".into()], rows))
+}
+fn render_single_details(
+    ui: &mut egui::Ui,
+    data: &Value,
+    section: &str,
+    sorts: &mut HashMap<String, (usize, bool)>,
+) {
+    if let Some((cols, rows)) = single_table(data, section) {
+        standard_grid(
+            ui,
+            "single_detail",
+            &cols,
+            &rows,
+            sorts,
+            None,
+            (ui.available_height() - 16.).max(90.),
+        );
+    } else if let Some(error) = data[section]["error"].as_str() {
+        ui.colored_label(egui::Color32::DARK_RED, error);
+    } else {
+        ui.label("No detail rows.");
+    }
+}
+
+fn successful_details<'a>(
+    ui: &mut egui::Ui,
+    details: &'a DetailResult,
+) -> Vec<(SessionKey, &'a Value)> {
+    details
+        .iter()
+        .filter_map(|(key, result)| match result {
+            Ok(data) => {
+                if let Some(tables) = data.as_object() {
+                    for (section, table) in tables {
+                        if let Some(error) = table["error"].as_str() {
+                            ui.colored_label(
+                                egui::Color32::DARK_RED,
+                                format!("{key} · {section}: {error}"),
+                            );
+                        }
+                    }
+                }
+                Some((*key, data))
+            }
+            Err(error) => {
+                ui.colored_label(egui::Color32::DARK_RED, format!("{key}: {error}"));
+                None
+            }
+        })
+        .collect()
+}
+
+fn merge_details(
+    details: &[(SessionKey, &Value)],
+    section: &str,
+    identity: bool,
+) -> (Vec<String>, db::Rows) {
+    let mut columns = Vec::new();
+    let mut rows = Vec::new();
+    for &(key, value) in details {
+        let entry = if matches!(section, "session_kv" | "process_kv") {
+            if let Some((cols, rows)) = single_table(value, section) {
+                let mut names = Vec::new();
+                let mut values = Vec::new();
+                for row in rows {
+                    if let [name, value] = row.as_slice() {
+                        names.push(db::text(name));
+                        values.push(value.clone());
+                    }
+                }
+                if names.is_empty() {
+                    (cols, vec![])
+                } else {
+                    (names, vec![values])
+                }
+            } else {
+                continue;
+            }
+        } else if let Some(entry) = db::read_table(&value[section]) {
+            entry
+        } else {
+            continue;
+        };
+        let (mut cols, mut entries) = entry;
+        if identity {
+            for (field, number) in [
+                ("SID", key.sid),
+                ("SERIAL#", key.serial),
+                ("INST_ID", key.instance),
+                ("CON_ID", key.container),
+            ] {
+                if !cols.iter().any(|col| col == field) {
+                    cols.push(field.into());
+                    for row in &mut entries {
+                        row.push(json!(number));
+                    }
+                }
+            }
+        }
+        if columns.is_empty() {
+            columns = cols;
+        }
+        rows.extend(entries);
+    }
+    (columns, rows)
+}
+
+enum Line {
+    Group(String, Vec<SessionKey>, bool),
+    Row(usize, bool),
+}
+fn group_value(cols: &[String], row: &[Value], group: &str) -> String {
+    let value = db::cell(
+        cols,
+        row,
+        if group == "PROGRAM_NAME" {
+            "PROGRAM"
+        } else {
+            group
+        },
+    )
+    .map(db::text)
+    .unwrap_or_default();
+    if value.trim().is_empty() {
+        return "(none)".into();
+    }
+    if group == "PROGRAM_NAME" {
+        value
+            .rsplit(['\\', '/'])
+            .next()
+            .unwrap_or(&value)
+            .to_owned()
+    } else {
+        value
+    }
+}
+fn session_lines(
+    cols: &[String],
+    rows: &db::Rows,
+    group: &str,
+    collapsed: &BTreeSet<String>,
+) -> Vec<Line> {
+    let mut groups = BTreeMap::<String, Vec<usize>>::new();
+    let keys: BTreeMap<_, _> = rows
+        .iter()
+        .enumerate()
+        .filter_map(|(i, row)| SessionKey::read(cols, row).map(|key| (key, i)))
+        .collect();
+    let mut workers = BTreeMap::<usize, Vec<usize>>::new();
+    for (i, row) in rows.iter().enumerate() {
+        let n = |name| db::cell(cols, row, name).and_then(Value::as_i64);
+        let coordinator = n("QC_SID")
+            .zip(n("QC_INST_ID"))
+            .zip(n("QC_SERIAL"))
+            .and_then(|((sid, inst), serial)| {
+                keys.iter()
+                    .find(|(key, _)| key.sid == sid && key.instance == inst && key.serial == serial)
+                    .map(|(_, i)| *i)
+            });
+        if let Some(coordinator) = coordinator.filter(|owner| *owner != i) {
+            workers.entry(coordinator).or_default().push(i);
+        } else {
+            groups
+                .entry(group_value(cols, row, group))
+                .or_default()
+                .push(i);
+        }
+    }
+    let mut lines = Vec::new();
+    for (name, heads) in groups {
+        let opened = !collapsed.contains(&name);
+        if !group.is_empty() {
+            let group_keys = heads
+                .iter()
+                .flat_map(|i| std::iter::once(i).chain(workers.get(i).into_iter().flatten()))
+                .filter_map(|i| SessionKey::read(cols, &rows[*i]))
+                .collect();
+            lines.push(Line::Group(name, group_keys, opened));
+        }
+        if opened || group.is_empty() {
+            for i in heads {
+                lines.push(Line::Row(i, false));
+                if let Some(workers) = workers.get(&i) {
+                    lines.extend(workers.iter().map(|i| Line::Row(*i, true)));
+                }
+            }
+        }
+    }
+    lines
+}
+
+fn standard_grid(
+    ui: &mut egui::Ui,
+    id: &str,
+    columns: &[String],
+    rows: &db::Rows,
+    sorts: &mut HashMap<String, (usize, bool)>,
+    selected: Option<usize>,
+    height: f32,
+) -> GridOutput {
+    let mut clicked = GridOutput::default();
+    if columns.is_empty() {
+        return clicked;
+    }
+    if rows.is_empty() {
+        ui.label("No matching rows.");
+    }
+    let sort = sorts.get(id).copied();
+    let mut indexes: Vec<_> = (0..rows.len()).collect();
+    if let Some((column, asc)) = sort {
+        indexes.sort_by(|&a, &b| {
+            let left = rows[a].get(column).unwrap_or(&Value::Null);
+            let right = rows[b].get(column).unwrap_or(&Value::Null);
+            let order = match (left.as_f64(), right.as_f64()) {
+                (Some(a), Some(b)) => a.total_cmp(&b),
+                _ => db::text(left)
+                    .to_lowercase()
+                    .cmp(&db::text(right).to_lowercase()),
+            };
+            if asc { order } else { order.reverse() }
+        });
+    }
+    let mut table = TableBuilder::new(ui)
+        .id_salt(id)
+        .resizable(true)
+        .striped(false)
+        .max_scroll_height(height.max(55.))
+        .cell_layout(egui::Layout::left_to_right(Align::Center));
+    for col in columns {
+        let width = match col.as_str() {
+            "SQL_TEXT" | "MESSAGE" | "Value" => 350.,
+            "OBJECT_NAME" | "EVENT" | "PROGRAM" | "Metric / Attribute" => 190.,
+            _ => 118.,
+        };
+        table = table.column(Column::initial(width).at_least(55.).clip(true));
+    }
+    table
+        .header(22.0, |mut header| {
+            for (column, name) in columns.iter().enumerate() {
+                header.col(|ui| {
+                    if ui.small_button(name).clicked() {
+                        let asc = sort.is_none_or(|(prev, asc)| prev != column || !asc);
+                        sorts.insert(id.to_owned(), (column, asc));
+                    }
+                });
+            }
+        })
+        .body(|body| {
+            body.rows(20.0, indexes.len(), |mut row| {
+                let index = indexes[row.index()];
+                row.set_selected(selected == Some(index));
+                let values = &rows[index];
+                for column in 0..columns.len() {
+                    row.col(|ui| {
+                        let label = values.get(column).map(db::text).unwrap_or_default();
+                        let visible = label.lines().next().unwrap_or_default();
+                        let response = ui
+                            .selectable_label(selected == Some(index), visible)
+                            .on_hover_text(&label);
+                        if response.clicked() || response.double_clicked() {
+                            clicked.row = Some(index);
+                            clicked.double_click = response.double_clicked();
+                            clicked.additive =
+                                ui.input(|i| i.modifiers.ctrl || i.modifiers.command);
+                        }
+                    });
+                }
+            })
+        });
+    clicked
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn aggregates_wait_counts_with_distinct_sessions_and_excludes_idle() {
+        let columns = [
+            "INST_ID",
+            "CON_ID",
+            "SID",
+            "SERIAL#",
+            "EVENT",
+            "WAIT_CLASS",
+            "TOTAL_WAITS",
+            "TIME_WAITED_MICRO",
+        ];
+        let data = db::table(
+            &columns,
+            vec![
+                vec![
+                    json!(1),
+                    json!(2),
+                    json!(3),
+                    json!(4),
+                    json!("lock"),
+                    json!("Application"),
+                    json!(2),
+                    json!(1000),
+                ],
+                vec![
+                    json!(1),
+                    json!(2),
+                    json!(5),
+                    json!(6),
+                    json!("lock"),
+                    json!("Application"),
+                    json!(3),
+                    json!(2000),
+                ],
+                vec![
+                    json!(1),
+                    json!(2),
+                    json!(3),
+                    json!(4),
+                    json!("idle"),
+                    json!("Idle"),
+                    json!(10),
+                    json!(3000),
+                ],
+            ],
+        );
+        let result = wait_summary(&data, WaitSummary::ByWait, true);
+        assert_eq!(result["rows"].as_array().unwrap().len(), 1);
+        assert_eq!(result["rows"][0][4], 5);
+        assert_eq!(result["rows"][0][7], 2);
+    }
+    #[test]
+    fn stale_filters_and_monitor_identity_disable_actions() {
+        let cols = ["INST_ID", "CON_ID", "SID", "SERIAL#", "TYPE"];
+        let data = db::table(
+            &cols,
+            vec![
+                vec![json!(1), json!(3), json!(4), json!(5), json!("USER")],
+                vec![json!(1), json!(3), json!(8), json!(9), json!("USER")],
+            ],
+        );
+        let mut state = State::default();
+        state.receive(
+            Message::Snapshot(
+                0,
+                Ok(json!({"sessions":data,"monitor_sid":4,"local_instance":1})),
+            ),
+            &mut String::new(),
+        );
+        state.select(
+            [
+                SessionKey {
+                    instance: 1,
+                    container: 3,
+                    sid: 4,
+                    serial: 5,
+                },
+                SessionKey {
+                    instance: 1,
+                    container: 3,
+                    sid: 8,
+                    serial: 9,
+                },
+            ],
+            false,
+        );
+        assert_eq!(state.action_targets(SessionAction::Kill).len(), 1);
+        state.receive(
+            Message::Snapshot(0, Err("restricted".into())),
+            &mut String::new(),
+        );
+        assert!(state.action_targets(SessionAction::Kill).is_empty());
+    }
+    #[test]
+    fn locks_distinguish_held_requested_and_names() {
+        assert!(LockFilter::Blocking.matches(1, 0));
+        assert!(!LockFilter::Blocking.matches(0, 6));
+        assert!(LockFilter::Blocked.matches(0, 6));
+        let mut rows = vec![vec![json!(0), json!(6)]];
+        translate_lock_modes(&["MODE_HELD".into(), "MODE_REQUESTED".into()], &mut rows);
+        assert_eq!(rows[0][1], "Exclusive (6)");
     }
 }

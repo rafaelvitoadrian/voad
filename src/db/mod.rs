@@ -1,5 +1,6 @@
 pub mod oracle_thin;
 pub mod sandbox;
+pub mod session_browser;
 
 use crate::models::{
     ActiveSessionInfo, ConnectMethod, ConnectRequest, DataCompareResult, ExplainPlanResult,
@@ -55,6 +56,87 @@ pub trait OracleBackend: Send + Sync {
     async fn get_sessions(&self, filter: Option<&str>) -> Result<serde_json::Value>;
     async fn get_session_detail(&self, sid: i64) -> Result<serde_json::Value>;
     async fn session_action(&self, sid: i64, serial: i64, action: &str) -> Result<String>;
+
+    async fn browser_snapshot(&self, request: &session_browser::SnapshotRequest) -> Result<serde_json::Value> {
+        use session_browser::*;
+        use serde_json::json;
+        let mut data = self.get_sessions(None).await?;
+        let (mut columns, mut rows) = read_table(&data["sessions"]).ok_or_else(|| anyhow!("Missing sessions grid"))?;
+        for name in ["INST_ID","CON_ID","SERVER","TYPE","CLIENT_IDENTIFIER","RESOURCE_CONSUMER_GROUP",
+                     "STATE","SCHEMANAME","PHYSICAL_READS","BLOCK_CHANGES","SQL_ID","QC_SID"] {
+            if columns.iter().any(|column| column == name) { continue }
+            for (index, row) in rows.iter_mut().enumerate() {
+                let value = match name {
+                    "INST_ID" | "CON_ID" => json!(1),
+                    "SERVER" => json!(if index % 2 == 0 { "DEDICATED" } else { "SHARED" }),
+                    "TYPE" => json!(if cell(&columns,row,"USERNAME").and_then(|s| s.as_str())==Some("SYS") { "BACKGROUND" } else { "USER" }),
+                    "PHYSICAL_READS" => json!(index * 180),
+                    "BLOCK_CHANGES" => json!(index * 30),
+                    "SQL_ID" => json!(format!("sandbox{index:06}")),
+                    "SCHEMANAME" => cell(&columns,row,"USERNAME").cloned().unwrap_or_default(),
+                    _ => serde_json::Value::Null,
+                };
+                row.push(value);
+            }
+            columns.push(name.into());
+        }
+        let owner = rows.first().and_then(|row|cell(&columns,row,"USERNAME")).and_then(serde_json::Value::as_str).unwrap_or("HR");
+        let filtered = filter_rows(&columns, &rows, request, owner)?;
+        let mut links = Vec::new();
+        for row in &rows {
+            let Some(waiter) = SessionKey::read(&columns, row) else { continue };
+            let Some(blocker_sid) = cell(&columns,row,"BLOCKING_SESSION").and_then(serde_json::Value::as_i64) else { continue };
+            let Some(blocker) = rows.iter().filter_map(|row| SessionKey::read(&columns,row)).find(|key|key.sid==blocker_sid) else { continue };
+            links.push(vec![json!(waiter.instance),json!(waiter.sid),json!(waiter.serial),json!(waiter.container),
+                json!(blocker.instance),json!(blocker.sid),json!(blocker.serial),json!(blocker.container),json!("HR"),json!("EMPLOYEES"),json!("TX")]);
+        }
+        data["sessions"] = json!({"columns": columns, "rows": filtered});
+        data["links"] = table(LINK_COLUMNS, links);
+        data["system_locks"] = table(&["INST_ID","TYPE","MODE_HELD","MODE_REQUESTED","ID1","ID2"], vec![]);
+        data["local_instance"] = json!(1);
+        data["monitor_sid"] = json!(101);
+        data["wait_events"] = table(&["INST_ID","SID","SERIAL#","CON_ID","EVENT","WAIT_CLASS","TOTAL_WAITS","TOTAL_TIMEOUTS","TIME_WAITED_MICRO"],
+            vec![vec![json!(1),json!(108),json!(19844),json!(1),json!("enq: TX - row lock contention"),json!("Application"),json!(3),json!(0),json!(742000)]]);
+        Ok(data)
+    }
+
+    async fn browser_details(&self, key: session_browser::SessionKey, _rac: bool, section: &str) -> Result<serde_json::Value> {
+        let detail = self.get_session_detail(key.sid).await?;
+        if detail["serial"].as_i64() != Some(key.serial) || key.instance != 1 || key.container != 1 {
+            return Err(anyhow!("The selected session no longer matches {key}"));
+        }
+        let mut data = serde_json::Map::new();
+        data.insert(section.into(), detail[if section == "open_cursors_full" { "open_cursors" } else { section }].clone());
+        if section=="waits" {
+            data.insert("current_waits".into(),session_browser::table(&["SID","EVENT"],vec![vec![serde_json::json!(key.sid),
+                detail["waits"]["rows"][0][0].clone()]]));
+        }
+        if section=="locks" {
+            let mut request = session_browser::SnapshotRequest::default();
+            request.top="locks".into();
+            data.insert("links".into(), self.browser_snapshot(&request).await?["links"].clone());
+        }
+        Ok(serde_json::Value::Object(data))
+    }
+
+    async fn browser_sql(&self, key: session_browser::SessionKey, rac: bool, cursor: Option<&str>) -> Result<session_browser::SqlInspection> {
+        use session_browser::*;
+        let data = self.browser_details(key, rac, if cursor.is_some() {"open_cursors"} else {"current_statement"}).await?;
+        let sql = if let Some(id) = cursor {
+            let (cols, rows) = read_table(&data["open_cursors"]).ok_or_else(|| anyhow!("No cursor grid"))?;
+            rows.iter().find(|row| cell(&cols,row,"SQL_ID").and_then(|v|v.as_str()) == Some(id))
+                .and_then(|row|cell(&cols,row,"SQL_TEXT")).and_then(|v|v.as_str()).unwrap_or_default().to_owned()
+        } else { data["current_statement"].as_str().unwrap_or_default().to_owned() };
+        let plan = if sql.is_empty() {String::new()} else {
+            self.explain_plan(&sql).await.map(|p|p.dbms_xplan_text).unwrap_or_default()
+        };
+        Ok(SqlInspection { sql_id: cursor.unwrap_or_default().into(), text:sql, plan, ..Default::default() })
+    }
+
+    async fn browser_action(&self, key: session_browser::SessionKey, _rac: bool, action: session_browser::SessionAction, _sql_id: Option<&str>) -> Result<String> {
+        self.browser_details(key, false, "session_kv").await?;
+        self.session_action(key.sid, key.serial, action.legacy()).await
+    }
 
     // Database Browser (TDBrowserForm - 12 tabs)
     async fn get_database_browser(&self) -> Result<serde_json::Value>;

@@ -1,0 +1,30 @@
+# Session Browser
+
+Connect to Oracle and choose **Database → Monitor → Session Browser**. Open a second connection to see its independent set of window tabs and session selections. The title bar shows the selected connection and window name.
+
+| View | Workflow |
+| --- | --- |
+| Sessions | Group rows, expand the program tree and parallel query groups, select multiple sessions with Ctrl, configure the visible columns and search the Oracle session list. Save and test custom filters, or apply the built-in presets. |
+| Locks | Switch between user and system locks. Filter by blocking or blocked locks, inspect both ends of a lock wait, and jump back to its session. |
+| RBS Usage | Inspect active transactions and undo usage, then select a transaction row to jump to the owning session. |
+| Waits | Inspect recent changes in system wait counters, group cumulative waits by session or event, hide idle events and change time units. |
+| Session details | Session, Process, IO, Waits, Current Statement, Open Cursors, Access, Locks, RBS Usage, Long Ops and Statistics. Use F6 to refresh details and F5 to refresh the browser. Use the detail configuration to reorder and hide tabs. |
+| SQL inspection | Read and format full SQL, copy it or send it to an editor. View the cached cursor plan, request an estimated plan, or inspect total and per-execution metrics. |
+| Session actions | Kill immediately, disconnect immediately or after a transaction, cancel the current SQL, or change SQL tracing settings. Review each target in the batch confirmation and inspect per-session outcomes. |
+
+## Verification
+
+```shell
+cargo test
+cargo clippy --all-targets
+cargo check --target x86_64-pc-windows-gnu
+cargo test oracle_ -- --ignored --test-threads=1 --nocapture
+```
+
+The last command uses the disposable Oracle fixture in [MEMORY.md](../MEMORY.md). The Session Browser integration test creates a real row-lock wait, checks both session identities and the object, inspects the SQL, rejects stale identity and SQL ID, and verifies cancellation while the blocking transaction still holds its lock. It also exercises details, Oracle trace and session termination. The focused integration test is `cargo test oracle_session_browser_blocker_waiter_flow -- --ignored --nocapture`.
+
+To log activity during a manual test, start the application with `RUST_LOG=voad=info cargo run -- --portable 2>&1 | tee voad-session-browser.log`. Entries include login outcomes, refresh duration, row count, unavailable views and action results. Passwords and SQL statement text are excluded from these events. Oracle privilege and view errors are shown in the interface.
+
+## Differences from Toad 14
+
+Voad uses Oracle's `DBMS_MONITOR` tracing and provides CSV export. Toad's print preview, proprietary SQL Optimizer and SGA Trace handoff, and OEM Tuning Advisor integration are outside this release. The last-minute wait view measures differences between Oracle counter samples. Actual execution plans, remote administrative actions, and each grid's available metadata depend on the Oracle instance, container, and grants. The integration fixture is single-instance XE with both `V$` and `GV$` query paths.

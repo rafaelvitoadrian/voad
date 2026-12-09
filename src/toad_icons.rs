@@ -23,7 +23,6 @@ pub const NEW_CONN: (&str, &[u8]) = ("bytes://ico_newconn.png", include_bytes!("
 pub const COMMIT: (&str, &[u8]) = ("bytes://ico_commit.png", include_bytes!("../assets/toad/icons/commit.png"));
 pub const ROLLBACK: (&str, &[u8]) = ("bytes://ico_rollback.png", include_bytes!("../assets/toad/icons/rollback.png"));
 pub const REFRESH: (&str, &[u8]) = ("bytes://ico_refresh.png", include_bytes!("../assets/toad/icons/refresh.png"));
-pub const KILL: (&str, &[u8]) = ("bytes://ico_kill.png", include_bytes!("../assets/toad/icons/kill.png"));
 pub const RUN_STMT: (&str, &[u8]) = ("bytes://ico_run.png", include_bytes!("../assets/toad/icons/run_stmt.png"));
 pub const RUN_SCRIPT: (&str, &[u8]) = ("bytes://ico_script.png", include_bytes!("../assets/toad/icons/run_script.png"));
 pub const EXPLAIN_PLAN: (&str, &[u8]) = ("bytes://ico_xplan.png", include_bytes!("../assets/toad/icons/explain_plan.png"));
@@ -49,3 +48,23 @@ pub fn icon_text_btn(
     let btn = egui::Button::image_and_text(img(icon, 16.0), label).selected(selected);
     ui.add(btn)
 }
+
+// Original Toad 14.0 images, indexed by the Session Browser DFM.
+pub const SB_CONNECTION: (&str, &[u8]) = ("bytes://session_connection.png", include_bytes!("../assets/toad/icons/session_connection.png"));
+pub const SB_REFRESH: (&str, &[u8]) = ("bytes://session_refresh.png", include_bytes!("../assets/toad/icons/session_refresh.png"));
+pub const SB_CANCEL: (&str, &[u8]) = ("bytes://session_cancel.png", include_bytes!("../assets/toad/icons/session_cancel.png"));
+pub const SB_DISCONNECT: (&str, &[u8]) = ("bytes://session_disconnect.png", include_bytes!("../assets/toad/icons/session_disconnect.png"));
+pub const SB_KILL: (&str, &[u8]) = ("bytes://session_kill.png", include_bytes!("../assets/toad/icons/session_kill.png"));
+pub const SB_CANCEL_SQL: (&str, &[u8]) = ("bytes://session_cancel_sql.png", include_bytes!("../assets/toad/icons/session_cancel_sql.png"));
+pub const SB_TRACE_ON: (&str, &[u8]) = ("bytes://session_trace_on.png", include_bytes!("../assets/toad/icons/session_trace_on.png"));
+pub const SB_TRACE_OFF: (&str, &[u8]) = ("bytes://session_trace_off.png", include_bytes!("../assets/toad/icons/session_trace_off.png"));
+pub const SB_FILTER: (&str, &[u8]) = ("bytes://session_filter.png", include_bytes!("../assets/toad/icons/session_filter.png"));
+pub const SB_GROUP: (&str, &[u8]) = ("bytes://session_group.png", include_bytes!("../assets/toad/icons/session_group.png"));
+pub const SB_COLUMNS: (&str, &[u8]) = ("bytes://session_columns.png", include_bytes!("../assets/toad/icons/session_columns.png"));
+pub const SB_LAYOUT: (&str, &[u8]) = ("bytes://session_layout.png", include_bytes!("../assets/toad/icons/session_layout.png"));
+pub const SB_DETAIL: (&str, &[u8]) = ("bytes://session_detail.png", include_bytes!("../assets/toad/icons/session_detail.png"));
+pub const SB_COPY_SQL: (&str, &[u8]) = ("bytes://session_copy_sql.png", include_bytes!("../assets/toad/icons/session_copy_sql.png"));
+pub const SB_EDITOR: (&str, &[u8]) = ("bytes://session_editor.png", include_bytes!("../assets/toad/icons/session_editor.png"));
+pub const SB_SGA: (&str, &[u8]) = ("bytes://session_sga.png", include_bytes!("../assets/toad/icons/session_sga.png"));
+pub const SB_GO_TO: (&str, &[u8]) = ("bytes://session_go_to.png", include_bytes!("../assets/toad/icons/session_go_to.png"));
+pub const SB_USER: (&str, &[u8]) = ("bytes://session_user.png", include_bytes!("../assets/toad/icons/session_user.png"));
