@@ -1,4 +1,4 @@
-use super::*;
+use super::{theme::Palette, *};
 use egui::{Align2, Color32, Key, Modifiers, Painter, Pos2, Rect, Sense, Stroke, Vec2};
 use serde_json::Value;
 use std::borrow::Cow;
@@ -221,7 +221,7 @@ pub(super) fn render_table(
             name.eq_ignore_ascii_case("PCT_USED") || name.eq_ignore_ascii_case("% USED")
         }),
     };
-    let palette = Palette::new(ui.visuals().dark_mode);
+    let palette = Palette::of(ui);
     let mut view = GridView {
         columns: ui
             .ctx()
@@ -240,8 +240,6 @@ pub(super) fn render_table(
         .clamp(55., 520.)
         .min((rows.len().max(2) as f32 * ROW_HEIGHT + 18.).max(55.));
     let (header, _) = ui.allocate_exact_size(Vec2::new(width, HEADER_HEIGHT), Sense::hover());
-    let style = ui.spacing().scroll;
-    ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
     let scroll = egui::ScrollArea::both()
         .id_salt(id)
         .max_width(width)
@@ -309,7 +307,6 @@ pub(super) fn render_table(
             paint_body(ui, content, viewport, &view, data, active, &palette);
             viewport.min.x
         });
-    ui.spacing_mut().scroll = style;
     paint_header(
         ui,
         header,
@@ -348,9 +345,8 @@ impl ColumnLayout {
             .filter_map(|row| row.get(column))
             .map(|value| preview_text(value).chars().take(68).count())
             .max()
-            .unwrap_or(0)
-            .max(label);
-        (width as f32 * 7.1 + 19.).clamp(
+            .unwrap_or(0);
+        ((width as f32 * 7.1).max(label as f32 * 8.8) + 23.).clamp(
             if result.percent == Some(column) {
                 104.
             } else {
@@ -406,7 +402,7 @@ impl ColumnLayout {
 
 fn preview_text(value: &Value) -> Cow<'_, str> {
     match value {
-        Value::Null => Cow::Borrowed(""),
+        Value::Null => Cow::Borrowed("NULL"),
         Value::String(value) => {
             let line = value.lines().next().unwrap_or_default();
             let end = line
@@ -433,45 +429,12 @@ fn row_at(y: f32, count: usize) -> Option<usize> {
     (index < count).then_some(index)
 }
 
-struct Palette {
-    body: Color32,
-    chrome: Color32,
-    text: Color32,
-    line: Color32,
-    active: Color32,
-    focus: Color32,
-}
-
-impl Palette {
-    fn new(dark: bool) -> Self {
-        let [body, chrome, text, line] = if dark {
-            [27, 45, 231, 75]
-        } else {
-            [255, 239, 18, 170]
-        };
-        Self {
-            body: Color32::from_gray(body),
-            chrome: Color32::from_gray(chrome),
-            text: Color32::from_gray(text),
-            line: Color32::from_gray(line),
-            active: if dark {
-                Color32::from_rgb(39, 69, 96)
-            } else {
-                Color32::from_rgb(220, 235, 249)
-            },
-            focus: if dark {
-                Color32::from_rgb(130, 185, 234)
-            } else {
-                Color32::from_rgb(0, 95, 175)
-            },
-        }
-    }
-}
-
 pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editable: bool) {
     let Some(result) = &tab.last_query else {
-        let response = ui.add(egui::Label::new("Execute a statement to show rows.")
-            .sense(Sense::focusable_noninteractive()));
+        let response = ui.add(
+            egui::Label::new("Execute a statement to show rows.")
+                .sense(Sense::focusable_noninteractive()),
+        );
         if std::mem::take(&mut tab.tools.focus_results) {
             response.request_focus();
         }
@@ -482,7 +445,7 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
         return;
     }
     let tools = &mut tab.tools;
-    let palette = Palette::new(ui.visuals().dark_mode);
+    let palette = Palette::of(ui);
     let count = result.rows.len();
     let filter = tools.grid_filter.trim().to_lowercase();
     tools
@@ -592,8 +555,6 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
         scroll_offset.y = (position as f32 * ROW_HEIGHT - (grid_height - ROW_HEIGHT) * 0.5).max(0.);
     }
     let id = ui.scope_id().with(("editor-grid", tab.id));
-    let scroll_style = ui.spacing().scroll;
-    ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
     let output = egui::ScrollArea::both()
         .id_salt(id)
         .max_width(width)
@@ -760,7 +721,6 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
             );
             (viewport.min.x, long_value)
         });
-    ui.spacing_mut().scroll = scroll_style;
     view.scroll = output.state.clamped_offset();
     if let Some(value) = output.inner.1 {
         tools.long_value = Some(value);
@@ -839,14 +799,18 @@ fn paint_body(
     let visible = viewport
         .translate(content.min.to_vec2())
         .intersect(ui.clip_rect());
-    painter.rect_filled(visible, 0., palette.body);
+    painter.rect_filled(visible, 0., palette.content);
     let selector_x = content.left() + viewport.left();
     let cell_clip = Rect::from_min_max(
         Pos2::new(selector_x + ROW_SELECTOR, visible.top()),
         visible.max,
     );
     let cell_painter = painter.with_clip_rect(cell_clip);
-    let stroke = Stroke::new(1., palette.line);
+    let stroke = Stroke::new(1., palette.border);
+    let hovered = ui
+        .input(|input| input.pointer.hover_pos())
+        .filter(|pointer| visible.contains(*pointer))
+        .and_then(|pointer| row_at(pointer.y - content.top(), view.rows.count()));
     let columns = view
         .columns
         .visible(viewport.left() + ROW_SELECTOR, viewport.right());
@@ -856,6 +820,21 @@ fn paint_body(
         };
         let top = content.top() + index as f32 * ROW_HEIGHT;
         let origin = Pos2::new(content.left(), top);
+        if hovered == Some(index) || index % 2 == 1 {
+            let band = Rect::from_min_size(
+                Pos2::new(visible.left(), top),
+                Vec2::new(visible.width(), ROW_HEIGHT),
+            );
+            cell_painter.rect_filled(
+                band,
+                0.,
+                if hovered == Some(index) {
+                    palette.hover
+                } else {
+                    ui.visuals().faint_bg_color
+                },
+            );
+        }
         let selector = Rect::from_min_size(
             Pos2::new(selector_x, top),
             Vec2::new(ROW_SELECTOR, ROW_HEIGHT),
@@ -879,7 +858,7 @@ fn paint_body(
             if selection.is_some_and(|(row, column)| {
                 row == source && column.is_none_or(|column| current == column)
             }) {
-                cell_painter.rect_filled(cell, 0., palette.active);
+                cell_painter.rect_filled(cell, 0., palette.selection);
                 if selection.is_some_and(|(_, column)| column.is_some()) {
                     cell_painter.rect_stroke(
                         cell.shrink(0.5),
@@ -902,40 +881,31 @@ fn paint_body(
                             track.height(),
                         ),
                     );
-                    cell_painter.rect_filled(track, 0., palette.chrome);
-                    cell_painter.rect_filled(fill, 0., palette.active);
+                    cell_painter.rect_filled(track, 3., palette.chrome);
+                    cell_painter.rect_filled(fill, 3., palette.selection);
                     draw_text(
                         &cell_painter,
                         cell,
                         format!("{percent:.1}%"),
                         true,
-                        palette.text,
+                        egui::TextFormat::simple(egui::FontId::proportional(12.5), palette.text),
                     );
                     continue;
                 }
-                let number = value.is_number() || numeric_type(result.headers.data_type(current));
+                let null = value.is_null();
+                let number =
+                    !null && (value.is_number() || numeric_type(result.headers.data_type(current)));
                 let text_color = match (result.headers.name(current), value.as_str()) {
                     ("Severity", Some("CRITICAL")) | ("Diff Kind", Some("TARGET_ONLY")) => {
-                        if ui.visuals().dark_mode {
-                            Color32::LIGHT_RED
-                        } else {
-                            Color32::DARK_RED
-                        }
+                        palette.error
                     }
                     ("Severity", Some("WARNING")) | ("Diff Kind", Some("MODIFIED")) => {
-                        if ui.visuals().dark_mode {
-                            Color32::YELLOW
-                        } else {
-                            Color32::from_rgb(151, 86, 0)
-                        }
+                        palette.warning_text()
                     }
                     ("Severity", Some("OK" | "PASS")) | ("Diff Kind", Some("SOURCE_ONLY")) => {
-                        if ui.visuals().dark_mode {
-                            Color32::LIGHT_GREEN
-                        } else {
-                            Color32::DARK_GREEN
-                        }
+                        palette.success_text()
                     }
+                    _ if null => palette.muted_text,
                     _ => palette.text,
                 };
                 draw_text(
@@ -943,7 +913,10 @@ fn paint_body(
                     cell,
                     preview_text(value).into_owned(),
                     number,
-                    text_color,
+                    egui::TextFormat {
+                        italics: null,
+                        ..egui::TextFormat::simple(egui::FontId::proportional(12.5), text_color)
+                    },
                 );
             }
         }
@@ -979,9 +952,9 @@ fn paint_header(
     result: GridData<'_>,
     order: &mut Option<(usize, bool)>,
 ) {
-    let palette = Palette::new(ui.visuals().dark_mode);
+    let palette = Palette::of(ui);
     let painter = ui.painter_at(header);
-    let stroke = Stroke::new(1., palette.line);
+    let stroke = Stroke::new(1., palette.border);
     painter.rect_filled(header, 0., palette.chrome);
     painter.hline(header.x_range(), header.top(), stroke);
     painter.hline(header.x_range(), header.bottom(), stroke);
@@ -1059,7 +1032,7 @@ fn paint_header(
             label,
             result.headers.name(column).to_owned(),
             false,
-            palette.text,
+            egui::TextFormat::simple(theme::heading_font(12.), palette.text),
         );
     }
     let mut resized = false;
@@ -1095,13 +1068,14 @@ fn borders(painter: &Painter, rect: Rect, stroke: Stroke) {
     painter.hline(rect.x_range(), y, stroke);
 }
 
-fn draw_text(painter: &Painter, rect: Rect, text: String, right: bool, color: Color32) {
+fn draw_text(painter: &Painter, rect: Rect, text: String, right: bool, format: egui::TextFormat) {
     let rect = rect.shrink2(Vec2::new(4., 1.));
     if text.is_empty() || !rect.is_positive() {
         return;
     }
-    let mut job =
-        egui::text::LayoutJob::simple_singleline(text, egui::FontId::proportional(12.5), color);
+    let color = format.color;
+    let mut job = egui::text::LayoutJob::default();
+    job.append(&text, 0., format);
     job.wrap.max_width = rect.width();
     job.wrap.max_rows = 1;
     job.wrap.break_anywhere = true;
@@ -1157,11 +1131,8 @@ fn navigator_button(
 pub(super) fn sql_colors(text: &str, dark: bool) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     let font = egui::FontId::monospace(13.);
-    let normal = if dark {
-        Color32::from_gray(220)
-    } else {
-        Color32::from_gray(20)
-    };
+    let palette = Palette::new(dark);
+    let normal = palette.text;
     let mut offset = 0;
     for token in sql_engine::code_tokens(text) {
         let raw = token.as_str();
@@ -1170,15 +1141,15 @@ pub(super) fn sql_colors(text: &str, dark: bool) -> egui::text::LayoutJob {
         let string = raw.contains('\'') && raw.len() > 1;
         let keyword = sql_engine::ORACLE_KEYWORDS.contains(&upper.as_str());
         let color = if comment {
-            Color32::from_rgb(0, 128, 0)
+            palette.success_text()
         } else if keyword {
-            if dark {
-                Color32::from_rgb(120, 175, 255)
-            } else {
-                Color32::from_rgb(0, 0, 210)
-            }
+            palette.focus
         } else if string {
-            Color32::from_rgb(150, 32, 35)
+            if dark {
+                Color32::from_rgb(243, 163, 160)
+            } else {
+                Color32::from_rgb(159, 18, 57)
+            }
         } else {
             normal
         };
@@ -1405,6 +1376,16 @@ impl VoadApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grid_preview_distinguishes_null_from_empty_text() {
+        assert_eq!(preview_text(&Value::Null), "NULL");
+        assert_eq!(preview_text(&Value::String(String::new())), "");
+        assert_eq!(
+            preview_text(&Value::String("first\nsecond".into())),
+            "first"
+        );
+    }
 
     #[test]
     fn wide_grid_only_resolves_columns_and_rows_intersecting_viewport() {

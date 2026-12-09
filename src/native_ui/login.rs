@@ -1,4 +1,4 @@
-use super::{AsyncMsg, VoadApp, egui, tns, toad_icons};
+use super::{AsyncMsg, VoadApp, egui, theme, tns, toad_icons};
 use crate::models::{
     ConnectAs, ConnectMethod, ConnectRequest, DirectProtocol, DirectTargetType, SavedConnection,
     TnsEntry,
@@ -210,6 +210,7 @@ fn box_frame(ui: &egui::Ui) -> egui::Frame {
     egui::Frame::new()
         .stroke(ui.visuals().widgets.inactive.bg_stroke)
         .inner_margin(6)
+        .corner_radius(6)
 }
 
 fn login_form(ui: &mut egui::Ui, req: &mut ConnectRequest, aliases: &[TnsEntry], more: &mut bool) {
@@ -883,7 +884,7 @@ impl VoadApp {
                 egui::ScrollArea::horizontal().id_salt("login-columns")
                     .auto_shrink([false, true]).show(ui, |ui| {
                     ui.set_min_width(735.);
-                    TableBuilder::new(ui).striped(false)
+                    TableBuilder::new(ui).striped(true)
                         .column(Column::exact(17.))
                         .column(Column::initial(90.).at_least(54.).resizable(true))
                         .column(Column::initial(157.).at_least(65.).resizable(true))
@@ -901,7 +902,8 @@ impl VoadApp {
                                         Some((idx, up)) if idx == column => format!("{label} {}", if up { "▵" } else { "▿" }),
                                         _ => label.to_string(),
                                     };
-                                    let response = ui.add(egui::Label::new(label).sense(egui::Sense::click_and_drag()));
+                                    let text = egui::RichText::new(label).font(theme::heading_font(11.5));
+                                    let response = ui.add(egui::Label::new(text).sense(egui::Sense::click_and_drag()));
                                     if response.clicked() { self.login_ui.sort = Some((column, self.login_ui.sort != Some((column, true)))); }
                                     if response.drag_stopped() && response.interact_pointer_pos().zip(drop_rect).is_some_and(|(p, r)| r.contains(p)) {
                                         self.login_ui.group = Some(column);
@@ -911,6 +913,7 @@ impl VoadApp {
                         }).body(|body| body.rows(20., entries.len(), |mut row| {
                             let (group, record) = entries[row.index()];
                             let selected = record.is_some_and(|r| Some(&r.id) == self.login_req.connection_id.as_ref());
+                            row.set_selected(selected);
                             row.col(|ui| {
                                 let (rect, _) = ui.allocate_exact_size(egui::vec2(16., 19.), egui::Sense::hover());
                                 if selected {

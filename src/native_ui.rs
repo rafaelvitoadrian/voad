@@ -6,6 +6,7 @@ mod query_jobs;
 mod schema_browser;
 mod session_browser;
 mod tablespaces;
+mod theme;
 mod toolbar;
 
 use crate::db::SessionManager;
@@ -705,12 +706,14 @@ impl VoadApp {
         sessions: Arc<SessionManager>,
     ) -> Self {
         egui_extras::install_image_loaders(ctx);
-        apply_toad_theme(ctx, false);
+        theme::install_fonts(ctx);
 
         let (tx, rx) = mpsc::unbounded_channel();
         let saved_connections = store.list_connections().unwrap_or_default();
         let snippets = store.list_snippets().unwrap_or_default();
         let options = store.get_options().unwrap_or_default();
+        let dark_mode = options.theme == "dark";
+        theme::apply(ctx, dark_mode);
         let recall_items = store.list_sql_recall(false, None).unwrap_or_default();
 
         let default_req = ConnectRequest {
@@ -744,7 +747,7 @@ impl VoadApp {
             sessions,
             tx,
             rx,
-            dark_mode: false,
+            dark_mode,
             window_title: String::new(),
             jump_query: String::new(),
             saved_connections,
@@ -1410,6 +1413,10 @@ impl VoadApp {
     fn render_menu_bar(&mut self, ctx: &egui::Context, root_ui: &mut egui::Ui) {
         egui::Panel::top("menu_bar").show(root_ui, |ui| {
             egui::MenuBar::new().ui(ui, |ui| {
+                if ui.available_width() < 920. {
+                    ui.spacing_mut().button_padding.x = 4.;
+                    ui.spacing_mut().item_spacing.x = 3.;
+                }
                 ui.add(toad_icons::img(toad_icons::LOGO, 16.0));
 
                 ui.menu_button("File", |ui| {
@@ -1603,22 +1610,24 @@ impl VoadApp {
 
                 ui.separator();
                 // Inline Jump Search right next to Help (exact Toad layout!)
-                let jump_width = (ui.available_width() - 12.).clamp(85., 180.);
+                let jump_width = (ui.available_width() - 59.).clamp(48., 180.);
                 let jump_resp = ui.add(egui::TextEdit::singleline(&mut self.jump_query)
                     .desired_width(jump_width).hint_text("Jump Search...(Ctrl+J)"));
                 if ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::J)) {
                     jump_resp.request_focus();
                 }
 
-                if ui.available_width() > 85. {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let theme_label = if self.dark_mode { "Toad Dark" } else { "Toad Classic" };
-                    if ui.small_button(theme_label).clicked() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let label = if self.dark_mode { "Dark" } else { "Light" };
+                    if ui.small_button(label).on_hover_text("Switch color theme").clicked() {
                         self.dark_mode = !self.dark_mode;
-                        apply_toad_theme(ctx, self.dark_mode);
+                        self.options.theme = if self.dark_mode { "dark" } else { "light" }.into();
+                        theme::apply(ctx, self.dark_mode);
+                        if let Err(error) = self.store.save_options(&self.options) {
+                            self.workspace.status_text = format!("Could not save theme. {error}");
+                        }
                     }
-                    });
-                }
+                });
             });
 
             // Jump Search quick dropdown when typing
@@ -1649,7 +1658,7 @@ impl VoadApp {
                     .collect();
                 if !matches.is_empty() {
                     ui.horizontal_wrapped(|ui| {
-                        ui.colored_label(egui::Color32::GRAY, "Jump to:");
+                        ui.weak("Jump to:");
                         for (label, view) in matches.iter().take(6) {
                             if ui.small_button(*label).clicked() {
                                 self.switch_view(ctx, *view);
@@ -1664,13 +1673,19 @@ impl VoadApp {
 
     fn render_toolbar_and_conn_bar(&mut self, ctx: &egui::Context, root_ui: &mut egui::Ui) {
         egui::Panel::top("main_toolbar").show(root_ui, |ui| {
-            self.render_standard_toolbar(ctx, ui);
+            let toolbar_frame = egui::Frame::new()
+                .fill(theme::Palette::of(ui).sidebar)
+                .inner_margin(egui::Margin::symmetric(1, 1));
+            toolbar_frame.show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                self.render_standard_toolbar(ctx, ui);
+            });
             ui.add(egui::Separator::default().spacing(1.));
 
             // Row 2: Connection Bar (like Toad's `VITO@192.168.100.106:1521/TOBA` bar)
             ui.horizontal(|ui| {
                 if self.active_sessions.is_empty() {
-                    ui.colored_label(egui::Color32::GRAY, "(Not connected — click New Connection or Connect Sandbox)");
+                    ui.weak("(Not connected — click New Connection or Connect Sandbox)");
                 } else {
                     let tabs_width = (ui.available_width() - 186.).max(150.);
                     egui::ScrollArea::horizontal()
@@ -1682,7 +1697,7 @@ impl VoadApp {
                     for s in &self.active_sessions {
                         let is_cur = self.active_session_id.as_deref() == Some(s.session_id.as_str());
                         let label = format!("{}@{}", s.user, s.database);
-                        if classic_tab(ui, toad_icons::SB_CONNECTION, &label, is_cur).clicked() {
+                        if workspace_tab(ui, toad_icons::SB_CONNECTION, &label, is_cur).clicked() {
                             to_select = Some(s.session_id.clone());
                         }
                         if ui.small_button("x").on_hover_text("Disconnect").clicked() {
@@ -1746,7 +1761,7 @@ impl VoadApp {
                             };
                             ui.push_id(format!("{window:?}"), |ui| {
                                 let selected = self.workspace.active_window == Some(window);
-                                if classic_tab(ui, icon, title, selected).clicked() {
+                                if workspace_tab(ui, icon, title, selected).clicked() {
                                     activate = Some(window);
                                 }
                                 if ui.small_button("×").on_hover_text("Close window").clicked() {
@@ -1813,7 +1828,7 @@ impl VoadApp {
                         });
                     }
                 } else {
-                    ui.colored_label(egui::Color32::GRAY, "Click Refresh Database Browser to load live Oracle instance, database & parameter grids.");
+                    ui.weak("Click Refresh Database Browser to load live Oracle instance, database & parameter grids.");
                 }
             }
             ActiveView::Tablespaces => self.render_tablespaces(ctx, ui),
@@ -1884,7 +1899,7 @@ impl VoadApp {
                 let mut jump_target: Option<(String, String, String)> = None;
                 egui::ScrollArea::both().show(ui, |ui| {
                     if self.workspace.search_results.is_empty() {
-                        ui.colored_label(egui::Color32::GRAY, "Enter a search term and click Search.");
+                        ui.weak("Enter a search term and click Search.");
                     } else {
                         let cols = vec![
                             "Match In".into(),
@@ -1985,39 +2000,40 @@ impl VoadApp {
             }
             ActiveView::ErDiagram => {
                 ui.strong("ER Diagram (Native Rust Canvas)");
-                let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 460.0), egui::Sense::hover());
-                let painter = ui.painter_at(rect);
-                painter.rect_filled(rect, 4.0, egui::Color32::from_rgb(248, 250, 252));
-                let tables = [
-                    ("DEPARTMENTS", &["PK DEPARTMENT_ID", "DEPARTMENT_NAME", "LOCATION_ID"][..], egui::pos2(rect.left() + 40.0, rect.top() + 50.0)),
-                    ("EMPLOYEES", &["PK EMPLOYEE_ID", "FIRST_NAME", "LAST_NAME", "FK DEPARTMENT_ID", "FK JOB_ID"][..], egui::pos2(rect.left() + 320.0, rect.top() + 50.0)),
-                    ("JOBS", &["PK JOB_ID", "JOB_TITLE", "MIN_SALARY", "MAX_SALARY"][..], egui::pos2(rect.left() + 620.0, rect.top() + 50.0)),
-                ];
-                painter.line_segment(
-                    [egui::pos2(rect.left() + 240.0, rect.top() + 100.0), egui::pos2(rect.left() + 320.0, rect.top() + 130.0)],
-                    egui::Stroke::new(2.0, egui::Color32::from_rgb(0, 120, 215)),
-                );
-                painter.line_segment(
-                    [egui::pos2(rect.left() + 520.0, rect.top() + 145.0), egui::pos2(rect.left() + 620.0, rect.top() + 100.0)],
-                    egui::Stroke::new(2.0, egui::Color32::from_rgb(0, 120, 215)),
-                );
-                for (name, cols, pos) in tables {
-                    let box_rect = egui::Rect::from_min_size(pos, egui::vec2(200.0, 32.0 + cols.len() as f32 * 22.0));
-                    painter.rect_filled(box_rect, 4.0, egui::Color32::WHITE);
-                    painter.rect_stroke(box_rect, 4.0, egui::Stroke::new(1.5, egui::Color32::from_rgb(0, 120, 215)), egui::StrokeKind::Outside);
-                    let hdr = egui::Rect::from_min_size(pos, egui::vec2(200.0, 26.0));
-                    painter.rect_filled(hdr, 2.0, egui::Color32::from_rgb(0, 120, 215));
-                    painter.text(hdr.left_center() + egui::vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, name, egui::FontId::proportional(13.0), egui::Color32::WHITE);
-                    for (idx, col) in cols.iter().enumerate() {
-                        painter.text(
-                            pos + egui::vec2(10.0, 38.0 + idx as f32 * 22.0),
-                            egui::Align2::LEFT_CENTER,
-                            *col,
-                            egui::FontId::monospace(12.0),
-                            egui::Color32::from_rgb(30, 41, 59),
-                        );
+                let palette = theme::Palette::of(ui);
+                let size = egui::vec2(ui.available_width().max(850.), ui.available_height().clamp(230., 460.));
+                egui::ScrollArea::horizontal().id_salt("schema-diagram").show(ui, |ui| {
+                    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+                    let painter = ui.painter_at(rect);
+                    painter.rect_filled(rect, 6., palette.content);
+                    let tables = [
+                        ("DEPARTMENTS", &["PK DEPARTMENT_ID", "DEPARTMENT_NAME", "LOCATION_ID"][..], egui::vec2(40., 50.)),
+                        ("EMPLOYEES", &["PK EMPLOYEE_ID", "FIRST_NAME", "LAST_NAME", "FK DEPARTMENT_ID", "FK JOB_ID"][..], egui::vec2(320., 50.)),
+                        ("JOBS", &["PK JOB_ID", "JOB_TITLE", "MIN_SALARY", "MAX_SALARY"][..], egui::vec2(620., 50.)),
+                    ];
+                    for (from, to) in [((240., 88.), (320., 154.)), ((520., 176.), (620., 88.))] {
+                        let elbow = (from.0 + to.0) * 0.5;
+                        let points = [from, (elbow, from.1), (elbow, to.1), to]
+                            .map(|(x, y)| rect.min + egui::vec2(x, y));
+                        painter.add(egui::Shape::line(points.to_vec(), egui::Stroke::new(1.25, palette.focus)));
                     }
-                }
+                    for (name, cols, offset) in tables {
+                        let pos = rect.min + offset;
+                        let card = egui::Rect::from_min_size(pos, egui::vec2(200., 33. + cols.len() as f32 * 22.));
+                        painter.rect_filled(card, 6., palette.chrome);
+                        let header = egui::Rect::from_min_size(pos, egui::vec2(200., 27.));
+                        painter.rect_filled(header, egui::CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, palette.muted_fill);
+                        let border = egui::Stroke::new(1., palette.border);
+                        painter.hline(header.x_range(), header.bottom(), border);
+                        painter.rect_stroke(card, 6., border, egui::StrokeKind::Inside);
+                        painter.text(header.left_center() + egui::vec2(10., 0.), egui::Align2::LEFT_CENTER,
+                            name, theme::heading_font(12.), palette.text);
+                        for (index, col) in cols.iter().enumerate() {
+                            painter.text(pos + egui::vec2(10., 38. + index as f32 * 22.), egui::Align2::LEFT_CENTER,
+                                col, egui::FontId::monospace(12.), palette.text);
+                        }
+                    }
+                });
             }
             ActiveView::CreateObject => {
                 ui.strong("Create Object DDL Wizard");
@@ -2459,6 +2475,11 @@ impl eframe::App for VoadApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.poll_async(&ctx);
+        if ui.available_size().y < 600. {
+            ui.spacing_mut().interact_size.y = 23.;
+            ui.spacing_mut().button_padding.y = 2.;
+            ui.spacing_mut().item_spacing.y = 3.;
+        }
         self.render_menu_bar(&ctx, ui);
         self.render_toolbar_and_conn_bar(&ctx, ui);
         let target=self.active_session().map(|s|(s.user.as_str(),s.database.as_str()));
@@ -2475,11 +2496,11 @@ impl eframe::App for VoadApp {
         // Toad Classic Bottom Status Bar (CAPS | NUM | INS | Session | Mode)
         egui::Panel::bottom("status_bar").show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.colored_label(egui::Color32::GRAY, "CAPS");
+                ui.weak("CAPS");
                 ui.separator();
-                ui.colored_label(egui::Color32::GRAY, "NUM");
+                ui.weak("NUM");
                 ui.separator();
-                ui.colored_label(egui::Color32::GRAY, "INS");
+                ui.weak("INS");
                 ui.separator();
                 if self.connecting || self.workspace.busy {
                     ui.spinner();
@@ -2493,7 +2514,8 @@ impl eframe::App for VoadApp {
             self.active_session_id.clone(),
             format!("{:?}", self.workspace.active_window),
         );
-        egui::CentralPanel::default().show(ui, |ui| {
+        let frame = egui::Frame::central_panel(ui.style()).fill(theme::Palette::of(ui).content);
+        egui::CentralPanel::default().frame(frame).show(ui, |ui| {
             ui.push_id(scope, |ui| match self.workspace.view() {
                 Some(ActiveView::Editor) => self.render_editor_view(&ctx, ui),
                 Some(ActiveView::SchemaBrowser) => self.render_schema_browser(&ctx, ui),
@@ -2841,10 +2863,10 @@ fn render_any_section_as_grid(
                 .collect()
         };
         if cols.is_empty() {
-            ui.colored_label(egui::Color32::GRAY, "(No data available — requires DBA privileges or empty view)");
+            ui.weak("(No data available — requires DBA privileges or empty view)");
         } else {
             ui.horizontal(|ui| {
-                ui.colored_label(egui::Color32::GRAY, format!("{} row(s)", filtered.len()));
+                ui.weak(format!("{} row(s)", filtered.len()));
                 if ui.small_button("Copy CSV").clicked() {
                     ui.ctx().copy_text(rows_to_csv(&cols, &filtered));
                 }
@@ -2861,7 +2883,7 @@ fn render_any_section_as_grid(
         render_toad_grid(ui, id, &["Metric / Property".into(), "Value".into()], &rows, sorts, None);
     } else if let Some(arr) = val.as_array() {
         if arr.is_empty() {
-            ui.colored_label(egui::Color32::GRAY, "(Empty)");
+            ui.weak("(Empty)");
         } else if let Some(first_obj) = arr[0].as_object() {
             let cols: Vec<String> = first_obj.keys().cloned().collect();
             let rows: Vec<Vec<serde_json::Value>> = arr
@@ -2895,61 +2917,29 @@ fn render_toad_grid(
     editor_grid::render_table(ui, id, columns, rows, sorts, selected_row, height).row
 }
 
-fn apply_toad_theme(ctx: &egui::Context, dark: bool) {
-    let mut visuals = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
-    visuals.window_corner_radius = egui::CornerRadius::ZERO;
-    visuals.menu_corner_radius = egui::CornerRadius::ZERO;
-    visuals.window_shadow = egui::epaint::Shadow::NONE;
-    visuals.popup_shadow = egui::epaint::Shadow::NONE;
-    let colors = if dark {
-        [egui::Color32::from_gray(47), egui::Color32::from_gray(53), egui::Color32::from_gray(62),
-         egui::Color32::from_gray(80), egui::Color32::from_gray(103)]
-    } else {
-        [egui::Color32::from_gray(238), egui::Color32::from_gray(237), egui::Color32::from_gray(229),
-         egui::Color32::from_rgb(216,232,246), egui::Color32::from_gray(189)]
-    };
-    visuals.panel_fill = colors[0];
-    visuals.window_fill = colors[0];
-    visuals.faint_bg_color = colors[0];
-    if !dark {
-        visuals.extreme_bg_color = egui::Color32::WHITE;
-    }
-    visuals.selection.bg_fill = egui::Color32::from_rgb(0,120,215);
-    visuals.selection.stroke = egui::Stroke::new(1.,egui::Color32::WHITE);
-    for (widget,fill) in [
-        (&mut visuals.widgets.noninteractive,colors[0]),
-        (&mut visuals.widgets.inactive,colors[1]),
-        (&mut visuals.widgets.hovered,colors[3]),
-        (&mut visuals.widgets.active,colors[2]),
-        (&mut visuals.widgets.open,colors[3]),
-    ] {
-        widget.corner_radius = egui::CornerRadius::ZERO;
-        widget.expansion = 0.;
-        widget.bg_fill = fill;
-        widget.weak_bg_fill = fill;
-        widget.bg_stroke = egui::Stroke::new(1.,colors[4]);
-    }
-    let theme=if dark {egui::Theme::Dark}else{egui::Theme::Light};
-    ctx.set_theme(theme);
-    ctx.set_visuals_of(theme,visuals);
-    ctx.style_mut_of(theme,|style| {
-        style.spacing.button_padding = egui::vec2(5.,2.);
-        style.spacing.item_spacing = egui::vec2(4.,3.);
-        style.spacing.interact_size.y = 21.;
-    });
-    ctx.send_viewport_cmd(egui::ViewportCommand::SetTheme(if dark{
-        egui::SystemTheme::Dark
-    }else{egui::SystemTheme::Light}));
-}
-
-fn classic_tab(ui:&mut egui::Ui,icon:(&'static str,&'static [u8]),text:&str,active:bool)->egui::Response {
-    let mut button=egui::Button::image_and_text(toad_icons::img(icon,16.),text)
-        .corner_radius(egui::CornerRadius::ZERO).min_size(egui::vec2(0.,23.));
+fn workspace_tab(
+    ui: &mut egui::Ui,
+    icon: (&'static str, &'static [u8]),
+    text: &str,
+    active: bool,
+) -> egui::Response {
+    let palette = theme::Palette::of(ui);
+    let mut button = egui::Button::image_and_text(toad_icons::img(icon, 16.), text)
+        .frame_when_inactive(active);
     if active {
-        let fill=if ui.visuals().dark_mode {egui::Color32::from_gray(72)}else{egui::Color32::WHITE};
-        button=button.fill(fill).stroke(egui::Stroke::new(1.,ui.visuals().widgets.inactive.bg_stroke.color));
+        button = button
+            .fill(if ui.visuals().dark_mode { palette.chrome } else { palette.content })
+            .stroke(egui::Stroke::new(1., palette.border));
     }
-    ui.add(button)
+    let response = ui.add(button);
+    if active {
+        ui.painter().hline(
+            (response.rect.left() + 6.)..=(response.rect.right() - 6.),
+            response.rect.bottom() - 1.5,
+            egui::Stroke::new(1., palette.focus),
+        );
+    }
+    response
 }
 
 fn native_title(connection:Option<(&str,&str)>,window:Option<&str>)->String {

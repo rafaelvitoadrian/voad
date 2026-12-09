@@ -186,11 +186,18 @@ impl VoadApp {
         }
     }
 
-    fn editor_tab_menu(&mut self, ui: &mut egui::Ui, id: usize) {
-        if ui.button("New Tab").clicked() {
-            self.workspace.open_editor("Editor", String::new());
-            ui.close();
+    fn editor_new_tab_menu(&mut self, ui: &mut egui::Ui) {
+        for kind in [DocumentKind::Sql, DocumentKind::PlSql, DocumentKind::Text, DocumentKind::Hex] {
+            if ui.button(format!("New {} tab", kind.label())).clicked() {
+                self.workspace.open_editor("Editor", String::new());
+                self.workspace.editor_tabs[self.workspace.active_editor_idx].kind = kind;
+                ui.close();
+            }
         }
+    }
+
+    fn editor_tab_menu(&mut self, ui: &mut egui::Ui, id: usize) {
+        ui.menu_button("New Tab", |ui| self.editor_new_tab_menu(ui));
         ui.separator();
         for (label, include) in [
             ("Close Tab", Some(true)),
@@ -218,12 +225,11 @@ impl VoadApp {
 
     fn render_results_header(&mut self, ui: &mut egui::Ui, index: usize) -> bool {
         let tab = &mut self.workspace.editor_tabs[index];
-        let colors = ui.visuals();
-        let fill = if colors.dark_mode { egui::Color32::from_gray(54) }
-            else { egui::Color32::from_rgb(179, 200, 222) };
+        let fill = theme::Palette::of(ui).chrome;
         egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(5, 0))
             .show(ui, |ui| ui.horizontal(|ui| {
-                ui.add(egui::Label::new(tab.bottom_tab.label()).sense(egui::Sense::click()))
+                ui.add(egui::Label::new(egui::RichText::new(tab.bottom_tab.label()).font(theme::heading_font(12.)))
+                    .sense(egui::Sense::click()))
                     .context_menu(|ui| desktop_menu(ui, tab));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.small_button("×").on_hover_text("Close Results").clicked() {
@@ -731,13 +737,7 @@ impl VoadApp {
             }
             ui.separator();
             if toad_icons::split_button(ui, toad_icons::ED_SQL, "New SQL Tab (Ctrl+N)", true, |ui| {
-                for kind in [DocumentKind::Sql, DocumentKind::PlSql, DocumentKind::Text, DocumentKind::Hex] {
-                    if ui.button(format!("New {} tab", kind.label())).clicked() {
-                        self.workspace.open_editor("Editor", String::new());
-                        self.workspace.editor_tabs[self.workspace.active_editor_idx].kind = kind;
-                        ui.close();
-                    }
-                }
+                self.editor_new_tab_menu(ui);
             }).clicked() {
                 self.workspace.open_editor("Editor", String::new());
             }
@@ -1056,10 +1056,7 @@ impl VoadApp {
                                     .sql;
                                 let nav = sql_engine::build_navigator_tree(sql);
                                 if nav.is_empty() {
-                                    ui.colored_label(
-                                        egui::Color32::GRAY,
-                                        "No objects detected yet.",
-                                    );
+                                    ui.weak("No objects detected yet.");
                                 } else {
                                     for n in nav {
                                         if ui.add(egui::Button::new(format!("{} · {}", n.name, n.line))
@@ -1082,56 +1079,81 @@ impl VoadApp {
             let editor_id = self.editor_id();
             let mut action = None;
             let split_height = (ui.available_height() * 0.52).max(48.);
-            let split_max = (ui.available_height() - 125.).max(48.);
+            let split_max = (ui.available_height() - 158.).max(38.);
             let split_name = egui::IdSalt::new("editor_statement_split");
             let split = egui::Panel::top(split_name).resizable(true)
-                .default_size(split_height.min(split_max)).size_range(48.0..=split_max);
+                .default_size(split_height.min(split_max)).size_range(38.0..=split_max);
             if std::mem::take(&mut self.workspace.editor_tabs[tab_idx].tools.reset_split) {
                 ctx.data_mut(|data| data.remove::<egui::containers::panel::PanelState>(ui.scope_id().with_salt(split_name)));
             }
             let mut render_text=|ui:&mut egui::Ui| {
                 let editor_h=ui.available_height().max(30.);
-                let editor_width=(ui.available_width()-54.).max(80.);
+                let editor_width = ui.available_width();
                 egui::ScrollArea::both().id_salt("sql_editor_scroll").max_height(editor_h)
                     .min_scrolled_height(editor_h).auto_shrink([false,false]).show(ui,|ui|{
                 ui.horizontal_top(|ui|{
                     let tab=&mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
                     let dark=ui.visuals().dark_mode;
-                    let gutter=egui::Frame::new().fill(if dark{egui::Color32::from_gray(42)}else{egui::Color32::from_gray(239)});
-                    let caret=editor_tools::cursor_range(ctx,editor_id).unwrap_or_default().end;
-                    let line=tab.sql[..editor_tools::char_to_byte(&tab.sql,caret)].bytes().filter(|b|*b==b'\n').count()+1;
-                    gutter.show(ui,|ui|{
-                        ui.set_min_width(34.);
-                        ui.spacing_mut().item_spacing.y=0.;
-                        let count=tab.sql.lines().count().max(line);
-                        for i in 1..=count {
-                            let label=if line==i {format!("{i:>3} ▸")}else{format!("{i:>3}  ")};
-                            ui.label(egui::RichText::new(label).monospace().size(13.).color(egui::Color32::GRAY));
-                        }
-                    });
-                    let mut syntax=|ui:&egui::Ui,text:&dyn egui::TextBuffer,_wrap:f32| {
-                        ui.fonts_mut(|fonts| if tab.kind.executable() {
-                            fonts.layout_job(editor_grid::sql_colors(text.as_str(),dark))
-                        } else {
-                            fonts.layout_no_wrap(text.as_str().to_owned(),egui::FontId::monospace(13.),
-                                if dark{egui::Color32::WHITE}else{egui::Color32::BLACK})
+                    let palette = theme::Palette::of(ui);
+                    let font = egui::FontId::monospace(13.);
+                    let gutter_width = 46.;
+                    let (mut gutter, _) = ui.allocate_exact_size(
+                        egui::vec2(gutter_width, editor_h),
+                        egui::Sense::hover(),
+                    );
+                    let executable = tab.kind.executable();
+                    let mut syntax = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _wrap: f32| {
+                        ui.fonts_mut(|fonts| {
+                            if executable {
+                                fonts.layout_job(editor_grid::sql_colors(text.as_str(), dark))
+                            } else {
+                                fonts.layout_no_wrap(text.as_str().to_owned(), font.clone(), palette.text)
+                            }
                         })
                     };
-                    let edit=egui::TextEdit::multiline(&mut tab.sql).id(editor_id).code_editor().lock_focus(true)
-                        .desired_width(editor_width).desired_rows((editor_h/18.) as usize).layouter(&mut syntax)
-                        .background_color(if dark{egui::Color32::from_gray(24)}else{egui::Color32::WHITE}).show(ui);
-                    if let Some(range)=edit.cursor_range {
-                        let rect=edit.galley.pos_from_cursor(range.primary).translate(edit.galley_pos.to_vec2());
-                        tab.tools.caret_anchor=Some(rect.left_bottom());
-                        let clip=edit.text_clip_rect;
-                        let line=egui::Rect::from_min_max(egui::pos2(clip.left(),rect.top()),egui::pos2(clip.right(),rect.bottom()));
-                        ui.painter().with_clip_rect(clip).rect_filled(line,0.,egui::Color32::from_rgba_unmultiplied(0,105,210,24));
-                        let x=edit.galley_pos.x+81.*7.8;
-                        if x<edit.text_clip_rect.right() {
-                            ui.painter().with_clip_rect(edit.text_clip_rect).line_segment(
-                                [egui::pos2(x,edit.text_clip_rect.top()),egui::pos2(x,edit.text_clip_rect.bottom())],
-                                egui::Stroke::new(0.6,egui::Color32::from_gray(190)));
+                    let edit = egui::TextEdit::multiline(&mut tab.sql)
+                        .id(editor_id)
+                        .code_editor()
+                        .lock_focus(true)
+                        .desired_width((editor_width - gutter_width - ui.spacing().item_spacing.x - 12.).max(80.))
+                        .min_size(egui::vec2(0., (editor_h - 6.).max(24.)))
+                        .layouter(&mut syntax)
+                        .background_color(palette.content)
+                        .show(ui);
+                    let caret = edit.cursor_range.map(|range| {
+                        edit.galley.pos_from_cursor(range.primary).translate(edit.galley_pos.to_vec2())
+                    });
+                    tab.tools.caret_anchor = caret.map(|rect| rect.left_bottom());
+                    gutter.max.y = gutter.max.y.max(edit.response.rect.bottom());
+                    let gutter_clip = gutter.intersect(ui.clip_rect());
+                    let painter = ui.painter_at(gutter_clip);
+                    painter.rect_filled(gutter_clip, 0., palette.gutter);
+                    painter.vline(gutter.right() - 0.5, gutter_clip.y_range(), egui::Stroke::new(1., palette.border));
+                    let rows = &edit.galley.rows;
+                    let first = rows.partition_point(|row| row.rect().bottom() + edit.galley_pos.y < gutter_clip.top());
+                    for (index, row) in rows.iter().enumerate().skip(first) {
+                        let rect = row.rect().translate(edit.galley_pos.to_vec2());
+                        if rect.top() > gutter_clip.bottom() {
+                            break;
                         }
+                        let active = caret.is_some_and(|caret| rect.y_range().contains(caret.center().y));
+                        let color = if active { palette.focus } else { palette.muted_text };
+                        if active {
+                            let band = egui::Rect::from_x_y_ranges(gutter.x_range(), rect.y_range());
+                            painter.rect_filled(band, 0., palette.selection);
+                        }
+                        painter.text(
+                            egui::pos2(gutter.right() - 6., rect.center().y),
+                            egui::Align2::RIGHT_CENTER,
+                            (index + 1).to_string(),
+                            font.clone(),
+                            color,
+                        );
+                    }
+                    let clip = edit.text_clip_rect.intersect(ui.clip_rect());
+                    let guide = edit.galley_pos.x + 81. * ui.fonts_mut(|fonts| fonts.glyph_width(&font, 'M'));
+                    if clip.x_range().contains(guide) {
+                        ui.painter_at(clip).vline(guide, clip.y_range(), egui::Stroke::new(1., palette.border));
                     }
                     if edit.response.changed() && tab.kind.executable() {
                         tab.tools.completion=None;
@@ -1193,7 +1215,15 @@ impl VoadApp {
             if active_bottom==EditorBottomTab::DataGrid {
                 let height=ui.available_height();
                 let editable=!running&&self.active_session().is_some_and(|session|!session.read_only);
-                editor_grid::render(ui,&mut self.workspace.editor_tabs[tab_idx],height,editable);
+                let tab = &mut self.workspace.editor_tabs[tab_idx];
+                if height < 105. {
+                    egui::ScrollArea::vertical()
+                        .id_salt("compact-grid-pane")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| editor_grid::render(ui, tab, 105., editable));
+                } else {
+                    editor_grid::render(ui, tab, height, editable);
+                }
                 return;
             }
             if active_bottom==EditorBottomTab::QueryViewer {
@@ -1205,7 +1235,7 @@ impl VoadApp {
                     EditorBottomTab::Messages => {
                         for m in &self.workspace.editor_tabs[tab_idx].messages {
                             let color = if m.contains("ERROR") {
-                                egui::Color32::from_rgb(190, 30, 30)
+                                ui.visuals().error_fg_color
                             } else {
                                 ui.visuals().text_color()
                             };
@@ -1225,7 +1255,7 @@ impl VoadApp {
                             ]).collect::<Vec<_>>();
                             render_toad_grid(ui, "xplan_grid", &cols, &rows, &mut self.workspace.grid_sorts, None);
                         } else {
-                            ui.colored_label(egui::Color32::GRAY, "Click Explain Plan (Ctrl+E) to inspect query plan.");
+                            ui.weak("Click Explain Plan (Ctrl+E) to inspect query plan.");
                         }
                     }
                     EditorBottomTab::ScriptOutput => {
@@ -1263,21 +1293,21 @@ impl VoadApp {
                             }).collect::<Vec<_>>();
                             render_toad_grid(ui, "autotrace_grid", &["Statistic".into(), "Value".into()], &rows, &mut self.workspace.grid_sorts, None);
                         } else {
-                            ui.colored_label(egui::Color32::GRAY, "No Auto Trace stats yet.");
+                            ui.weak("No Auto Trace stats yet.");
                         }
                     }
                     EditorBottomTab::DbmsOutput => {
                         ui.checkbox(&mut self.workspace.editor_tabs[tab_idx].tools.dbms_output_enabled,"Enabled");
                         if let Some(qr) = &self.workspace.editor_tabs[tab_idx].last_query {
                             if qr.dbms_output.is_empty() {
-                                ui.colored_label(egui::Color32::GRAY, "(No DBMS_OUTPUT lines)");
+                                ui.weak("(No DBMS_OUTPUT lines)");
                             } else {
                                 for line in &qr.dbms_output {
                                     ui.monospace(line);
                                 }
                             }
                         } else {
-                            ui.colored_label(egui::Color32::GRAY, "(No DBMS_OUTPUT lines)");
+                            ui.weak("(No DBMS_OUTPUT lines)");
                         }
                     }
                     EditorBottomTab::CodeAnalysis => {
@@ -1296,7 +1326,7 @@ impl VoadApp {
                             ]).collect::<Vec<_>>();
                             render_toad_grid(ui, "ca_grid", &["Rule".into(), "Severity".into(), "Line".into(), "Message".into()], &rows, &mut self.workspace.grid_sorts, None);
                         } else {
-                            ui.colored_label(egui::Color32::GRAY, "Click Analyze Code to run Rule Universe checks.");
+                            ui.weak("Click Analyze Code to run Rule Universe checks.");
                         }
                     }
                 });

@@ -1,7 +1,7 @@
 # AGENTS.md — Voad (Rust Oracle IDE, target: 100% parity with Toad for Oracle 14.0)
 
 ## Project
-- Repo: https://github.com/rafaelvitoadrian/voad (branch `main`, release `v1.4.6`)
+- Repo: https://github.com/rafaelvitoadrian/voad (branch `main`, release `v1.4.7`)
 - Goal: every Toad for Oracle 2020 R2 (14.0.75.662 x64) feature exists and works in Voad, incl. active tabs per object type and login flow.
 - Stack: Rust 2024, 100% Pure Native Rust Desktop GUI (`eframe` / `egui` / `glow` — ZERO WebView, ZERO HTML/JS, ZERO TCP ports, ZERO external DLLs), real Toad 14.0 icon assets (`assets/toad/`, `assets/windows/voad.ico`), `oracle-rs` (pure-Rust Thin driver with auto-reconnect), `rusqlite` (local store + `ORCL_SANDBOX`).
 - Reference material (outside repo, may need re-extraction): Toad installer in Google Drive folder `Toad` (file ID `137f1kYyWnfBawqWqVshbcrPauurZmkNZ`) -> MSI -> 592 files + 1,085 Delphi DFM forms. Specs: `toad_reverse_engineering_spec.md`, `voad_vs_toad_gap_analysis.md` in the conversation artifact dir.
@@ -10,7 +10,7 @@
 - `MEMORY.md` Full engineering memory, bug history, Google Drive references, and active task blueprint (READ FIRST!)
 - `docs/toad_reverse_engineering_spec.md` & `docs/voad_vs_toad_gap_analysis.md` Reverse-engineered Toad 14.0 specs & gap matrix
 - `src/main.rs` Pure native desktop entry point + CLI (`tnsping`, `exec`, `doctor`, `--portable`; zero TCP ports, zero WebView)
-- `src/native_ui.rs` and `src/native_ui/` 100% Pure Native Rust Desktop IDE (`eframe`/`egui` Toad Classic & Dark UI, Login, Editor, 55-type Schema Browser, Session Browser, DB Browser, Tablespaces, Health Check, Query Builder, ER Diagram, Create Object, Compare, Import/Export, Diagnose, Team Coding, utPLSQL, Automation, Options)
+- `src/native_ui.rs` and `src/native_ui/` 100% Pure Native Rust Desktop IDE (`eframe`/`egui` Light & Dark themes, Login, Editor, 55-type Schema Browser, Session Browser, DB Browser, Tablespaces, Health Check, Query Builder, ER Diagram, Create Object, Compare, Import/Export, Diagnose, Team Coding, utPLSQL, Automation, Options)
 - `src/toad_icons.rs` + `assets/toad/icons/` contain the original 16×16 icons from `Toad.exe` `TFRMBITMAPS`.
 - `src/db/` backends: `oracle_thin.rs` (real Oracle with auto-reconnect, `OracleDate` formatting, live Session Browser & Tablespaces queries), `sandbox.rs` (SQLite mock)
 - `src/paths.rs` Portable vs Installed data dir; `src/tns.rs`; `src/store.rs`; `src/sql_engine.rs`; `src/crypto.rs`

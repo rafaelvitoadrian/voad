@@ -1,6 +1,6 @@
 # Editor
 
-Open **Database → Editor**. The Editor uses the native egui layout and Toad Classic icon assets. The connection bar switches workspaces. Each Editor document has its own text, results, selection, and pending job. Drag the divider to resize Results. The title bar minimizes Results to a right-side tab or closes the pane. Click the right-side tab or use **Editor → Desktop** to reopen it. Closing or minimizing Results preserves fetched rows and the pending job.
+Open **Database → Editor**. The Editor uses the native egui layout and Toad Classic icon assets. Use the **Light** or **Dark** control in the menu bar to change the theme. The connection bar switches workspaces. Right-click a worksheet tab and open **New Tab** to choose SQL, PL/SQL, Text, or Hex. Each Editor document has its own text, results, selection, and pending job. Drag the divider to resize Results. The title bar minimizes Results to a right-side tab or closes the pane. Click the right-side tab or use **Editor → Desktop** to reopen it. Closing or minimizing Results preserves fetched rows and the pending job.
 
 | Action | Workflow |
 | --- | --- |
@@ -23,7 +23,7 @@ Open **Database → Editor**. The Editor uses the native egui layout and Toad Cl
 
 ## Fetch and cancellation
 
-The Data Grid draws rows and columns within the viewport. The header and row selector remain visible as you scroll. Click a header to sort, drag its edge to resize, or double-click the edge to fit a sample of loaded data. Use the arrow keys and Page Up/Down to select cells, and Ctrl+Home/End to reach the first or last loaded cell. Double-click a cell to see the full value. Right-click a cell to copy it, copy its row, inspect the full value, filter, export the dataset or edit an editable row. Right-click a column header to sort or clear the sort.
+The Data Grid draws rows and columns within the viewport. The header and row selector remain visible as you scroll. SQL `NULL` is shown in muted italics. An empty string has a blank cell. Click a header to sort, drag its edge to resize, or double-click the edge to fit a sample of loaded data. Use the arrow keys and Page Up/Down to select cells, and Ctrl+Home/End to reach the first or last loaded cell. Double-click a cell to see the full value. Right-click a cell to copy it, copy its row, inspect the full value, filter, export the dataset or edit an editable row. Right-click a column header to sort or clear the sort.
 
 F9 starts a forward-only Oracle cursor. The grid appends batches until Oracle reports the end of the cursor. Rows become available as they arrive. The grid exposes the first-result time and the number fetched, and Query Viewer records the elapsed job time. Use the grid navigators, header sort, filter, resizable columns, horizontal scrollbar, and double-click viewer. The export menu provides CSV, JSON and INSERT output. Run `EDIT table` to open a single Oracle table with its ROWID and enable insert, update and delete. Review edits in the Post/Revert dialog.
 

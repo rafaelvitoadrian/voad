@@ -44,8 +44,15 @@ pub fn toolbar_button(
     tooltip: &str,
     enabled: bool,
 ) -> egui::Response {
-    let response = ui.add_enabled(enabled, egui::Button::image(img(icon, 16.)).frame_when_inactive(false)
-        .corner_radius(egui::CornerRadius::ZERO).min_size(egui::vec2(22., 22.)));
+    let previous = ui.spacing().button_padding;
+    ui.spacing_mut().button_padding.x = 4.;
+    let response = ui.add_enabled(
+        enabled,
+        egui::Button::image(img(icon, 16.))
+            .frame_when_inactive(false)
+            .min_size(egui::vec2(24., 24.)),
+    );
+    ui.spacing_mut().button_padding = previous;
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, tooltip));
     response.on_hover_text(tooltip)
 }
@@ -60,8 +67,11 @@ pub fn split_button(
     let (primary, arrow) = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.;
         let primary = toolbar_button(ui, icon, tooltip, enabled);
-        let arrow = ui.add_enabled(enabled, egui::Button::new("").frame_when_inactive(false)
-            .corner_radius(egui::CornerRadius::ZERO).min_size(egui::vec2(12., 22.)));
+        ui.spacing_mut().button_padding.x = 3.;
+        let arrow = ui.add_enabled(
+            enabled,
+            egui::Button::new("").frame_when_inactive(false).min_size(egui::vec2(12., 24.)),
+        );
         let label = format!("{tooltip} options");
         arrow.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, &label));
         let p = arrow.rect.center();
@@ -84,7 +94,10 @@ pub fn icon_text_btn(
     label: &str,
     selected: bool,
 ) -> egui::Response {
-    let btn = egui::Button::image_and_text(img(icon, 16.0), label).selected(selected);
+    let btn = egui::Button::image_and_text(img(icon, 16.0), label)
+        .wrap_mode(egui::TextWrapMode::Extend)
+        .selected(selected)
+        .frame_when_inactive(false);
     ui.add(btn)
 }
 

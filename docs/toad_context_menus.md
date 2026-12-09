@@ -5,7 +5,7 @@ The [DFM inventory](toad_context_menu_inventory.tsv) includes all 1,085 forms fr
 | Surface | Implemented in VOAD | Remaining gaps |
 | --- | --- | --- |
 | Editor text | Clipboard actions, Find/Replace, Go to Line, Describe, Execute and Explain, Format, comment commands and the Desktop submenu. F10 opens this menu with keyboard focus. | Split Editor Layout, bookmarking and waypoint workflows, full refactor commands, external editor, debugger, and custom desktops. |
-| Worksheet tabs | New, close, close all, close others and rename. Closing modified worksheets prompts before discarding changes. | Compare To, rotation, custom tab-strip placement and multiline mode. |
+| Worksheet tabs | **New Tab** submenu with SQL, PL/SQL, Text, and Hex (from `TFORMTOADEDITOR.pmTabs`), close, close all, close others and rename. Closing modified worksheets prompts before discarding changes. | RMAN script tabs, Compare To, rotation, custom tab-strip placement and multiline mode. |
 | Results | Resize, minimize to a right-side tab, close and restore from Desktop. Result type and scroll/selection state are scoped to the worksheet. | Arbitrary dock sites, floating panels, independently pinned panels and saved Editor desktops. |
 | Data Grid | Column sorting, copy cell/row, full-value viewer, filters, export, and insert/update/delete for editable results. Shared tables also offer Copy Row. | Pivot, print, selected-range calculations, grouping, and the full grid customization menu. |
 | Query Viewer | Show SQL, Show Error and Copy SQL. Existing panel actions include Cancel Query and Go to Editor. | The full Toad live tracing and query optimization menus. |

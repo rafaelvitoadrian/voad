@@ -1122,7 +1122,7 @@ impl VoadApp {
             }
             egui::ScrollArea::horizontal().show(ui, |ui| {
                 let mut table = TableBuilder::new(ui)
-                    .striped(false)
+                    .striped(true)
                     .resizable(true)
                     .cell_layout(egui::Layout::left_to_right(Align::Center))
                     .id_salt("classic_session_tree")
@@ -1210,7 +1210,7 @@ impl VoadApp {
                                         let response = ui.selectable_label(
                                             selected,
                                             egui::RichText::new(label).color(if own {
-                                                egui::Color32::DARK_RED
+                                                ui.visuals().error_fg_color
                                             } else {
                                                 ui.visuals().text_color()
                                             }),
@@ -1264,7 +1264,17 @@ impl VoadApp {
                                         }
                                         let label =
                                             values.get(source).map(db::text).unwrap_or_default();
-                                        if ui.selectable_label(selected, label).clicked() {
+                                        let palette = theme::Palette::of(ui);
+                                        let mut label = egui::RichText::new(&label);
+                                        if cols[source].eq_ignore_ascii_case("STATUS") {
+                                            let status = values.get(source).and_then(serde_json::Value::as_str);
+                                            label = label.color(match status {
+                                                Some("ACTIVE") => palette.success_text(),
+                                                Some("KILLED" | "SNIPED") => palette.warning_text(),
+                                                _ => palette.muted_text,
+                                            });
+                                        }
+                                        if ui.add(egui::Label::new(label).truncate().sense(egui::Sense::click())).clicked() {
                                             select = Some((
                                                 vec![key],
                                                 ctx.input(|i| {
@@ -1819,7 +1829,7 @@ impl VoadApp {
         let inspection = match state.sql.as_ref() {
             Some(Ok(data)) => data,
             Some(Err(error)) => {
-                ui.colored_label(egui::Color32::DARK_RED, error);
+                ui.colored_label(ui.visuals().error_fg_color, error);
                 return;
             }
             None => {
@@ -1990,7 +2000,7 @@ impl VoadApp {
                                 }
                                 Err(error) => {
                                     ui.colored_label(
-                                        egui::Color32::DARK_RED,
+                                        ui.visuals().error_fg_color,
                                         format!("{key}: {error}"),
                                     );
                                 }
@@ -2206,7 +2216,7 @@ impl VoadApp {
                         _ => {}
                     }
                     if let Some(error) = &filter_error {
-                        ui.colored_label(egui::Color32::DARK_RED, error);
+                        ui.colored_label(ui.visuals().error_fg_color, error);
                     }
                     ui.horizontal(|ui| {
                         let valid = !filter.conditions.is_empty() && expressions.is_ok();
@@ -2272,7 +2282,7 @@ impl VoadApp {
                                 }
                             }
                             Err(error) => {
-                                ui.colored_label(egui::Color32::DARK_RED, error);
+                                ui.colored_label(ui.visuals().error_fg_color, error);
                             }
                         }
                     }
@@ -2325,7 +2335,7 @@ impl VoadApp {
 
 fn get_table(ui: &mut egui::Ui, data: &Value) -> Option<(Vec<String>, db::Rows)> {
     if let Some(error) = data.get("error").and_then(Value::as_str) {
-        ui.colored_label(egui::Color32::DARK_RED, error);
+        ui.colored_label(ui.visuals().error_fg_color, error);
         return None;
     }
     db::read_table(data)
@@ -2548,7 +2558,7 @@ fn render_single_details(
             (ui.available_height() - 16.).max(90.),
         );
     } else if let Some(error) = data[section]["error"].as_str() {
-        ui.colored_label(egui::Color32::DARK_RED, error);
+        ui.colored_label(ui.visuals().error_fg_color, error);
     } else {
         ui.label("No detail rows.");
     }
@@ -2566,7 +2576,7 @@ fn successful_details<'a>(
                     for (section, table) in tables {
                         if let Some(error) = table["error"].as_str() {
                             ui.colored_label(
-                                egui::Color32::DARK_RED,
+                                ui.visuals().error_fg_color,
                                 format!("{key} · {section}: {error}"),
                             );
                         }
@@ -2575,7 +2585,7 @@ fn successful_details<'a>(
                 Some((*key, data))
             }
             Err(error) => {
-                ui.colored_label(egui::Color32::DARK_RED, format!("{key}: {error}"));
+                ui.colored_label(ui.visuals().error_fg_color, format!("{key}: {error}"));
                 None
             }
         })

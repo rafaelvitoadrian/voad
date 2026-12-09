@@ -314,7 +314,7 @@ impl Viewer {
                 .id_salt("editor_jobs")
                 .resizable(true)
                 .max_scroll_height(100.)
-                .striped(false);
+                .striped(true);
             for width in widths {
                 table = table.column(egui_extras::Column::initial(width).clip(true));
             }
@@ -322,13 +322,14 @@ impl Viewer {
                 .header(21., |mut row| {
                     for col in cols {
                         row.col(|ui| {
-                            ui.label(col);
+                            ui.label(egui::RichText::new(col).font(theme::heading_font(11.5)));
                         });
                     }
                 })
                 .body(|body| {
                     body.rows(20., visible.len(), |mut row| {
                         let job = &self.jobs[visible[row.index()]];
+                        row.set_selected(self.selected == Some(job.id));
                         for column in 0..cols.len() {
                             row.col(|ui| {
                                 if !ui.is_rect_visible(ui.max_rect()) { return; }
@@ -342,7 +343,18 @@ impl Viewer {
                                     6 => job.rows.to_string(),
                                     _ => job.sql.lines().next().unwrap_or_default().into(),
                                 };
-                                let response = ui.selectable_label(self.selected == Some(job.id), value);
+                                let mut label = egui::RichText::new(value);
+                                if column == 1 {
+                                    let palette = theme::Palette::of(ui);
+                                    label = label.color(match job.status {
+                                        Status::Finished => palette.success_text(),
+                                        Status::Error => palette.error,
+                                        Status::CancelPending | Status::Cancelled => palette.warning_text(),
+                                        Status::Running | Status::Fetching => palette.focus,
+                                        Status::Queued => palette.muted_text,
+                                    });
+                                }
+                                let response = ui.add(egui::Label::new(label).truncate().sense(egui::Sense::click()));
                                 if response.clicked() || response.secondary_clicked() {
                                     self.selected = Some(job.id);
                                 }
