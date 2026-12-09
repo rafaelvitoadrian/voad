@@ -64,12 +64,16 @@
 ## 4. Extracted Toad 14.0 Reference Material (Google Drive `Toad` Folder)
 - **Google Drive Folder `Toad`**: ID `1jk7RhwstQWHjLnxc1Sqi11mypD8P90aQ`
 - Original installer: `Toad_for_Oracle_2020R2_x64_Full.exe` (file ID `137f1kYyWnfBawqWqVshbcrPauurZmkNZ`)
-- **Uploaded Reference Bundle in Drive `Toad/Voad_Extracted_References/`**:
+- **Uploaded Reference Bundle in Drive `Toad/Voad_Extracted_References`** (`https://drive.google.com/drive/folders/1_U5n5HUGGfj0Hei30uzCFG_QjgCn2iUk`):
+  - `MEMORY.md` & `AGENTS.md` — full engineering memory & agent rules.
   - `toad_reverse_engineering_spec.md` — full reverse-engineered Toad 14.0 architecture, active tabs, menus, login flow, DFM analysis.
   - `voad_vs_toad_gap_analysis.md` — module-by-module VOAD vs TOAD 14.0 gap matrix.
   - `dfm_parser.py` — Delphi `TPF0` DFM binary parser used on the 1,085 Toad forms.
   - `rea_desktop_evidence.json` — REA PE/desktop evidence record.
-  - `toad_reference_pack.tar.gz` — extracted Toad reference docs (`RuleUniverse.xml`, `DatabaseProbe.txt`, `data_gen*.pk*`, `utPLSQL/`, `docs/`, `Toad_14_icons_29.zip`, key parsed DFM metadata for `TfrmLogin`, `TFormToadEditor`, `TfrmObjects`, `TSessionBrowserForm`, `TfrmTableSpaces`, `TDBrowserForm`).
+  - `toad_1085_dfms.tar.gz` (2.7 MB) — **ALL 1,085 extracted Delphi `TPF0` DFM forms** from `Toad.exe`.
+  - `toad_client_files.tar.gz` (1.6 MB) — **ALL Toad `ClientFiles/`** (`RuleSets/`, `ScriptMgr/`, `unixjobs/`, `User Files/`).
+  - `toad_all_945_icons.tar.gz` (296 KB) — **ALL 945 transparent 16×16 PNG icons** from `TFRMBITMAPS` + `action_image_index_map.json` (170 `TAction -> ImageIndex` mappings).
+  - `toad_reference_pack.tar.gz` (7.9 MB) — `RuleUniverse.xml`, `DatabaseProbe.txt`, `data_gen*.pk*`, `utPLSQL/`, `docs/`, and the 29 curated toolbar icons.
 
 ---
 
