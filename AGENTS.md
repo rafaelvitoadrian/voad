@@ -7,11 +7,14 @@
 - Reference material (outside repo, may need re-extraction): Toad installer in Google Drive folder `Toad` (file ID `137f1kYyWnfBawqWqVshbcrPauurZmkNZ`) -> MSI -> 592 files + 1,085 Delphi DFM forms. Specs: `toad_reverse_engineering_spec.md`, `voad_vs_toad_gap_analysis.md` in the conversation artifact dir.
 
 ## Layout
+- `MEMORY.md` Full engineering memory, bug history, Google Drive references, and active task blueprint (READ FIRST!)
+- `docs/toad_reverse_engineering_spec.md` & `docs/voad_vs_toad_gap_analysis.md` Reverse-engineered Toad 14.0 specs & gap matrix
 - `src/main.rs` Pure native desktop entry point + CLI (`tnsping`, `exec`, `doctor`, `--portable`; zero TCP ports, zero WebView)
 - `src/native_ui.rs` 100% Pure Native Rust Desktop IDE (`eframe`/`egui` Toad Classic & Dark UI, Login, Editor, 55-type Schema Browser, Session Browser, DB Browser, Tablespaces, Health Check, Query Builder, ER Diagram, Create Object, Compare, Import/Export, Diagnose, Team Coding, utPLSQL, Automation, Options)
-- `src/db/` backends: `oracle_thin.rs` (real Oracle with auto-reconnect), `sandbox.rs` (SQLite mock)
+- `src/toad_icons.rs` + `assets/toad/icons/` 29 real 16×16 Toad icons extracted from `Toad.exe` `TFRMBITMAPS` (with 1-bit transparency mask)
+- `src/db/` backends: `oracle_thin.rs` (real Oracle with auto-reconnect, `OracleDate` formatting, live Session Browser & Tablespaces queries), `sandbox.rs` (SQLite mock)
 - `src/paths.rs` Portable vs Installed data dir; `src/tns.rs`; `src/store.rs`; `src/sql_engine.rs`; `src/crypto.rs`
-- `build.rs` + `assets/windows/` PE resources (icon, manifest, version info)
+- `build.rs` + `assets/windows/` PE resources (real Toad `MAINICON`, manifest, version info)
 - `installer/windows/voad.nsi`, `scripts/package-windows-release.sh`, `.github/workflows/{ci,release}.yml`
 
 ## Commands
@@ -25,9 +28,11 @@
 ## Rules
 - Never commit `.pfx/.key/.pem`, `dist/`, or secrets. Real signing uses secrets `WINDOWS_PFX_BASE64` / `WINDOWS_PFX_PASSWORD`.
 - No UPX/packers. Keep PE metadata + manifest intact.
+- Zero WebView, zero TCP ports, zero raw JSON in UI, zero external DLLs on Windows.
 - Features must hit real Oracle through `OracleBackend`; the sandbox may mirror it but mock-only data is NOT "done".
-- A gap is closed only when: implemented, covered by a test (sandbox and/or Oracle Free in Docker), verified in the UI (browser), and the checkbox below is ticked with a one-line evidence note.
-- GitHub writes (push/tag/release) only when the user asks. Reply in Indonesian, concise.
+- Every completed module must include positive AND negative unit tests.
+- Default release workflow: once tests & Windows check pass, bump version (`Cargo.toml`, `assets/windows/voad.rc`, `assets/windows/voad.manifest`), commit, tag `vX.Y.Z`, and push `main` + tag to trigger GitHub Release.
+- Reply in Indonesian, concise.
 
 ## Gap backlog (tick when closed)
 

@@ -65,6 +65,41 @@ pub struct OracleThinBackend {
     pub read_only: bool,
 }
 
+pub fn format_date_parts(year: i32, month: u8, day: u8, hour: u8, minute: u8, second: u8) -> String {
+    format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}")
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn format_timestamp_parts(
+    year: i32,
+    month: u8,
+    day: u8,
+    hour: u8,
+    minute: u8,
+    second: u8,
+    microsecond: u32,
+    tz_hour_offset: i8,
+    tz_minute_offset: i8,
+) -> String {
+    let base = if microsecond > 0 {
+        format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}.{microsecond:06}")
+    } else {
+        format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}")
+    };
+    if tz_hour_offset != 0 || tz_minute_offset != 0 {
+        let sign = if tz_hour_offset < 0 || tz_minute_offset < 0 { "-" } else { "+" };
+        format!(
+            "{} {}{:02}:{:02}",
+            base,
+            sign,
+            tz_hour_offset.unsigned_abs(),
+            tz_minute_offset.unsigned_abs()
+        )
+    } else {
+        base
+    }
+}
+
 fn oracle_value_to_json(v: &Value) -> serde_json::Value {
     if v.is_null() {
         return serde_json::Value::Null;
@@ -82,10 +117,22 @@ fn oracle_value_to_json(v: &Value) -> serde_json::Value {
         return serde_json::json!(b);
     }
     if let Some(d) = v.as_date() {
-        return serde_json::Value::String(format!("{:?}", d));
+        return serde_json::Value::String(format_date_parts(
+            d.year, d.month, d.day, d.hour, d.minute, d.second,
+        ));
     }
     if let Some(ts) = v.as_timestamp() {
-        return serde_json::Value::String(format!("{:?}", ts));
+        return serde_json::Value::String(format_timestamp_parts(
+            ts.year,
+            ts.month,
+            ts.day,
+            ts.hour,
+            ts.minute,
+            ts.second,
+            ts.microsecond,
+            ts.tz_hour_offset,
+            ts.tz_minute_offset,
+        ));
     }
     if let Some(j) = v.as_json() {
         return j.clone();
@@ -664,43 +711,179 @@ impl OracleBackend for OracleThinBackend {
 
     async fn get_sessions(&self, filter: Option<&str>) -> Result<serde_json::Value> {
         let (cols, rows) = self
-            .query_raw("SELECT sid, serial#, username, status, osuser, machine, program, module, event, sql_id, logon_time FROM v$session ORDER BY sid", 500)
+            .query_raw(
+                "SELECT s.sid, s.serial#, s.username, s.status, s.osuser, s.machine, s.terminal, \
+                 s.program, s.module, s.action, s.event, s.sql_id, s.logon_time, s.last_call_et, \
+                 s.blocking_session FROM v$session s ORDER BY s.program, s.sid",
+                500,
+            )
             .await
             .unwrap_or_default();
-        let f = filter.unwrap_or("").to_lowercase();
+        let f = filter.unwrap_or("").trim().to_lowercase();
         let filtered: Vec<_> = rows
             .into_iter()
-            .filter(|r| f.is_empty() || r.iter().any(|v| v.to_string().to_lowercase().contains(&f)))
+            .filter(|r| {
+                if f.is_empty() {
+                    return true;
+                }
+                if f == "preset:active" {
+                    return r.get(3).and_then(|v| v.as_str()).is_some_and(|s| s.eq_ignore_ascii_case("ACTIVE"));
+                }
+                if f == "preset:user" {
+                    return r.get(2).is_some_and(|v| !v.is_null() && v.as_str().is_some_and(|s| !s.is_empty()));
+                }
+                if f == "preset:wait_lock" {
+                    return r.get(14).is_some_and(|v| !v.is_null());
+                }
+                if f == "preset:toad" {
+                    return r.get(7).and_then(|v| v.as_str()).is_some_and(|s| {
+                        let sl = s.to_lowercase();
+                        sl.contains("toad") || sl.contains("voad")
+                    });
+                }
+                r.iter().any(|v| v.to_string().to_lowercase().contains(&f))
+            })
             .collect();
         let (lcols, lrows) = self
-            .query_raw("SELECT sid, type, id1, id2, lmode, request, block FROM v$lock", 300)
+            .query_raw(
+                "SELECT l.sid, s.username, l.type, l.id1, l.id2, \
+                 DECODE(l.lmode,0,'None',1,'Null',2,'Row-S',3,'Row-X',4,'Share',5,'S/Row-X',6,'Exclusive',TO_CHAR(l.lmode)) AS lock_mode, \
+                 DECODE(l.request,0,'None',1,'Null',2,'Row-S',3,'Row-X',4,'Share',5,'S/Row-X',6,'Exclusive',TO_CHAR(l.request)) AS request_mode, \
+                 l.block FROM v$lock l LEFT JOIN v$session s ON l.sid = s.sid \
+                 WHERE l.lmode > 0 OR l.request > 0 ORDER BY l.block DESC, l.sid",
+                300,
+            )
+            .await
+            .unwrap_or_default();
+        let (rcols, rrows) = self
+            .query_raw(
+                "SELECT s.sid, s.serial#, s.username, r.name AS rbs_name, t.used_ublk, t.used_urec, t.status, t.start_time \
+                 FROM v$transaction t JOIN v$session s ON t.ses_addr = s.saddr JOIN v$rollname r ON t.xidusn = r.usn",
+                200,
+            )
+            .await
+            .unwrap_or_default();
+        let (wcols, wrows) = self
+            .query_raw(
+                "SELECT sid, seq#, event, wait_class, p1text, p1, p2text, p2, wait_time, seconds_in_wait, state \
+                 FROM v$session_wait ORDER BY seconds_in_wait DESC",
+                300,
+            )
             .await
             .unwrap_or_default();
         Ok(serde_json::json!({
             "sessions": { "columns": cols, "rows": filtered },
             "locks": { "columns": lcols, "rows": lrows },
-            "rbs_usage": { "columns": [], "rows": [] },
-            "waits": { "columns": [], "rows": [] }
+            "rbs_usage": { "columns": rcols, "rows": rrows },
+            "waits": { "columns": wcols, "rows": wrows }
         }))
     }
 
     async fn get_session_detail(&self, sid: i64) -> Result<serde_json::Value> {
+        // 1. Session KV
+        let (sc, sr) = self
+            .query_raw(
+                &format!(
+                    "SELECT sid, serial#, username, schemaname, status, server, osuser, machine, terminal, \
+                     program, module, action, logon_time, last_call_et, sql_id, event, blocking_session \
+                     FROM v$session WHERE sid = {}",
+                    sid
+                ),
+                1,
+            )
+            .await
+            .unwrap_or_default();
+        let session_kv: Vec<serde_json::Value> = if let Some(row) = sr.first() {
+            sc.iter()
+                .zip(row.iter())
+                .map(|(c, v)| serde_json::json!([c.name, v]))
+                .collect()
+        } else {
+            vec![serde_json::json!(["SID", sid])]
+        };
+
+        // 2. Process KV
+        let (pc, pr) = self
+            .query_raw(
+                &format!(
+                    "SELECT p.pid, p.spid, p.username, p.program, p.pga_used_mem, p.pga_alloc_mem, p.pga_max_mem \
+                     FROM v$process p JOIN v$session s ON s.paddr = p.addr WHERE s.sid = {}",
+                    sid
+                ),
+                1,
+            )
+            .await
+            .unwrap_or_default();
+        let process_kv: Vec<serde_json::Value> = if let Some(row) = pr.first() {
+            pc.iter()
+                .zip(row.iter())
+                .map(|(c, v)| serde_json::json!([c.name, v]))
+                .collect()
+        } else {
+            Vec::new()
+        };
+
+        // 3. Current Statement
         let stmt = self
-            .query_raw(&format!("SELECT q.sql_fulltext FROM v$session s JOIN v$sql q ON s.sql_id = q.sql_id WHERE s.sid = {}", sid), 1)
+            .query_raw(
+                &format!(
+                    "SELECT q.sql_fulltext FROM v$session s JOIN v$sql q ON s.sql_id = q.sql_id WHERE s.sid = {}",
+                    sid
+                ),
+                1,
+            )
             .await
             .ok()
             .and_then(|(_, r)| r.first().and_then(|x| x.first()).and_then(|v| v.as_str()).map(|s| s.to_string()))
             .unwrap_or_default();
-        let (oc_c, oc_r) = self.query_raw(&format!("SELECT sid, user_name, sql_text FROM v$open_cursor WHERE sid = {}", sid), 100).await.unwrap_or_default();
-        let (lo_c, lo_r) = self.query_raw(&format!("SELECT sid, opname, sofar, totalwork, elapsed_seconds, time_remaining, message FROM v$session_longops WHERE sid = {}", sid), 50).await.unwrap_or_default();
+
+        // 4. I/O, Waits, Open Cursors, Access, Locks, RBS Usage, Long Ops, Statistics
+        let (io_c, io_r) = self
+            .query_raw(&format!("SELECT sid, block_gets, consistent_gets, physical_reads, block_changes, consistent_changes FROM v$sess_io WHERE sid = {}", sid), 10)
+            .await
+            .unwrap_or_default();
+        let (w_c, w_r) = self
+            .query_raw(&format!("SELECT event, total_waits, time_waited, average_wait, max_wait, wait_class FROM v$session_event WHERE sid = {} ORDER BY time_waited DESC", sid), 100)
+            .await
+            .unwrap_or_default();
+        let (oc_c, oc_r) = self
+            .query_raw(&format!("SELECT sid, user_name, sql_id, sql_text FROM v$open_cursor WHERE sid = {}", sid), 100)
+            .await
+            .unwrap_or_default();
+        let (ac_c, ac_r) = self
+            .query_raw(&format!("SELECT owner, object, type FROM v$access WHERE sid = {} AND ROWNUM <= 200", sid), 200)
+            .await
+            .unwrap_or_default();
+        let (lk_c, lk_r) = self
+            .query_raw(&format!("SELECT type, id1, id2, lmode, request, block FROM v$lock WHERE sid = {}", sid), 100)
+            .await
+            .unwrap_or_default();
+        let (rbs_c, rbs_r) = self
+            .query_raw(&format!("SELECT r.name AS rbs_name, t.used_ublk, t.used_urec, t.status, t.start_time FROM v$transaction t JOIN v$session s ON t.ses_addr = s.saddr JOIN v$rollname r ON t.xidusn = r.usn WHERE s.sid = {}", sid), 20)
+            .await
+            .unwrap_or_default();
+        let (lo_c, lo_r) = self
+            .query_raw(&format!("SELECT sid, opname, target, sofar, totalwork, elapsed_seconds, time_remaining, message FROM v$session_longops WHERE sid = {}", sid), 50)
+            .await
+            .unwrap_or_default();
+        let (st_c, st_r) = self
+            .query_raw(&format!("SELECT n.name, s.value FROM v$sesstat s JOIN v$statname n ON s.statistic# = n.statistic# WHERE s.sid = {} AND s.value > 0 ORDER BY s.value DESC", sid), 150)
+            .await
+            .unwrap_or_default();
+
         Ok(serde_json::json!({
             "sid": sid,
+            "session_kv": session_kv,
+            "process_kv": process_kv,
+            "io": { "columns": io_c, "rows": io_r },
+            "waits": { "columns": w_c, "rows": w_r },
             "current_statement": stmt,
             "open_cursors": { "columns": oc_c, "rows": oc_r },
+            "access": { "columns": ac_c, "rows": ac_r },
+            "locks": { "columns": lk_c, "rows": lk_r },
+            "rbs_usage": { "columns": rbs_c, "rows": rbs_r },
             "long_ops": { "columns": lo_c, "rows": lo_r },
-            "waits": { "columns": [], "rows": [] },
-            "locks": { "columns": [], "rows": [] },
-            "statistics": { "columns": [], "rows": [] },
+            "statistics": { "columns": st_c, "rows": st_r },
         }))
     }
 
@@ -709,6 +892,8 @@ impl OracleBackend for OracleThinBackend {
             "kill" => format!("ALTER SYSTEM KILL SESSION '{},{}' IMMEDIATE", sid, serial),
             "disconnect" => format!("ALTER SYSTEM DISCONNECT SESSION '{},{}' IMMEDIATE", sid, serial),
             "cancel_sql" => format!("ALTER SYSTEM CANCEL SQL '{},{}'", sid, serial),
+            "trace_on" => format!("BEGIN DBMS_MONITOR.SESSION_TRACE_ENABLE(session_id => {}, serial_num => {}, waits => TRUE, binds => TRUE); END;", sid, serial),
+            "trace_off" => format!("BEGIN DBMS_MONITOR.SESSION_TRACE_DISABLE(session_id => {}, serial_num => {}); END;", sid, serial),
             _ => return Err(anyhow!("Unsupported session action: {}", action)),
         };
         self.execute_statement(&sql, 1).await?;
@@ -719,20 +904,82 @@ impl OracleBackend for OracleThinBackend {
         let (p_c, p_r) = self.query_raw("SELECT name, value, isdefault, description FROM v$parameter ORDER BY name", 500).await.unwrap_or_default();
         let (i_c, i_r) = self.query_raw("SELECT instance_name, host_name, version, status, startup_time FROM v$instance", 10).await.unwrap_or_default();
         let (d_c, d_r) = self.query_raw("SELECT name, open_mode, log_mode, database_role, created FROM v$database", 10).await.unwrap_or_default();
+        let (n_c, n_r) = self.query_raw("SELECT parameter, value FROM nls_database_parameters ORDER BY parameter", 100).await.unwrap_or_default();
+        let (sga_c, sga_r) = self.query_raw("SELECT name, ROUND(bytes/1048576, 2) AS mb FROM v$sgainfo ORDER BY bytes DESC", 50).await.unwrap_or_default();
         Ok(serde_json::json!({
             "instance": { "columns": i_c, "rows": i_r },
             "database": { "columns": d_c, "rows": d_r },
             "parameters": { "columns": p_c, "rows": p_r },
+            "sga": { "columns": sga_c, "rows": sga_r },
+            "nls": { "columns": n_c, "rows": n_r },
         }))
     }
 
     async fn get_tablespaces(&self) -> Result<serde_json::Value> {
-        let (s_c, s_r) = self.query_raw("SELECT tablespace_name, status, contents, block_size, extent_management FROM dba_tablespaces ORDER BY tablespace_name", 200).await.unwrap_or_default();
-        let (f_c, f_r) = self.query_raw("SELECT tablespace_name, file_name, ROUND(bytes/1048576,2) AS mb, autoextensible, status FROM dba_data_files ORDER BY tablespace_name", 200).await.unwrap_or_default();
+        let (s_c, s_r) = match self
+            .query_raw(
+                "SELECT t.tablespace_name, t.status, t.contents, \
+                 ROUND(NVL(df.total_mb, 0), 2) AS total_mb, \
+                 ROUND(NVL(df.total_mb, 0) - NVL(fs.free_mb, 0), 2) AS used_mb, \
+                 ROUND(NVL(fs.free_mb, 0), 2) AS free_mb, \
+                 CASE WHEN NVL(df.total_mb, 0) > 0 THEN ROUND(((df.total_mb - NVL(fs.free_mb, 0)) / df.total_mb) * 100, 1) ELSE 0 END AS pct_used, \
+                 t.block_size, t.extent_management \
+                 FROM dba_tablespaces t \
+                 LEFT JOIN (SELECT tablespace_name, SUM(bytes)/1048576 AS total_mb FROM dba_data_files GROUP BY tablespace_name) df ON t.tablespace_name = df.tablespace_name \
+                 LEFT JOIN (SELECT tablespace_name, SUM(bytes)/1048576 AS free_mb FROM dba_free_space GROUP BY tablespace_name) fs ON t.tablespace_name = fs.tablespace_name \
+                 ORDER BY pct_used DESC, t.tablespace_name",
+                200,
+            )
+            .await
+        {
+            Ok(res) if !res.1.is_empty() => res,
+            _ => self
+                .query_raw(
+                    "SELECT tablespace_name, status, contents, block_size, extent_management FROM user_tablespaces ORDER BY tablespace_name",
+                    200,
+                )
+                .await
+                .unwrap_or_default(),
+        };
+        let (f_c, f_r) = self
+            .query_raw(
+                "SELECT tablespace_name, file_id, file_name, ROUND(bytes/1048576, 2) AS total_mb, \
+                 ROUND(maxbytes/1048576, 2) AS max_mb, autoextensible, status \
+                 FROM dba_data_files ORDER BY tablespace_name, file_id",
+                200,
+            )
+            .await
+            .unwrap_or_default();
+        let (o_c, o_r) = self
+            .query_raw(
+                "SELECT owner, segment_name, segment_type, tablespace_name, ROUND(bytes/1048576, 2) AS size_mb, extents \
+                 FROM dba_segments WHERE ROWNUM <= 200 ORDER BY bytes DESC",
+                200,
+            )
+            .await
+            .unwrap_or_default();
+        let (fr_c, fr_r) = self
+            .query_raw(
+                "SELECT tablespace_name, file_id, blocks, ROUND(bytes/1048576, 2) AS free_mb \
+                 FROM dba_free_space WHERE ROWNUM <= 200 ORDER BY bytes DESC",
+                200,
+            )
+            .await
+            .unwrap_or_default();
+        let (io_c, io_r) = self
+            .query_raw(
+                "SELECT f.file#, d.name, f.phyrds, f.phywrts, f.readtim, f.writetim \
+                 FROM v$filestat f JOIN v$datafile d ON f.file# = d.file# ORDER BY f.phyrds DESC",
+                200,
+            )
+            .await
+            .unwrap_or_default();
         Ok(serde_json::json!({
             "space": { "columns": s_c, "rows": s_r },
             "files": { "columns": f_c, "rows": f_r },
-            "objects": { "columns": [], "rows": [] },
+            "objects": { "columns": o_c, "rows": o_r },
+            "free_space": { "columns": fr_c, "rows": fr_r },
+            "io_stats": { "columns": io_c, "rows": io_r },
         }))
     }
 
