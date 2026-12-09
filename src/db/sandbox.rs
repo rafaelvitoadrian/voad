@@ -62,10 +62,14 @@ fn col(name: &str, data_type: &str) -> ColumnMeta {
 
 impl OracleSandbox {
     pub fn open(user: &str, read_only: bool) -> Result<Self> {
-        let dir = crate::paths::voad_data_dir();
-        std::fs::create_dir_all(&dir)?;
-        let db_path = dir.join("sandbox.db");
-        let conn = Connection::open(db_path)?;
+        #[cfg(not(test))]
+        let conn = {
+            let dir = crate::paths::voad_data_dir();
+            std::fs::create_dir_all(&dir)?;
+            Connection::open(dir.join("sandbox.db"))?
+        };
+        #[cfg(test)]
+        let conn = Connection::open_in_memory()?;
         Self::seed_schema(&conn)?;
 
         let schema = if user.trim().is_empty() {
@@ -447,7 +451,8 @@ impl OracleSandbox {
     fn translate_oracle_sql(sql: &str) -> String {
         let mut s = sql.trim().trim_end_matches(';').trim().to_string();
         // Strip HR. / SCOTT. / SALES. / SYS. schema prefixes
-        let re_schema = Regex::new(r"(?i)\b(HR|SCOTT|SALES|SYS)\.").unwrap();
+        let re_schema =
+            Regex::new(r#"(?i)(?:"(?:HR|SCOTT|SALES|SYS)"|\b(?:HR|SCOTT|SALES|SYS))\."#).unwrap();
         s = re_schema.replace_all(&s, "").to_string();
         // SYSDATE -> CURRENT_TIMESTAMP
         let re_sysdate = Regex::new(r"(?i)\bSYSDATE\b").unwrap();
@@ -820,6 +825,14 @@ impl OracleBackend for OracleSandbox {
         }
 
         let translated = Self::translate_oracle_sql(effective);
+        let translated = if translated
+            .to_ascii_uppercase()
+            .starts_with("TRUNCATE TABLE ")
+        {
+            format!("DELETE FROM {}", &translated["TRUNCATE TABLE ".len()..])
+        } else {
+            translated
+        };
         let up_t = translated.to_uppercase();
         let is_select = up_t.starts_with("SELECT") || up_t.starts_with("WITH") || up_t.starts_with("PRAGMA");
         if self.read_only && !is_select {
@@ -1245,6 +1258,9 @@ impl OracleBackend for OracleSandbox {
             let conn = self.conn.lock().unwrap();
             let (_, pragma_rows) = Self::run_sqlite_select(&conn, &format!("PRAGMA table_info(\"{}\")", n), 200)
                 .unwrap_or_default();
+            if pragma_rows.is_empty() {
+                return Err(anyhow!("Object {s}.{n} does not exist"));
+            }
             let col_rows: Vec<Vec<serde_json::Value>> = pragma_rows
                 .iter()
                 .map(|r| {
@@ -1532,51 +1548,59 @@ impl OracleBackend for OracleSandbox {
         Ok(ObjectDetailResponse { owner: s, name: n, object_type: ot, active_tab: "info".into(), tabs })
     }
 
+    async fn primary_key_columns(&self, _schema: &str, table: &str) -> Result<Vec<String>> {
+        let conn = self.conn.lock().unwrap();
+        let table = super::sql_identifier(table);
+        let (_, rows) =
+            Self::run_sqlite_select(&conn, &format!("PRAGMA table_info({table})"), 200)?;
+        let mut keys: Vec<_> = rows
+            .iter()
+            .filter_map(|row| {
+                let position = row.get(5)?.as_i64()?;
+                (position > 0).then_some((position, row.get(1)?.as_str()?.to_owned()))
+            })
+            .collect();
+        keys.sort_unstable();
+        Ok(keys.into_iter().map(|(_, name)| name).collect())
+    }
+
     async fn edit_table_row(
         &self,
-        _schema: &str,
+        schema: &str,
         table: &str,
         action: &str,
-        pk_col: &str,
-        pk_val: &serde_json::Value,
+        keys: &HashMap<String, serde_json::Value>,
         values: &HashMap<String, serde_json::Value>,
     ) -> Result<String> {
         if self.read_only {
             return Err(anyhow!("Session is Read-Only: edits are disabled."));
         }
-        let fmt_val = |v: &serde_json::Value| -> String {
-            match v {
-                serde_json::Value::Null => "NULL".into(),
-                serde_json::Value::Number(n) => n.to_string(),
-                serde_json::Value::Bool(b) => if *b { "1".into() } else { "0".into() },
-                serde_json::Value::String(s) => format!("'{}'", s.replace('\'', "''")),
-                other => format!("'{}'", other.to_string().replace('\'', "''")),
-            }
-        };
-        let safe_tbl: String = table.chars().filter(|c| c.is_alphanumeric() || *c == '_').collect();
-        let safe_pk: String = pk_col.chars().filter(|c| c.is_alphanumeric() || *c == '_').collect();
-        let sql = match action {
-            "delete" => format!("DELETE FROM \"{}\" WHERE \"{}\" = {}", safe_tbl, safe_pk, fmt_val(pk_val)),
-            "update" => {
-                let sets: Vec<String> = values
+        if matches!(action, "update" | "delete") {
+            let expected = self.primary_key_columns(schema, table).await?;
+            if expected.is_empty()
+                || keys.len() != expected.len()
+                || expected
                     .iter()
-                    .map(|(k, v)| format!("\"{}\" = {}", k.replace('"', ""), fmt_val(v)))
-                    .collect();
-                format!("UPDATE \"{}\" SET {} WHERE \"{}\" = {}", safe_tbl, sets.join(", "), safe_pk, fmt_val(pk_val))
+                    .any(|column| !keys.keys().any(|key| key.eq_ignore_ascii_case(column)))
+            {
+                return Err(anyhow!(
+                    "A complete primary key is required for {schema}.{table}"
+                ));
             }
-            "insert" => {
-                let cols: Vec<String> = values.keys().map(|k| format!("\"{}\"", k.replace('"', ""))).collect();
-                let vals: Vec<String> = values.values().map(fmt_val).collect();
-                format!("INSERT INTO \"{}\" ({}) VALUES ({})", safe_tbl, cols.join(", "), vals.join(", "))
-            }
-            _ => return Err(anyhow!("Unknown action: {}", action)),
-        };
+        }
+        let sql = super::table_edit_sql(&super::sql_identifier(table), action, keys, values)?;
         let conn = self.conn.lock().unwrap();
-        conn.execute(&sql, [])?;
-        Ok(format!("Data Grid {}: 1 row affected on {}", action, safe_tbl))
+        let affected = conn.execute(&sql, [])?;
+        if affected == 0 {
+            return Err(anyhow!("The selected row no longer exists"));
+        }
+        Ok(format!("{affected} row(s) affected on {table}"))
     }
 
     async fn compile_invalid_objects(&self, schema: &str) -> Result<serde_json::Value> {
+        if self.read_only {
+            return Err(anyhow!("Session is Read-Only: compiling invalid objects is disabled"));
+        }
         let mut flag = self.invalid_recompiled.lock().unwrap();
         let compiled = if *flag { 0 } else { 1 };
         *flag = true;
@@ -1601,11 +1625,25 @@ impl OracleBackend for OracleSandbox {
         let rows: Vec<Vec<serde_json::Value>> = sess
             .iter()
             .filter(|s| {
-                if f.is_empty() { return true; }
-                if f == "preset:toad" { return s.program.to_lowercase().contains("toad") || s.program.to_lowercase().contains("voad"); }
-                if f == "preset:wait_lock" { return s.blocking_session.is_some(); }
-                if f == "preset:last_call_10m" { return s.last_call_et > 600; }
-                if f == "preset:active" { return s.status == "ACTIVE"; }
+                if f.is_empty() {
+                    return true;
+                }
+                if f == "preset:toad" {
+                    return s.program.to_lowercase().contains("toad")
+                        || s.program.to_lowercase().contains("voad");
+                }
+                if f == "preset:wait_lock" {
+                    return s.blocking_session.is_some();
+                }
+                if f == "preset:last_call_10m" {
+                    return s.last_call_et > 600;
+                }
+                if f == "preset:active" {
+                    return s.status == "ACTIVE";
+                }
+                if f == "preset:user" {
+                    return !s.username.is_empty() && s.username != "SYS";
+                }
                 s.username.to_lowercase().contains(&f)
                     || s.osuser.to_lowercase().contains(&f)
                     || s.program.to_lowercase().contains(&f)
@@ -1662,7 +1700,10 @@ impl OracleBackend for OracleSandbox {
 
     async fn get_session_detail(&self, sid: i64) -> Result<serde_json::Value> {
         let sess = self.sessions.lock().unwrap();
-        let s = sess.iter().find(|x| x.sid == sid).unwrap_or(&sess[0]);
+        let s = sess
+            .iter()
+            .find(|x| x.sid == sid)
+            .ok_or_else(|| anyhow!("Session SID {sid} not found"))?;
         Ok(serde_json::json!({
             "sid": s.sid,
             "serial": s.serial,
@@ -1685,13 +1726,21 @@ impl OracleBackend for OracleSandbox {
                 ["PGA Alloc Mem", "22.4 MB"],
                 ["Background", if s.username == "SYS" { "YES" } else { "NO" }],
             ],
-            "io_kv": [
+            "io": [
                 ["Block Gets", "1,482"],
                 ["Consistent Gets", "42,910"],
                 ["Physical Reads", "318"],
                 ["Block Changes", "912"],
                 ["Buffer Hit Ratio", "99.28%"],
             ],
+            "waits": {
+                "columns": [col("EVENT","VARCHAR2"), col("LAST_CALL_ET","NUMBER")],
+                "rows": [[s.event, s.last_call_et]]
+            },
+            "rbs_usage": {
+                "columns": [col("SEGMENT_NAME","VARCHAR2"), col("USED_UBLK","NUMBER")],
+                "rows": if matches!(s.sid, 108 | 115) { vec![serde_json::json!(["_SYSSMU4_1948271$", 18])] } else { vec![] }
+            },
             "current_statement": s.current_sql,
             "open_cursors": {
                 "columns": [col("SID","NUMBER"), col("USER_NAME","VARCHAR2"), col("SQL_ID","VARCHAR2"), col("SQL_TEXT","VARCHAR2")],
@@ -1736,37 +1785,44 @@ impl OracleBackend for OracleSandbox {
     }
 
     async fn session_action(&self, sid: i64, serial: i64, action: &str) -> Result<String> {
-        let mut sess = self.sessions.lock().unwrap();
+        if self.read_only {
+            return Err(anyhow!(
+                "Session is Read-Only: session actions are disabled"
+            ));
+        }
+        if !matches!(
+            action,
+            "kill"
+                | "disconnect"
+                | "cancel_sql"
+                | "trace_on"
+                | "trace_off"
+                | "start_trace"
+                | "stop_trace"
+        ) {
+            return Err(anyhow!("Unsupported session action: {action}"));
+        }
+        let mut sessions = self.sessions.lock().unwrap();
+        let session = sessions
+            .iter_mut()
+            .find(|session| session.sid == sid && session.serial == serial)
+            .ok_or_else(|| anyhow!("Session SID {sid}, serial {serial} not found"))?;
         match action {
             "kill" | "disconnect" => {
-                if let Some(s) = sess.iter_mut().find(|x| x.sid == sid) {
-                    s.status = "KILLED".into();
-                    s.blocking_session = None;
-                    return Ok(format!("ALTER SYSTEM {} SESSION '{},{}' IMMEDIATE — completed.", action.to_uppercase(), sid, serial));
-                }
+                session.status = "KILLED".into();
+                session.blocking_session = None;
             }
             "cancel_sql" => {
-                if let Some(s) = sess.iter_mut().find(|x| x.sid == sid) {
-                    s.status = "INACTIVE".into();
-                    s.event = "SQL*Net message from client".into();
-                    return Ok(format!("ALTER SYSTEM CANCEL SQL '{},{}' — completed.", sid, serial));
-                }
+                session.status = "INACTIVE".into();
+                session.event = "SQL*Net message from client".into();
             }
-            "start_trace" => {
-                if let Some(s) = sess.iter_mut().find(|x| x.sid == sid) {
-                    s.trace_enabled = true;
-                    return Ok(format!("DBMS_MONITOR.SESSION_TRACE_ENABLE(session_id=>{}, serial_num=>{}) — enabled.", sid, serial));
-                }
-            }
-            "stop_trace" => {
-                if let Some(s) = sess.iter_mut().find(|x| x.sid == sid) {
-                    s.trace_enabled = false;
-                    return Ok(format!("DBMS_MONITOR.SESSION_TRACE_DISABLE(session_id=>{}, serial_num=>{}) — disabled.", sid, serial));
-                }
-            }
-            _ => {}
+            "trace_on" | "start_trace" => session.trace_enabled = true,
+            "trace_off" | "stop_trace" => session.trace_enabled = false,
+            _ => unreachable!(),
         }
-        Err(anyhow!("Session SID {} not found", sid))
+        Ok(format!(
+            "{action} completed for SID {sid}, serial {serial}."
+        ))
     }
 
     async fn get_database_browser(&self) -> Result<serde_json::Value> {
@@ -1891,18 +1947,14 @@ impl OracleBackend for OracleSandbox {
                     ["INDX_TS", "SALES", "PK_ORDERS", "INDEX", 18, 288.0],
                 ]
             },
-            "space_history": [
-                {"date": "2026-12-02", "DATA_TS": 78.1, "SYSTEM": 71.0, "USERS": 33.2},
-                {"date": "2026-12-04", "DATA_TS": 81.4, "SYSTEM": 71.8, "USERS": 34.5},
-                {"date": "2026-12-06", "DATA_TS": 84.9, "SYSTEM": 72.1, "USERS": 35.1},
-                {"date": "2026-12-08", "DATA_TS": 87.5, "SYSTEM": 72.5, "USERS": 35.9},
-            ],
-            "io_history": [
-                {"tablespace": "DATA_TS", "physical_reads": 148200, "physical_writes": 54120, "avg_read_ms": 3.2},
-                {"tablespace": "INDX_TS", "physical_reads": 89400, "physical_writes": 21900, "avg_read_ms": 2.1},
-                {"tablespace": "USERS", "physical_reads": 12450, "physical_writes": 4810, "avg_read_ms": 1.8},
-                {"tablespace": "UNDOTBS1", "physical_reads": 3400, "physical_writes": 41200, "avg_read_ms": 2.4},
-            ]
+            "free_space": {
+                "columns": [col("TABLESPACE_NAME","VARCHAR2"), col("FILE_ID","NUMBER"), col("FREE_MB","NUMBER")],
+                "rows": [["SYSTEM", 1, 282], ["SYSAUX", 2, 414], ["UNDOTBS1", 3, 344], ["USERS", 4, 328], ["DATA_TS", 5, 256], ["INDX_TS", 6, 16]]
+            },
+            "io_stats": {
+                "columns": [col("TABLESPACE_NAME","VARCHAR2"), col("FILE_ID","NUMBER"), col("PHYSICAL_READS","NUMBER"), col("PHYSICAL_WRITES","NUMBER"), col("AVG_READ_MS","NUMBER")],
+                "rows": [["DATA_TS", 5, 148200, 54120, 3.2], ["INDX_TS", 6, 89400, 21900, 2.1], ["USERS", 4, 12850, 4810, 1.4]]
+            }
         }))
     }
 

@@ -19,7 +19,10 @@ impl UserStore {
         let dir = crate::paths::voad_data_dir();
         std::fs::create_dir_all(&dir)?;
         let db_path = dir.join("voad_user.db");
-        let conn = Connection::open(db_path)?;
+        Self::from_connection(Connection::open(db_path)?)
+    }
+
+    pub(crate) fn from_connection(conn: Connection) -> Result<Self> {
         conn.execute_batch(
             r#"
             CREATE TABLE IF NOT EXISTS saved_connections (
@@ -124,7 +127,7 @@ impl UserStore {
     }
 
     fn seed_defaults(&self) -> Result<()> {
-        let conn = self.conn.lock().unwrap();
+        let mut conn = self.conn.lock().unwrap();
         let count: i64 = conn.query_row("SELECT COUNT(*) FROM saved_connections", [], |r| r.get(0))?;
         if count == 0 {
             let defaults = vec![
@@ -222,8 +225,14 @@ impl UserStore {
             }
         }
 
-        let snip_count: i64 = conn.query_row("SELECT COUNT(*) FROM snippets", [], |r| r.get(0))?;
-        if snip_count == 0 {
+        let tx = conn.transaction()?;
+        let snippets_initialized = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM kv_settings WHERE key='snippets_initialized')",
+            [],
+            |row| row.get::<_, bool>(0),
+        )?;
+        let snip_count: i64 = tx.query_row("SELECT COUNT(*) FROM snippets", [], |r| r.get(0))?;
+        if !snippets_initialized && snip_count == 0 {
             let snippets = vec![
                 ("SQL Queries", "Top N Query (FETCH FIRST)", "Oracle 12c+ row limiting clause", "SELECT *\n  FROM employees\n ORDER BY salary DESC\n FETCH FIRST 10 ROWS ONLY;"),
                 ("SQL Queries", "Hierarchical Query (CONNECT BY)", "Oracle org chart hierarchy", "SELECT LPAD(' ', 2 * (LEVEL - 1)) || first_name || ' ' || last_name AS org_tree,\n       employee_id, manager_id, salary\n  FROM employees\n START WITH manager_id IS NULL\nCONNECT BY PRIOR employee_id = manager_id;"),
@@ -235,12 +244,14 @@ impl UserStore {
                 ("DDL Templates", "Create Trigger (BEFORE INSERT)", "Auto-populate sequence ID", "CREATE OR REPLACE TRIGGER hr.trg_audit_events_bi\nBEFORE INSERT ON hr.audit_events\nFOR EACH ROW\nBEGIN\n  IF :NEW.event_id IS NULL THEN\n    :NEW.event_id := seq_audit_events.NEXTVAL;\n  END IF;\nEND;\n/"),
             ];
             for (cat, name, desc, body) in snippets {
-                conn.execute(
+                tx.execute(
                     "INSERT INTO snippets (id, category, name, description, body) VALUES (?1, ?2, ?3, ?4, ?5)",
                     params![Uuid::new_v4().to_string(), cat, name, desc, body],
                 )?;
             }
         }
+        tx.execute("INSERT OR IGNORE INTO kv_settings (key, value) VALUES ('snippets_initialized', 'true')", [])?;
+        tx.commit()?;
         Ok(())
     }
 
@@ -656,6 +667,84 @@ impl UserStore {
     pub fn delete_favorite(&self, id: &str) -> Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute("DELETE FROM favorites WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snippet_favorite_and_named_sql_persist_across_reopens() -> Result<()> {
+        let path = std::env::temp_dir().join(format!("voad-store-{}.db", Uuid::new_v4()));
+        let store = UserStore::from_connection(Connection::open(&path)?)?;
+        let mut snippet = store.upsert_snippet(CodeSnippet {
+            id: String::new(),
+            category: "Test".into(),
+            name: "Lookup".into(),
+            description: String::new(),
+            body: "SELECT 1 FROM DUAL".into(),
+        })?;
+        snippet.body = "SELECT 2 FROM DUAL".into();
+        store.upsert_snippet(snippet.clone())?;
+        let favorite = store.add_favorite("Favorites", "HR", "TABLE", "EMPLOYEES")?;
+        let saved = store.add_sql_recall(
+            &snippet.body,
+            "HR@ORCL_SANDBOX",
+            0,
+            "SAVED",
+            Some("QA lookup".into()),
+        )?;
+        drop(store);
+        let store = UserStore::from_connection(Connection::open(&path)?)?;
+        assert!(
+            store
+                .list_snippets()?
+                .iter()
+                .any(|item| item.id == snippet.id && item.body == snippet.body)
+        );
+        assert!(
+            store
+                .list_favorites()?
+                .iter()
+                .any(|item| item["id"] == favorite)
+        );
+        assert_eq!(
+            store.list_sql_recall(true, Some("QA lookup"))?[0].id,
+            saved.id
+        );
+        assert!(
+            store
+                .list_sql_recall(true, Some("does not exist"))?
+                .is_empty()
+        );
+        store.delete_snippet(&snippet.id)?;
+        store.delete_favorite(&favorite)?;
+        assert!(
+            !store
+                .list_snippets()?
+                .iter()
+                .any(|item| item.id == snippet.id)
+        );
+        assert!(store.list_favorites()?.is_empty());
+        for snippet in store.list_snippets()? {
+            store.delete_snippet(&snippet.id)?;
+        }
+        drop(store);
+        let store = UserStore::from_connection(Connection::open(&path)?)?;
+        assert!(store.list_snippets()?.is_empty());
+        drop(store);
+        std::fs::remove_file(path)?;
+        Ok(())
+    }
+
+    #[test]
+    fn deleting_missing_snippets_and_favorites_is_idempotent() -> Result<()> {
+        let store = UserStore::from_connection(Connection::open_in_memory()?)?;
+        store.delete_snippet("unknown")?;
+        store.delete_favorite("unknown")?;
+        assert!(store.list_favorites()?.is_empty());
         Ok(())
     }
 }

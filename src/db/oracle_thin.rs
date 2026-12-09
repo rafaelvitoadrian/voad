@@ -107,8 +107,13 @@ fn oracle_value_to_json(v: &Value) -> serde_json::Value {
     if let Some(s) = v.as_str() {
         return serde_json::Value::String(s.to_string());
     }
-    if let Some(i) = v.as_i64() {
+    if let Value::Integer(i) = v {
         return serde_json::json!(i);
+    }
+    if let Value::Number(n) = v {
+        if let Ok(number) = n.as_str().parse::<serde_json::Number>() {
+            return serde_json::Value::Number(number);
+        }
     }
     if let Some(f) = v.as_f64() {
         return serde_json::json!(f);
@@ -186,6 +191,13 @@ impl OracleThinBackend {
             .await
             .map_err(|e| anyhow!("Oracle Login failed ({}:{}): {e}", host, port))?;
 
+        let _ = conn
+            .execute(
+                "BEGIN DBMS_APPLICATION_INFO.SET_MODULE('Voad', NULL); END;",
+                &[],
+            )
+            .await;
+
         // Read version directly from negotiated server_info (avoids v$version ORA-00942 drops)
         let si = conn.server_info().await;
         let server_version = format!("Oracle Database ({:?})", si);
@@ -222,9 +234,19 @@ impl OracleThinBackend {
 
     async fn reconnect_locked(&self, guard: &mut Connection) -> Result<()> {
         let cfg = self.params.build_config()?;
-        let new_conn = Connection::connect_with_config(cfg)
-            .await
-            .map_err(|e| anyhow!("Auto-reconnect failed ({}:{}): {e}", self.params.host, self.params.port))?;
+        let new_conn = Connection::connect_with_config(cfg).await.map_err(|e| {
+            anyhow!(
+                "Auto-reconnect failed ({}:{}): {e}",
+                self.params.host,
+                self.params.port
+            )
+        })?;
+        let _ = new_conn
+            .execute(
+                "BEGIN DBMS_APPLICATION_INFO.SET_MODULE('Voad', NULL); END;",
+                &[],
+            )
+            .await;
         *guard = new_conn;
         Ok(())
     }
@@ -269,12 +291,38 @@ impl OracleThinBackend {
                 nullable: c.nullable,
             })
             .collect();
-        let rows: Vec<Vec<serde_json::Value>> = qr
-            .rows
-            .iter()
-            .take(max_rows)
-            .map(|r| r.values().iter().map(oracle_value_to_json).collect())
-            .collect();
+        let mut rows = Vec::new();
+        for row in qr.rows.iter().take(max_rows) {
+            let mut output = Vec::with_capacity(columns.len());
+            for (column, value) in qr.columns.iter().zip(row.values()) {
+                let cell = if let Value::Lob(lob) = value {
+                    if matches!(column.oracle_type, oracle_rs::OracleType::Clob) {
+                        let text = match lob.as_locator() {
+                            Some(locator) => Some(
+                                conn.read_clob(locator)
+                                    .await
+                                    .map_err(|error| anyhow!("Could not read CLOB: {error}"))?,
+                            ),
+                            None => lob.as_string()?,
+                        };
+                        text.map_or(serde_json::Value::Null, serde_json::Value::String)
+                    } else {
+                        lob.size().map_or(serde_json::Value::Null, |size| {
+                            serde_json::json!(format!("<LOB {size} bytes>"))
+                        })
+                    }
+                } else if column.oracle_type == oracle_rs::OracleType::Number
+                    && let Some(text) = value.as_str()
+                    && let Ok(number) = text.parse::<serde_json::Number>()
+                {
+                    serde_json::Value::Number(number)
+                } else {
+                    oracle_value_to_json(value)
+                };
+                output.push(cell);
+            }
+            rows.push(output);
+        }
         Ok((columns, rows))
     }
 
@@ -296,16 +344,23 @@ impl OracleThinBackend {
 #[async_trait]
 impl OracleBackend for OracleThinBackend {
     async fn execute_statement(&self, sql: &str, max_rows: usize) -> Result<QueryResult> {
-        let trimmed = sql.trim().trim_end_matches(';').trim();
+        let trimmed = sql.trim();
+        let trimmed = trimmed.strip_suffix("\n/").unwrap_or(trimmed).trim_end();
         let effective = crate::sql_engine::strip_leading_comments(trimmed);
+        let upper = effective.to_uppercase();
+        let plsql = crate::sql_engine::is_plsql_unit(effective);
+        let trimmed = if plsql {
+            trimmed
+        } else {
+            trimmed.trim_end_matches(';').trim_end()
+        };
         if effective.is_empty() {
             return Err(anyhow!("Empty SQL statement"));
         }
-        if self.read_only && Self::is_mutating(effective) {
+        if self.read_only && (plsql || Self::is_mutating(effective)) {
             return Err(anyhow!("Session is Read-Only: DML/DDL statements are blocked."));
         }
         let start = Instant::now();
-        let upper = effective.to_uppercase();
         let is_select = upper.starts_with("SELECT") || upper.starts_with("WITH");
 
         if is_select {
@@ -534,7 +589,6 @@ impl OracleBackend for OracleThinBackend {
         object_type: &str,
         filter: Option<&str>,
     ) -> Result<Vec<SchemaObjectSummary>> {
-        let safe_schema = schema.replace('\'', "''").to_uppercase();
         let ot_upper = object_type.to_uppercase();
         let ora_type = match ot_upper.as_str() {
             "TABLES" => "TABLE",
@@ -550,23 +604,145 @@ impl OracleBackend for OracleThinBackend {
             "TYPES" => "TYPE",
             "DB LINKS" => "DATABASE LINK",
             "DIRECTORIES" => "DIRECTORY",
-            "JOBS" | "SCHEDULER JOBS" => "JOB",
+            "JOBS" => "JOB",
+            "SCHEDULER JOBS" => "SCHEDULER JOB",
+            "USERS" => "USER",
+            "TABLESPACES" => "TABLESPACE",
             other => other,
         };
-        let sql = if object_type.eq_ignore_ascii_case("USERS") {
-            "SELECT username, username, 'USER', 'VALID', TO_CHAR(created,'YYYY-MM-DD'), TO_CHAR(created,'YYYY-MM-DD'), '' FROM all_users ORDER BY username".to_string()
-        } else if object_type.eq_ignore_ascii_case("TABLESPACES") {
-            "SELECT 'SYS', tablespace_name, 'TABLESPACE', status, '', '', contents FROM user_tablespaces ORDER BY tablespace_name".to_string()
-        } else if object_type.eq_ignore_ascii_case("INVALID OBJECTS") {
-            format!("SELECT owner, object_name, object_type, status, TO_CHAR(created,'YYYY-MM-DD'), TO_CHAR(last_ddl_time,'YYYY-MM-DD'), '' FROM all_objects WHERE owner = '{}' AND status <> 'VALID' ORDER BY object_name", safe_schema)
-        } else {
-            format!(
-                "SELECT owner, object_name, object_type, status, TO_CHAR(created,'YYYY-MM-DD'), TO_CHAR(last_ddl_time,'YYYY-MM-DD'), '' FROM all_objects WHERE owner = '{}' AND object_type = '{}' ORDER BY object_name",
-                safe_schema, ora_type
-            )
+        // Some Toad categories are dictionary collections rather than ALL_OBJECTS types.
+        let catalog = match ora_type {
+            "CONSTRAINT" => Some((
+                "all_constraints",
+                "owner",
+                "constraint_name",
+                "status",
+                true,
+            )),
+            "DATABASE LINK" => Some(("all_db_links", "owner", "db_link", "'VALID'", true)),
+            "USER" => Some(("all_users", "username", "username", "'VALID'", false)),
+            "ROLE" => Some(("dba_roles", "'SYS'", "role", "'VALID'", false)),
+            "PROFILE" => Some(("dba_profiles", "'SYS'", "profile", "'VALID'", false)),
+            "TABLESPACE" => Some((
+                "user_tablespaces",
+                "'SYS'",
+                "tablespace_name",
+                "status",
+                false,
+            )),
+            "CONTEXT" => Some(("all_context", "schema", "namespace", "'VALID'", true)),
+            "EDITION" => Some(("all_editions", "'SYS'", "edition_name", "usable", false)),
+            "EVALUATION CONTEXT" => Some((
+                "all_evaluation_contexts",
+                "evaluation_context_owner",
+                "evaluation_context_name",
+                "'VALID'",
+                true,
+            )),
+            "JOB" => Some(("user_jobs", "schema_user", "TO_CHAR(job)", "broken", true)),
+            "SCHEDULER JOB" => Some(("all_scheduler_jobs", "owner", "job_name", "state", true)),
+            "JOB CLASS" => Some((
+                "all_scheduler_job_classes",
+                "owner",
+                "job_class_name",
+                "'VALID'",
+                false,
+            )),
+            "MATERIALIZED VIEW LOG" => {
+                Some(("all_mview_logs", "log_owner", "master", "'VALID'", true))
+            }
+            "OUTLINE" => Some(("user_outlines", "USER", "name", "used", false)),
+            "PROGRAM" => Some((
+                "all_scheduler_programs",
+                "owner",
+                "program_name",
+                "enabled",
+                true,
+            )),
+            "QUEUE" => Some(("all_queues", "owner", "name", "'VALID'", true)),
+            "QUEUE TABLE" => Some(("all_queue_tables", "owner", "queue_table", "'VALID'", true)),
+            "REFRESH GROUP" => Some(("all_refresh", "rowner", "rname", "broken", true)),
+            "RESOURCE PLAN" => Some(("dba_rsrc_plans", "'SYS'", "plan", "'VALID'", false)),
+            "RULE" => Some(("all_rules", "rule_owner", "rule_name", "'VALID'", true)),
+            "RULE SET" => Some((
+                "all_rule_sets",
+                "rule_set_owner",
+                "rule_set_name",
+                "'VALID'",
+                true,
+            )),
+            "SCHEDULE" => Some((
+                "all_scheduler_schedules",
+                "owner",
+                "schedule_name",
+                "'VALID'",
+                true,
+            )),
+            "SCHEDULER GROUP" => Some((
+                "all_scheduler_groups",
+                "owner",
+                "group_name",
+                "enabled",
+                true,
+            )),
+            "SQL PROFILE" => Some(("dba_sql_profiles", "'SYS'", "name", "status", false)),
+            "SQL TRANSLATION PROFILE" => Some((
+                "all_sql_translation_profiles",
+                "owner",
+                "profile_name",
+                "'VALID'",
+                true,
+            )),
+            "UNIFIED AUDIT POLICY" => Some((
+                "audit_unified_policies",
+                "'SYS'",
+                "policy_name",
+                "'VALID'",
+                false,
+            )),
+            "WINDOW" => Some((
+                "all_scheduler_windows",
+                "owner",
+                "window_name",
+                "enabled",
+                false,
+            )),
+            "WINDOW GROUP" => Some((
+                "all_scheduler_window_groups",
+                "'SYS'",
+                "window_group_name",
+                "enabled",
+                false,
+            )),
+            "XML SCHEMA" => Some(("all_xml_schemas", "owner", "schema_url", "'VALID'", true)),
+            _ => None,
         };
+        let object_type = super::sql_literal(&serde_json::json!(ora_type));
+        let schema = super::sql_literal(&serde_json::json!(schema));
+        let sql = if let Some((view, owner, name, status, scoped)) = catalog {
+            let condition = if scoped {
+                format!(" WHERE {owner} = {schema}")
+            } else {
+                String::new()
+            };
+            format!("SELECT DISTINCT {owner} AS object_owner, {name} AS object_name, {object_type} AS object_type,
+                    {status} AS status, NULL AS created, NULL AS last_ddl, NULL AS extra FROM {view}{condition}")
+        } else {
+            let condition = if ora_type == "INVALID OBJECTS" {
+                "status <> 'VALID'".to_string()
+            } else {
+                format!("object_type = {object_type}")
+            };
+            format!("SELECT owner AS object_owner, object_name, object_type, status,
+                    TO_CHAR(created,'YYYY-MM-DD') AS created, TO_CHAR(last_ddl_time,'YYYY-MM-DD') AS last_ddl,
+                    NULL AS extra FROM all_objects WHERE owner = {schema} AND {condition}")
+        };
+        let filter = super::sql_literal(&serde_json::json!(
+            filter.unwrap_or_default().trim().to_uppercase()
+        ));
+        let sql = format!("SELECT * FROM ({sql}) WHERE {filter} IS NULL OR INSTR(UPPER(object_name), {filter}) > 0
+                          ORDER BY object_name FETCH FIRST 2000 ROWS ONLY");
         let (_, rows) = self.query_raw(&sql, 2000).await?;
-        let f = filter.unwrap_or("").to_lowercase();
         Ok(rows
             .into_iter()
             .map(|r| SchemaObjectSummary {
@@ -578,7 +754,6 @@ impl OracleBackend for OracleThinBackend {
                 last_ddl: r.get(5).and_then(|v| v.as_str()).unwrap_or("").into(),
                 extra: r.get(6).and_then(|v| v.as_str()).unwrap_or("").into(),
             })
-            .filter(|o| f.is_empty() || o.name.to_lowercase().contains(&f))
             .collect())
     }
 
@@ -588,9 +763,25 @@ impl OracleBackend for OracleThinBackend {
         object_type: &str,
         name: &str,
     ) -> Result<ObjectDetailResponse> {
-        let s = schema.replace('\'', "''").to_uppercase();
-        let n = name.replace('\'', "''").to_uppercase();
+        let s = schema.replace('\'', "''");
+        let n = name.replace('\'', "''");
         let ot = object_type.to_uppercase();
+        let object = self
+            .list_objects(schema, &ot, Some(name))
+            .await?
+            .into_iter()
+            .find(|item| item.name == name || item.name.eq_ignore_ascii_case(name))
+            .ok_or_else(|| anyhow!("Object {schema}.{name} does not exist or is not accessible"))?;
+        let s = if object.owner == schema {
+            s
+        } else {
+            object.owner.replace('\'', "''")
+        };
+        let n = if object.name == name {
+            n
+        } else {
+            object.name.replace('\'', "''")
+        };
         let mut tabs = Vec::new();
 
         let make_grid = |id: &str, label: &str, res: Result<(Vec<ColumnMeta>, Vec<Vec<serde_json::Value>>)>| {
@@ -615,8 +806,12 @@ impl OracleBackend for OracleThinBackend {
             "PACKAGES" | "PACKAGE" => "PACKAGE",
             "TRIGGERS" | "TRIGGER" => "TRIGGER",
             "SEQUENCES" | "SEQUENCE" => "SEQUENCE",
-            _ => "TABLE",
+            "DATABASE LINK" => "DB_LINK",
+            "PACKAGE BODY" => "PACKAGE_BODY",
+            "TYPE BODY" => "TYPE_BODY",
+            other => other,
         };
+        let ddl_type = ddl_type.replace(' ', "_").replace('\'', "''");
         let ddl_text = match self
             .query_raw(&format!("SELECT DBMS_METADATA.GET_DDL('{}','{}','{}') FROM DUAL", ddl_type, n, s), 1)
             .await
@@ -625,16 +820,60 @@ impl OracleBackend for OracleThinBackend {
             Err(e) => format!("-- DBMS_METADATA.GET_DDL error: {e}"),
         };
 
-        if ot.contains("TABLE") && !ot.contains("SPACE") {
-            tabs.push(make_grid("columns", "Columns", self.query_raw(&format!("SELECT column_id, column_name, data_type, data_length, nullable, data_default FROM all_tab_columns WHERE owner='{}' AND table_name='{}' ORDER BY column_id", s, n), 500).await));
+        if matches!(
+            ot.as_str(),
+            "TABLE" | "TABLES" | "VIEW" | "VIEWS" | "MATERIALIZED VIEW"
+        ) {
+            let qualified = format!(
+                "{}.{}",
+                super::sql_identifier(&object.owner),
+                super::sql_identifier(&object.name)
+            );
+            tabs.push(make_grid("columns", "Columns", self.query_raw(&format!("SELECT column_id, column_name, data_type, data_length, nullable FROM all_tab_columns WHERE owner='{}' AND table_name='{}' ORDER BY column_id", s, n), 500).await));
             tabs.push(make_grid("indexes", "Indexes", self.query_raw(&format!("SELECT index_name, index_type, uniqueness, status, tablespace_name FROM all_indexes WHERE table_owner='{}' AND table_name='{}'", s, n), 200).await));
-            tabs.push(make_grid("constraints", "Constraints", self.query_raw(&format!("SELECT constraint_name, constraint_type, status, search_condition, r_constraint_name FROM all_constraints WHERE owner='{}' AND table_name='{}'", s, n), 200).await));
+            tabs.push(make_grid("constraints", "Constraints", self.query_raw(&format!("SELECT constraint_name, constraint_type, status, search_condition_vc, r_constraint_name FROM all_constraints WHERE owner='{}' AND table_name='{}'", s, n), 200).await));
             tabs.push(make_grid("triggers", "Triggers", self.query_raw(&format!("SELECT trigger_name, trigger_type, triggering_event, status FROM all_triggers WHERE table_owner='{}' AND table_name='{}'", s, n), 200).await));
-            tabs.push(make_grid("data", "Data", self.query_raw(&format!("SELECT * FROM \"{}\".\"{}\" WHERE ROWNUM <= 200", s, n), 200).await));
-            tabs.push(ObjectDetailTab { tab_id: "script".into(), label: "Script".into(), kind: "code".into(), columns: vec![], rows: vec![], text: Some(ddl_text), kv: vec![] });
+            tabs.push(make_grid(
+                "data",
+                "Data",
+                self.query_raw(
+                    &format!("SELECT * FROM {qualified} FETCH FIRST 200 ROWS ONLY"),
+                    200,
+                )
+                .await,
+            ));
+            tabs.push(ObjectDetailTab {
+                tab_id: "script".into(),
+                label: "Script".into(),
+                kind: "code".into(),
+                columns: vec![],
+                rows: vec![],
+                text: Some(ddl_text),
+                kv: vec![],
+            });
             tabs.push(make_grid("grants", "Grants", self.query_raw(&format!("SELECT grantee, grantor, privilege, grantable FROM all_tab_privs WHERE table_schema='{}' AND table_name='{}'", s, n), 200).await));
             tabs.push(make_grid("used_by", "Used By", self.query_raw(&format!("SELECT owner, name, type, dependency_type FROM all_dependencies WHERE referenced_owner='{}' AND referenced_name='{}'", s, n), 200).await));
-            return Ok(ObjectDetailResponse { owner: s, name: n, object_type: ot, active_tab: "columns".into(), tabs });
+            if matches!(ot.as_str(), "TABLE" | "TABLES") {
+                if let Ok((columns, rows)) = self.query_raw(&format!(
+                    "SELECT num_rows, blocks, avg_row_len, last_analyzed, tablespace_name FROM all_tables
+                     WHERE owner='{s}' AND table_name='{n}'"), 1).await
+                    && let Some(row) = rows.first()
+                {
+                    tabs.push(ObjectDetailTab {
+                        tab_id: "stats_size".into(), label: "Stats/Size".into(), kind: "kv".into(),
+                        columns: vec![], rows: vec![], text: None,
+                        kv: columns.iter().zip(row).map(|(column, value)| (column.name.clone(),
+                            value.as_str().map(str::to_owned).unwrap_or_else(|| value.to_string()))).collect(),
+                    });
+                }
+            }
+            return Ok(ObjectDetailResponse {
+                owner: object.owner,
+                name: object.name,
+                object_type: object.object_type,
+                active_tab: "columns".into(),
+                tabs,
+            });
         }
 
         // Source-based objects
@@ -644,16 +883,89 @@ impl OracleBackend for OracleThinBackend {
                 .await
             {
                 Ok((_, rows)) => rows.into_iter().filter_map(|r| r.first().and_then(|v| v.as_str()).map(|x| x.to_string())).collect::<String>(),
-                Err(_) => ddl_text,
+                Err(_) => ddl_text.clone(),
             };
-            tabs.push(ObjectDetailTab { tab_id: "source".into(), label: "Source".into(), kind: "code".into(), columns: vec![], rows: vec![], text: Some(src), kv: vec![] });
+            tabs.push(ObjectDetailTab {
+                tab_id: "source".into(),
+                label: "Source".into(),
+                kind: "code".into(),
+                columns: vec![],
+                rows: vec![],
+                text: Some(src),
+                kv: vec![],
+            });
+            tabs.push(ObjectDetailTab {
+                tab_id: "script".into(),
+                label: "Script".into(),
+                kind: "code".into(),
+                columns: vec![],
+                rows: vec![],
+                text: Some(ddl_text),
+                kv: vec![],
+            });
             tabs.push(make_grid("errors", "Errors", self.query_raw(&format!("SELECT line, position, text FROM all_errors WHERE owner='{}' AND name='{}' ORDER BY sequence", s, n), 200).await));
             tabs.push(make_grid("used_by", "Deps (Used By)", self.query_raw(&format!("SELECT owner, name, type FROM all_dependencies WHERE referenced_owner='{}' AND referenced_name='{}'", s, n), 200).await));
-            return Ok(ObjectDetailResponse { owner: s, name: n, object_type: ot, active_tab: "source".into(), tabs });
+            return Ok(ObjectDetailResponse {
+                owner: object.owner,
+                name: object.name,
+                object_type: object.object_type,
+                active_tab: "source".into(),
+                tabs,
+            });
         }
 
-        tabs.push(ObjectDetailTab { tab_id: "script".into(), label: "Script".into(), kind: "code".into(), columns: vec![], rows: vec![], text: Some(ddl_text), kv: vec![] });
-        Ok(ObjectDetailResponse { owner: s, name: n, object_type: ot, active_tab: "script".into(), tabs })
+        tabs.push(ObjectDetailTab {
+            tab_id: "info".into(),
+            label: "Info".into(),
+            kind: "kv".into(),
+            columns: vec![],
+            rows: vec![],
+            text: None,
+            kv: vec![
+                ("Owner".into(), object.owner.clone()),
+                ("Object".into(), object.name.clone()),
+                ("Type".into(), object.object_type.clone()),
+                ("Status".into(), object.status),
+                ("Created".into(), object.created),
+                ("Last DDL".into(), object.last_ddl),
+            ],
+        });
+        tabs.push(ObjectDetailTab {
+            tab_id: "script".into(),
+            label: "Script".into(),
+            kind: "code".into(),
+            columns: vec![],
+            rows: vec![],
+            text: Some(ddl_text),
+            kv: vec![],
+        });
+        Ok(ObjectDetailResponse {
+            owner: object.owner,
+            name: object.name,
+            object_type: object.object_type,
+            active_tab: "info".into(),
+            tabs,
+        })
+    }
+
+    async fn primary_key_columns(&self, schema: &str, table: &str) -> Result<Vec<String>> {
+        let schema = super::sql_literal(&serde_json::json!(schema));
+        let table = super::sql_literal(&serde_json::json!(table));
+        let (_, rows) = self
+            .query_raw(
+                &format!(
+                    "SELECT cc.column_name FROM all_constraints c JOIN all_cons_columns cc
+             ON cc.owner = c.owner AND cc.constraint_name = c.constraint_name
+             WHERE c.owner = {schema} AND c.table_name = {table} AND c.constraint_type = 'P'
+             AND c.status = 'ENABLED' ORDER BY cc.position"
+                ),
+                64,
+            )
+            .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|row| row.first()?.as_str().map(str::to_owned))
+            .collect())
     }
 
     async fn edit_table_row(
@@ -661,52 +973,63 @@ impl OracleBackend for OracleThinBackend {
         schema: &str,
         table: &str,
         action: &str,
-        pk_col: &str,
-        pk_val: &serde_json::Value,
+        keys: &HashMap<String, serde_json::Value>,
         values: &HashMap<String, serde_json::Value>,
     ) -> Result<String> {
         if self.read_only {
             return Err(anyhow!("Session is Read-Only"));
         }
-        let fmt_val = |v: &serde_json::Value| -> String {
-            match v {
-                serde_json::Value::Null => "NULL".into(),
-                serde_json::Value::Number(n) => n.to_string(),
-                serde_json::Value::Bool(b) => if *b { "1".into() } else { "0".into() },
-                serde_json::Value::String(s) => format!("'{}'", s.replace('\'', "''")),
-                other => format!("'{}'", other.to_string().replace('\'', "''")),
+        if matches!(action, "update" | "delete") {
+            let expected = self.primary_key_columns(schema, table).await?;
+            if expected.is_empty()
+                || keys.len() != expected.len()
+                || expected.iter().any(|key| !keys.contains_key(key))
+            {
+                return Err(anyhow!(
+                    "A complete primary key is required for {schema}.{table}"
+                ));
             }
-        };
-        let sql = match action {
-            "delete" => format!("DELETE FROM \"{}\".\"{}\" WHERE \"{}\" = {}", schema, table, pk_col, fmt_val(pk_val)),
-            "update" => {
-                let sets: Vec<String> = values.iter().map(|(k, v)| format!("\"{}\" = {}", k, fmt_val(v))).collect();
-                format!("UPDATE \"{}\".\"{}\" SET {} WHERE \"{}\" = {}", schema, table, sets.join(", "), pk_col, fmt_val(pk_val))
-            }
-            "insert" => {
-                let cols: Vec<String> = values.keys().map(|k| format!("\"{}\"", k)).collect();
-                let vals: Vec<String> = values.values().map(fmt_val).collect();
-                format!("INSERT INTO \"{}\".\"{}\" ({}) VALUES ({})", schema, table, cols.join(", "), vals.join(", "))
-            }
-            _ => return Err(anyhow!("Unknown edit action")),
-        };
-        self.execute_statement(&sql, 1).await?;
-        Ok(format!("Row {} applied (remember to Commit).", action))
+        }
+        let name = format!(
+            "{}.{}",
+            super::sql_identifier(schema),
+            super::sql_identifier(table)
+        );
+        let sql = super::table_edit_sql(&name, action, keys, values)?;
+        let result = self.execute_statement(&sql, 1).await?;
+        if result.rows_affected == 0 {
+            return Err(anyhow!("The selected row no longer exists"));
+        }
+        Ok(format!(
+            "{} row(s) affected. Commit or Rollback to finish.",
+            result.rows_affected
+        ))
     }
 
     async fn compile_invalid_objects(&self, schema: &str) -> Result<serde_json::Value> {
-        let invalid = self.list_objects(schema, "INVALID OBJECTS", None).await?;
-        let mut compiled = 0;
-        let mut failed = 0;
-        for obj in &invalid {
-            let ddl = format!("ALTER {} \"{}\".\"{}\" COMPILE", obj.object_type, obj.owner, obj.name);
-            if self.execute_statement(&ddl, 1).await.is_ok() {
-                compiled += 1;
-            } else {
-                failed += 1;
-            }
+        if self.read_only {
+            return Err(anyhow!("Session is Read-Only: compiling invalid objects is disabled"));
         }
-        Ok(serde_json::json!({ "total": invalid.len(), "compiled": compiled, "failed": failed }))
+        let invalid = self.list_objects(schema, "INVALID OBJECTS", None).await?;
+        for object in &invalid {
+            let (kind, suffix) = match object.object_type.as_str() {
+                "PACKAGE BODY" => ("PACKAGE", " BODY"),
+                "TYPE BODY" => ("TYPE", " BODY"),
+                "PROCEDURE" | "FUNCTION" | "PACKAGE" | "TYPE" | "TRIGGER" | "VIEW"
+                | "MATERIALIZED VIEW" | "SYNONYM" | "DIMENSION" | "JAVA SOURCE" => {
+                    (object.object_type.as_str(), "")
+                }
+                _ => continue,
+            };
+            let owner = super::sql_identifier(&object.owner);
+            let name = super::sql_identifier(&object.name);
+            let ddl = format!("ALTER {kind} {owner}.{name} COMPILE{suffix}");
+            let _ = self.execute_statement(&ddl, 1).await;
+        }
+        let remaining = self.list_objects(schema, "INVALID OBJECTS", None).await?;
+        let failed = invalid.iter().filter(|object| remaining.iter().any(|other|
+            other.name == object.name && other.object_type == object.object_type)).count();
+        Ok(serde_json::json!({ "total": invalid.len(), "compiled": invalid.len() - failed, "failed": failed }))
     }
 
     async fn get_sessions(&self, filter: Option<&str>) -> Result<serde_json::Value> {
@@ -714,11 +1037,11 @@ impl OracleBackend for OracleThinBackend {
             .query_raw(
                 "SELECT s.sid, s.serial#, s.username, s.status, s.osuser, s.machine, s.terminal, \
                  s.program, s.module, s.action, s.event, s.sql_id, s.logon_time, s.last_call_et, \
-                 s.blocking_session FROM v$session s ORDER BY s.program, s.sid",
+                 s.blocking_session, s.state, s.wait_class, s.type, s.sql_trace
+                 FROM v$session s ORDER BY s.program, s.sid",
                 500,
             )
-            .await
-            .unwrap_or_default();
+            .await?;
         let f = filter.unwrap_or("").trim().to_lowercase();
         let filtered: Vec<_> = rows
             .into_iter()
@@ -733,13 +1056,20 @@ impl OracleBackend for OracleThinBackend {
                     return r.get(2).is_some_and(|v| !v.is_null() && v.as_str().is_some_and(|s| !s.is_empty()));
                 }
                 if f == "preset:wait_lock" {
-                    return r.get(14).is_some_and(|v| !v.is_null());
+                    return r.get(14).is_some_and(|v| !v.is_null())
+                        || (r.get(15).and_then(|v| v.as_str()) == Some("WAITING")
+                            && r.get(16)
+                                .and_then(|v| v.as_str())
+                                .is_some_and(|class| class != "Idle"));
                 }
                 if f == "preset:toad" {
-                    return r.get(7).and_then(|v| v.as_str()).is_some_and(|s| {
-                        let sl = s.to_lowercase();
-                        sl.contains("toad") || sl.contains("voad")
-                    });
+                    return [7, 8]
+                        .iter()
+                        .filter_map(|&index| r.get(index).and_then(|v| v.as_str()))
+                        .any(|label| {
+                            let label = label.to_lowercase();
+                            label.contains("toad") || label.contains("voad")
+                        });
                 }
                 r.iter().any(|v| v.to_string().to_lowercase().contains(&f))
             })
@@ -780,27 +1110,18 @@ impl OracleBackend for OracleThinBackend {
     }
 
     async fn get_session_detail(&self, sid: i64) -> Result<serde_json::Value> {
-        // 1. Session KV
-        let (sc, sr) = self
-            .query_raw(
-                &format!(
-                    "SELECT sid, serial#, username, schemaname, status, server, osuser, machine, terminal, \
-                     program, module, action, logon_time, last_call_et, sql_id, event, blocking_session \
-                     FROM v$session WHERE sid = {}",
-                    sid
-                ),
-                1,
-            )
-            .await
-            .unwrap_or_default();
-        let session_kv: Vec<serde_json::Value> = if let Some(row) = sr.first() {
-            sc.iter()
-                .zip(row.iter())
-                .map(|(c, v)| serde_json::json!([c.name, v]))
-                .collect()
-        } else {
-            vec![serde_json::json!(["SID", sid])]
-        };
+        let (columns, rows) = self.query_raw(&format!(
+            "SELECT sid, serial#, username, schemaname, status, server, osuser, machine, terminal, \
+             program, module, action, logon_time, last_call_et, sql_id, event, blocking_session, sql_trace \
+             FROM v$session WHERE sid = {sid}"), 1).await?;
+        let row = rows
+            .first()
+            .ok_or_else(|| anyhow!("Session SID {sid} not found"))?;
+        let session_kv: Vec<_> = columns
+            .iter()
+            .zip(row)
+            .map(|(column, value)| serde_json::json!([column.name, value]))
+            .collect();
 
         // 2. Process KV
         let (pc, pr) = self
@@ -827,7 +1148,9 @@ impl OracleBackend for OracleThinBackend {
         let stmt = self
             .query_raw(
                 &format!(
-                    "SELECT q.sql_fulltext FROM v$session s JOIN v$sql q ON s.sql_id = q.sql_id WHERE s.sid = {}",
+                    "SELECT q.sql_fulltext FROM v$session s JOIN v$sql q
+                     ON q.sql_id = NVL(s.sql_id, s.prev_sql_id)
+                     AND q.child_number = NVL(s.sql_child_number, s.prev_child_number) WHERE s.sid = {}",
                     sid
                 ),
                 1,
@@ -888,6 +1211,11 @@ impl OracleBackend for OracleThinBackend {
     }
 
     async fn session_action(&self, sid: i64, serial: i64, action: &str) -> Result<String> {
+        if self.read_only {
+            return Err(anyhow!(
+                "Session is Read-Only: session actions are disabled"
+            ));
+        }
         let sql = match action {
             "kill" => format!("ALTER SYSTEM KILL SESSION '{},{}' IMMEDIATE", sid, serial),
             "disconnect" => format!("ALTER SYSTEM DISCONNECT SESSION '{},{}' IMMEDIATE", sid, serial),
@@ -925,8 +1253,12 @@ impl OracleBackend for OracleThinBackend {
                  CASE WHEN NVL(df.total_mb, 0) > 0 THEN ROUND(((df.total_mb - NVL(fs.free_mb, 0)) / df.total_mb) * 100, 1) ELSE 0 END AS pct_used, \
                  t.block_size, t.extent_management \
                  FROM dba_tablespaces t \
-                 LEFT JOIN (SELECT tablespace_name, SUM(bytes)/1048576 AS total_mb FROM dba_data_files GROUP BY tablespace_name) df ON t.tablespace_name = df.tablespace_name \
-                 LEFT JOIN (SELECT tablespace_name, SUM(bytes)/1048576 AS free_mb FROM dba_free_space GROUP BY tablespace_name) fs ON t.tablespace_name = fs.tablespace_name \
+                 LEFT JOIN (SELECT tablespace_name, SUM(bytes)/1048576 AS total_mb FROM \
+                   (SELECT tablespace_name, bytes FROM dba_data_files UNION ALL SELECT tablespace_name, bytes FROM dba_temp_files) \
+                   GROUP BY tablespace_name) df ON t.tablespace_name = df.tablespace_name \
+                 LEFT JOIN (SELECT tablespace_name, SUM(bytes)/1048576 AS free_mb FROM \
+                   (SELECT tablespace_name, bytes FROM dba_free_space UNION ALL SELECT tablespace_name, free_space FROM dba_temp_free_space) \
+                   GROUP BY tablespace_name) fs ON t.tablespace_name = fs.tablespace_name \
                  ORDER BY pct_used DESC, t.tablespace_name",
                 200,
             )
@@ -935,7 +1267,17 @@ impl OracleBackend for OracleThinBackend {
             Ok(res) if !res.1.is_empty() => res,
             _ => self
                 .query_raw(
-                    "SELECT tablespace_name, status, contents, block_size, extent_management FROM user_tablespaces ORDER BY tablespace_name",
+                    "SELECT tablespace_name, status, contents, CAST(NULL AS NUMBER) AS total_mb,
+                            CAST(NULL AS NUMBER) AS used_mb, CAST(NULL AS NUMBER) AS free_mb,
+                            CAST(NULL AS NUMBER) AS pct_used, block_size, extent_management
+                     FROM user_tablespaces
+                     UNION ALL
+                     SELECT default_tablespace, NULL, 'PERMANENT', NULL, NULL, NULL, NULL, NULL, NULL
+                     FROM user_users WHERE default_tablespace NOT IN (SELECT tablespace_name FROM user_tablespaces)
+                     UNION ALL
+                     SELECT temporary_tablespace, NULL, 'TEMPORARY', NULL, NULL, NULL, NULL, NULL, NULL
+                     FROM user_users WHERE temporary_tablespace NOT IN (SELECT tablespace_name FROM user_tablespaces)
+                     ORDER BY 1",
                     200,
                 )
                 .await
@@ -945,7 +1287,10 @@ impl OracleBackend for OracleThinBackend {
             .query_raw(
                 "SELECT tablespace_name, file_id, file_name, ROUND(bytes/1048576, 2) AS total_mb, \
                  ROUND(maxbytes/1048576, 2) AS max_mb, autoextensible, status \
-                 FROM dba_data_files ORDER BY tablespace_name, file_id",
+                 FROM dba_data_files
+                 UNION ALL
+                 SELECT tablespace_name, file_id, file_name, ROUND(bytes/1048576, 2), ROUND(maxbytes/1048576, 2), autoextensible, status
+                 FROM dba_temp_files ORDER BY 1, 2",
                 200,
             )
             .await
@@ -968,8 +1313,11 @@ impl OracleBackend for OracleThinBackend {
             .unwrap_or_default();
         let (io_c, io_r) = self
             .query_raw(
-                "SELECT f.file#, d.name, f.phyrds, f.phywrts, f.readtim, f.writetim \
-                 FROM v$filestat f JOIN v$datafile d ON f.file# = d.file# ORDER BY f.phyrds DESC",
+                "SELECT d.tablespace_name, f.file# AS file_id, d.file_name, f.phyrds, f.phywrts, f.readtim, f.writetim
+                 FROM v$filestat f JOIN dba_data_files d ON f.file# = d.file_id
+                 UNION ALL
+                 SELECT d.tablespace_name, f.file#, d.file_name, f.phyrds, f.phywrts, f.readtim, f.writetim
+                 FROM v$tempstat f JOIN dba_temp_files d ON f.file# = d.file_id ORDER BY 4 DESC",
                 200,
             )
             .await
@@ -1109,5 +1457,40 @@ impl OracleBackend for OracleThinBackend {
     async fn close(&self) -> Result<()> {
         let _ = self.conn.lock().await.close().await;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dates_and_timestamps_have_sql_display_parts() {
+        assert_eq!(
+            format_date_parts(2026, 1, 2, 3, 4, 5),
+            "2026-01-02 03:04:05"
+        );
+        assert_eq!(
+            format_timestamp_parts(2026, 1, 2, 3, 4, 5, 1234, 5, 30),
+            "2026-01-02 03:04:05.001234 +05:30"
+        );
+        assert_eq!(
+            format_timestamp_parts(2026, 1, 2, 3, 4, 5, 0, 0, 0),
+            "2026-01-02 03:04:05"
+        );
+    }
+
+    #[test]
+    fn negative_subhour_offsets_and_zero_fractions_avoid_malformed_display() {
+        let date = format_date_parts(4, 2, 2, 0, 0, 0);
+        assert_eq!(date, "0004-02-02 00:00:00");
+        assert!(!date.contains("OracleDate"));
+        let timestamp = format_timestamp_parts(2026, 12, 2, 12, 0, 0, 0, 0, -30);
+        assert_eq!(timestamp, "2026-12-02 12:00:00 -00:30");
+        assert!(!timestamp.contains(".000000"));
+        assert_eq!(
+            oracle_value_to_json(&Value::Float(72.5)),
+            serde_json::json!(72.5)
+        );
     }
 }

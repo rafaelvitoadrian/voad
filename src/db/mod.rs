@@ -40,13 +40,13 @@ pub trait OracleBackend: Send + Sync {
         object_type: &str,
         name: &str,
     ) -> Result<ObjectDetailResponse>;
+    async fn primary_key_columns(&self, schema: &str, table: &str) -> Result<Vec<String>>;
     async fn edit_table_row(
         &self,
         schema: &str,
         table: &str,
         action: &str, // "insert" | "update" | "delete"
-        pk_col: &str,
-        pk_val: &serde_json::Value,
+        keys: &HashMap<String, serde_json::Value>,
         values: &HashMap<String, serde_json::Value>,
     ) -> Result<String>;
     async fn compile_invalid_objects(&self, schema: &str) -> Result<serde_json::Value>;
@@ -314,3 +314,76 @@ impl SessionManager {
         Ok(())
     }
 }
+
+pub(crate) fn sql_identifier(value: &str) -> String {
+    format!("\"{}\"", value.replace('"', "\"\""))
+}
+
+pub(crate) fn sql_literal(value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::Null => "NULL".into(),
+        serde_json::Value::Number(value) => value.to_string(),
+        serde_json::Value::Bool(value) => if *value { "1" } else { "0" }.into(),
+        other => {
+            let text = other
+                .as_str()
+                .map(str::to_owned)
+                .unwrap_or_else(|| other.to_string());
+            format!("'{}'", text.replace('\'', "''"))
+        }
+    }
+}
+
+pub(crate) fn table_edit_sql(
+    table: &str,
+    action: &str,
+    keys: &HashMap<String, serde_json::Value>,
+    values: &HashMap<String, serde_json::Value>,
+) -> Result<String> {
+    let mut assignments: Vec<_> = values.iter().collect();
+    assignments.sort_unstable_by_key(|(column, _)| *column);
+    let predicate = || -> Result<String> {
+        if keys.is_empty() || keys.values().any(serde_json::Value::is_null) {
+            return Err(anyhow!("A complete, non-null primary key is required"));
+        }
+        let mut parts = keys
+            .iter()
+            .map(|(column, value)| format!("{} = {}", sql_identifier(column), sql_literal(value)))
+            .collect::<Vec<_>>();
+        parts.sort_unstable();
+        Ok(parts.join(" AND "))
+    };
+    match action {
+        "insert" if !assignments.is_empty() => {
+            let columns = assignments
+                .iter()
+                .map(|(column, _)| sql_identifier(column))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let literals = assignments
+                .iter()
+                .map(|(_, value)| sql_literal(value))
+                .collect::<Vec<_>>()
+                .join(", ");
+            Ok(format!(
+                "INSERT INTO {table} ({columns}) VALUES ({literals})"
+            ))
+        }
+        "update" if !assignments.is_empty() => {
+            let set = assignments
+                .iter()
+                .map(|(column, value)| {
+                    format!("{} = {}", sql_identifier(column), sql_literal(value))
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            Ok(format!("UPDATE {table} SET {set} WHERE {}", predicate()?))
+        }
+        "delete" => Ok(format!("DELETE FROM {table} WHERE {}", predicate()?)),
+        "insert" | "update" => Err(anyhow!("Supply at least one column value")),
+        _ => Err(anyhow!("Unsupported row action: {action}")),
+    }
+}
+
+#[cfg(test)]
+mod release_tests;

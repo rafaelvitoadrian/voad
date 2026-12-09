@@ -1,0 +1,568 @@
+use super::*;
+
+impl VoadApp {
+    pub(super) fn render_schema_browser(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Schema:");
+            let mut sc = self.workspace.sb_schema.clone();
+            egui::ComboBox::from_id_salt("sb_schema_cb")
+                .selected_text(&sc)
+                .show_ui(ui, |ui| {
+                    for s in &self.workspace.schemas {
+                        ui.selectable_value(&mut sc, s.clone(), s);
+                    }
+                });
+            if sc != self.workspace.sb_schema {
+                self.workspace.sb_schema = sc;
+                self.workspace.clear_schema_selection();
+                self.workspace.sb_objects.clear();
+                self.refresh_schema_objects(ctx);
+            }
+
+            ui.label("Object Type (55):");
+            let mut ot = self.workspace.sb_object_type.clone();
+            egui::ComboBox::from_id_salt("sb_type_cb")
+                .selected_text(&ot)
+                .show_ui(ui, |ui| {
+                    for t in ALL_55_OBJECT_TYPES {
+                        ui.selectable_value(&mut ot, (*t).to_string(), *t);
+                    }
+                });
+            if ot != self.workspace.sb_object_type {
+                self.workspace.sb_object_type = ot;
+                self.workspace.clear_schema_selection();
+                self.workspace.sb_objects.clear();
+                self.refresh_schema_objects(ctx);
+            }
+
+            if ui
+                .add(
+                    egui::TextEdit::singleline(&mut self.workspace.sb_filter)
+                        .desired_width(150.0)
+                        .hint_text("Quick Filter"),
+                )
+                .changed()
+            {
+                self.refresh_schema_objects(ctx);
+            }
+            if ui
+                .checkbox(&mut self.workspace.sb_favorites_only, "Favorites")
+                .changed()
+                && !self.workspace.sb_favorites_only
+            {
+                self.workspace.sb_objects.clear();
+                self.refresh_schema_objects(ctx);
+            }
+            if toad_icons::icon_text_btn(ui, toad_icons::REFRESH, "Refresh", false).clicked() {
+                self.refresh_schema_objects(ctx);
+            }
+            if ui
+                .add_enabled(
+                    !self
+                        .active_session()
+                        .is_some_and(|session| session.read_only),
+                    egui::Button::new("Compile Invalid"),
+                )
+                .clicked()
+            {
+                if let Some(sid) = self.active_session_id.clone() {
+                    let schema = self.workspace.sb_schema.clone();
+                    let sessions = self.sessions.clone();
+                    let tx = self.tx.clone();
+                    let ctx = ctx.clone();
+                    self.workspace.busy = true;
+                    self.rt.spawn(async move {
+                        let res = match sessions.get(&sid).await {
+                            Ok(live) => live
+                                .backend
+                                .compile_invalid_objects(&schema)
+                                .await
+                                .map_err(|e| e.to_string()),
+                            Err(e) => Err(e.to_string()),
+                        };
+                        let _ = tx.send(AsyncMsg::Workspace(
+                            sid,
+                            WorkspaceMsg::CompileInvalidDone(res),
+                        ));
+                        ctx.request_repaint();
+                    });
+                }
+            }
+        });
+        ui.separator();
+
+        egui::Panel::left("sb_lhs")
+            .resizable(true)
+            .default_size(250.0)
+            .show(ui, |ui| {
+                ui.strong(format!(
+                    "{}s ({})",
+                    self.workspace.sb_object_type,
+                    self.workspace.sb_objects.len()
+                ));
+                ui.separator();
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    let mut clicked = None;
+                    if self.workspace.sb_favorites_only {
+                        let filter = self.workspace.sb_filter.to_lowercase();
+                        for favorite in &self.favorites {
+                            let owner = favorite["schema"].as_str().unwrap_or_default();
+                            let kind = favorite["object_type"].as_str().unwrap_or_default();
+                            let name = favorite["object_name"].as_str().unwrap_or_default();
+                            let label = format!("★ {owner}.{name} ({kind})");
+                            if !label.to_lowercase().contains(&filter) {
+                                continue;
+                            }
+                            if ui
+                                .selectable_label(
+                                    self.workspace.sb_selected_name.as_deref() == Some(name),
+                                    label,
+                                )
+                                .clicked()
+                            {
+                                clicked =
+                                    Some((owner.to_string(), kind.to_string(), name.to_string()));
+                            }
+                        }
+                    } else {
+                        for object in &self.workspace.sb_objects {
+                            let selected =
+                                self.workspace.sb_selected_name.as_deref() == Some(&object.name);
+                            let suffix = if object.status.eq_ignore_ascii_case("INVALID") {
+                                " [INVALID]"
+                            } else {
+                                ""
+                            };
+                            if ui
+                                .selectable_label(selected, format!("{}{suffix}", object.name))
+                                .clicked()
+                            {
+                                clicked = Some((
+                                    object.owner.clone(),
+                                    self.workspace.sb_object_type.clone(),
+                                    object.name.clone(),
+                                ));
+                            }
+                        }
+                    }
+                    if let Some((owner, kind, name)) = clicked {
+                        self.workspace.sb_schema = owner;
+                        self.workspace.sb_object_type = kind;
+                        self.load_object_detail(ctx, name);
+                    }
+                });
+            });
+
+        egui::CentralPanel::default().show(ui, |ui| {
+            if let Some(detail) = self.workspace.sb_detail.clone() {
+                let qualified = qualified_name(&detail.owner, &detail.name);
+                let readonly = self
+                    .active_session()
+                    .is_some_and(|session| session.read_only);
+                let is_table = detail.object_type == "TABLE";
+                let selectable = matches!(
+                    detail.object_type.as_str(),
+                    "TABLE" | "VIEW" | "MATERIALIZED VIEW" | "SYNONYM"
+                );
+                let script = detail
+                    .tabs
+                    .iter()
+                    .find(|tab| tab.tab_id == "script")
+                    .and_then(|tab| tab.text.as_ref())
+                    .filter(|sql| !sql.trim_start().starts_with("--"));
+                let favorite = self
+                    .favorites
+                    .iter()
+                    .find(|item| {
+                        item["schema"] == detail.owner
+                            && item["object_type"] == detail.object_type
+                            && item["object_name"] == detail.name
+                    })
+                    .and_then(|item| item["id"].as_str())
+                    .map(str::to_owned);
+                ui.horizontal_wrapped(|ui| {
+                    ui.strong(format!(
+                        "{}.{} ({})",
+                        detail.owner, detail.name, detail.object_type
+                    ));
+                    if ui
+                        .button(if favorite.is_some() {
+                            "★ Remove Favorite"
+                        } else {
+                            "★ Add Favorite"
+                        })
+                        .clicked()
+                    {
+                        let result = if let Some(id) = &favorite {
+                            self.store.delete_favorite(id)
+                        } else {
+                            self.store
+                                .add_favorite(
+                                    "Favorites",
+                                    &detail.owner,
+                                    &detail.object_type,
+                                    &detail.name,
+                                )
+                                .map(|_| ())
+                        };
+                        match result.and_then(|()| self.store.list_favorites()) {
+                            Ok(items) => self.favorites = items,
+                            Err(error) => {
+                                self.workspace.status_text = format!("Favorites error: {error}")
+                            }
+                        }
+                    }
+                    if ui
+                        .add_enabled(selectable, egui::Button::new("Select * in Editor"))
+                        .clicked()
+                    {
+                        self.workspace
+                            .open_editor("Editor", format!("SELECT * FROM {qualified};"));
+                    }
+                    if ui
+                        .add_enabled(script.is_some(), egui::Button::new("Send Script to Editor"))
+                        .clicked()
+                        && let Some(sql) = script
+                    {
+                        self.workspace.open_editor("Editor", sql.clone());
+                    }
+                    if ui.button("Describe").clicked() {
+                        self.workspace.sb_describe_tab = detail.active_tab.clone();
+                        self.workspace.sb_describe = true;
+                    }
+                    if let Some(drop) = drop_object_ddl(&detail.object_type, &qualified)
+                        && ui
+                            .add_enabled(!readonly, egui::Button::new("Drop"))
+                            .clicked()
+                    {
+                        self.workspace.sb_confirmation = Some((drop, qualified.clone()));
+                    }
+                    if ui
+                        .add_enabled(is_table && !readonly, egui::Button::new("Truncate"))
+                        .clicked()
+                    {
+                        self.workspace.sb_confirmation =
+                            Some((format!("TRUNCATE TABLE {qualified}"), qualified.clone()));
+                    }
+                });
+                ui.horizontal_wrapped(|ui| {
+                    for tab in &detail.tabs {
+                        ui.selectable_value(
+                            &mut self.workspace.sb_active_tab,
+                            tab.tab_id.clone(),
+                            &tab.label,
+                        );
+                    }
+                });
+                ui.separator();
+                if self.workspace.sb_active_tab == "data" {
+                    self.render_schema_data(ctx, ui, &detail, readonly);
+                } else if let Some(tab) = detail
+                    .tabs
+                    .iter()
+                    .find(|tab| tab.tab_id == self.workspace.sb_active_tab)
+                {
+                    egui::ScrollArea::both().show(ui, |ui| {
+                        render_object_detail(ui, tab, &mut self.workspace.grid_sorts)
+                    });
+                }
+                let scope = egui::Id::unique(("schema_window", &self.active_session_id));
+                if self.workspace.sb_describe {
+                    self.workspace.sb_describe = render_description(
+                        ctx,
+                        scope.with("describe"),
+                        &detail,
+                        &mut self.workspace.sb_describe_tab,
+                        &mut self.workspace.grid_sorts,
+                    );
+                }
+                if let Some((sql, title)) = self.workspace.sb_confirmation.clone() {
+                    let mut open = true;
+                    egui::Window::new(format!("Confirm {title}"))
+                        .id(scope.with("ddl"))
+                        .open(&mut open)
+                        .show(ctx, |ui| {
+                            ui.code(&sql);
+                            if ui.button("Confirm").clicked() {
+                                self.workspace.sb_confirmation = None;
+                                self.run_schema_change(ctx, &detail, Some(sql.clone()), None);
+                            }
+                            if ui.button("Cancel").clicked() {
+                                self.workspace.sb_confirmation = None;
+                            }
+                        });
+                    if !open {
+                        self.workspace.sb_confirmation = None;
+                    }
+                }
+                render_export_dialog(
+                    ctx,
+                    scope.with("export"),
+                    &mut self.workspace.sb_export_file,
+                    &mut self.workspace.status_text,
+                );
+            } else {
+                ui.label("Select a schema object to inspect it.");
+            }
+        });
+    }
+
+    pub(super) fn load_schema_data(&mut self, ctx: &egui::Context) {
+        let Some(sid) = self.active_session_id.clone() else {
+            return;
+        };
+        let Some(object) = self.workspace.sb_detail.as_ref() else {
+            return;
+        };
+        let owner = object.owner.clone();
+        let name = object.name.clone();
+        let table = object.object_type == "TABLE";
+        let filter = self.workspace.sb_where.trim();
+        let mut sql = format!("SELECT * FROM {}", qualified_name(&owner, &name));
+        if !filter.is_empty() {
+            sql.push_str(&format!(" WHERE ({filter})"));
+        }
+        let max_rows = self.options.fetch_limit.max(100);
+        sql.push_str(&format!(" FETCH FIRST {max_rows} ROWS ONLY"));
+        self.workspace.sb_data_request += 1;
+        self.workspace.sb_data_started = true;
+        let request = self.workspace.sb_data_request;
+        let sessions = self.sessions.clone();
+        let tx = self.tx.clone();
+        let ctx = ctx.clone();
+        self.workspace.busy = true;
+        self.rt.spawn(async move {
+            let result = async {
+                let live = sessions.get(&sid).await?;
+                let query = live.backend.execute_statement(&sql, max_rows).await?;
+                let keys = if table {
+                    live.backend.primary_key_columns(&owner, &name).await?
+                } else {
+                    vec![]
+                };
+                Ok::<_, anyhow::Error>((query, keys))
+            }
+            .await
+            .map_err(|error| error.to_string());
+            let _ = tx.send(AsyncMsg::Workspace(
+                sid,
+                WorkspaceMsg::TableDataLoaded(request, result),
+            ));
+            ctx.request_repaint();
+        });
+    }
+
+    fn render_schema_data(
+        &mut self,
+        ctx: &egui::Context,
+        ui: &mut egui::Ui,
+        object: &ObjectDetailResponse,
+        readonly: bool,
+    ) {
+        let mut refresh = false;
+        let mut edit = None;
+        ui.horizontal_wrapped(|ui| {
+            ui.label("WHERE");
+            let filter = ui.text_edit_singleline(&mut self.workspace.sb_where);
+            refresh = ui.button("Refresh").clicked()
+                || (filter.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)));
+            let has_keys = self
+                .workspace
+                .sb_table_data
+                .as_ref()
+                .is_some_and(|(_, keys)| !keys.is_empty());
+            let writable = !readonly
+                && object.object_type == "TABLE"
+                && self.workspace.sb_table_data.is_some();
+            for (label, action) in [
+                ("Insert Row", "insert"),
+                ("Update Row", "update"),
+                ("Delete Row", "delete"),
+            ] {
+                let available = writable
+                    && (action == "insert" || (has_keys && self.workspace.sb_row.is_some()));
+                if ui
+                    .add_enabled(available, egui::Button::new(label))
+                    .clicked()
+                {
+                    edit = Some(action);
+                }
+            }
+        });
+        if refresh || !self.workspace.sb_data_started {
+            self.load_schema_data(ctx);
+        }
+        if let Some((query, keys)) = self.workspace.sb_table_data.as_ref() {
+            let columns: Vec<_> = query
+                .columns
+                .iter()
+                .map(|column| column.name.clone())
+                .collect();
+            let mut target = format!("{}.{}", object.owner, object.name);
+            ui.horizontal(|ui| {
+                ui.label(format!("{} row(s)", query.rows.len()));
+                render_export_buttons(
+                    ui,
+                    &columns,
+                    &query.rows,
+                    &mut target,
+                    &mut self.workspace.sb_export_file,
+                );
+            });
+            egui::ScrollArea::both().show(ui, |ui| {
+                if let Some(row) = render_toad_grid(
+                    ui,
+                    "schema_data_rows",
+                    &columns,
+                    &query.rows,
+                    &mut self.workspace.grid_sorts,
+                    self.workspace.sb_row,
+                ) {
+                    self.workspace.sb_row = Some(row);
+                }
+            });
+            if let Some(action) = edit {
+                let row = self
+                    .workspace
+                    .sb_row
+                    .and_then(|index| query.rows.get(index));
+                let fields = query
+                    .columns
+                    .iter()
+                    .enumerate()
+                    .map(|(index, column)| {
+                        let original = if action == "insert" {
+                            None
+                        } else {
+                            row.and_then(|values| values.get(index)).cloned()
+                        };
+                        let input = original
+                            .as_ref()
+                            .filter(|value| !value.is_null())
+                            .map(json_cell_to_string)
+                            .unwrap_or_default();
+                        let null = original.as_ref().is_some_and(|value| value.is_null());
+                        let numeric = original.as_ref().is_some_and(|value| value.is_number())
+                            || ["NUMBER", "FLOAT", "INTEGER", "REAL", "DOUBLE"]
+                                .iter()
+                                .any(|kind| column.data_type.to_uppercase().contains(kind));
+                        RowField {
+                            column: column.name.clone(),
+                            original,
+                            input,
+                            selected: action == "update",
+                            null,
+                            numeric,
+                        }
+                    })
+                    .collect();
+                let keys = row
+                    .map(|values| {
+                        keys.iter()
+                            .filter_map(|key| {
+                                Some((key.clone(), column_value(&columns, values, key)?.clone()))
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                self.workspace.sb_row_edit = Some(RowEdit {
+                    action,
+                    keys,
+                    fields,
+                });
+            }
+        }
+        if let Some(mut draft) = self.workspace.sb_row_edit.take() {
+            let mut open = true;
+            let mut apply = false;
+            egui::Window::new(format!("{} row in {}", draft.action, object.name))
+                .id(egui::Id::unique(("schema_edit", &self.active_session_id)))
+                .open(&mut open)
+                .show(ctx, |ui| {
+                    if draft.action == "delete" {
+                        ui.label("Delete the selected row?");
+                    } else {
+                        egui::ScrollArea::vertical()
+                            .max_height(420.0)
+                            .show(ui, |ui| {
+                                for field in &mut draft.fields {
+                                    ui.horizontal(|ui| {
+                                        ui.checkbox(&mut field.selected, &field.column);
+                                        ui.add_enabled_ui(field.selected, |ui| {
+                                            ui.checkbox(&mut field.null, "NULL");
+                                            ui.add_enabled(
+                                                !field.null,
+                                                egui::TextEdit::singleline(&mut field.input),
+                                            );
+                                        });
+                                    });
+                                }
+                            });
+                    }
+                    apply = ui.button("Apply").clicked();
+                });
+            if apply {
+                match draft.values() {
+                    Ok(values) if !values.is_empty() || draft.action == "delete" => {
+                        self.run_schema_change(
+                            ctx,
+                            object,
+                            None,
+                            Some((draft.action, draft.keys, values)),
+                        );
+                    }
+                    Ok(_) => {
+                        self.workspace.status_text = "Supply at least one changed value.".into();
+                        self.workspace.sb_row_edit = Some(draft);
+                    }
+                    Err(error) => {
+                        self.workspace.status_text = error.to_string();
+                        self.workspace.sb_row_edit = Some(draft);
+                    }
+                }
+            } else if open {
+                self.workspace.sb_row_edit = Some(draft);
+            }
+        }
+    }
+
+    fn run_schema_change(
+        &mut self,
+        ctx: &egui::Context,
+        object: &ObjectDetailResponse,
+        ddl: Option<String>,
+        edit: Option<(&'static str, RowValues, RowValues)>,
+    ) {
+        let Some(sid) = self.active_session_id.clone() else {
+            return;
+        };
+        let owner = object.owner.clone();
+        let name = object.name.clone();
+        let request = self.workspace.sb_object_request;
+        let dropped = ddl.as_ref().is_some_and(|sql| sql.starts_with("DROP "));
+        let sessions = self.sessions.clone();
+        let tx = self.tx.clone();
+        let ctx = ctx.clone();
+        self.workspace.busy = true;
+        self.rt.spawn(async move {
+            let result = async {
+                let live = sessions.get(&sid).await?;
+                if let Some(sql) = ddl {
+                    return Ok(live.backend.execute_statement(&sql, 1).await?.message);
+                }
+                let (action, keys, values) =
+                    edit.ok_or_else(|| anyhow::anyhow!("No row action selected"))?;
+                live.backend
+                    .edit_table_row(&owner, &name, action, &keys, &values)
+                    .await
+            }
+            .await
+            .map_err(|error| error.to_string());
+            let _ = tx.send(AsyncMsg::Workspace(
+                sid,
+                WorkspaceMsg::SchemaChangeDone(request, dropped, result),
+            ));
+            ctx.request_repaint();
+        });
+    }
+}

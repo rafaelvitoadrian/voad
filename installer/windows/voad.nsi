@@ -41,9 +41,6 @@ Section "Voad" SecMain
   SectionIn RO
   SetOutPath "$INSTDIR"
   File "${SRCEXE}"
-  !ifdef WEBVIEW2DLL
-    File "${WEBVIEW2DLL}"
-  !endif
   File "${ROOT}\README.md"
   File "${ROOT}\LICENSE"
   WriteUninstaller "$INSTDIR\Uninstall.exe"

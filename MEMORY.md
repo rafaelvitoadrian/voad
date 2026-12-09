@@ -5,7 +5,7 @@
 ---
 
 ## 1. Project Identity & User Preferences
-- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, latest tag `v1.2.1`)
+- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, release `v1.3.0`)
 - **Goal**: 100% feature & visual parity with **Toad for Oracle 2020 R2 (14.0.75.662 x64)** in **100% Pure Native Rust Desktop** (`eframe` / `egui` / `glow`).
 - **User Rights**: User explicitly stated they have full rights & authorization to replicate Toad including its visual theme and icon assets.
 - **Hard Architecture Requirements**:
@@ -42,10 +42,12 @@
 - `v1.2.0`: **100% Pure Native Rust Desktop** (`eframe`/`egui`/`glow`), zero WebView, zero ports, zero external DLLs, `MAINICON` from `Toad.exe`, `oracle_thin.rs` auto-reconnect fix.
 - `v1.2.1`: Batch 1 — Toad Classic flat theme (`#F3F3F3` chrome, `#FFFFFF` grids, `#0078D7` Toad Blue selection), **29 real 16×16 Toad icons** extracted from `Toad.exe` `TFRMBITMAPS` (with 1-bit transparency mask), zero raw JSON across all menus, sortable native Toad Data Grids, Jump Search (`Ctrl+J`).
 
+- `v1.3.0` adds connection-specific MDI window state, the Session Browser controls, Editor keyboard and data-grid workflows, editable Schema Browser data, and Tablespaces DDL generation.
+
 ### Key Files
 - `Cargo.toml`: `eframe 0.38` (`glow`, `default_fonts`, `clipboard`, `x11`, `wayland`), `egui_extras 0.38`, `image 0.25`, `oracle-rs 0.1.7`, `rusqlite 0.35`, `tokio 1`, `aes-gcm 0.10`, `clap 4`.
 - `src/main.rs`: Native desktop entry (`#![windows_subsystem = "windows"]` on Windows release + `AttachConsole` for CLI `doctor`/`tnsping`/`exec`) + unit tests.
-- `src/native_ui.rs`: Complete `eframe::App` GUI (uses `egui 0.38` `fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame)` and `egui::Panel::{top,bottom,left}` + `egui::CentralPanel::default().show(ui, ...)`).
+- `src/native_ui.rs` and `src/native_ui/`: Complete `eframe::App` GUI (uses `egui 0.38` `fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame)` and `egui::Panel::{top,bottom,left}` + `egui::CentralPanel::default().show(ui, ...)`).
 - `src/toad_icons.rs`: 29 real Toad 16×16 PNG icons + `toad_logo.png` embedded via `include_bytes!`.
 - `src/db/mod.rs`: `OracleBackend` trait + `SessionManager`.
 - `src/db/oracle_thin.rs`: Pure-Rust Oracle Thin driver backend (`oracle-rs`) with auto-reconnect, `OracleDate`/`OracleTimestamp` formatting, and live `V$`/`DBA_*` queries.
@@ -77,50 +79,17 @@
 
 ---
 
-## 5. Active Task in Progress (Resume Immediately Here!)
-The user's latest request requires a **deep, non-superficial implementation + positive & negative tests** of 4 core Toad modules + Per-Connection MDI layout:
+## 5. Voad v1.3.0
 
-1. **Per-Connection MDI Window Tabs (Exact Toad Layout)**:
-   - Replace the static 12-button Window Bar with a **real per-connection MDI workspace** (`ConnectionWorkspace` struct keyed by `session_id`!).
-   - Each connection owns its own open MDI windows list (starting with `Editor 1` automatically when connected).
-   - Opening `Editor`, `Schema Browser`, `Session Browser`, `Tablespaces`, `Database Browser`, etc. adds a closeable tab `[icon] <Title> [x]` to the active connection's Window Bar (or activates it if already open, while allowing multiple `Editor` windows!).
-   - Switching connections on the Connection Bar switches the Window Bar & active view seamlessly to that connection's state (its own SQL tabs, Schema Browser schema/object/detail, Session Browser data, Tablespaces data).
+- Each `session_id` owns a `ConnectionWorkspace`. A successful login creates `Editor 1`. Window tabs carry the connection's SQL, grid and browser state. Background results use the originating session and editor or request ID.
+- Session Browser has four main tabs, eleven detail tabs, timed refresh, fetch control, presets and search. The current SQL can be formatted, copied, explained, or sent to an editor. The action bar supports Kill, Disconnect, Cancel SQL, and trace ON/OFF.
+- Editor keyboard shortcuts cover execution, explain, describe, SQL Recall, formatting, case conversion, search and replace, line navigation, autocomplete, named SQL, new editor and fullscreen. SQLite stores snippets and named SQL. Grid exports support CSV, JSON, and INSERT statements, with a native long-text viewer for CLOBs.
+- Schema Browser queries 55 categories and exposes persistent favorites, invalid-object compilation, confirmed Drop and Truncate, and WHERE-filtered data. Update and Delete identify a row by its complete primary key. Oracle edits remain part of the connection's transaction.
+- Tablespaces renders the five storage views, including temporary files and the current user's metadata fallback. Resize and Add Datafile generate SQL for an Editor tab.
+- Verification includes positive and negative unit tests, egui shortcut and workspace tests, and a live Oracle XE 21c smoke test covering the Thin driver, CLOBs, catalog categories, composite keys, trace and storage queries.
 
-2. **Session Browser (`TSessionBrowserForm`) — Full Functionality**:
-   - Backend queries in `oracle_thin.rs` are ALREADY upgraded (all 4 upper tabs + all 11 lower tabs + `trace_on`/`trace_off`).
-   - Wire ALL UI controls in `src/native_ui.rs`:
-     - **Auto Refresh** checkbox + interval seconds (using `Instant` timer + `ctx.request_repaint_after`).
-     - **Fetch Details** checkbox.
-     - **Filter Presets** dropdown/buttons (`All`, `Active Only`, `User Sessions`, `Blocking/Waiting`, `Toad/Voad`) + text search.
-     - **All 11 bottom detail tabs** (`Session`, `Process`, `IO`, `Waits`, `Current Statement`, `Open Cursors`, `Access`, `Locks`, `RBS Usage`, `Long Ops`, `Statistics`).
-     - Inside **Current Statement** tab: **Format Statement** checkbox, **Explain Plan** button, **Send to Editor** button, **Copy SQL** button.
-     - Action toolbar: `Kill Session (IMMEDIATE)`, `Disconnect`, `Cancel SQL`, `Trace ON`, `Trace OFF`, `Refresh`, `Copy CSV`.
+### Disposable Oracle test fixture
 
-3. **Editor (`TFormToadEditor`) — Full Functionality, Snippets & Shortcuts**:
-   - **All shortcuts**: `F9`/`Ctrl+Enter` (Run Statement / selected text), `F5` (Run Script), `Ctrl+E` (Explain Plan), `F8` (SQL Recall), `F4` (**Describe Object** popup showing Columns/Indexes/Constraints/Script), `Ctrl+Shift+F` (Format), `Ctrl+U`/`Ctrl+L` (UPPER/lower), `Ctrl+F` (**Find & Replace** bar with Find Next/Replace/Replace All/Case Sensitive), `Ctrl+G` (**Goto Line**), `Ctrl+Space` (**Autocomplete pick-list** from live schema objects + SQL/PLSQL keywords), `Ctrl+S` (Save Named SQL), `Ctrl+N` (New SQL Tab), `F2` (Toggle Full-Screen Editor).
-   - **Snippets Panel**: Filter, click to insert, **+ Add Snippet**, **Delete Snippet** (persisted in `UserStore`).
-   - **Data Grid**: Export/Copy as **CSV**, **JSON**, or **INSERT statements**; long-text/CLOB cell viewer popup.
-   - **Toolbar**: Add Commit, Rollback, Describe (`F4`), Find/Replace (`Ctrl+F`), Autocomplete (`Ctrl+Space`), Full-Screen (`F2`).
+The opt-in `oracle_release_smoke` test uses a development PDB. Give the test owner `CREATE SESSION`, `CREATE TABLE`, `CREATE PROCEDURE`, `SELECT_CATALOG_ROLE`, `AUDIT_VIEWER`, `ALTER SYSTEM`, and execute permission on `SYS.DBMS_MONITOR`. Create `VOAD_RELEASE_TEST(ID NUMBER, SEQ NUMBER, NAME VARCHAR2(100), DETAILS CLOB, PRIMARY KEY(ID, SEQ))` in the owner's schema. Insert a row with `ID=1`, `SEQ=1`, and a 2,000-character CLOB. A second user with only `CREATE SESSION` exercises the limited-access path.
 
-4. **Schema Browser (`TfrmObjects`) — Full Functionality**:
-   - All 55 object types, live schemas, Quick Filter, **Favorites** (`★ Add/Remove Favorite` persisted in `UserStore`), Compile Invalid.
-   - Object actions: `Select * in Editor`, `Send Script to Editor`, `Describe`, `Drop Object` (with confirmation), `Truncate Table` (with confirmation).
-   - Interactive **`Data` tab**: WHERE filter, Refresh, **Insert / Update / Delete row** modal wired to `OracleBackend::edit_table_row`, Copy CSV/JSON/INSERTs.
-
-5. **Tablespaces (`TfrmTableSpaces`) — Full Functionality**:
-   - Backend queries in `oracle_thin.rs` are ALREADY upgraded (all 5 tabs: `Space`, `Files`, `Objects`, `Free Space`, `IO Stats` + `USER_TABLESPACES` fallback).
-   - Wire UI actions: Refresh, Filter, Copy CSV, **Resize Datafile / Add Datafile DDL generator** -> sends DDL to Editor.
-
-6. **Positive & Negative Unit Tests**:
-   - Add thorough positive & negative tests in `src/main.rs` (or `tests/`) covering:
-     - `format_oracle_date` & `format_oracle_timestamp` (valid, midnight, timezone +/-, edge values)
-     - Editor: SELECT/DML/script/Explain/Code Analysis/Formatter/Navigator/Snippets CRUD/SQL Recall (positive & negative: read-only block, syntax error, empty SQL)
-     - Schema Browser: 55 object types, list/filter/detail/KV tabs/edit_table_row/compile_invalid (positive & negative: nonexistent object/schema, read-only edit blocked)
-     - Session Browser: all 4 tabs, presets, detail, actions (`kill`/`disconnect`/`cancel_sql`/`trace_on`/`trace_off`, negative unsupported action)
-     - Tablespaces: all 5 tabs + valid `PCT_USED`
-     - Per-Connection MDI workspace tab management (open/close/switch connection preserves independent tabs).
-
-7. **Release (`v1.3.0`)**:
-   - Bump `Cargo.toml`, `assets/windows/voad.rc`, `assets/windows/voad.manifest`, `AGENTS.md` to `1.3.0`.
-   - Run `cargo test`, `cargo clippy --all-targets`, `cargo check --target x86_64-pc-windows-gnu`.
-   - Commit, tag `v1.3.0`, push `main` + `v1.3.0` (GitHub Actions builds, signs, ClamAV-scans, and publishes Release `v1.3.0`).
+Set `VOAD_TEST_ORACLE_HOST`, `VOAD_TEST_ORACLE_PORT`, `VOAD_TEST_ORACLE_SERVICE`, `VOAD_TEST_ORACLE_USER`, `VOAD_TEST_ORACLE_PASSWORD`, `VOAD_TEST_LIMITED_USER`, and `VOAD_TEST_LIMITED_PASSWORD` for the disposable PDB, then run `cargo test oracle_release_smoke -- --ignored`.

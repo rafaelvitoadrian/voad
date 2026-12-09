@@ -2,7 +2,7 @@ use crate::models::{CodeAnalysisReport, CodeAnalysisViolation, NavigatorNode};
 use regex::Regex;
 use std::collections::HashSet;
 
-const ORACLE_KEYWORDS: &[&str] = &[
+pub(crate) const ORACLE_KEYWORDS: &[&str] = &[
     "SELECT", "FROM", "WHERE", "AND", "OR", "NOT", "IN", "EXISTS", "BETWEEN", "LIKE", "IS", "NULL",
     "ORDER", "BY", "GROUP", "HAVING", "JOIN", "INNER", "LEFT", "RIGHT", "FULL", "OUTER", "CROSS",
     "ON", "USING", "UNION", "ALL", "INTERSECT", "MINUS", "INSERT", "INTO", "VALUES", "UPDATE",
@@ -43,183 +43,150 @@ pub fn strip_leading_comments(sql: &str) -> &str {
 /// Splits an Oracle SQL/PLSQL script into executable statements, respecting PL/SQL blocks (`BEGIN..END; /`),
 /// single-quoted strings, `--` comments, and `/* */` comments.
 pub fn split_statements(script: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut current = String::new();
-    let mut in_single_quote = false;
-    let mut in_block_comment = false;
-    let mut in_plsql_block = false;
-    let mut plsql_depth: i32 = 0;
-
-    let lines: Vec<&str> = script.lines().collect();
-    for raw_line in lines {
-        let trimmed = raw_line.trim();
-        // Standalone `/` terminates a PL/SQL block or current statement in SQL*Plus / Toad
-        if !in_single_quote && !in_block_comment && trimmed == "/" {
-            let stmt = current.trim().to_string();
-            if !stmt.is_empty() {
-                out.push(stmt);
-            }
-            current.clear();
-            in_plsql_block = false;
-            plsql_depth = 0;
-            continue;
-        }
-
-        // Detect PL/SQL header at start of statement
-        if current.trim().is_empty() {
-            let upper = trimmed.to_uppercase();
-            if upper.starts_with("DECLARE")
-                || upper.starts_with("BEGIN")
-                || upper.starts_with("CREATE OR REPLACE PROCEDURE")
-                || upper.starts_with("CREATE OR REPLACE FUNCTION")
-                || upper.starts_with("CREATE OR REPLACE PACKAGE")
-                || upper.starts_with("CREATE OR REPLACE TRIGGER")
-                || upper.starts_with("CREATE OR REPLACE TYPE")
-                || upper.starts_with("CREATE PROCEDURE")
-                || upper.starts_with("CREATE FUNCTION")
-                || upper.starts_with("CREATE PACKAGE")
-                || upper.starts_with("CREATE TRIGGER")
-            {
-                in_plsql_block = true;
-            }
-        }
-
-        let chars: Vec<char> = raw_line.chars().collect();
-        let mut i = 0;
-        let mut line_code = String::new();
-        while i < chars.len() {
-            let c = chars[i];
-            let next = chars.get(i + 1).copied();
-            if in_block_comment {
-                current.push(c);
-                if c == '*' && next == Some('/') {
-                    current.push('/');
-                    i += 2;
-                    in_block_comment = false;
-                    continue;
-                }
-                i += 1;
-                continue;
-            }
-            if !in_single_quote && c == '-' && next == Some('-') {
-                current.push_str(&raw_line[i..]);
-                break;
-            }
-            if !in_single_quote && c == '/' && next == Some('*') {
-                current.push_str("/*");
-                in_block_comment = true;
-                i += 2;
-                continue;
-            }
-            if c == '\'' {
-                in_single_quote = !in_single_quote;
-                current.push(c);
-                i += 1;
-                continue;
-            }
-            if !in_single_quote && c == ';' && !in_plsql_block {
-                let stmt = current.trim().to_string();
-                if !stmt.is_empty() {
-                    out.push(stmt);
-                }
-                current.clear();
-                line_code.clear();
-                i += 1;
-                continue;
-            }
-            current.push(c);
-            if !in_single_quote {
-                line_code.push(c);
-            }
-            i += 1;
-        }
-        current.push('\n');
-
-        if in_plsql_block && !line_code.is_empty() {
-            let upper = line_code.to_uppercase();
-            for word in upper.split(|ch: char| !ch.is_alphanumeric() && ch != '_') {
-                match word {
-                    "BEGIN" | "CASE" | "LOOP" => plsql_depth += 1,
-                    "END" => {
-                        plsql_depth -= 1;
-                    }
-                    _ => {}
-                }
-            }
-            if plsql_depth <= 0 && upper.trim_end().ends_with(';') && upper.contains("END") {
-                // Keep until `/` or end of buffer if user didn't put `/`
-            }
-        }
-    }
-
-    let rem = current.trim().to_string();
-    if !rem.is_empty() {
-        out.push(rem);
-    }
-    out
+    statement_ranges(script)
+        .into_iter()
+        .map(|range| script[range].to_owned())
+        .collect()
 }
+
+pub(crate) fn statement_ranges(script: &str) -> Vec<std::ops::Range<usize>> {
+    let mut ranges = Vec::new();
+    let mut start = 0;
+    for token in SQL_TOKEN.find_iter(script) {
+        let end = token.start();
+        let standalone_slash = token.as_str() == "/"
+            && script[..end]
+                .rsplit('\n')
+                .next()
+                .is_some_and(|part| part.trim().is_empty())
+            && script[token.end()..]
+                .split('\n')
+                .next()
+                .is_some_and(|part| part.trim().is_empty());
+        let sql_separator = token.as_str() == ";" && !is_plsql_unit(&script[start..end]);
+        if standalone_slash || sql_separator {
+            push_statement_range(script, start, end, &mut ranges);
+            start = token.end();
+        }
+    }
+    push_statement_range(script, start, script.len(), &mut ranges);
+    ranges
+}
+
+fn push_statement_range(
+    script: &str,
+    start: usize,
+    end: usize,
+    ranges: &mut Vec<std::ops::Range<usize>>,
+) {
+    let text = &script[start..end];
+    if strip_leading_comments(text).is_empty() {
+        return;
+    }
+    ranges.push((start + text.len() - text.trim_start().len())..(start + text.trim_end().len()));
+}
+
+pub(crate) fn is_plsql_unit(sql: &str) -> bool {
+    let mut words = strip_leading_comments(sql)
+        .split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_')
+        .filter(|word| !word.is_empty())
+        .map(str::to_ascii_uppercase);
+    match words.next().as_deref() {
+        Some("BEGIN" | "DECLARE") => true,
+        Some("CREATE") => {
+            let mut kind = words.next();
+            if kind.as_deref() == Some("OR") && words.next().as_deref() == Some("REPLACE") {
+                kind = words.next();
+            }
+            if matches!(kind.as_deref(), Some("EDITIONABLE" | "NONEDITIONABLE")) {
+                kind = words.next();
+            }
+            matches!(
+                kind.as_deref(),
+                Some("FUNCTION" | "PROCEDURE" | "PACKAGE" | "TRIGGER" | "TYPE")
+            )
+        }
+        _ => false,
+    }
+}
+
+static SQL_TOKEN: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+    Regex::new(concat!(
+        r#"(?i:q)'(?:\[[^\]]*\]|\{[^}]*\}|\([^)]*\)|<[^>]*>)'|"#,
+        r#"(?:[nN])?'(?:''|[^'])*'|"(?:""|[^"])*"|--[^\r\n]*|/\*[\s\S]*?\*/|"#,
+        r#"[:][A-Za-z_][A-Za-z0-9_$#]*|[A-Za-z_][A-Za-z0-9_$#]*|[^\s]"#,
+    ))
+    .unwrap()
+});
 
 /// Formats Oracle SQL/PLSQL with configurable keyword casing and structured indentation (mirrors Toad Formatter).
 pub fn format_sql(sql: &str, uppercase_keywords: bool, case_only: bool) -> String {
-    let kw_set: HashSet<&str> = ORACLE_KEYWORDS.iter().copied().collect();
-
-    // Tokenize while preserving strings and comments
-    let re = Regex::new(r"('(?:''|[^'])*'|--[^\n]*|/\*[\s\S]*?\*/|\b[A-Za-z_][A-Za-z0-9_$#]*\b|[^\s])").unwrap();
-    if case_only {
-        return re
-            .replace_all(sql, |caps: &regex::Captures| {
-                let tok = &caps[0];
-                if tok.starts_with('\'') || tok.starts_with("--") || tok.starts_with("/*") {
-                    tok.to_string()
-                } else {
-                    let up = tok.to_uppercase();
-                    if kw_set.contains(up.as_str()) {
-                        if uppercase_keywords {
-                            up
-                        } else {
-                            tok.to_lowercase()
-                        }
-                    } else {
-                        tok.to_string()
-                    }
-                }
-            })
-            .to_string();
-    }
-
-    // Full structural formatter
-    let clause_breaks = [
-        "SELECT", "FROM", "WHERE", "GROUP BY", "ORDER BY", "HAVING", "INNER JOIN", "LEFT JOIN",
-        "RIGHT JOIN", "FULL OUTER JOIN", "LEFT OUTER JOIN", "CROSS JOIN", "JOIN", "UNION ALL",
-        "UNION", "INTERSECT", "MINUS", "SET", "VALUES", "CONNECT BY", "START WITH", "FETCH",
-    ];
-    let cased = format_sql(sql, uppercase_keywords, true);
-    let collapsed = Regex::new(r"[ \t]+").unwrap().replace_all(&cased, " ").to_string();
-    let mut formatted = collapsed;
-    for clause in clause_breaks {
-        let pat = format!(r"(?i)\s+\b{}\b", regex::escape(clause));
-        if let Ok(rc) = Regex::new(&pat) {
-            let rep = if uppercase_keywords {
-                format!("\n{}", clause)
-            } else {
-                format!("\n{}", clause.to_lowercase())
-            };
-            formatted = rc.replace_all(&formatted, rep.as_str()).to_string();
+    let keywords: HashSet<&str> = ORACLE_KEYWORDS.iter().copied().collect();
+    let tokens: Vec<_> = SQL_TOKEN.find_iter(sql).collect();
+    let mut result = String::with_capacity(sql.len());
+    let mut end = 0;
+    let mut depth = 0usize;
+    for (index, token) in tokens.iter().enumerate() {
+        let text = token.as_str();
+        let up = text.to_ascii_uppercase();
+        let previous = index
+            .checked_sub(1)
+            .and_then(|index| tokens.get(index))
+            .map(|token| token.as_str().to_ascii_uppercase());
+        let next = tokens
+            .get(index + 1)
+            .map(|token| token.as_str().to_ascii_uppercase());
+        let gap = &sql[end..token.start()];
+        let clause = match up.as_str() {
+            "SELECT" | "FROM" | "WHERE" | "HAVING" | "UNION" | "INTERSECT" | "MINUS" | "VALUES"
+            | "FETCH" => true,
+            "GROUP" | "ORDER" | "CONNECT" => next.as_deref() == Some("BY"),
+            "START" => next.as_deref() == Some("WITH"),
+            "INNER" | "LEFT" | "RIGHT" | "FULL" | "CROSS" => {
+                matches!(next.as_deref(), Some("JOIN" | "OUTER"))
+            }
+            "JOIN" => !matches!(
+                previous.as_deref(),
+                Some("INNER" | "LEFT" | "RIGHT" | "FULL" | "OUTER" | "CROSS")
+            ),
+            _ => false,
+        };
+        if !case_only
+            && clause
+            && !gap.is_empty()
+            && !gap.contains('\n')
+            && previous.as_deref() != Some(".")
+        {
+            result.push('\n');
+            result.push_str(&"    ".repeat(depth));
+        } else {
+            result.push_str(gap);
         }
-    }
-    // Indent AND/OR inside WHERE
-    let re_and = Regex::new(r"(?i)\s+\b(AND|OR)\b").unwrap();
-    formatted = re_and
-        .replace_all(&formatted, |c: &regex::Captures| {
-            let w = if uppercase_keywords {
-                c[1].to_uppercase()
+        if keywords.contains(up.as_str())
+            && previous.as_deref() != Some(".")
+            && next.as_deref() != Some(".")
+        {
+            if uppercase_keywords {
+                result.push_str(&up);
             } else {
-                c[1].to_lowercase()
-            };
-            format!("\n   {}", w)
-        })
-        .to_string();
-    formatted.trim().to_string()
+                result.push_str(&text.to_ascii_lowercase());
+            }
+        } else {
+            result.push_str(text);
+        }
+        match text {
+            "(" => depth += 1,
+            ")" => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        end = token.end();
+    }
+    result.push_str(&sql[end..]);
+    if case_only {
+        result
+    } else {
+        result.trim().to_string()
+    }
 }
 
 /// Converts text case (`upper`, `lower`, `initcap`).
@@ -574,5 +541,29 @@ pub fn analyze_code(sql: &str) -> CodeAnalysisReport {
         halstead_volume,
         maintainability_index: mi,
         rating: rating.into(),
+    }
+}
+
+#[cfg(test)]
+mod formatter_tests {
+    use super::*;
+
+    #[test]
+    fn formatter_preserves_literal_values_and_comments() {
+        let sql = "select 'a  from  b', q'[where and]', \"Some Where\", :where from dual -- select a  from b\nwhere 1=1";
+        let result = format_sql(sql, true, false);
+        assert!(result.starts_with("SELECT "));
+        for unchanged in [
+            "'a  from  b'",
+            "q'[where and]'",
+            "\"Some Where\"",
+            ":where",
+            "-- select a  from b",
+        ] {
+            assert!(result.contains(unchanged), "{unchanged}");
+        }
+        assert!(result.contains("\nFROM DUAL"));
+        assert!(result.contains("\nWHERE 1=1"));
+        assert_eq!(format_sql("", true, false), "");
     }
 }

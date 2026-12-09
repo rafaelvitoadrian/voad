@@ -1,3 +1,9 @@
+mod editor;
+mod editor_tools;
+mod schema_browser;
+mod session_browser;
+mod tablespaces;
+
 use crate::db::SessionManager;
 use crate::models::{
     ActiveSessionInfo, CodeAnalysisReport, ConnectAs, ConnectMethod, ConnectRequest,
@@ -13,6 +19,7 @@ use anyhow::Result;
 use eframe::egui;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
 pub const ALL_55_OBJECT_TYPES: &[&str] = &[
@@ -94,6 +101,30 @@ enum ActiveView {
     Options,
 }
 
+impl ActiveView {
+    fn window_label(self) -> ((&'static str, &'static [u8]), &'static str) {
+        match self {
+            Self::Editor => (toad_icons::EDITOR, "Editor"),
+            Self::SchemaBrowser => (toad_icons::SCHEMA_BROWSER, "Schema Browser"),
+            Self::SessionBrowser => (toad_icons::SESSION_BROWSER, "Session Browser"),
+            Self::DatabaseBrowser => (toad_icons::DB_BROWSER, "Database Browser"),
+            Self::Tablespaces => (toad_icons::TABLESPACES, "Tablespaces"),
+            Self::HealthCheck => (toad_icons::HEALTH_CHECK, "DB Health Check"),
+            Self::ObjectSearch => (toad_icons::OBJECT_SEARCH, "Object Search"),
+            Self::QueryBuilder => (toad_icons::QUERY_BUILDER, "Visual Query Builder"),
+            Self::ErDiagram => (toad_icons::ER_DIAGRAM, "ER Diagram"),
+            Self::CreateObject => (toad_icons::CREATE_OBJ, "Create Object"),
+            Self::Compare => (toad_icons::COMPARE, "Compare Schemas & Data"),
+            Self::ImportExport => (toad_icons::IMPORT_GEN, "Import / Export"),
+            Self::Diagnose => (toad_icons::DIAGNOSE, "Diagnose"),
+            Self::TeamCoding => (toad_icons::TEAM_CODING, "Team Coding"),
+            Self::UnitTesting => (toad_icons::UTPLSQL, "utPLSQL Unit Testing"),
+            Self::Automation => (toad_icons::AUTOMATION, "Automation Designer"),
+            Self::Options => (toad_icons::OPTIONS, "Options"),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum EditorBottomTab {
     DataGrid,
@@ -112,6 +143,8 @@ enum EditorLeftTab {
 }
 
 struct EditorTab {
+    id: usize,
+    tools: EditorControls,
     title: String,
     sql: String,
     bottom_tab: EditorBottomTab,
@@ -123,8 +156,10 @@ struct EditorTab {
 }
 
 impl EditorTab {
-    fn new(title: String, sql: String) -> Self {
+    fn new(id: usize, title: String, sql: String) -> Self {
         Self {
+            id,
+            tools: EditorControls::default(),
             title,
             sql,
             bottom_tab: EditorBottomTab::DataGrid,
@@ -139,19 +174,154 @@ impl EditorTab {
     }
 }
 
+#[derive(Default)]
+struct EditorControls {
+    find_open: bool,
+    find: String,
+    replace: String,
+    match_case: bool,
+    goto: Option<String>,
+    save_name: Option<String>,
+    fullscreen: bool,
+    completion: Option<(std::ops::Range<usize>, Vec<String>)>,
+    describe: Option<ObjectDetailResponse>,
+    describe_tab: String,
+    long_value: Option<String>,
+    export_file: Option<(String, String)>,
+    insert_target: String,
+}
+
+struct RowEdit {
+    action: &'static str,
+    keys: HashMap<String, serde_json::Value>,
+    fields: Vec<RowField>,
+}
+
+struct RowField {
+    column: String,
+    original: Option<serde_json::Value>,
+    input: String,
+    selected: bool,
+    null: bool,
+    numeric: bool,
+}
+
+impl RowEdit {
+    fn values(&self) -> Result<HashMap<String, serde_json::Value>> {
+        let mut values = HashMap::new();
+        for field in self.fields.iter().filter(|field| field.selected) {
+            let value = if field.null {
+                serde_json::Value::Null
+            } else if let Some(original) = &field.original
+                && field.input == json_cell_to_string(original)
+            {
+                original.clone()
+            } else if field.numeric {
+                let value: serde_json::Number = field
+                    .input
+                    .trim()
+                    .parse()
+                    .map_err(|_| anyhow::anyhow!("{} requires a number", field.column))?;
+                serde_json::Value::Number(value)
+            } else {
+                serde_json::json!(field.input)
+            };
+            if self.action == "insert" || field.original.as_ref() != Some(&value) {
+                values.insert(field.column.clone(), value);
+            }
+        }
+        Ok(values)
+    }
+}
+
+const SESSION_TOP_TABS: &[(&str, &str)] = &[
+    ("sessions", "Sessions"),
+    ("locks", "Locks"),
+    ("rbs_usage", "RBS Usage"),
+    ("waits", "Waits"),
+];
+
+const SESSION_DETAIL_TABS: &[(&str, &str)] = &[
+    ("session_kv", "Session"),
+    ("process_kv", "Process"),
+    ("io", "IO"),
+    ("waits", "Waits"),
+    ("current_statement", "Current Statement"),
+    ("open_cursors", "Open Cursors"),
+    ("access", "Access"),
+    ("locks", "Locks"),
+    ("rbs_usage", "RBS Usage"),
+    ("long_ops", "Long Ops"),
+    ("statistics", "Statistics"),
+];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SessionPreset {
+    All,
+    Active,
+    User,
+    Blocking,
+    Toad,
+}
+
+impl SessionPreset {
+    const ALL: [Self; 5] = [
+        Self::All,
+        Self::Active,
+        Self::User,
+        Self::Blocking,
+        Self::Toad,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::All => "All",
+            Self::Active => "Active Only",
+            Self::User => "User Sessions",
+            Self::Blocking => "Blocking/Waiting",
+            Self::Toad => "Toad/Voad",
+        }
+    }
+
+    fn filter(self) -> Option<&'static str> {
+        match self {
+            Self::All => None,
+            Self::Active => Some("preset:active"),
+            Self::User => Some("preset:user"),
+            Self::Blocking => Some("preset:wait_lock"),
+            Self::Toad => Some("preset:toad"),
+        }
+    }
+}
+
 enum AsyncMsg {
     Connected(Result<ActiveSessionInfo, String>),
     Disconnected(String),
-    SchemasLoaded(String, Vec<String>),
+    TnsPingDone(String),
+    Workspace(String, WorkspaceMsg),
+}
+
+enum WorkspaceMsg {
+    SchemasLoaded(Vec<String>),
     StatementDone(usize, Result<QueryResult, String>),
     ScriptDone(usize, Result<ScriptExecutionResult, String>),
     ExplainDone(usize, Result<ExplainPlanResult, String>),
     TxMessage(String),
-    ObjectsLoaded(Result<Vec<SchemaObjectSummary>, String>),
-    ObjectDetailLoaded(Result<ObjectDetailResponse, String>),
+    EditorCompletion(
+        usize,
+        String,
+        std::ops::Range<usize>,
+        Result<Vec<String>, String>,
+    ),
+    EditorDescribe(usize, Result<ObjectDetailResponse, String>),
+    ObjectsLoaded(usize, Result<Vec<SchemaObjectSummary>, String>),
+    ObjectDetailLoaded(usize, Result<ObjectDetailResponse, String>),
+    TableDataLoaded(usize, Result<(QueryResult, Vec<String>), String>),
+    SchemaChangeDone(usize, bool, Result<String, String>),
     CompileInvalidDone(Result<serde_json::Value, String>),
-    SessionsLoaded(Result<serde_json::Value, String>),
-    SessionDetailLoaded(Result<serde_json::Value, String>),
+    SessionsLoaded(usize, Result<serde_json::Value, String>),
+    SessionDetailLoaded(usize, Result<serde_json::Value, String>),
+    SessionPlanDone(usize, Result<ExplainPlanResult, String>),
     SessionActionDone(Result<String, String>),
     DbBrowserLoaded(Result<serde_json::Value, String>),
     TablespacesLoaded(Result<serde_json::Value, String>),
@@ -160,49 +330,25 @@ enum AsyncMsg {
     CompareSchemasDone(Result<SchemaCompareResult, String>),
     CompareDataDone(Result<DataCompareResult, String>),
     ExportDdlDone(Result<String, String>),
-    TnsPingDone(String),
 }
 
-pub struct VoadApp {
-    rt: tokio::runtime::Handle,
-    store: Arc<UserStore>,
-    sessions: Arc<SessionManager>,
-    tx: mpsc::UnboundedSender<AsyncMsg>,
-    rx: mpsc::UnboundedReceiver<AsyncMsg>,
-
-    // Theme & UI chrome
-    dark_mode: bool,
-    active_view: ActiveView,
-    jump_query: String,
+struct ConnectionWorkspace {
+    windows: Vec<WindowId>,
+    active_window: Option<WindowId>,
+    next_editor_id: usize,
+    editor_schema: String,
     status_text: String,
     busy: bool,
     grid_sorts: HashMap<String, (usize, bool)>,
-
-    // Sessions & Connections
-    saved_connections: Vec<SavedConnection>,
-    active_sessions: Vec<ActiveSessionInfo>,
-    active_session_id: Option<String>,
     schemas: Vec<String>,
-
-    // Login dialog (TfrmLogin)
-    show_login_modal: bool,
-    login_filter: String,
-    login_req: ConnectRequest,
-    login_status: String,
-    show_tns_editor: bool,
-    tns_kind: String,
-    tns_content: String,
-
-    // Editor (TFormToadEditor)
     editor_tabs: Vec<EditorTab>,
     active_editor_idx: usize,
     editor_left_tab: EditorLeftTab,
+    snippet_filter: String,
+    snippet_draft: Option<crate::models::CodeSnippet>,
+    snippet_selected: Option<String>,
     show_recall_modal: bool,
-    recall_items: Vec<SqlRecallEntry>,
     recall_filter: String,
-    snippets: Vec<crate::models::CodeSnippet>,
-
-    // Schema Browser (TfrmObjects)
     sb_schema: String,
     sb_object_type: String,
     sb_filter: String,
@@ -210,9 +356,31 @@ pub struct VoadApp {
     sb_selected_name: Option<String>,
     sb_detail: Option<ObjectDetailResponse>,
     sb_active_tab: String,
-
-    // Session Browser (TSessionBrowserForm)
+    sb_list_request: usize,
+    sb_object_request: usize,
+    sb_data_request: usize,
+    sb_data_started: bool,
+    sb_where: String,
+    sb_table_data: Option<(QueryResult, Vec<String>)>,
+    sb_row: Option<usize>,
+    sb_favorites_only: bool,
+    sb_describe: bool,
+    sb_describe_tab: String,
+    sb_confirmation: Option<(String, String)>,
+    sb_row_edit: Option<RowEdit>,
+    sb_export_file: Option<(String, String)>,
     sess_filter: String,
+    sess_preset: SessionPreset,
+    sess_auto_refresh: bool,
+    sess_interval: u64,
+    sess_refresh_due: Option<Instant>,
+    sess_fetch_details: bool,
+    sess_format: bool,
+    sess_list_request: usize,
+    sess_list_pending: bool,
+    sess_detail_request: usize,
+    sess_plan: Option<ExplainPlanResult>,
+    sess_confirm: Option<(i64, i64, &'static str)>,
     sess_top_tab: String,
     sess_detail_tab: String,
     sess_data: Option<serde_json::Value>,
@@ -220,33 +388,28 @@ pub struct VoadApp {
     sess_selected_serial: Option<i64>,
     sess_detail: Option<serde_json::Value>,
     sess_last_refresh: String,
-
-    // Database Browser / Tablespaces / Health Check / Object Search
     db_browser_data: Option<serde_json::Value>,
     db_browser_tab: String,
     db_browser_filter: String,
     tablespaces_data: Option<serde_json::Value>,
     tablespaces_tab: String,
     tablespaces_filter: String,
+    tablespaces_selection: Option<String>,
+    tablespaces_file: String,
+    tablespaces_size_mb: u64,
     health_check_run: Option<HealthCheckRun>,
     search_term: String,
     search_results: Vec<serde_json::Value>,
-
-    // Query Builder & ER Diagram
     qb_table: String,
     qb_columns: String,
     qb_where: String,
     qb_order_by: String,
     qb_sql: String,
-
-    // Create Object DDL Wizard
     co_type: String,
     co_schema: String,
     co_name: String,
     co_body: String,
     co_ddl: String,
-
-    // Compare Schemas & Data
     cmp_src_schema: String,
     cmp_tgt_schema: String,
     cmp_src_table: String,
@@ -254,15 +417,11 @@ pub struct VoadApp {
     cmp_schema_res: Option<SchemaCompareResult>,
     cmp_data_res: Option<DataCompareResult>,
     cmp_show_sync: bool,
-
-    // Export DDL / Import CSV / Data Gen
     export_ddl_text: String,
     import_table: String,
     import_csv: String,
     import_generated_sql: String,
     datagen_rows: usize,
-
-    // Diagnose / Team Coding / utPLSQL / Automation / Options
     diag_tab: usize,
     tc_object: String,
     tc_comment: String,
@@ -271,8 +430,236 @@ pub struct VoadApp {
     ut_results: Vec<(String, bool, String)>,
     auto_steps: Vec<(String, String)>,
     auto_log: Vec<String>,
+}
+
+pub struct VoadApp {
+    rt: tokio::runtime::Handle,
+    store: Arc<UserStore>,
+    sessions: Arc<SessionManager>,
+    tx: mpsc::UnboundedSender<AsyncMsg>,
+    rx: mpsc::UnboundedReceiver<AsyncMsg>,
+    dark_mode: bool,
+    jump_query: String,
+    saved_connections: Vec<SavedConnection>,
+    active_sessions: Vec<ActiveSessionInfo>,
+    active_session_id: Option<String>,
+    show_login_modal: bool,
+    login_filter: String,
+    login_req: ConnectRequest,
+    login_status: String,
+    show_tns_editor: bool,
+    tns_kind: String,
+    tns_content: String,
+    recall_items: Vec<SqlRecallEntry>,
+    snippets: Vec<crate::models::CodeSnippet>,
+    favorites: Vec<serde_json::Value>,
     options: ToadOptions,
     show_about: bool,
+    workspace: ConnectionWorkspace,
+    inactive_workspaces: HashMap<String, ConnectionWorkspace>,
+    connecting: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WindowId {
+    Editor(usize),
+    Tool(ActiveView),
+}
+
+impl ConnectionWorkspace {
+    fn new(schema: &str) -> Self {
+        let mut workspace = Self {
+            windows: Vec::new(),
+            active_window: None,
+            next_editor_id: 1,
+            editor_schema: schema.into(),
+            status_text: format!(
+                "Ready — Pure Native Rust Desktop (Zero-Port, No WebView) | Mode: {}",
+                crate::paths::runtime_mode_label()
+            ),
+            busy: false,
+            grid_sorts: HashMap::new(),
+            schemas: vec![schema.into()],
+            editor_tabs: Vec::new(),
+            active_editor_idx: 0,
+            editor_left_tab: EditorLeftTab::Navigator,
+            snippet_filter: String::new(),
+            snippet_draft: None,
+            snippet_selected: None,
+            show_recall_modal: false,
+            recall_filter: String::new(),
+            sb_schema: schema.into(),
+            sb_object_type: "TABLE".into(),
+            sb_filter: String::new(),
+            sb_objects: Vec::new(),
+            sb_selected_name: None,
+            sb_detail: None,
+            sb_active_tab: "columns".into(),
+            sb_list_request: 0,
+            sb_object_request: 0,
+            sb_data_request: 0,
+            sb_data_started: false,
+            sb_where: String::new(),
+            sb_table_data: None,
+            sb_row: None,
+            sb_favorites_only: false,
+            sb_describe: false,
+            sb_describe_tab: "columns".into(),
+            sb_confirmation: None,
+            sb_row_edit: None,
+            sb_export_file: None,
+            sess_filter: String::new(),
+            sess_preset: SessionPreset::All,
+            sess_auto_refresh: false,
+            sess_interval: 10,
+            sess_refresh_due: None,
+            sess_fetch_details: true,
+            sess_format: false,
+            sess_list_request: 0,
+            sess_list_pending: false,
+            sess_detail_request: 0,
+            sess_plan: None,
+            sess_confirm: None,
+            sess_top_tab: "sessions".into(),
+            sess_detail_tab: "session_kv".into(),
+            sess_data: None,
+            sess_selected_sid: None,
+            sess_selected_serial: None,
+            sess_detail: None,
+            sess_last_refresh: String::new(),
+            db_browser_data: None,
+            db_browser_tab: String::new(),
+            db_browser_filter: String::new(),
+            tablespaces_data: None,
+            tablespaces_tab: "space".into(),
+            tablespaces_filter: String::new(),
+            tablespaces_selection: None,
+            tablespaces_file: String::new(),
+            tablespaces_size_mb: 100,
+            health_check_run: None,
+            search_term: String::new(),
+            search_results: Vec::new(),
+            qb_table: "EMPLOYEES".into(),
+            qb_columns: "EMPLOYEE_ID, FIRST_NAME, LAST_NAME, SALARY".into(),
+            qb_where: "SALARY > 5000".into(),
+            qb_order_by: "SALARY DESC".into(),
+            qb_sql: String::new(),
+            co_type: "TABLE".into(),
+            co_schema: schema.into(),
+            co_name: "NEW_TABLE".into(),
+            co_body: "ID NUMBER PRIMARY KEY,\n  NAME VARCHAR2(100) NOT NULL,\n  CREATED_AT DATE DEFAULT SYSDATE".into(),
+            co_ddl: String::new(),
+            cmp_src_schema: schema.into(),
+            cmp_tgt_schema: "SCOTT".into(),
+            cmp_src_table: "EMPLOYEES".into(),
+            cmp_tgt_table: "EMPLOYEES".into(),
+            cmp_schema_res: None,
+            cmp_data_res: None,
+            cmp_show_sync: false,
+            export_ddl_text: String::new(),
+            import_table: "EMPLOYEES".into(),
+            import_csv: "ID,NAME\n1,Alice\n2,Bob".into(),
+            import_generated_sql: String::new(),
+            datagen_rows: 10,
+            diag_tab: 0,
+            tc_object: "HR.EMPLOYEES".into(),
+            tc_comment: "Initial revision".into(),
+            tc_log: vec!["Team Coding ready (local SQLite ledger).".into()],
+            ut_suite_sql: "SELECT 1 FROM DUAL".into(),
+            ut_results: Vec::new(),
+            auto_steps: vec![
+                ("Health Check".into(), "Run DB Health Check".into()),
+                ("Export Schema DDL".into(), "Generate DDL for current schema".into()),
+            ],
+            auto_log: Vec::new(),
+        };
+        workspace.open_editor("Editor", "SELECT * FROM DUAL;".into());
+        workspace
+    }
+
+    fn clear_schema_selection(&mut self) {
+        self.sb_object_request += 1;
+        self.sb_data_request += 1;
+        self.sb_data_started = false;
+        self.sb_selected_name = None;
+        self.sb_detail = None;
+        self.sb_table_data = None;
+        self.sb_row = None;
+        self.sb_describe = false;
+        self.sb_where.clear();
+        self.sb_row_edit = None;
+        self.sb_confirmation = None;
+        self.sb_export_file = None;
+    }
+
+    fn view(&self) -> Option<ActiveView> {
+        match self.active_window? {
+            WindowId::Editor(_) => Some(ActiveView::Editor),
+            WindowId::Tool(view) => Some(view),
+        }
+    }
+
+    fn open_editor(&mut self, title: &str, sql: String) {
+        let id = self.next_editor_id;
+        self.next_editor_id += 1;
+        self.editor_tabs
+            .push(EditorTab::new(id, format!("{title} {id}"), sql));
+        self.windows.push(WindowId::Editor(id));
+        self.activate(WindowId::Editor(id));
+    }
+
+    fn open_tool(&mut self, view: ActiveView) -> bool {
+        let window = WindowId::Tool(view);
+        let opened = !self.windows.contains(&window);
+        if opened {
+            self.windows.push(window);
+        }
+        self.activate(window);
+        opened
+    }
+
+    fn activate(&mut self, window: WindowId) {
+        if !self.windows.contains(&window) {
+            return;
+        }
+        if let WindowId::Editor(id) = window {
+            self.active_editor_idx = self
+                .editor_tabs
+                .iter()
+                .position(|tab| tab.id == id)
+                .unwrap();
+        }
+        self.active_window = Some(window);
+    }
+
+    fn close(&mut self, window: WindowId) {
+        let Some(position) = self
+            .windows
+            .iter()
+            .position(|candidate| *candidate == window)
+        else {
+            return;
+        };
+        self.windows.remove(position);
+        let previous_editor = self
+            .editor_tabs
+            .get(self.active_editor_idx)
+            .map(|tab| tab.id);
+        if let WindowId::Editor(id) = window {
+            self.editor_tabs.retain(|tab| tab.id != id);
+            self.active_editor_idx = self
+                .editor_tabs
+                .iter()
+                .position(|tab| Some(tab.id) == previous_editor)
+                .unwrap_or_default();
+        }
+        if self.active_window == Some(window) {
+            self.active_window = None;
+            if let Some(&next) = self.windows.get(position).or_else(|| self.windows.last()) {
+                self.activate(next);
+            }
+        }
+    }
 }
 
 impl VoadApp {
@@ -282,8 +669,17 @@ impl VoadApp {
         store: Arc<UserStore>,
         sessions: Arc<SessionManager>,
     ) -> Self {
-        egui_extras::install_image_loaders(&cc.egui_ctx);
-        apply_toad_theme(&cc.egui_ctx, false);
+        Self::with_context(&cc.egui_ctx, rt, store, sessions)
+    }
+
+    fn with_context(
+        ctx: &egui::Context,
+        rt: tokio::runtime::Handle,
+        store: Arc<UserStore>,
+        sessions: Arc<SessionManager>,
+    ) -> Self {
+        egui_extras::install_image_loaders(ctx);
+        apply_toad_theme(ctx, false);
 
         let (tx, rx) = mpsc::unbounded_channel();
         let saved_connections = store.list_connections().unwrap_or_default();
@@ -318,23 +714,15 @@ impl VoadApp {
 
         let mut app = Self {
             rt,
-            store,
+            store: store.clone(),
             sessions,
             tx,
             rx,
             dark_mode: false,
-            active_view: ActiveView::Editor,
             jump_query: String::new(),
-            status_text: format!(
-                "Ready — Pure Native Rust Desktop (Zero-Port, No WebView) | Mode: {}",
-                crate::paths::runtime_mode_label()
-            ),
-            busy: false,
-            grid_sorts: HashMap::new(),
             saved_connections,
             active_sessions: Vec::new(),
             active_session_id: None,
-            schemas: vec!["HR".into()],
             show_login_modal: true,
             login_filter: String::new(),
             login_req: default_req,
@@ -342,72 +730,14 @@ impl VoadApp {
             show_tns_editor: false,
             tns_kind: "tnsnames".into(),
             tns_content: String::new(),
-            editor_tabs: vec![EditorTab::new("SQL 1".into(), "SELECT * FROM DUAL;".into())],
-            active_editor_idx: 0,
-            editor_left_tab: EditorLeftTab::Navigator,
-            show_recall_modal: false,
             recall_items,
-            recall_filter: String::new(),
             snippets,
-            sb_schema: "HR".into(),
-            sb_object_type: "TABLE".into(),
-            sb_filter: String::new(),
-            sb_objects: Vec::new(),
-            sb_selected_name: None,
-            sb_detail: None,
-            sb_active_tab: "columns".into(),
-            sess_filter: String::new(),
-            sess_top_tab: "sessions".into(),
-            sess_detail_tab: "current_statement".into(),
-            sess_data: None,
-            sess_selected_sid: None,
-            sess_selected_serial: None,
-            sess_detail: None,
-            sess_last_refresh: String::new(),
-            db_browser_data: None,
-            db_browser_tab: String::new(),
-            db_browser_filter: String::new(),
-            tablespaces_data: None,
-            tablespaces_tab: "space".into(),
-            tablespaces_filter: String::new(),
-            health_check_run: None,
-            search_term: String::new(),
-            search_results: Vec::new(),
-            qb_table: "EMPLOYEES".into(),
-            qb_columns: "EMPLOYEE_ID, FIRST_NAME, LAST_NAME, SALARY".into(),
-            qb_where: "SALARY > 5000".into(),
-            qb_order_by: "SALARY DESC".into(),
-            qb_sql: String::new(),
-            co_type: "TABLE".into(),
-            co_schema: "HR".into(),
-            co_name: "NEW_TABLE".into(),
-            co_body: "ID NUMBER PRIMARY KEY,\n  NAME VARCHAR2(100) NOT NULL,\n  CREATED_AT DATE DEFAULT SYSDATE".into(),
-            co_ddl: String::new(),
-            cmp_src_schema: "HR".into(),
-            cmp_tgt_schema: "SCOTT".into(),
-            cmp_src_table: "EMPLOYEES".into(),
-            cmp_tgt_table: "EMPLOYEES".into(),
-            cmp_schema_res: None,
-            cmp_data_res: None,
-            cmp_show_sync: false,
-            export_ddl_text: String::new(),
-            import_table: "EMPLOYEES".into(),
-            import_csv: "ID,NAME\n1,Alice\n2,Bob".into(),
-            import_generated_sql: String::new(),
-            datagen_rows: 10,
-            diag_tab: 0,
-            tc_object: "HR.EMPLOYEES".into(),
-            tc_comment: "Initial revision".into(),
-            tc_log: vec!["Team Coding ready (local SQLite ledger).".into()],
-            ut_suite_sql: "SELECT 1 FROM DUAL".into(),
-            ut_results: Vec::new(),
-            auto_steps: vec![
-                ("Health Check".into(), "Run DB Health Check".into()),
-                ("Export Schema DDL".into(), "Generate DDL for current schema".into()),
-            ],
-            auto_log: Vec::new(),
+            favorites: store.list_favorites().unwrap_or_default(),
             options,
             show_about: false,
+            workspace: ConnectionWorkspace::new("HR"),
+            inactive_workspaces: HashMap::new(),
+            connecting: false,
         };
         app.regenerate_create_ddl();
         app
@@ -418,8 +748,28 @@ impl VoadApp {
         self.active_sessions.iter().find(|s| &s.session_id == sid)
     }
 
+    fn select_connection(&mut self, sid: Option<String>, schema: &str) {
+        if self.active_session_id == sid {
+            return;
+        }
+        let workspace = sid
+            .as_ref()
+            .and_then(|id| self.inactive_workspaces.remove(id))
+            .unwrap_or_else(|| ConnectionWorkspace::new(schema));
+        let old = std::mem::replace(&mut self.workspace, workspace);
+        if let Some(previous) = std::mem::replace(&mut self.active_session_id, sid) {
+            self.inactive_workspaces.insert(previous, old);
+        }
+    }
+
     fn switch_view(&mut self, ctx: &egui::Context, view: ActiveView) {
-        self.active_view = view;
+        if view == ActiveView::Editor {
+            self.workspace.open_editor("Editor", String::new());
+            return;
+        }
+        if !self.workspace.open_tool(view) {
+            return;
+        }
         match view {
             ActiveView::SchemaBrowser => self.refresh_schema_objects(ctx),
             ActiveView::SessionBrowser => self.load_sessions(ctx),
@@ -431,23 +781,18 @@ impl VoadApp {
 
     fn poll_async(&mut self, ctx: &egui::Context) {
         while let Ok(msg) = self.rx.try_recv() {
-            self.busy = false;
             match msg {
                 AsyncMsg::Connected(Ok(info)) => {
+                    self.connecting = false;
                     let sid = info.session_id.clone();
                     let schema = info.current_schema.clone();
                     self.active_sessions.retain(|s| s.session_id != sid);
                     self.active_sessions.push(info.clone());
-                    self.active_session_id = Some(sid.clone());
-                    self.sb_schema = schema.clone();
-                    self.co_schema = schema.clone();
-                    self.cmp_src_schema = schema.clone();
-                    if !self.schemas.contains(&schema) {
-                        self.schemas.insert(0, schema.clone());
-                    }
+                    self.select_connection(Some(sid.clone()), &schema);
+                    self.regenerate_create_ddl();
                     self.show_login_modal = false;
                     self.login_status = format!("Connected: {}@{}", info.user, info.database);
-                    self.status_text = format!(
+                    self.workspace.status_text = format!(
                         "{}@{} | {} | Schema: {}",
                         info.user, info.database, info.server_version, info.current_schema
                     );
@@ -455,224 +800,384 @@ impl VoadApp {
                     self.load_schemas(ctx, sid);
                 }
                 AsyncMsg::Connected(Err(e)) => {
+                    self.connecting = false;
                     self.login_status = format!("Connection failed: {e}");
-                    self.status_text = format!("Connection failed: {e}");
+                    self.workspace.status_text = format!("Connection failed: {e}");
                 }
                 AsyncMsg::Disconnected(sid) => {
                     self.active_sessions.retain(|s| s.session_id != sid);
                     if self.active_session_id.as_deref() == Some(sid.as_str()) {
-                        self.active_session_id =
-                            self.active_sessions.first().map(|s| s.session_id.clone());
+                        let next = self.active_sessions.first().map(|s| s.session_id.clone());
+                        self.select_connection(next, "HR");
                     }
-                    self.status_text = "Session disconnected.".into();
-                }
-                AsyncMsg::SchemasLoaded(_sid, list) => {
-                    if !list.is_empty() {
-                        self.schemas = list;
-                        if let Some(sess) = self.active_session() {
-                            let cur = sess.current_schema.clone();
-                            if !self.schemas.iter().any(|x| x.eq_ignore_ascii_case(&cur)) {
-                                self.schemas.insert(0, cur);
-                            }
-                        }
+                    self.inactive_workspaces.remove(&sid);
+                    if self.active_session_id.is_none() {
+                        self.workspace.status_text = "Session disconnected.".into();
                     }
                 }
-                AsyncMsg::StatementDone(idx, res) => {
-                    if let Some(tab) = self.editor_tabs.get_mut(idx) {
-                        let ts = chrono::Local::now().format("%H:%M:%S");
-                        match res {
-                            Ok(qr) => {
-                                tab.messages.push(format!("[{ts}] {}", qr.message));
-                                self.status_text = qr.message.clone();
-                                tab.bottom_tab = if !qr.columns.is_empty() {
-                                    EditorBottomTab::DataGrid
-                                } else {
-                                    EditorBottomTab::Messages
-                                };
-                                tab.last_query = Some(qr);
-                                self.recall_items =
-                                    self.store.list_sql_recall(false, None).unwrap_or_default();
-                            }
-                            Err(e) => {
-                                tab.messages.push(format!("[{ts}] ERROR: {e}"));
-                                tab.bottom_tab = EditorBottomTab::Messages;
-                                self.status_text = format!("SQL Error: {e}");
-                            }
-                        }
-                    }
-                }
-                AsyncMsg::ScriptDone(idx, res) => {
-                    if let Some(tab) = self.editor_tabs.get_mut(idx) {
-                        let ts = chrono::Local::now().format("%H:%M:%S");
-                        match res {
-                            Ok(sr) => {
-                                tab.messages.push(format!(
-                                    "[{ts}] Script finished: {} statements, {} errors ({} ms)",
-                                    sr.statements.len(),
-                                    sr.error_count,
-                                    sr.total_elapsed_ms
-                                ));
-                                tab.last_script = Some(sr);
-                                tab.bottom_tab = EditorBottomTab::ScriptOutput;
-                            }
-                            Err(e) => {
-                                tab.messages.push(format!("[{ts}] Script ERROR: {e}"));
-                                tab.bottom_tab = EditorBottomTab::Messages;
-                            }
-                        }
-                    }
-                }
-                AsyncMsg::ExplainDone(idx, res) => {
-                    if let Some(tab) = self.editor_tabs.get_mut(idx) {
-                        let ts = chrono::Local::now().format("%H:%M:%S");
-                        match res {
-                            Ok(ep) => {
-                                tab.messages.push(format!(
-                                    "[{ts}] Explain Plan generated ({} steps, {} ms)",
-                                    ep.nodes.len(),
-                                    ep.elapsed_ms
-                                ));
-                                tab.last_plan = Some(ep);
-                                tab.bottom_tab = EditorBottomTab::ExplainPlan;
-                            }
-                            Err(e) => {
-                                tab.messages.push(format!("[{ts}] Explain Plan ERROR: {e}"));
-                                tab.bottom_tab = EditorBottomTab::Messages;
-                            }
-                        }
-                    }
-                }
-                AsyncMsg::TxMessage(m) => {
-                    self.status_text = m.clone();
-                    if let Some(tab) = self.editor_tabs.get_mut(self.active_editor_idx) {
-                        let ts = chrono::Local::now().format("%H:%M:%S");
-                        tab.messages.push(format!("[{ts}] {m}"));
-                    }
-                }
-                AsyncMsg::ObjectsLoaded(Ok(objs)) => {
-                    self.status_text = format!("Loaded {} {} object(s).", objs.len(), self.sb_object_type);
-                    self.sb_objects = objs;
-                }
-                AsyncMsg::ObjectsLoaded(Err(e)) => {
-                    self.status_text = format!("Schema Browser error: {e}");
-                }
-                AsyncMsg::ObjectDetailLoaded(Ok(det)) => {
-                    self.sb_active_tab = det.active_tab.clone();
-                    self.sb_detail = Some(det);
-                }
-                AsyncMsg::ObjectDetailLoaded(Err(e)) => {
-                    self.status_text = format!("Object detail error: {e}");
-                }
-                AsyncMsg::CompileInvalidDone(Ok(v)) => {
-                    self.status_text = format!("Compile invalid completed: {v}");
-                }
-                AsyncMsg::CompileInvalidDone(Err(e)) => {
-                    self.status_text = format!("Compile invalid failed: {e}");
-                }
-                AsyncMsg::SessionsLoaded(Ok(v)) => {
-                    self.sess_last_refresh = chrono::Local::now().format("%d/%m/%Y %H:%M:%S").to_string();
-                    self.sess_data = Some(v);
-                    self.status_text = "Session Browser refreshed.".into();
-                }
-                AsyncMsg::SessionsLoaded(Err(e)) => {
-                    self.status_text = format!("Session Browser error: {e}");
-                }
-                AsyncMsg::SessionDetailLoaded(Ok(v)) => {
-                    self.sess_detail = Some(v);
-                }
-                AsyncMsg::SessionDetailLoaded(Err(e)) => {
-                    self.status_text = format!("Session detail error: {e}");
-                }
-                AsyncMsg::SessionActionDone(Ok(m)) => {
-                    self.status_text = m;
-                    self.load_sessions(ctx);
-                }
-                AsyncMsg::SessionActionDone(Err(e)) => {
-                    self.status_text = format!("Session action error: {e}");
-                }
-                AsyncMsg::DbBrowserLoaded(Ok(v)) => {
-                    if self.db_browser_tab.is_empty() {
-                        if let Some(obj) = v.as_object() {
-                            if let Some(first_k) = obj.keys().find(|k| k.as_str() != "active_tab") {
-                                self.db_browser_tab = first_k.clone();
-                            }
-                        }
-                    }
-                    self.db_browser_data = Some(v);
-                    self.status_text = "Database Browser loaded.".into();
-                }
-                AsyncMsg::DbBrowserLoaded(Err(e)) => {
-                    self.status_text = format!("Database Browser error: {e}");
-                }
-                AsyncMsg::TablespacesLoaded(Ok(v)) => {
-                    if let Some(obj) = v.as_object() {
-                        if !obj.contains_key(&self.tablespaces_tab) {
-                            if let Some(first_k) = obj.keys().find(|k| k.as_str() != "active_tab") {
-                                self.tablespaces_tab = first_k.clone();
-                            }
-                        }
-                    }
-                    self.tablespaces_data = Some(v);
-                    self.status_text = "Tablespaces loaded.".into();
-                }
-                AsyncMsg::TablespacesLoaded(Err(e)) => {
-                    self.status_text = format!("Tablespaces error: {e}");
-                }
-                AsyncMsg::HealthCheckDone(Ok(run)) => {
-                    self.status_text = format!(
-                        "Health Check complete: {} passed, {} warnings, {} critical.",
-                        run.summary_ok, run.summary_warn, run.summary_crit
-                    );
-                    self.health_check_run = Some(run);
-                }
-                AsyncMsg::HealthCheckDone(Err(e)) => {
-                    self.status_text = format!("Health Check error: {e}");
-                }
-                AsyncMsg::ObjectSearchDone(Ok(rows)) => {
-                    self.status_text = format!("Object Search found {} match(es).", rows.len());
-                    self.search_results = rows;
-                }
-                AsyncMsg::ObjectSearchDone(Err(e)) => {
-                    self.status_text = format!("Object Search error: {e}");
-                }
-                AsyncMsg::CompareSchemasDone(Ok(res)) => {
-                    self.status_text = format!("Compare Schemas found {} diff(s).", res.items.len());
-                    self.cmp_schema_res = Some(res);
-                }
-                AsyncMsg::CompareSchemasDone(Err(e)) => {
-                    self.status_text = format!("Compare Schemas error: {e}");
-                }
-                AsyncMsg::CompareDataDone(Ok(res)) => {
-                    self.status_text = format!(
-                        "Compare Data: {} matching, {} source-only, {} target-only, {} different.",
-                        res.matches_count,
-                        res.source_only.len(),
-                        res.target_only.len(),
-                        res.differences.len()
-                    );
-                    self.cmp_data_res = Some(res);
-                }
-                AsyncMsg::CompareDataDone(Err(e)) => {
-                    self.status_text = format!("Compare Data error: {e}");
-                }
-                AsyncMsg::ExportDdlDone(Ok(ddl)) => {
-                    self.export_ddl_text = ddl;
-                    self.status_text = "Export DDL generated.".into();
-                }
-                AsyncMsg::ExportDdlDone(Err(e)) => {
-                    self.status_text = format!("Export DDL error: {e}");
-                }
+                AsyncMsg::Workspace(sid, msg) => self.receive_workspace_msg(ctx, &sid, msg),
                 AsyncMsg::TnsPingDone(m) => {
                     self.login_status = m.clone();
-                    self.status_text = m;
+                    self.workspace.status_text = m;
                 }
             }
             ctx.request_repaint();
         }
     }
 
+    fn receive_workspace_msg(&mut self, ctx: &egui::Context, sid: &str, msg: WorkspaceMsg) {
+        let active = self.active_session_id.as_deref() == Some(sid);
+        let mut refresh_sessions = false;
+        let mut refresh_detail = false;
+        let mut refresh_schema = None;
+        let workspace = if active {
+            &mut self.workspace
+        } else if let Some(workspace) = self.inactive_workspaces.get_mut(sid) {
+            workspace
+        } else {
+            return;
+        };
+        if !matches!(&msg, WorkspaceMsg::SchemasLoaded(_)) {
+            workspace.busy = false;
+        }
+        match msg {
+            WorkspaceMsg::SchemasLoaded(list) => {
+                if !list.is_empty() {
+                    workspace.schemas = list;
+                    if !workspace
+                        .schemas
+                        .iter()
+                        .any(|x| x.eq_ignore_ascii_case(&workspace.editor_schema))
+                    {
+                        workspace.schemas.insert(0, workspace.editor_schema.clone());
+                    }
+                }
+            }
+            WorkspaceMsg::StatementDone(idx, res) => {
+                if let Some(tab) = workspace.editor_tabs.iter_mut().find(|tab| tab.id == idx) {
+                    let ts = chrono::Local::now().format("%H:%M:%S");
+                    match res {
+                        Ok(qr) => {
+                            tab.messages.push(format!("[{ts}] {}", qr.message));
+                            workspace.status_text = qr.message.clone();
+                            tab.bottom_tab = if !qr.columns.is_empty() {
+                                EditorBottomTab::DataGrid
+                            } else {
+                                EditorBottomTab::Messages
+                            };
+                            tab.last_query = Some(qr);
+                            self.recall_items =
+                                self.store.list_sql_recall(false, None).unwrap_or_default();
+                        }
+                        Err(e) => {
+                            tab.messages.push(format!("[{ts}] ERROR: {e}"));
+                            tab.bottom_tab = EditorBottomTab::Messages;
+                            workspace.status_text = format!("SQL Error: {e}");
+                        }
+                    }
+                }
+            }
+            WorkspaceMsg::ScriptDone(idx, res) => {
+                if let Some(tab) = workspace.editor_tabs.iter_mut().find(|tab| tab.id == idx) {
+                    let ts = chrono::Local::now().format("%H:%M:%S");
+                    match res {
+                        Ok(sr) => {
+                            tab.messages.push(format!(
+                                "[{ts}] Script finished: {} statements, {} errors ({} ms)",
+                                sr.statements.len(),
+                                sr.error_count,
+                                sr.total_elapsed_ms
+                            ));
+                            tab.last_script = Some(sr);
+                            tab.bottom_tab = EditorBottomTab::ScriptOutput;
+                        }
+                        Err(e) => {
+                            tab.messages.push(format!("[{ts}] Script ERROR: {e}"));
+                            tab.bottom_tab = EditorBottomTab::Messages;
+                        }
+                    }
+                }
+            }
+            WorkspaceMsg::ExplainDone(idx, res) => {
+                if let Some(tab) = workspace.editor_tabs.iter_mut().find(|tab| tab.id == idx) {
+                    let ts = chrono::Local::now().format("%H:%M:%S");
+                    match res {
+                        Ok(ep) => {
+                            tab.messages.push(format!(
+                                "[{ts}] Explain Plan generated ({} steps, {} ms)",
+                                ep.nodes.len(),
+                                ep.elapsed_ms
+                            ));
+                            tab.last_plan = Some(ep);
+                            tab.bottom_tab = EditorBottomTab::ExplainPlan;
+                        }
+                        Err(e) => {
+                            tab.messages.push(format!("[{ts}] Explain Plan ERROR: {e}"));
+                            tab.bottom_tab = EditorBottomTab::Messages;
+                        }
+                    }
+                }
+            }
+            WorkspaceMsg::EditorCompletion(id, revision, range, result) => {
+                if let Some(tab) = workspace
+                    .editor_tabs
+                    .iter_mut()
+                    .find(|tab| tab.id == id && tab.sql == revision)
+                {
+                    match result {
+                        Ok(items) => tab.tools.completion = Some((range, items)),
+                        Err(error) => {
+                            workspace.status_text = format!("Autocomplete error: {error}")
+                        }
+                    }
+                }
+            }
+            WorkspaceMsg::EditorDescribe(id, result) => {
+                if let Some(tab) = workspace.editor_tabs.iter_mut().find(|tab| tab.id == id) {
+                    match result {
+                        Ok(detail) => {
+                            tab.tools.describe_tab = detail.active_tab.clone();
+                            tab.tools.describe = Some(detail);
+                        }
+                        Err(error) => workspace.status_text = format!("Describe error: {error}"),
+                    }
+                }
+            }
+            WorkspaceMsg::TxMessage(m) => {
+                workspace.status_text = m.clone();
+                if let Some(tab) = workspace.editor_tabs.get_mut(workspace.active_editor_idx) {
+                    let ts = chrono::Local::now().format("%H:%M:%S");
+                    tab.messages.push(format!("[{ts}] {m}"));
+                }
+            }
+            WorkspaceMsg::ObjectsLoaded(request, result) => {
+                if request == workspace.sb_list_request {
+                    match result {
+                        Ok(objects) => workspace.sb_objects = objects,
+                        Err(error) => {
+                            workspace.status_text = format!("Schema Browser error: {error}")
+                        }
+                    }
+                }
+            }
+            WorkspaceMsg::ObjectDetailLoaded(request, result) => {
+                if request == workspace.sb_object_request {
+                    match result {
+                        Ok(detail) => {
+                            workspace.sb_active_tab = detail.active_tab.clone();
+                            workspace.sb_detail = Some(detail);
+                        }
+                        Err(error) => {
+                            workspace.status_text = format!("Object detail error: {error}")
+                        }
+                    }
+                }
+            }
+            WorkspaceMsg::TableDataLoaded(request, result) => {
+                if request == workspace.sb_data_request {
+                    match result {
+                        Ok(data) => {
+                            workspace.sb_row = None;
+                            workspace.sb_table_data = Some(data);
+                        }
+                        Err(error) => {
+                            workspace.status_text = format!("Data refresh error: {error}")
+                        }
+                    }
+                }
+            }
+            WorkspaceMsg::SchemaChangeDone(request, dropped, result) => match result {
+                Ok(message) => {
+                    workspace.status_text = message;
+                    if request == workspace.sb_object_request {
+                        if dropped {
+                            workspace.clear_schema_selection();
+                        } else {
+                            workspace.sb_table_data = None;
+                            workspace.sb_data_started = false;
+                        }
+                        refresh_schema = Some(dropped);
+                    }
+                }
+                Err(error) => workspace.status_text = format!("Schema action failed: {error}"),
+            },
+            WorkspaceMsg::CompileInvalidDone(Ok(result)) => {
+                let total = result
+                    .get("total")
+                    .and_then(|value| value.as_u64())
+                    .unwrap_or(0);
+                let compiled = result
+                    .get("compiled")
+                    .and_then(|value| value.as_u64())
+                    .unwrap_or(0);
+                workspace.status_text = format!("Compiled {compiled} of {total} invalid objects.");
+            }
+            WorkspaceMsg::CompileInvalidDone(Err(error)) => {
+                workspace.status_text = format!("Compile invalid failed: {error}");
+            }
+            WorkspaceMsg::SessionsLoaded(request, res) => {
+                if request == workspace.sess_list_request {
+                    workspace.sess_list_pending = false;
+                    match res {
+                        Ok(data) => {
+                            let selected = workspace
+                                .sess_selected_sid
+                                .zip(workspace.sess_selected_serial);
+                            let present = data
+                                .get("sessions")
+                                .and_then(extract_tabular)
+                                .is_some_and(|(columns, rows)| {
+                                    rows.iter()
+                                        .any(|row| session_key(&columns, row) == selected)
+                                });
+                            if selected.is_some() && !present {
+                                workspace.sess_selected_sid = None;
+                                workspace.sess_selected_serial = None;
+                                workspace.sess_detail = None;
+                                workspace.sess_plan = None;
+                                workspace.sess_detail_request += 1;
+                            }
+                            workspace.sess_last_refresh =
+                                chrono::Local::now().format("%d/%m/%Y %H:%M:%S").to_string();
+                            workspace.sess_data = Some(data);
+                            workspace.status_text = "Session Browser refreshed.".into();
+                            refresh_detail = workspace.sess_fetch_details
+                                && workspace.sess_selected_sid.is_some();
+                        }
+                        Err(error) => {
+                            workspace.status_text = format!("Session Browser error: {error}")
+                        }
+                    }
+                }
+            }
+            WorkspaceMsg::SessionDetailLoaded(request, res) => {
+                if request == workspace.sess_detail_request && workspace.sess_fetch_details {
+                    match res {
+                        Ok(data) => workspace.sess_detail = Some(data),
+                        Err(error) => {
+                            workspace.sess_detail = None;
+                            workspace.status_text = format!("Session detail error: {error}");
+                        }
+                    }
+                }
+            }
+            WorkspaceMsg::SessionPlanDone(request, res) => {
+                if request == workspace.sess_detail_request && workspace.sess_fetch_details {
+                    match res {
+                        Ok(plan) => workspace.sess_plan = Some(plan),
+                        Err(error) => {
+                            workspace.status_text = format!("Explain Plan error: {error}")
+                        }
+                    }
+                }
+            }
+            WorkspaceMsg::SessionActionDone(Ok(m)) => {
+                workspace.status_text = m;
+                workspace.sess_data = None;
+                refresh_sessions = true;
+            }
+            WorkspaceMsg::SessionActionDone(Err(e)) => {
+                workspace.status_text = format!("Session action error: {e}");
+            }
+            WorkspaceMsg::DbBrowserLoaded(Ok(v)) => {
+                if workspace.db_browser_tab.is_empty() {
+                    if let Some(obj) = v.as_object() {
+                        if let Some(first_k) = obj.keys().find(|k| k.as_str() != "active_tab") {
+                            workspace.db_browser_tab = first_k.clone();
+                        }
+                    }
+                }
+                workspace.db_browser_data = Some(v);
+                workspace.status_text = "Database Browser loaded.".into();
+            }
+            WorkspaceMsg::DbBrowserLoaded(Err(e)) => {
+                workspace.status_text = format!("Database Browser error: {e}");
+            }
+            WorkspaceMsg::TablespacesLoaded(Ok(v)) => {
+                if let Some(obj) = v.as_object() {
+                    if !obj.contains_key(&workspace.tablespaces_tab) {
+                        if let Some(first_k) = obj.keys().find(|k| k.as_str() != "active_tab") {
+                            workspace.tablespaces_tab = first_k.clone();
+                        }
+                    }
+                }
+                workspace.tablespaces_data = Some(v);
+                workspace.status_text = "Tablespaces loaded.".into();
+            }
+            WorkspaceMsg::TablespacesLoaded(Err(e)) => {
+                workspace.status_text = format!("Tablespaces error: {e}");
+            }
+            WorkspaceMsg::HealthCheckDone(Ok(run)) => {
+                workspace.status_text = format!(
+                    "Health Check complete: {} passed, {} warnings, {} critical.",
+                    run.summary_ok, run.summary_warn, run.summary_crit
+                );
+                workspace.health_check_run = Some(run);
+            }
+            WorkspaceMsg::HealthCheckDone(Err(e)) => {
+                workspace.status_text = format!("Health Check error: {e}");
+            }
+            WorkspaceMsg::ObjectSearchDone(Ok(rows)) => {
+                workspace.status_text = format!("Object Search found {} match(es).", rows.len());
+                workspace.search_results = rows;
+            }
+            WorkspaceMsg::ObjectSearchDone(Err(e)) => {
+                workspace.status_text = format!("Object Search error: {e}");
+            }
+            WorkspaceMsg::CompareSchemasDone(Ok(res)) => {
+                workspace.status_text =
+                    format!("Compare Schemas found {} diff(s).", res.items.len());
+                workspace.cmp_schema_res = Some(res);
+            }
+            WorkspaceMsg::CompareSchemasDone(Err(e)) => {
+                workspace.status_text = format!("Compare Schemas error: {e}");
+            }
+            WorkspaceMsg::CompareDataDone(Ok(res)) => {
+                workspace.status_text = format!(
+                    "Compare Data: {} matching, {} source-only, {} target-only, {} different.",
+                    res.matches_count,
+                    res.source_only.len(),
+                    res.target_only.len(),
+                    res.differences.len()
+                );
+                workspace.cmp_data_res = Some(res);
+            }
+            WorkspaceMsg::CompareDataDone(Err(e)) => {
+                workspace.status_text = format!("Compare Data error: {e}");
+            }
+            WorkspaceMsg::ExportDdlDone(Ok(ddl)) => {
+                workspace.export_ddl_text = ddl;
+                workspace.status_text = "Export DDL generated.".into();
+            }
+            WorkspaceMsg::ExportDdlDone(Err(e)) => {
+                workspace.status_text = format!("Export DDL error: {e}");
+            }
+        }
+        if let Some(dropped) = refresh_schema
+            && active
+        {
+            if dropped {
+                self.refresh_schema_objects(ctx);
+            } else {
+                self.load_schema_data(ctx);
+            }
+        }
+        if refresh_sessions && active {
+            self.load_sessions(ctx);
+        }
+        if refresh_detail
+            && active
+            && let Some(sid) = self.workspace.sess_selected_sid
+        {
+            self.load_session_detail(ctx, sid);
+        }
+    }
+
     fn connect_request(&mut self, ctx: &egui::Context, req: ConnectRequest) {
-        self.busy = true;
+        if self.connecting {
+            return;
+        }
+        self.connecting = true;
         self.login_status = format!("Connecting to {}@{}...", req.user, req.database);
         let sessions = self.sessions.clone();
         let tx = self.tx.clone();
@@ -691,7 +1196,7 @@ impl VoadApp {
         self.rt.spawn(async move {
             if let Ok(live) = sessions.get(&sid).await {
                 if let Ok(list) = live.backend.list_schemas(false).await {
-                    let _ = tx.send(AsyncMsg::SchemasLoaded(sid, list));
+                    let _ = tx.send(AsyncMsg::Workspace(sid, WorkspaceMsg::SchemasLoaded(list)));
                     ctx.request_repaint();
                 }
             }
@@ -700,15 +1205,27 @@ impl VoadApp {
 
     fn run_statement(&mut self, ctx: &egui::Context) {
         let Some(sid) = self.active_session_id.clone() else {
-            self.status_text = "No active connection. Click New Connection first.".into();
+            self.workspace.status_text = "No active connection. Click New Connection first.".into();
             self.show_login_modal = true;
             return;
         };
-        let idx = self.active_editor_idx;
-        let sql = self.editor_tabs[idx].sql.clone();
+        let Some(tab) = self
+            .workspace
+            .editor_tabs
+            .get(self.workspace.active_editor_idx)
+        else {
+            return;
+        };
+        let idx = tab.id;
+        let cursor = editor_tools::cursor_range(ctx, self.editor_id());
+        let sql = editor_tools::statement_at_cursor(&tab.sql, cursor);
+        if sql_engine::strip_leading_comments(&sql).is_empty() {
+            self.workspace.status_text = "Enter a SQL statement first.".into();
+            return;
+        }
         let max_rows = self.options.fetch_limit.max(100);
-        self.busy = true;
-        self.status_text = "Executing SQL statement...".into();
+        self.workspace.busy = true;
+        self.workspace.status_text = "Executing SQL statement...".into();
         let sessions = self.sessions.clone();
         let store = self.store.clone();
         let tx = self.tx.clone();
@@ -731,7 +1248,10 @@ impl VoadApp {
                 }
                 Err(e) => Err(e.to_string()),
             };
-            let _ = tx.send(AsyncMsg::StatementDone(idx, res));
+            let _ = tx.send(AsyncMsg::Workspace(
+                sid,
+                WorkspaceMsg::StatementDone(idx, res),
+            ));
             ctx.request_repaint();
         });
     }
@@ -741,23 +1261,49 @@ impl VoadApp {
             self.show_login_modal = true;
             return;
         };
-        let idx = self.active_editor_idx;
-        let script = self.editor_tabs[idx].sql.clone();
+        let Some(tab) = self
+            .workspace
+            .editor_tabs
+            .get(self.workspace.active_editor_idx)
+        else {
+            return;
+        };
+        let idx = tab.id;
+        let script = tab.sql.clone();
+        if sql_engine::strip_leading_comments(&script).is_empty() {
+            self.workspace.status_text = "Enter a SQL script first.".into();
+            return;
+        }
         let max_rows = self.options.fetch_limit.max(100);
-        self.busy = true;
+        self.workspace.busy = true;
         let sessions = self.sessions.clone();
         let tx = self.tx.clone();
+        let store = self.store.clone();
         let ctx = ctx.clone();
         self.rt.spawn(async move {
             let res = match sessions.get(&sid).await {
-                Ok(live) => live
-                    .backend
-                    .execute_script(&script, max_rows)
-                    .await
-                    .map_err(|e| e.to_string()),
+                Ok(live) => {
+                    let result = live.backend.execute_script(&script, max_rows).await;
+                    if let Ok(report) = &result {
+                        let info = live.info.read().await;
+                        let status = if report.error_count == 0 {
+                            "OK"
+                        } else {
+                            "ERROR"
+                        };
+                        let _ = store.add_sql_recall(
+                            &script,
+                            &format!("{}@{}", info.user, info.database),
+                            report.total_elapsed_ms,
+                            status,
+                            None,
+                        );
+                    }
+                    result.map_err(|error| error.to_string())
+                }
                 Err(e) => Err(e.to_string()),
             };
-            let _ = tx.send(AsyncMsg::ScriptDone(idx, res));
+            let _ = tx.send(AsyncMsg::Workspace(sid, WorkspaceMsg::ScriptDone(idx, res)));
             ctx.request_repaint();
         });
     }
@@ -767,9 +1313,21 @@ impl VoadApp {
             self.show_login_modal = true;
             return;
         };
-        let idx = self.active_editor_idx;
-        let sql = self.editor_tabs[idx].sql.clone();
-        self.busy = true;
+        let Some(tab) = self
+            .workspace
+            .editor_tabs
+            .get(self.workspace.active_editor_idx)
+        else {
+            return;
+        };
+        let idx = tab.id;
+        let cursor = editor_tools::cursor_range(ctx, self.editor_id());
+        let sql = editor_tools::statement_at_cursor(&tab.sql, cursor);
+        if sql_engine::strip_leading_comments(&sql).is_empty() {
+            self.workspace.status_text = "Enter a SQL statement first.".into();
+            return;
+        }
+        self.workspace.busy = true;
         let sessions = self.sessions.clone();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
@@ -778,7 +1336,10 @@ impl VoadApp {
                 Ok(live) => live.backend.explain_plan(&sql).await.map_err(|e| e.to_string()),
                 Err(e) => Err(e.to_string()),
             };
-            let _ = tx.send(AsyncMsg::ExplainDone(idx, res));
+            let _ = tx.send(AsyncMsg::Workspace(
+                sid,
+                WorkspaceMsg::ExplainDone(idx, res),
+            ));
             ctx.request_repaint();
         });
     }
@@ -787,7 +1348,7 @@ impl VoadApp {
         let Some(sid) = self.active_session_id.clone() else {
             return;
         };
-        self.busy = true;
+        self.workspace.busy = true;
         let sessions = self.sessions.clone();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
@@ -806,7 +1367,7 @@ impl VoadApp {
                 }
                 Err(e) => format!("{op} failed: {e}"),
             };
-            let _ = tx.send(AsyncMsg::TxMessage(msg));
+            let _ = tx.send(AsyncMsg::Workspace(sid, WorkspaceMsg::TxMessage(msg)));
             ctx.request_repaint();
         });
     }
@@ -815,14 +1376,16 @@ impl VoadApp {
         let Some(sid) = self.active_session_id.clone() else {
             return;
         };
-        let schema = self.sb_schema.clone();
-        let obj_type = self.sb_object_type.clone();
-        let filter = if self.sb_filter.trim().is_empty() {
+        self.workspace.sb_list_request += 1;
+        let request = self.workspace.sb_list_request;
+        let schema = self.workspace.sb_schema.clone();
+        let obj_type = self.workspace.sb_object_type.clone();
+        let filter = if self.workspace.sb_filter.trim().is_empty() {
             None
         } else {
-            Some(self.sb_filter.trim().to_string())
+            Some(self.workspace.sb_filter.trim().to_string())
         };
-        self.busy = true;
+        self.workspace.busy = true;
         let sessions = self.sessions.clone();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
@@ -835,7 +1398,10 @@ impl VoadApp {
                     .map_err(|e| e.to_string()),
                 Err(e) => Err(e.to_string()),
             };
-            let _ = tx.send(AsyncMsg::ObjectsLoaded(res));
+            let _ = tx.send(AsyncMsg::Workspace(
+                sid,
+                WorkspaceMsg::ObjectsLoaded(request, res),
+            ));
             ctx.request_repaint();
         });
     }
@@ -844,10 +1410,18 @@ impl VoadApp {
         let Some(sid) = self.active_session_id.clone() else {
             return;
         };
-        self.sb_selected_name = Some(name.clone());
-        let schema = self.sb_schema.clone();
-        let obj_type = self.sb_object_type.clone();
-        self.busy = true;
+        self.workspace.clear_schema_selection();
+        self.workspace.sb_selected_name = Some(name.clone());
+        let request = self.workspace.sb_object_request;
+        let schema = self.workspace.sb_schema.clone();
+        let obj_type = self
+            .workspace
+            .sb_objects
+            .iter()
+            .find(|object| object.name == name && object.owner == schema)
+            .map(|object| object.object_type.clone())
+            .unwrap_or_else(|| self.workspace.sb_object_type.clone());
+        self.workspace.busy = true;
         let sessions = self.sessions.clone();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
@@ -860,7 +1434,10 @@ impl VoadApp {
                     .map_err(|e| e.to_string()),
                 Err(e) => Err(e.to_string()),
             };
-            let _ = tx.send(AsyncMsg::ObjectDetailLoaded(res));
+            let _ = tx.send(AsyncMsg::Workspace(
+                sid,
+                WorkspaceMsg::ObjectDetailLoaded(request, res),
+            ));
             ctx.request_repaint();
         });
     }
@@ -869,12 +1446,13 @@ impl VoadApp {
         let Some(sid) = self.active_session_id.clone() else {
             return;
         };
-        let filter = if self.sess_filter.trim().is_empty() {
-            None
-        } else {
-            Some(self.sess_filter.trim().to_string())
-        };
-        self.busy = true;
+        let filter = self.workspace.sess_preset.filter();
+        self.workspace.sess_list_request += 1;
+        let request = self.workspace.sess_list_request;
+        self.workspace.sess_list_pending = true;
+        self.workspace.sess_refresh_due =
+            Some(Instant::now() + Duration::from_secs(self.workspace.sess_interval));
+        self.workspace.busy = true;
         let sessions = self.sessions.clone();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
@@ -882,12 +1460,15 @@ impl VoadApp {
             let res = match sessions.get(&sid).await {
                 Ok(live) => live
                     .backend
-                    .get_sessions(filter.as_deref())
+                    .get_sessions(filter)
                     .await
                     .map_err(|e| e.to_string()),
                 Err(e) => Err(e.to_string()),
             };
-            let _ = tx.send(AsyncMsg::SessionsLoaded(res));
+            let _ = tx.send(AsyncMsg::Workspace(
+                sid,
+                WorkspaceMsg::SessionsLoaded(request, res),
+            ));
             ctx.request_repaint();
         });
     }
@@ -896,7 +1477,11 @@ impl VoadApp {
         let Some(sid) = self.active_session_id.clone() else {
             return;
         };
-        self.busy = true;
+        if !self.workspace.sess_fetch_details {
+            return;
+        }
+        let request = self.workspace.sess_detail_request;
+        self.workspace.busy = true;
         let sessions = self.sessions.clone();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
@@ -909,7 +1494,36 @@ impl VoadApp {
                     .map_err(|e| e.to_string()),
                 Err(e) => Err(e.to_string()),
             };
-            let _ = tx.send(AsyncMsg::SessionDetailLoaded(res));
+            let _ = tx.send(AsyncMsg::Workspace(
+                sid,
+                WorkspaceMsg::SessionDetailLoaded(request, res),
+            ));
+            ctx.request_repaint();
+        });
+    }
+
+    fn explain_session_statement(&mut self, ctx: &egui::Context, sql: String) {
+        let Some(sid) = self.active_session_id.clone() else {
+            return;
+        };
+        let request = self.workspace.sess_detail_request;
+        let sessions = self.sessions.clone();
+        let tx = self.tx.clone();
+        let ctx = ctx.clone();
+        self.workspace.busy = true;
+        self.rt.spawn(async move {
+            let res = match sessions.get(&sid).await {
+                Ok(live) => live
+                    .backend
+                    .explain_plan(&sql)
+                    .await
+                    .map_err(|e| e.to_string()),
+                Err(e) => Err(e.to_string()),
+            };
+            let _ = tx.send(AsyncMsg::Workspace(
+                sid,
+                WorkspaceMsg::SessionPlanDone(request, res),
+            ));
             ctx.request_repaint();
         });
     }
@@ -918,7 +1532,7 @@ impl VoadApp {
         let Some(sid) = self.active_session_id.clone() else {
             return;
         };
-        self.busy = true;
+        self.workspace.busy = true;
         let sessions = self.sessions.clone();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
@@ -931,7 +1545,7 @@ impl VoadApp {
                     .map_err(|e| e.to_string()),
                 Err(e) => Err(e.to_string()),
             };
-            let _ = tx.send(AsyncMsg::DbBrowserLoaded(res));
+            let _ = tx.send(AsyncMsg::Workspace(sid, WorkspaceMsg::DbBrowserLoaded(res)));
             ctx.request_repaint();
         });
     }
@@ -940,7 +1554,7 @@ impl VoadApp {
         let Some(sid) = self.active_session_id.clone() else {
             return;
         };
-        self.busy = true;
+        self.workspace.busy = true;
         let sessions = self.sessions.clone();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
@@ -953,16 +1567,19 @@ impl VoadApp {
                     .map_err(|e| e.to_string()),
                 Err(e) => Err(e.to_string()),
             };
-            let _ = tx.send(AsyncMsg::TablespacesLoaded(res));
+            let _ = tx.send(AsyncMsg::Workspace(
+                sid,
+                WorkspaceMsg::TablespacesLoaded(res),
+            ));
             ctx.request_repaint();
         });
     }
 
     fn regenerate_create_ddl(&mut self) {
-        let s = self.co_schema.trim();
-        let n = self.co_name.trim();
-        let body = self.co_body.trim();
-        self.co_ddl = match self.co_type.as_str() {
+        let s = self.workspace.co_schema.trim();
+        let n = self.workspace.co_name.trim();
+        let body = self.workspace.co_body.trim();
+        self.workspace.co_ddl = match self.workspace.co_type.as_str() {
             "TABLE" => format!("CREATE TABLE {s}.{n} (\n  {body}\n);"),
             "VIEW" => format!("CREATE OR REPLACE VIEW {s}.{n} AS\nSELECT * FROM DUAL;"),
             "INDEX" => format!("CREATE INDEX {s}.{n} ON {s}.TABLE_NAME (COLUMN_NAME);"),
@@ -974,7 +1591,7 @@ impl VoadApp {
             "USER" => format!("CREATE USER {n} IDENTIFIED BY \"StrongPass#1\" DEFAULT TABLESPACE USERS;"),
             "ROLE" => format!("CREATE ROLE {n};"),
             "TABLESPACE" => format!("CREATE TABLESPACE {n} DATAFILE '{n}.dbf' SIZE 100M AUTOEXTEND ON;"),
-            _ => format!("-- DDL template for {} {s}.{n}", self.co_type),
+            _ => format!("-- DDL template for {} {s}.{n}", self.workspace.co_type),
         };
     }
 
@@ -989,20 +1606,15 @@ impl VoadApp {
                         ui.close();
                     }
                     if ui.button("New SQL Editor Tab").clicked() {
-                        let n = self.editor_tabs.len() + 1;
-                        self.editor_tabs.push(EditorTab::new(format!("SQL {n}"), String::new()));
-                        self.active_editor_idx = self.editor_tabs.len() - 1;
-                        self.active_view = ActiveView::Editor;
+                        self.workspace.open_editor("Editor", String::new());
                         ui.close();
                     }
                     if ui.button("New PL/SQL Tab").clicked() {
-                        let n = self.editor_tabs.len() + 1;
-                        self.editor_tabs.push(EditorTab::new(
-                            format!("PL/SQL {n}"),
-                            "BEGIN\n  DBMS_OUTPUT.PUT_LINE('Hello from Voad Native');\nEND;\n/".into(),
-                        ));
-                        self.active_editor_idx = self.editor_tabs.len() - 1;
-                        self.active_view = ActiveView::Editor;
+                        self.workspace.open_editor(
+                            "PL/SQL",
+                            "BEGIN\n  DBMS_OUTPUT.PUT_LINE('Hello from Voad Native');\nEND;\n/"
+                                .into(),
+                        );
                         ui.close();
                     }
                     ui.separator();
@@ -1012,18 +1624,30 @@ impl VoadApp {
                 });
 
                 ui.menu_button("Edit", |ui| {
-                    if ui.button("Format SQL").clicked() {
-                        let tab = &mut self.editor_tabs[self.active_editor_idx];
+                    if ui.button("Format SQL").clicked()
+                        && let Some(tab) = self
+                            .workspace
+                            .editor_tabs
+                            .get_mut(self.workspace.active_editor_idx)
+                    {
                         tab.sql = sql_engine::format_sql(&tab.sql, true, false);
                         ui.close();
                     }
-                    if ui.button("UPPERCASE").clicked() {
-                        let tab = &mut self.editor_tabs[self.active_editor_idx];
+                    if ui.button("UPPERCASE").clicked()
+                        && let Some(tab) = self
+                            .workspace
+                            .editor_tabs
+                            .get_mut(self.workspace.active_editor_idx)
+                    {
                         tab.sql = sql_engine::transform_case(&tab.sql, "upper");
                         ui.close();
                     }
-                    if ui.button("lowercase").clicked() {
-                        let tab = &mut self.editor_tabs[self.active_editor_idx];
+                    if ui.button("lowercase").clicked()
+                        && let Some(tab) = self
+                            .workspace
+                            .editor_tabs
+                            .get_mut(self.workspace.active_editor_idx)
+                    {
                         tab.sql = sql_engine::transform_case(&tab.sql, "lower");
                         ui.close();
                     }
@@ -1031,7 +1655,7 @@ impl VoadApp {
 
                 ui.menu_button("Search", |ui| {
                     if ui.button("Object Search...").clicked() {
-                        self.active_view = ActiveView::ObjectSearch;
+                        self.switch_view(ctx, ActiveView::ObjectSearch);
                         ui.close();
                     }
                 });
@@ -1068,15 +1692,16 @@ impl VoadApp {
                         self.run_explain(ctx);
                         ui.close();
                     }
-                    if ui.button("Analyze Code").clicked() {
-                        let tab = &mut self.editor_tabs[self.active_editor_idx];
+                    if ui.button("Analyze Code").clicked()
+                        && let Some(tab) = self.workspace.editor_tabs.get_mut(self.workspace.active_editor_idx)
+                    {
                         tab.last_analysis = Some(sql_engine::analyze_code(&tab.sql));
                         tab.bottom_tab = EditorBottomTab::CodeAnalysis;
                         ui.close();
                     }
                     if ui.button("SQL Recall (F8)").clicked() {
                         self.recall_items = self.store.list_sql_recall(false, None).unwrap_or_default();
-                        self.show_recall_modal = true;
+                        self.workspace.show_recall_modal = true;
                         ui.close();
                     }
                 });
@@ -1099,50 +1724,50 @@ impl VoadApp {
                         ui.close();
                     }
                     if ui.button("DB Health Check").clicked() {
-                        self.active_view = ActiveView::HealthCheck;
+                        self.switch_view(ctx, ActiveView::HealthCheck);
                         ui.close();
                     }
                     ui.separator();
                     if ui.button("Create Object Wizard").clicked() {
-                        self.active_view = ActiveView::CreateObject;
+                        self.switch_view(ctx, ActiveView::CreateObject);
                         ui.close();
                     }
                     if ui.button("Visual Query Builder").clicked() {
-                        self.active_view = ActiveView::QueryBuilder;
+                        self.switch_view(ctx, ActiveView::QueryBuilder);
                         ui.close();
                     }
                     if ui.button("ER Diagram").clicked() {
-                        self.active_view = ActiveView::ErDiagram;
+                        self.switch_view(ctx, ActiveView::ErDiagram);
                         ui.close();
                     }
                     if ui.button("Compare Schemas / Data").clicked() {
-                        self.active_view = ActiveView::Compare;
+                        self.switch_view(ctx, ActiveView::Compare);
                         ui.close();
                     }
                     if ui.button("Export DDL / Import CSV / Data Gen").clicked() {
-                        self.active_view = ActiveView::ImportExport;
+                        self.switch_view(ctx, ActiveView::ImportExport);
                         ui.close();
                     }
                     if ui.button("Diagnose / SGA / AWR / ASM / NLS").clicked() {
-                        self.active_view = ActiveView::Diagnose;
+                        self.switch_view(ctx, ActiveView::Diagnose);
                         ui.close();
                     }
                 });
 
                 ui.menu_button("Team Coding", |ui| {
                     if ui.button("Team Coding Manager").clicked() {
-                        self.active_view = ActiveView::TeamCoding;
+                        self.switch_view(ctx, ActiveView::TeamCoding);
                         ui.close();
                     }
                 });
 
                 ui.menu_button("Utilities", |ui| {
                     if ui.button("Automation Designer").clicked() {
-                        self.active_view = ActiveView::Automation;
+                        self.switch_view(ctx, ActiveView::Automation);
                         ui.close();
                     }
                     if ui.button("utPLSQL Unit Testing").clicked() {
-                        self.active_view = ActiveView::UnitTesting;
+                        self.switch_view(ctx, ActiveView::UnitTesting);
                         ui.close();
                     }
                     if ui.button("TNSNames / SQLNET / LDAP Editor").clicked() {
@@ -1153,7 +1778,7 @@ impl VoadApp {
                         ui.close();
                     }
                     if ui.button("Options / Preferences").clicked() {
-                        self.active_view = ActiveView::Options;
+                        self.switch_view(ctx, ActiveView::Options);
                         ui.close();
                     }
                 });
@@ -1264,8 +1889,6 @@ impl VoadApp {
                         self.switch_view(ctx, *view);
                     }
                 }
-                ui.separator();
-                ui.colored_label(egui::Color32::from_rgb(100, 100, 100), "<No Workspace selected>");
             });
 
             ui.separator();
@@ -1288,11 +1911,18 @@ impl VoadApp {
                         }
                     }
                     if let Some(sid) = to_select {
-                        self.active_session_id = Some(sid.clone());
-                        if let Some(s) = self.active_session() {
-                            self.sb_schema = s.current_schema.clone();
+                        let schema = self
+                            .active_sessions
+                            .iter()
+                            .find(|s| s.session_id == sid)
+                            .map(|s| s.current_schema.clone())
+                            .unwrap_or_default();
+                        self.select_connection(Some(sid), &schema);
+                        if self.workspace.view() == Some(ActiveView::SessionBrowser)
+                            && self.workspace.sess_data.is_none()
+                        {
+                            self.load_sessions(ctx);
                         }
-                        self.load_schemas(ctx, sid);
                     }
                     if let Some(sid) = to_disconnect {
                         let sessions = self.sessions.clone();
@@ -1322,724 +1952,48 @@ impl VoadApp {
 
             ui.separator();
 
-            // Row 3: Window Bar (exact Toad MDI tabs with icons: Editor, Schema Browser, Session Browser, etc.)
-            ui.horizontal_wrapped(|ui| {
-                let win_tabs: &[((&'static str, &'static [u8]), &str, ActiveView)] = &[
-                    (toad_icons::EDITOR, "Editor", ActiveView::Editor),
-                    (toad_icons::SCHEMA_BROWSER, "Schema Browser", ActiveView::SchemaBrowser),
-                    (toad_icons::SESSION_BROWSER, "Session Browser", ActiveView::SessionBrowser),
-                    (toad_icons::DB_BROWSER, "DB Browser", ActiveView::DatabaseBrowser),
-                    (toad_icons::TABLESPACES, "Tablespaces", ActiveView::Tablespaces),
-                    (toad_icons::HEALTH_CHECK, "Health Check", ActiveView::HealthCheck),
-                    (toad_icons::OBJECT_SEARCH, "Object Search", ActiveView::ObjectSearch),
-                    (toad_icons::QUERY_BUILDER, "Query Builder", ActiveView::QueryBuilder),
-                    (toad_icons::ER_DIAGRAM, "ER Diagram", ActiveView::ErDiagram),
-                    (toad_icons::COMPARE, "Compare", ActiveView::Compare),
-                    (toad_icons::IMPORT_GEN, "Import/Export", ActiveView::ImportExport),
-                    (toad_icons::DIAGNOSE, "Diagnose", ActiveView::Diagnose),
-                ];
-                for (icon, label, view) in win_tabs {
-                    let sel = self.active_view == *view;
-                    if toad_icons::icon_text_btn(ui, *icon, label, sel).clicked() {
-                        self.switch_view(ctx, *view);
-                    }
-                }
-            });
-        });
-    }
-
-    fn render_editor_view(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
-        if ctx.input(|i| i.key_pressed(egui::Key::F9) || (i.modifiers.ctrl && i.key_pressed(egui::Key::Enter))) {
-            self.run_statement(ctx);
-        }
-        if ctx.input(|i| i.key_pressed(egui::Key::F5)) {
-            self.run_script(ctx);
-        }
-        if ctx.input(|i| i.key_pressed(egui::Key::F8)) {
-            self.recall_items = self.store.list_sql_recall(false, None).unwrap_or_default();
-            self.show_recall_modal = true;
-        }
-
-        // Editor tabs bar
-        ui.horizontal(|ui| {
-            let mut close_idx = None;
-            for (i, tab) in self.editor_tabs.iter().enumerate() {
-                let sel = i == self.active_editor_idx;
-                if ui.selectable_label(sel, &tab.title).clicked() {
-                    self.active_editor_idx = i;
-                }
-                if self.editor_tabs.len() > 1 && ui.small_button("x").clicked() {
-                    close_idx = Some(i);
-                }
-            }
-            if let Some(ci) = close_idx {
-                self.editor_tabs.remove(ci);
-                if self.active_editor_idx >= self.editor_tabs.len() {
-                    self.active_editor_idx = self.editor_tabs.len() - 1;
-                }
-            }
-            if ui.small_button("+ SQL").clicked() {
-                let n = self.editor_tabs.len() + 1;
-                self.editor_tabs.push(EditorTab::new(format!("SQL {n}"), String::new()));
-                self.active_editor_idx = self.editor_tabs.len() - 1;
-            }
-            if ui.small_button("+ PL/SQL").clicked() {
-                let n = self.editor_tabs.len() + 1;
-                self.editor_tabs.push(EditorTab::new(
-                    format!("PL/SQL {n}"),
-                    "BEGIN\n  NULL;\nEND;\n/".into(),
-                ));
-                self.active_editor_idx = self.editor_tabs.len() - 1;
-            }
-        });
-
-        ui.separator();
-
-        // Editor Action Toolbar with real Toad icons
-        ui.horizontal_wrapped(|ui| {
-            if toad_icons::icon_text_btn(ui, toad_icons::RUN_STMT, "Run (F9)", false).clicked() {
-                self.run_statement(ctx);
-            }
-            if toad_icons::icon_text_btn(ui, toad_icons::RUN_SCRIPT, "Script (F5)", false).clicked() {
-                self.run_script(ctx);
-            }
-            if toad_icons::icon_text_btn(ui, toad_icons::EXPLAIN_PLAN, "Explain Plan", false).clicked() {
-                self.run_explain(ctx);
-            }
-            if toad_icons::icon_text_btn(ui, toad_icons::ANALYZE, "Analyze", false).clicked() {
-                let tab = &mut self.editor_tabs[self.active_editor_idx];
-                tab.last_analysis = Some(sql_engine::analyze_code(&tab.sql));
-                tab.bottom_tab = EditorBottomTab::CodeAnalysis;
-            }
-            if toad_icons::icon_text_btn(ui, toad_icons::FORMAT, "Format", false).clicked() {
-                let tab = &mut self.editor_tabs[self.active_editor_idx];
-                tab.sql = sql_engine::format_sql(&tab.sql, true, false);
-            }
-            if toad_icons::icon_text_btn(ui, toad_icons::RECALL, "Recall (F8)", false).clicked() {
-                self.recall_items = self.store.list_sql_recall(false, None).unwrap_or_default();
-                self.show_recall_modal = true;
-            }
-            ui.separator();
-            ui.label("Schema:");
-            let mut selected_schema = self.sb_schema.clone();
-            egui::ComboBox::from_id_salt("editor_schema_cb")
-                .selected_text(&selected_schema)
-                .show_ui(ui, |ui| {
-                    for sc in &self.schemas {
-                        ui.selectable_value(&mut selected_schema, sc.clone(), sc);
-                    }
-                });
-            if selected_schema != self.sb_schema {
-                self.sb_schema = selected_schema.clone();
-                if let Some(sid) = self.active_session_id.clone() {
-                    let sessions = self.sessions.clone();
-                    let tx = self.tx.clone();
-                    let ctx = ctx.clone();
-                    self.rt.spawn(async move {
-                        if let Ok(live) = sessions.get(&sid).await {
-                            let r = live.backend.set_current_schema(&selected_schema).await;
-                            let msg = match r {
-                                Ok(_) => {
-                                    live.info.write().await.current_schema = selected_schema.clone();
-                                    format!("Current schema set to {selected_schema}")
-                                }
-                                Err(e) => format!("Failed setting schema: {e}"),
-                            };
-                            let _ = tx.send(AsyncMsg::TxMessage(msg));
-                            ctx.request_repaint();
-                        }
-                    });
-                }
-            }
-        });
-
-        ui.separator();
-
-        let avail_h = ui.available_height();
-        egui::Panel::left("editor_nav_panel")
-            .resizable(true)
-            .default_size(190.0)
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.editor_left_tab, EditorLeftTab::Navigator, "Navigator");
-                    ui.selectable_value(&mut self.editor_left_tab, EditorLeftTab::Snippets, "Snippets");
-                });
-                ui.separator();
-                egui::ScrollArea::vertical().show(ui, |ui| match self.editor_left_tab {
-                    EditorLeftTab::Navigator => {
-                        let sql = &self.editor_tabs[self.active_editor_idx].sql;
-                        let nav = sql_engine::build_navigator_tree(sql);
-                        if nav.is_empty() {
-                            ui.colored_label(egui::Color32::GRAY, "No objects detected yet.");
-                        } else {
-                            for n in nav {
-                                ui.label(format!("[{}] {} (L{})", n.kind, n.name, n.line));
-                            }
-                        }
-                    }
-                    EditorLeftTab::Snippets => {
-                        for sn in &self.snippets {
-                            if ui.selectable_label(false, &sn.name).on_hover_text(&sn.body).clicked() {
-                                let tab = &mut self.editor_tabs[self.active_editor_idx];
-                                if !tab.sql.is_empty() && !tab.sql.ends_with('\n') {
-                                    tab.sql.push('\n');
-                                }
-                                tab.sql.push_str(&sn.body);
-                            }
-                        }
-                    }
-                });
-            });
-
-        egui::CentralPanel::default().show(ui, |ui| {
-            let editor_h = (avail_h * 0.44).max(160.0);
-            egui::ScrollArea::vertical()
-                .id_salt("sql_editor_scroll")
-                .max_height(editor_h)
+            egui::ScrollArea::horizontal()
+                .id_salt("window_bar")
                 .show(ui, |ui| {
-                    let tab = &mut self.editor_tabs[self.active_editor_idx];
-                    ui.add_sized(
-                        [ui.available_width(), editor_h - 8.0],
-                        egui::TextEdit::multiline(&mut tab.sql)
-                            .code_editor()
-                            .lock_focus(true)
-                            .hint_text("Type SQL or PL/SQL here... (Press F9 to execute)"),
-                    );
-                });
-
-            ui.separator();
-
-            let tab_idx = self.active_editor_idx;
-            ui.horizontal_wrapped(|ui| {
-                let tab = &mut self.editor_tabs[tab_idx];
-                ui.selectable_value(&mut tab.bottom_tab, EditorBottomTab::DataGrid, "Data Grid");
-                ui.selectable_value(&mut tab.bottom_tab, EditorBottomTab::Messages, "Messages");
-                ui.selectable_value(&mut tab.bottom_tab, EditorBottomTab::ExplainPlan, "Explain Plan");
-                ui.selectable_value(&mut tab.bottom_tab, EditorBottomTab::ScriptOutput, "Script Output");
-                ui.selectable_value(&mut tab.bottom_tab, EditorBottomTab::AutoTrace, "Auto Trace");
-                ui.selectable_value(&mut tab.bottom_tab, EditorBottomTab::DbmsOutput, "DBMS Output");
-                ui.selectable_value(&mut tab.bottom_tab, EditorBottomTab::CodeAnalysis, "Code Analysis");
-
-                if tab.bottom_tab == EditorBottomTab::DataGrid {
-                    if let Some(qr) = &tab.last_query {
-                        if ui.small_button("Copy CSV").clicked() {
-                            let cols: Vec<String> = qr.columns.iter().map(|c| c.name.clone()).collect();
-                            ui.ctx().copy_text(rows_to_csv(&cols, &qr.rows));
-                        }
-                    }
-                }
-            });
-            ui.separator();
-
-            let active_bottom = self.editor_tabs[tab_idx].bottom_tab;
-            egui::ScrollArea::both()
-                .id_salt("editor_bottom_scroll")
-                .show(ui, |ui| match active_bottom {
-                    EditorBottomTab::DataGrid => {
-                        if let Some(qr) = self.editor_tabs[tab_idx].last_query.clone() {
-                            if qr.columns.is_empty() {
-                                ui.label(&qr.message);
-                            } else {
-                                let cols: Vec<String> = qr.columns.iter().map(|c| c.name.clone()).collect();
-                                render_toad_grid(
-                                    ui,
-                                    "editor_data_grid",
-                                    &cols,
-                                    &qr.rows,
-                                    &mut self.grid_sorts,
-                                    None,
-                                );
-                            }
-                        } else {
-                            ui.colored_label(egui::Color32::GRAY, "Run a SELECT statement (F9) to view results.");
-                        }
-                    }
-                    EditorBottomTab::Messages => {
-                        for m in &self.editor_tabs[tab_idx].messages {
-                            let color = if m.contains("ERROR") {
-                                egui::Color32::from_rgb(190, 30, 30)
-                            } else {
-                                ui.visuals().text_color()
+                    ui.horizontal(|ui| {
+                        let mut activate = None;
+                        let mut close = None;
+                        for &window in &self.workspace.windows {
+                            let (icon, title) = match window {
+                                WindowId::Editor(id) => {
+                                    let tab = self
+                                        .workspace
+                                        .editor_tabs
+                                        .iter()
+                                        .find(|tab| tab.id == id)
+                                        .unwrap();
+                                    (toad_icons::EDITOR, tab.title.as_str())
+                                }
+                                WindowId::Tool(view) => view.window_label(),
                             };
-                            ui.colored_label(color, egui::RichText::new(m).monospace());
-                        }
-                    }
-                    EditorBottomTab::ExplainPlan => {
-                        if let Some(ep) = &self.editor_tabs[tab_idx].last_plan {
-                            ui.strong(format!("Explain Plan ({} ms):", ep.elapsed_ms));
-                            ui.code(&ep.dbms_xplan_text);
-                            egui::Grid::new("xplan_grid").striped(true).show(ui, |ui| {
-                                for h in ["ID", "Operation", "Options", "Object", "Cost", "Rows"] {
-                                    ui.strong(h);
+                            ui.push_id(format!("{window:?}"), |ui| {
+                                let selected = self.workspace.active_window == Some(window);
+                                if toad_icons::icon_text_btn(ui, icon, title, selected).clicked() {
+                                    activate = Some(window);
                                 }
-                                ui.end_row();
-                                for n in &ep.nodes {
-                                    ui.label(n.id.to_string());
-                                    ui.label(format!("{}{}", "  ".repeat(n.depth as usize), n.operation));
-                                    ui.label(&n.options);
-                                    ui.label(&n.object_name);
-                                    ui.label(n.cost.to_string());
-                                    ui.label(n.cardinality.to_string());
-                                    ui.end_row();
+                                if ui.small_button("×").on_hover_text("Close window").clicked() {
+                                    close = Some(window);
                                 }
                             });
-                        } else {
-                            ui.colored_label(egui::Color32::GRAY, "Click Explain Plan (Ctrl+E) to inspect query plan.");
                         }
-                    }
-                    EditorBottomTab::ScriptOutput => {
-                        if let Some(sr) = &self.editor_tabs[tab_idx].last_script {
-                            ui.code(&sr.script_output);
-                        } else {
-                            ui.colored_label(egui::Color32::GRAY, "Run Script (F5) to view script output.");
+                        if let Some(window) = activate {
+                            self.workspace.activate(window);
                         }
-                    }
-                    EditorBottomTab::AutoTrace => {
-                        if let Some(qr) = &self.editor_tabs[tab_idx].last_query {
-                            egui::Grid::new("autotrace_grid").striped(true).show(ui, |ui| {
-                                ui.strong("Statistic");
-                                ui.strong("Value");
-                                ui.end_row();
-                                for st in &qr.auto_trace {
-                                    ui.label(&st.name);
-                                    ui.label(st.value.to_string());
-                                    ui.end_row();
-                                }
-                            });
-                        } else {
-                            ui.colored_label(egui::Color32::GRAY, "No Auto Trace stats yet.");
-                        }
-                    }
-                    EditorBottomTab::DbmsOutput => {
-                        if let Some(qr) = &self.editor_tabs[tab_idx].last_query {
-                            if qr.dbms_output.is_empty() {
-                                ui.colored_label(egui::Color32::GRAY, "(No DBMS_OUTPUT lines)");
-                            } else {
-                                for line in &qr.dbms_output {
-                                    ui.monospace(line);
-                                }
-                            }
-                        } else {
-                            ui.colored_label(egui::Color32::GRAY, "(No DBMS_OUTPUT lines)");
-                        }
-                    }
-                    EditorBottomTab::CodeAnalysis => {
-                        if let Some(rep) = &self.editor_tabs[tab_idx].last_analysis {
-                            ui.label(format!(
-                                "Lines: {} | Cyclomatic Complexity: {} | Halstead Volume: {:.1} | Maintainability Index: {:.1}",
-                                rep.lines_of_code,
-                                rep.cyclomatic_complexity,
-                                rep.halstead_volume,
-                                rep.maintainability_index
-                            ));
-                            ui.separator();
-                            egui::Grid::new("ca_grid").striped(true).show(ui, |ui| {
-                                for h in ["Rule", "Severity", "Line", "Message"] {
-                                    ui.strong(h);
-                                }
-                                ui.end_row();
-                                for v in &rep.violations {
-                                    ui.label(v.rule_id.to_string());
-                                    ui.label(&v.severity);
-                                    ui.label(v.line.to_string());
-                                    ui.label(&v.message);
-                                    ui.end_row();
-                                }
-                            });
-                        } else {
-                            ui.colored_label(egui::Color32::GRAY, "Click Analyze Code to run Rule Universe checks.");
-                        }
-                    }
-                });
-        });
-    }
-
-    fn render_schema_browser(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| {
-            ui.label("Schema:");
-            let mut sc = self.sb_schema.clone();
-            egui::ComboBox::from_id_salt("sb_schema_cb")
-                .selected_text(&sc)
-                .show_ui(ui, |ui| {
-                    for s in &self.schemas {
-                        ui.selectable_value(&mut sc, s.clone(), s);
-                    }
-                });
-            if sc != self.sb_schema {
-                self.sb_schema = sc;
-                self.refresh_schema_objects(ctx);
-            }
-
-            ui.label("Object Type (55):");
-            let mut ot = self.sb_object_type.clone();
-            egui::ComboBox::from_id_salt("sb_type_cb")
-                .selected_text(&ot)
-                .show_ui(ui, |ui| {
-                    for t in ALL_55_OBJECT_TYPES {
-                        ui.selectable_value(&mut ot, (*t).to_string(), *t);
-                    }
-                });
-            if ot != self.sb_object_type {
-                self.sb_object_type = ot;
-                self.refresh_schema_objects(ctx);
-            }
-
-            ui.add(
-                egui::TextEdit::singleline(&mut self.sb_filter)
-                    .desired_width(150.0)
-                    .hint_text("Enter text to filter..."),
-            );
-            if toad_icons::icon_text_btn(ui, toad_icons::REFRESH, "Refresh", false).clicked() {
-                self.refresh_schema_objects(ctx);
-            }
-            if ui.button("Compile Invalid").clicked() {
-                if let Some(sid) = self.active_session_id.clone() {
-                    let schema = self.sb_schema.clone();
-                    let sessions = self.sessions.clone();
-                    let tx = self.tx.clone();
-                    let ctx = ctx.clone();
-                    self.busy = true;
-                    self.rt.spawn(async move {
-                        let res = match sessions.get(&sid).await {
-                            Ok(live) => live
-                                .backend
-                                .compile_invalid_objects(&schema)
-                                .await
-                                .map_err(|e| e.to_string()),
-                            Err(e) => Err(e.to_string()),
-                        };
-                        let _ = tx.send(AsyncMsg::CompileInvalidDone(res));
-                        ctx.request_repaint();
-                    });
-                }
-            }
-        });
-        ui.separator();
-
-        egui::Panel::left("sb_lhs")
-            .resizable(true)
-            .default_size(250.0)
-            .show(ui, |ui| {
-                ui.strong(format!("{}s ({})", self.sb_object_type, self.sb_objects.len()));
-                ui.separator();
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    let mut clicked_name = None;
-                    for obj in &self.sb_objects {
-                        let is_sel = self.sb_selected_name.as_deref() == Some(obj.name.as_str());
-                        let status_badge = if obj.status.eq_ignore_ascii_case("INVALID") {
-                            " [INVALID]"
-                        } else {
-                            ""
-                        };
-                        if ui
-                            .selectable_label(is_sel, format!("{}{}", obj.name, status_badge))
-                            .clicked()
-                        {
-                            clicked_name = Some(obj.name.clone());
-                        }
-                    }
-                    if let Some(n) = clicked_name {
-                        self.load_object_detail(ctx, n);
-                    }
-                });
-            });
-
-        egui::CentralPanel::default().show(ui, |ui| {
-            if let Some(det) = self.sb_detail.clone() {
-                ui.horizontal_wrapped(|ui| {
-                    ui.strong(format!("{}.{} ({})", det.owner, det.name, det.object_type));
-                    ui.separator();
-                    for t in &det.tabs {
-                        let sel = self.sb_active_tab == t.tab_id;
-                        if ui.selectable_label(sel, &t.label).clicked() {
-                            self.sb_active_tab = t.tab_id.clone();
-                        }
-                    }
-                });
-                ui.separator();
-                if let Some(tab) = det.tabs.iter().find(|t| t.tab_id == self.sb_active_tab) {
-                    egui::ScrollArea::both().show(ui, |ui| {
-                        if let Some(code) = &tab.text {
-                            ui.add(
-                                egui::TextEdit::multiline(&mut code.clone())
-                                    .code_editor()
-                                    .desired_width(f32::INFINITY),
-                            );
-                        } else if !tab.kv.is_empty() {
-                            // Render Key-Value Property Grid (Stats/Size, Info, etc.)
-                            egui::Grid::new("sb_kv_grid")
-                                .striped(true)
-                                .min_col_width(160.0)
-                                .show(ui, |ui| {
-                                    ui.strong("Property");
-                                    ui.strong("Value");
-                                    ui.end_row();
-                                    for (k, v) in &tab.kv {
-                                        ui.strong(k);
-                                        ui.label(v);
-                                        ui.end_row();
-                                    }
-                                });
-                        } else if !tab.columns.is_empty() {
-                            let cols: Vec<String> = tab.columns.iter().map(|c| c.name.clone()).collect();
-                            render_toad_grid(
-                                ui,
-                                &format!("sb_rhs_{}", tab.tab_id),
-                                &cols,
-                                &tab.rows,
-                                &mut self.grid_sorts,
-                                None,
-                            );
-                        } else {
-                            ui.colored_label(egui::Color32::GRAY, "(No rows)");
+                        if let Some(window) = close {
+                            self.workspace.close(window);
                         }
                     });
-                }
-            } else {
-                ui.colored_label(
-                    egui::Color32::GRAY,
-                    "Select an object on the left to inspect all Toad RHS tabs (Columns, Indexes, Constraints, Triggers, Data, Script, Grants, Stats/Size, etc.).",
-                );
-            }
-        });
-    }
-
-    fn render_session_browser(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
-        // Exact Toad Session Browser layout matching user's reference screenshot!
-        ui.horizontal_wrapped(|ui| {
-            if toad_icons::icon_text_btn(ui, toad_icons::REFRESH, "Refresh", false).clicked() {
-                self.load_sessions(ctx);
-            }
-            ui.separator();
-            if let (Some(tsid), Some(tser)) = (self.sess_selected_sid, self.sess_selected_serial) {
-                if toad_icons::icon_text_btn(ui, toad_icons::KILL, &format!("Kill ({tsid},{tser})"), false).clicked() {
-                    self.run_session_action(ctx, tsid, tser, "kill");
-                }
-                if ui.button("Disconnect").clicked() {
-                    self.run_session_action(ctx, tsid, tser, "disconnect");
-                }
-                if ui.button("Cancel SQL").clicked() {
-                    self.run_session_action(ctx, tsid, tser, "cancel_sql");
-                }
-            } else {
-                ui.colored_label(egui::Color32::GRAY, "Select a session row to inspect details or Kill/Disconnect.");
-            }
-        });
-
-        // Sub-tabs: Sessions | Locks | RBS Usage | Waits
-        ui.horizontal(|ui| {
-            for (key, label) in [
-                ("sessions", "Sessions"),
-                ("locks", "Locks"),
-                ("rbs_usage", "RBS Usage"),
-                ("waits", "Waits"),
-            ] {
-                let sel = self.sess_top_tab == key;
-                if ui.selectable_label(sel, label).clicked() {
-                    self.sess_top_tab = key.into();
-                }
-            }
-            ui.separator();
-            ui.add(
-                egui::TextEdit::singleline(&mut self.sess_filter)
-                    .desired_width(200.0)
-                    .hint_text("Enter text to search..."),
-            );
-            if ui.small_button("Apply").clicked() {
-                self.load_sessions(ctx);
-            }
-        });
-        ui.separator();
-
-        let avail_h = ui.available_height();
-        let top_h = (avail_h * 0.52).max(180.0);
-        let mut total_sessions = 0usize;
-
-        // Upper Grid (Sessions / Locks / RBS Usage / Waits)
-        let mut clicked_session: Option<(i64, i64)> = None;
-        egui::ScrollArea::both()
-            .id_salt("sess_top_grid_scroll")
-            .max_height(top_h)
-            .show(ui, |ui| {
-                if let Some(val) = self.sess_data.clone() {
-                    let section = val.get(&self.sess_top_tab);
-                    if let Some((cols, rows)) = section.and_then(extract_tabular) {
-                        total_sessions = rows.len();
-                        let sid_col = cols.iter().position(|c| c.eq_ignore_ascii_case("SID"));
-                        let ser_col = cols
-                            .iter()
-                            .position(|c| c.eq_ignore_ascii_case("SERIAL#") || c.eq_ignore_ascii_case("SERIAL"));
-
-                        let selected_row_idx = if self.sess_top_tab == "sessions" {
-                            self.sess_selected_sid.and_then(|sel_sid| {
-                                sid_col.and_then(|sc| {
-                                    rows.iter()
-                                        .position(|r| r.get(sc).and_then(|v| v.as_i64()) == Some(sel_sid))
-                                })
-                            })
-                        } else {
-                            None
-                        };
-
-                        if let Some(ridx) = render_toad_grid(
-                            ui,
-                            &format!("sess_grid_{}", self.sess_top_tab),
-                            &cols,
-                            &rows,
-                            &mut self.grid_sorts,
-                            selected_row_idx,
-                        ) {
-                            if self.sess_top_tab == "sessions" {
-                                if let Some(row) = rows.get(ridx) {
-                                    let tsid = sid_col
-                                        .and_then(|c| row.get(c))
-                                        .and_then(|v| v.as_i64())
-                                        .unwrap_or(0);
-                                    let tser = ser_col
-                                        .and_then(|c| row.get(c))
-                                        .and_then(|v| v.as_i64())
-                                        .unwrap_or(0);
-                                    clicked_session = Some((tsid, tser));
-                                }
-                            }
-                        }
-                    } else {
-                        ui.colored_label(egui::Color32::GRAY, "(No rows returned for this tab)");
-                    }
-                } else {
-                    ui.colored_label(egui::Color32::GRAY, "Click Refresh to load active Oracle sessions.");
-                }
-            });
-
-        if let Some((tsid, tser)) = clicked_session {
-            self.sess_selected_sid = Some(tsid);
-            self.sess_selected_serial = Some(tser);
-            self.load_session_detail(ctx, tsid);
-        }
-
-        ui.separator();
-
-        // Lower Detail Tabs (matching Toad Session Browser bottom pane!)
-        ui.horizontal_wrapped(|ui| {
-            for (k, lbl) in [
-                ("session_kv", "Session"),
-                ("current_statement", "Current Statement"),
-                ("open_cursors", "Open Cursors"),
-                ("locks", "Locks"),
-                ("waits", "Waits"),
-                ("long_ops", "Long Ops"),
-                ("statistics", "Statistics"),
-            ] {
-                let sel = self.sess_detail_tab == k;
-                if ui.selectable_label(sel, lbl).clicked() {
-                    self.sess_detail_tab = k.into();
-                }
-            }
-        });
-        ui.separator();
-
-        egui::ScrollArea::both()
-            .id_salt("sess_detail_scroll")
-            .show(ui, |ui| {
-                if let Some(det) = self.sess_detail.clone() {
-                    match self.sess_detail_tab.as_str() {
-                        "current_statement" => {
-                            let stmt = det
-                                .get("current_statement")
-                                .and_then(|v| v.as_str())
-                                .unwrap_or("(No active SQL statement)");
-                            ui.add(
-                                egui::TextEdit::multiline(&mut stmt.to_string())
-                                    .code_editor()
-                                    .desired_rows(6)
-                                    .desired_width(f32::INFINITY),
-                            );
-                        }
-                        "session_kv" => {
-                            if let Some(arr) = det.get("session_kv").and_then(|v| v.as_array()) {
-                                egui::Grid::new("sess_kv_grid").striped(true).show(ui, |ui| {
-                                    ui.strong("Attribute");
-                                    ui.strong("Value");
-                                    ui.end_row();
-                                    for pair in arr {
-                                        if let Some(p) = pair.as_array() {
-                                            ui.strong(p.first().map(json_cell_to_string).unwrap_or_default());
-                                            ui.label(p.get(1).map(json_cell_to_string).unwrap_or_default());
-                                            ui.end_row();
-                                        }
-                                    }
-                                });
-                            } else {
-                                ui.label(format!(
-                                    "Selected SID: {}",
-                                    det.get("sid").and_then(|v| v.as_i64()).unwrap_or(0)
-                                ));
-                            }
-                        }
-                        other => {
-                            if let Some((cols, rows)) = det.get(other).and_then(extract_tabular) {
-                                render_toad_grid(
-                                    ui,
-                                    &format!("sess_det_{other}"),
-                                    &cols,
-                                    &rows,
-                                    &mut self.grid_sorts,
-                                    None,
-                                );
-                            } else {
-                                ui.colored_label(egui::Color32::GRAY, "(No detail rows)");
-                            }
-                        }
-                    }
-                } else {
-                    ui.colored_label(
-                        egui::Color32::GRAY,
-                        "Click any session row above to load Current Statement, Open Cursors, Waits, Locks, Long Ops & Statistics.",
-                    );
-                }
-            });
-
-        ui.separator();
-        ui.horizontal(|ui| {
-            let conn_lbl = self
-                .active_session()
-                .map(|s| format!("{}@{}", s.user, s.database))
-                .unwrap_or_else(|| "Not connected".into());
-            ui.label(conn_lbl);
-            ui.separator();
-            let sel_cnt = if self.sess_selected_sid.is_some() { 1 } else { 0 };
-            ui.label(format!("{total_sessions} sessions, {sel_cnt} selected"));
-            if !self.sess_last_refresh.is_empty() {
-                ui.separator();
-                ui.label(format!("Last refresh {}", self.sess_last_refresh));
-            }
-        });
-    }
-
-    fn run_session_action(&mut self, ctx: &egui::Context, target_sid: i64, serial: i64, action: &'static str) {
-        let Some(sid) = self.active_session_id.clone() else {
-            return;
-        };
-        let sessions = self.sessions.clone();
-        let tx = self.tx.clone();
-        let ctx = ctx.clone();
-        self.busy = true;
-        self.rt.spawn(async move {
-            let res = match sessions.get(&sid).await {
-                Ok(live) => live
-                    .backend
-                    .session_action(target_sid, serial, action)
-                    .await
-                    .map_err(|e| e.to_string()),
-                Err(e) => Err(e.to_string()),
-            };
-            let _ = tx.send(AsyncMsg::SessionActionDone(res));
-            ctx.request_repaint();
+                });
         });
     }
 
     fn render_secondary_views(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
-        match self.active_view {
+        match self.workspace.view().expect("secondary view is active") {
             ActiveView::DatabaseBrowser => {
                 ui.horizontal(|ui| {
                     if toad_icons::icon_text_btn(ui, toad_icons::REFRESH, "Refresh Database Browser", false).clicked() {
@@ -2047,13 +2001,13 @@ impl VoadApp {
                     }
                     ui.separator();
                     ui.add(
-                        egui::TextEdit::singleline(&mut self.db_browser_filter)
+                        egui::TextEdit::singleline(&mut self.workspace.db_browser_filter)
                             .desired_width(180.0)
                             .hint_text("Filter rows..."),
                     );
                 });
                 ui.separator();
-                if let Some(v) = self.db_browser_data.clone() {
+                if let Some(v) = self.workspace.db_browser_data.clone() {
                     if let Some(map) = v.as_object() {
                         let keys: Vec<String> = map
                             .keys()
@@ -2062,22 +2016,22 @@ impl VoadApp {
                             .collect();
                         ui.horizontal_wrapped(|ui| {
                             for k in &keys {
-                                let sel = self.db_browser_tab == *k;
+                                let sel = self.workspace.db_browser_tab == *k;
                                 if ui.selectable_label(sel, prettify_tab_name(k)).clicked() {
-                                    self.db_browser_tab = k.clone();
+                                    self.workspace.db_browser_tab = k.clone();
                                 }
                             }
                         });
                         ui.separator();
-                        let filter = self.db_browser_filter.to_lowercase();
+                        let filter = self.workspace.db_browser_filter.to_lowercase();
                         egui::ScrollArea::both().show(ui, |ui| {
-                            if let Some(sec) = map.get(&self.db_browser_tab) {
+                            if let Some(sec) = map.get(&self.workspace.db_browser_tab) {
                                 render_any_section_as_grid(
                                     ui,
-                                    &format!("dbb_{}", self.db_browser_tab),
+                                    &format!("dbb_{}", self.workspace.db_browser_tab),
                                     sec,
                                     &filter,
-                                    &mut self.grid_sorts,
+                                    &mut self.workspace.grid_sorts,
                                 );
                             }
                         });
@@ -2086,71 +2040,27 @@ impl VoadApp {
                     ui.colored_label(egui::Color32::GRAY, "Click Refresh Database Browser to load live Oracle instance, database & parameter grids.");
                 }
             }
-            ActiveView::Tablespaces => {
-                ui.horizontal(|ui| {
-                    if toad_icons::icon_text_btn(ui, toad_icons::REFRESH, "Refresh Tablespaces", false).clicked() {
-                        self.load_tablespaces(ctx);
-                    }
-                    ui.separator();
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.tablespaces_filter)
-                            .desired_width(180.0)
-                            .hint_text("Filter tablespaces/files..."),
-                    );
-                });
-                ui.separator();
-                if let Some(v) = self.tablespaces_data.clone() {
-                    if let Some(map) = v.as_object() {
-                        let keys: Vec<String> = map
-                            .keys()
-                            .filter(|k| k.as_str() != "active_tab")
-                            .cloned()
-                            .collect();
-                        ui.horizontal_wrapped(|ui| {
-                            for k in &keys {
-                                let sel = self.tablespaces_tab == *k;
-                                if ui.selectable_label(sel, prettify_tab_name(k)).clicked() {
-                                    self.tablespaces_tab = k.clone();
-                                }
-                            }
-                        });
-                        ui.separator();
-                        let filter = self.tablespaces_filter.to_lowercase();
-                        egui::ScrollArea::both().show(ui, |ui| {
-                            if let Some(sec) = map.get(&self.tablespaces_tab) {
-                                render_any_section_as_grid(
-                                    ui,
-                                    &format!("ts_{}", self.tablespaces_tab),
-                                    sec,
-                                    &filter,
-                                    &mut self.grid_sorts,
-                                );
-                            }
-                        });
-                    }
-                } else {
-                    ui.colored_label(egui::Color32::GRAY, "Click Refresh Tablespaces to inspect space & datafiles.");
-                }
-            }
+            ActiveView::Tablespaces => self.render_tablespaces(ctx, ui),
             ActiveView::HealthCheck => {
                 if toad_icons::icon_text_btn(ui, toad_icons::HEALTH_CHECK, "Run DB Health Check", false).clicked() {
                     if let Some(sid) = self.active_session_id.clone() {
                         let sessions = self.sessions.clone();
                         let tx = self.tx.clone();
                         let ctx = ctx.clone();
-                        self.busy = true;
+                        self.workspace.busy = true;
                         self.rt.spawn(async move {
                             let res = match sessions.get(&sid).await {
                                 Ok(live) => live.backend.run_health_check(None).await.map_err(|e| e.to_string()),
                                 Err(e) => Err(e.to_string()),
                             };
-                            let _ = tx.send(AsyncMsg::HealthCheckDone(res));
+                            let _ = tx
+                                .send(AsyncMsg::Workspace(sid, WorkspaceMsg::HealthCheckDone(res)));
                             ctx.request_repaint();
                         });
                     }
                 }
                 ui.separator();
-                if let Some(run) = &self.health_check_run {
+                if let Some(run) = &self.workspace.health_check_run {
                     ui.strong(format!(
                         "Health Check: {} Passed | {} Warnings | {} Critical",
                         run.summary_ok, run.summary_warn, run.summary_crit
@@ -2182,15 +2092,15 @@ impl VoadApp {
             ActiveView::ObjectSearch => {
                 ui.horizontal(|ui| {
                     ui.label("Search term:");
-                    ui.text_edit_singleline(&mut self.search_term);
+                    ui.text_edit_singleline(&mut self.workspace.search_term);
                     if toad_icons::icon_text_btn(ui, toad_icons::OBJECT_SEARCH, "Search", false).clicked() {
                         if let Some(sid) = self.active_session_id.clone() {
-                            let term = self.search_term.clone();
-                            let schemas = vec![self.sb_schema.clone()];
+                            let term = self.workspace.search_term.clone();
+                            let schemas = vec![self.workspace.sb_schema.clone()];
                             let sessions = self.sessions.clone();
                             let tx = self.tx.clone();
                             let ctx = ctx.clone();
-                            self.busy = true;
+                            self.workspace.busy = true;
                             self.rt.spawn(async move {
                                 let res = match sessions.get(&sid).await {
                                     Ok(live) => live
@@ -2200,7 +2110,10 @@ impl VoadApp {
                                         .map_err(|e| e.to_string()),
                                     Err(e) => Err(e.to_string()),
                                 };
-                                let _ = tx.send(AsyncMsg::ObjectSearchDone(res));
+                                let _ = tx.send(AsyncMsg::Workspace(
+                                    sid,
+                                    WorkspaceMsg::ObjectSearchDone(res),
+                                ));
                                 ctx.request_repaint();
                             });
                         }
@@ -2209,7 +2122,7 @@ impl VoadApp {
                 ui.separator();
                 let mut jump_target: Option<(String, String, String)> = None;
                 egui::ScrollArea::both().show(ui, |ui| {
-                    if self.search_results.is_empty() {
+                    if self.workspace.search_results.is_empty() {
                         ui.colored_label(egui::Color32::GRAY, "Enter a search term and click Search.");
                     } else {
                         let cols = vec![
@@ -2220,6 +2133,7 @@ impl VoadApp {
                             "Detail".into(),
                         ];
                         let rows: Vec<Vec<serde_json::Value>> = self
+                            .workspace
                             .search_results
                             .iter()
                             .map(|r| {
@@ -2237,10 +2151,10 @@ impl VoadApp {
                             "object_search_grid",
                             &cols,
                             &rows,
-                            &mut self.grid_sorts,
+                            &mut self.workspace.grid_sorts,
                             None,
                         ) {
-                            if let Some(r) = self.search_results.get(ridx) {
+                            if let Some(r) = self.workspace.search_results.get(ridx) {
                                 let owner = r.get("owner").and_then(|v| v.as_str()).unwrap_or("").to_string();
                                 let otype = r.get("object_type").and_then(|v| v.as_str()).unwrap_or("TABLE").to_string();
                                 let name = r.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
@@ -2253,10 +2167,10 @@ impl VoadApp {
                 });
                 if let Some((owner, otype, name)) = jump_target {
                     if !owner.is_empty() {
-                        self.sb_schema = owner;
+                        self.workspace.sb_schema = owner;
                     }
-                    self.sb_object_type = otype;
-                    self.active_view = ActiveView::SchemaBrowser;
+                    self.workspace.sb_object_type = otype;
+                    self.workspace.open_tool(ActiveView::SchemaBrowser);
                     self.refresh_schema_objects(ctx);
                     self.load_object_detail(ctx, name);
                 }
@@ -2265,36 +2179,48 @@ impl VoadApp {
                 ui.strong("Visual Query Builder (TFmQueryBuilder)");
                 egui::Grid::new("qb_form").show(ui, |ui| {
                     ui.label("Table:");
-                    ui.text_edit_singleline(&mut self.qb_table);
+                    ui.text_edit_singleline(&mut self.workspace.qb_table);
                     ui.end_row();
                     ui.label("Columns:");
-                    ui.text_edit_singleline(&mut self.qb_columns);
+                    ui.text_edit_singleline(&mut self.workspace.qb_columns);
                     ui.end_row();
                     ui.label("WHERE:");
-                    ui.text_edit_singleline(&mut self.qb_where);
+                    ui.text_edit_singleline(&mut self.workspace.qb_where);
                     ui.end_row();
                     ui.label("ORDER BY:");
-                    ui.text_edit_singleline(&mut self.qb_order_by);
+                    ui.text_edit_singleline(&mut self.workspace.qb_order_by);
                     ui.end_row();
                 });
                 ui.horizontal(|ui| {
                     if ui.button("Generate SQL").clicked() {
-                        let mut sql = format!("SELECT {}\n  FROM {}.{}", self.qb_columns, self.sb_schema, self.qb_table);
-                        if !self.qb_where.trim().is_empty() {
-                            sql.push_str(&format!("\n WHERE {}", self.qb_where.trim()));
+                        let mut sql = format!(
+                            "SELECT {}\n  FROM {}.{}",
+                            self.workspace.qb_columns,
+                            self.workspace.sb_schema,
+                            self.workspace.qb_table
+                        );
+                        if !self.workspace.qb_where.trim().is_empty() {
+                            sql.push_str(&format!("\n WHERE {}", self.workspace.qb_where.trim()));
                         }
-                        if !self.qb_order_by.trim().is_empty() {
-                            sql.push_str(&format!("\n ORDER BY {}", self.qb_order_by.trim()));
+                        if !self.workspace.qb_order_by.trim().is_empty() {
+                            sql.push_str(&format!(
+                                "\n ORDER BY {}",
+                                self.workspace.qb_order_by.trim()
+                            ));
                         }
                         sql.push(';');
-                        self.qb_sql = sql;
+                        self.workspace.qb_sql = sql;
                     }
-                    if ui.button("Send to Editor").clicked() && !self.qb_sql.is_empty() {
-                        self.editor_tabs[self.active_editor_idx].sql = self.qb_sql.clone();
-                        self.active_view = ActiveView::Editor;
+                    if ui.button("Send to Editor").clicked() && !self.workspace.qb_sql.is_empty() {
+                        self.workspace
+                            .open_editor("Editor", self.workspace.qb_sql.clone());
                     }
                 });
-                ui.add(egui::TextEdit::multiline(&mut self.qb_sql).code_editor().desired_width(f32::INFINITY));
+                ui.add(
+                    egui::TextEdit::multiline(&mut self.workspace.qb_sql)
+                        .code_editor()
+                        .desired_width(f32::INFINITY),
+                );
             }
             ActiveView::ErDiagram => {
                 ui.strong("ER Diagram (Native Rust Canvas)");
@@ -2338,55 +2264,81 @@ impl VoadApp {
                 egui::Grid::new("co_grid").show(ui, |ui| {
                     ui.label("Object Type:");
                     egui::ComboBox::from_id_salt("co_type_cb")
-                        .selected_text(&self.co_type)
+                        .selected_text(&self.workspace.co_type)
                         .show_ui(ui, |ui| {
-                            for t in ["TABLE", "VIEW", "INDEX", "SEQUENCE", "SYNONYM", "TRIGGER", "USER", "ROLE", "TABLESPACE"] {
-                                if ui.selectable_value(&mut self.co_type, t.to_string(), t).changed() {
+                            for t in [
+                                "TABLE",
+                                "VIEW",
+                                "INDEX",
+                                "SEQUENCE",
+                                "SYNONYM",
+                                "TRIGGER",
+                                "USER",
+                                "ROLE",
+                                "TABLESPACE",
+                            ] {
+                                if ui
+                                    .selectable_value(&mut self.workspace.co_type, t.to_string(), t)
+                                    .changed()
+                                {
                                     changed = true;
                                 }
                             }
                         });
                     ui.end_row();
                     ui.label("Schema:");
-                    changed |= ui.text_edit_singleline(&mut self.co_schema).changed();
+                    changed |= ui
+                        .text_edit_singleline(&mut self.workspace.co_schema)
+                        .changed();
                     ui.end_row();
                     ui.label("Name:");
-                    changed |= ui.text_edit_singleline(&mut self.co_name).changed();
+                    changed |= ui
+                        .text_edit_singleline(&mut self.workspace.co_name)
+                        .changed();
                     ui.end_row();
                     ui.label("Columns / Body:");
-                    changed |= ui.text_edit_multiline(&mut self.co_body).changed();
+                    changed |= ui
+                        .text_edit_multiline(&mut self.workspace.co_body)
+                        .changed();
                     ui.end_row();
                 });
                 if changed {
                     self.regenerate_create_ddl();
                 }
                 ui.separator();
-                ui.add(egui::TextEdit::multiline(&mut self.co_ddl).code_editor().desired_width(f32::INFINITY));
+                ui.add(
+                    egui::TextEdit::multiline(&mut self.workspace.co_ddl)
+                        .code_editor()
+                        .desired_width(f32::INFINITY),
+                );
                 if ui.button("Send DDL to Editor").clicked() {
-                    self.editor_tabs[self.active_editor_idx].sql = self.co_ddl.clone();
-                    self.active_view = ActiveView::Editor;
+                    self.workspace
+                        .open_editor("Editor", self.workspace.co_ddl.clone());
                 }
             }
             ActiveView::Compare => {
                 ui.horizontal_wrapped(|ui| {
                     ui.label("Source Schema:");
-                    ui.text_edit_singleline(&mut self.cmp_src_schema);
+                    ui.text_edit_singleline(&mut self.workspace.cmp_src_schema);
                     ui.label("Target Schema:");
-                    ui.text_edit_singleline(&mut self.cmp_tgt_schema);
+                    ui.text_edit_singleline(&mut self.workspace.cmp_tgt_schema);
                     if toad_icons::icon_text_btn(ui, toad_icons::COMPARE, "Compare Schemas", false).clicked() {
                         if let Some(sid) = self.active_session_id.clone() {
-                            let s1 = self.cmp_src_schema.clone();
-                            let s2 = self.cmp_tgt_schema.clone();
+                            let s1 = self.workspace.cmp_src_schema.clone();
+                            let s2 = self.workspace.cmp_tgt_schema.clone();
                             let sessions = self.sessions.clone();
                             let tx = self.tx.clone();
                             let ctx = ctx.clone();
-                            self.busy = true;
+                            self.workspace.busy = true;
                             self.rt.spawn(async move {
                                 let res = match sessions.get(&sid).await {
                                     Ok(live) => live.backend.compare_schemas(&s1, &s2).await.map_err(|e| e.to_string()),
                                     Err(e) => Err(e.to_string()),
                                 };
-                                let _ = tx.send(AsyncMsg::CompareSchemasDone(res));
+                                let _ = tx.send(AsyncMsg::Workspace(
+                                    sid,
+                                    WorkspaceMsg::CompareSchemasDone(res),
+                                ));
                                 ctx.request_repaint();
                             });
                         }
@@ -2394,34 +2346,37 @@ impl VoadApp {
                 });
                 ui.horizontal_wrapped(|ui| {
                     ui.label("Source Table:");
-                    ui.text_edit_singleline(&mut self.cmp_src_table);
+                    ui.text_edit_singleline(&mut self.workspace.cmp_src_table);
                     ui.label("Target Table:");
-                    ui.text_edit_singleline(&mut self.cmp_tgt_table);
+                    ui.text_edit_singleline(&mut self.workspace.cmp_tgt_table);
                     if ui.button("Compare Data").clicked() {
                         if let Some(sid) = self.active_session_id.clone() {
-                            let s1 = self.cmp_src_schema.clone();
-                            let t1 = self.cmp_src_table.clone();
-                            let s2 = self.cmp_tgt_schema.clone();
-                            let t2 = self.cmp_tgt_table.clone();
+                            let s1 = self.workspace.cmp_src_schema.clone();
+                            let t1 = self.workspace.cmp_src_table.clone();
+                            let s2 = self.workspace.cmp_tgt_schema.clone();
+                            let t2 = self.workspace.cmp_tgt_table.clone();
                             let sessions = self.sessions.clone();
                             let tx = self.tx.clone();
                             let ctx = ctx.clone();
-                            self.busy = true;
+                            self.workspace.busy = true;
                             self.rt.spawn(async move {
                                 let res = match sessions.get(&sid).await {
                                     Ok(live) => live.backend.compare_data(&s1, &t1, &s2, &t2).await.map_err(|e| e.to_string()),
                                     Err(e) => Err(e.to_string()),
                                 };
-                                let _ = tx.send(AsyncMsg::CompareDataDone(res));
+                                let _ = tx.send(AsyncMsg::Workspace(
+                                    sid,
+                                    WorkspaceMsg::CompareDataDone(res),
+                                ));
                                 ctx.request_repaint();
                             });
                         }
                     }
-                    ui.checkbox(&mut self.cmp_show_sync, "Show Sync Script");
+                    ui.checkbox(&mut self.workspace.cmp_show_sync, "Show Sync Script");
                 });
                 ui.separator();
                 egui::ScrollArea::both().show(ui, |ui| {
-                    if let Some(res) = &self.cmp_schema_res {
+                    if let Some(res) = &self.workspace.cmp_schema_res {
                         ui.strong(format!(
                             "Schema Compare ({} vs {}): {} item(s)",
                             res.source_schema,
@@ -2447,13 +2402,13 @@ impl VoadApp {
                                 ui.end_row();
                             }
                         });
-                        if self.cmp_show_sync && !res.sync_script.is_empty() {
+                        if self.workspace.cmp_show_sync && !res.sync_script.is_empty() {
                             ui.separator();
                             ui.strong("Sync Script:");
                             ui.code(&res.sync_script);
                         }
                     }
-                    if let Some(res) = &self.cmp_data_res {
+                    if let Some(res) = &self.workspace.cmp_data_res {
                         ui.separator();
                         ui.strong(format!(
                             "Data Compare ({} vs {}): matching={}, source_only={}, target_only={}, differences={}",
@@ -2464,7 +2419,7 @@ impl VoadApp {
                             res.target_only.len(),
                             res.differences.len()
                         ));
-                        if self.cmp_show_sync && !res.sync_script.is_empty() {
+                        if self.workspace.cmp_show_sync && !res.sync_script.is_empty() {
                             ui.code(&res.sync_script);
                         }
                     }
@@ -2474,26 +2429,29 @@ impl VoadApp {
                 ui.horizontal_wrapped(|ui| {
                     if toad_icons::icon_text_btn(ui, toad_icons::EXPORT_DDL, "Export Current Schema DDL", false).clicked() {
                         if let Some(sid) = self.active_session_id.clone() {
-                            let schema = self.sb_schema.clone();
+                            let schema = self.workspace.sb_schema.clone();
                             let sessions = self.sessions.clone();
                             let tx = self.tx.clone();
                             let ctx = ctx.clone();
-                            self.busy = true;
+                            self.workspace.busy = true;
                             self.rt.spawn(async move {
                                 let res = match sessions.get(&sid).await {
                                     Ok(live) => live.backend.export_ddl(&schema, &[], &[]).await.map_err(|e| e.to_string()),
                                     Err(e) => Err(e.to_string()),
                                 };
-                                let _ = tx.send(AsyncMsg::ExportDdlDone(res));
+                                let _ = tx.send(AsyncMsg::Workspace(
+                                    sid,
+                                    WorkspaceMsg::ExportDdlDone(res),
+                                ));
                                 ctx.request_repaint();
                             });
                         }
                     }
                     ui.separator();
                     ui.label("Target Table:");
-                    ui.text_edit_singleline(&mut self.import_table);
+                    ui.text_edit_singleline(&mut self.workspace.import_table);
                     if ui.button("Generate INSERTs from CSV").clicked() {
-                        let mut lines = self.import_csv.lines();
+                        let mut lines = self.workspace.import_csv.lines();
                         if let Some(hdr) = lines.next() {
                             let mut out = String::new();
                             for row in lines {
@@ -2507,40 +2465,48 @@ impl VoadApp {
                                     .join(", ");
                                 out.push_str(&format!(
                                     "INSERT INTO {}.{} ({}) VALUES ({});\n",
-                                    self.sb_schema, self.import_table, hdr, vals
+                                    self.workspace.sb_schema,
+                                    self.workspace.import_table,
+                                    hdr,
+                                    vals
                                 ));
                             }
-                            self.export_ddl_text.clear();
-                            self.import_generated_sql = out;
+                            self.workspace.export_ddl_text.clear();
+                            self.workspace.import_generated_sql = out;
                         }
                     }
                     if ui.button("Generate Synthetic Data").clicked() {
                         let mut out = String::new();
-                        for i in 1..=self.datagen_rows {
+                        for i in 1..=self.workspace.datagen_rows {
                             out.push_str(&format!(
                                 "INSERT INTO {}.{} (ID, NAME) VALUES ({i}, 'Sample_{i}');\n",
-                                self.sb_schema, self.import_table
+                                self.workspace.sb_schema, self.workspace.import_table
                             ));
                         }
-                        self.export_ddl_text.clear();
-                        self.import_generated_sql = out;
+                        self.workspace.export_ddl_text.clear();
+                        self.workspace.import_generated_sql = out;
                     }
                 });
                 ui.separator();
                 ui.label("CSV Input:");
-                ui.add(egui::TextEdit::multiline(&mut self.import_csv).code_editor().desired_rows(4).desired_width(f32::INFINITY));
+                ui.add(
+                    egui::TextEdit::multiline(&mut self.workspace.import_csv)
+                        .code_editor()
+                        .desired_rows(4)
+                        .desired_width(f32::INFINITY),
+                );
                 ui.label("Generated SQL / Exported DDL:");
-                let display = if !self.export_ddl_text.is_empty() {
-                    &mut self.export_ddl_text
+                let display = if !self.workspace.export_ddl_text.is_empty() {
+                    &mut self.workspace.export_ddl_text
                 } else {
-                    &mut self.import_generated_sql
+                    &mut self.workspace.import_generated_sql
                 };
                 ui.add(egui::TextEdit::multiline(display).code_editor().desired_rows(12).desired_width(f32::INFINITY));
             }
             ActiveView::Diagnose => {
                 ui.horizontal(|ui| {
                     for (i, t) in ["SGA Trace / Top SQL", "Alert Log", "Log Switch Map", "ASM Diskgroups", "NLS Parameters", "AWR / ADDM", "PL/SQL Profiler"].iter().enumerate() {
-                        ui.selectable_value(&mut self.diag_tab, i, *t);
+                        ui.selectable_value(&mut self.workspace.diag_tab, i, *t);
                     }
                 });
                 ui.separator();
@@ -2553,11 +2519,10 @@ impl VoadApp {
                     "SELECT snap_id, begin_interval_time, end_interval_time FROM dba_hist_snapshot WHERE ROWNUM <= 20 ORDER BY snap_id DESC;",
                     "SELECT runid, run_date, run_comment, run_total_time FROM plsql_profiler_runs ORDER BY runid DESC;",
                 ];
-                let q = queries[self.diag_tab.min(queries.len() - 1)];
+                let q = queries[self.workspace.diag_tab.min(queries.len() - 1)];
                 ui.code(q);
                 if toad_icons::icon_text_btn(ui, toad_icons::RUN_STMT, "Run Live Diagnostic Query in Editor", false).clicked() {
-                    self.editor_tabs[self.active_editor_idx].sql = q.into();
-                    self.active_view = ActiveView::Editor;
+                    self.workspace.open_editor("Editor", q.into());
                     self.run_statement(ctx);
                 }
             }
@@ -2565,14 +2530,20 @@ impl VoadApp {
                 ui.strong("Team Coding Manager");
                 ui.horizontal(|ui| {
                     ui.label("Object:");
-                    ui.text_edit_singleline(&mut self.tc_object);
+                    ui.text_edit_singleline(&mut self.workspace.tc_object);
                     ui.label("Comment:");
-                    ui.text_edit_singleline(&mut self.tc_comment);
+                    ui.text_edit_singleline(&mut self.workspace.tc_comment);
                     if ui.button("Check-Out").clicked() {
-                        self.tc_log.push(format!("CHECK-OUT {} ({})", self.tc_object, self.tc_comment));
+                        self.workspace.tc_log.push(format!(
+                            "CHECK-OUT {} ({})",
+                            self.workspace.tc_object, self.workspace.tc_comment
+                        ));
                     }
                     if ui.button("Check-In").clicked() {
-                        self.tc_log.push(format!("CHECK-IN {} ({})", self.tc_object, self.tc_comment));
+                        self.workspace.tc_log.push(format!(
+                            "CHECK-IN {} ({})",
+                            self.workspace.tc_object, self.workspace.tc_comment
+                        ));
                     }
                 });
                 ui.separator();
@@ -2580,7 +2551,7 @@ impl VoadApp {
                     ui.strong("#");
                     ui.strong("Event");
                     ui.end_row();
-                    for (i, l) in self.tc_log.iter().enumerate() {
+                    for (i, l) in self.workspace.tc_log.iter().enumerate() {
                         ui.label((i + 1).to_string());
                         ui.monospace(l);
                         ui.end_row();
@@ -2591,11 +2562,22 @@ impl VoadApp {
                 ui.strong("utPLSQL Unit Testing");
                 ui.horizontal(|ui| {
                     ui.label("Assertion SQL:");
-                    ui.text_edit_singleline(&mut self.ut_suite_sql);
-                    if toad_icons::icon_text_btn(ui, toad_icons::RUN_STMT, "Run Test in Editor", false).clicked() {
-                        self.ut_results.push((self.ut_suite_sql.clone(), true, "Executed in SQL Editor".into()));
-                        self.editor_tabs[self.active_editor_idx].sql = self.ut_suite_sql.clone();
-                        self.active_view = ActiveView::Editor;
+                    ui.text_edit_singleline(&mut self.workspace.ut_suite_sql);
+                    if toad_icons::icon_text_btn(
+                        ui,
+                        toad_icons::RUN_STMT,
+                        "Run Test in Editor",
+                        false,
+                    )
+                    .clicked()
+                    {
+                        self.workspace.ut_results.push((
+                            self.workspace.ut_suite_sql.clone(),
+                            true,
+                            "Executed in SQL Editor".into(),
+                        ));
+                        self.workspace
+                            .open_editor("Editor", self.workspace.ut_suite_sql.clone());
                         self.run_statement(ctx);
                     }
                 });
@@ -2605,7 +2587,7 @@ impl VoadApp {
                         ui.strong(h);
                     }
                     ui.end_row();
-                    for (name, ok, msg) in &self.ut_results {
+                    for (name, ok, msg) in &self.workspace.ut_results {
                         ui.label(if *ok { "PASS" } else { "FAIL" });
                         ui.monospace(name);
                         ui.label(msg);
@@ -2620,7 +2602,7 @@ impl VoadApp {
                         ui.strong(h);
                     }
                     ui.end_row();
-                    for (i, (name, desc)) in self.auto_steps.iter().enumerate() {
+                    for (i, (name, desc)) in self.workspace.auto_steps.iter().enumerate() {
                         ui.label((i + 1).to_string());
                         ui.strong(name);
                         ui.label(desc);
@@ -2628,9 +2610,11 @@ impl VoadApp {
                     }
                 });
                 if ui.button("Run Automation Pipeline").clicked() {
-                    self.auto_log.push("Pipeline executed: Health Check + Export DDL".into());
+                    self.workspace
+                        .auto_log
+                        .push("Pipeline executed: Health Check + Export DDL".into());
                 }
-                for l in &self.auto_log {
+                for l in &self.workspace.auto_log {
                     ui.monospace(l);
                 }
             }
@@ -2644,7 +2628,7 @@ impl VoadApp {
                 });
                 if ui.button("Save Options").clicked() {
                     let _ = self.store.save_options(&self.options);
-                    self.status_text = "Options saved.".into();
+                    self.workspace.status_text = "Options saved.".into();
                 }
             }
             ActiveView::Editor | ActiveView::SchemaBrowser | ActiveView::SessionBrowser => {}
@@ -2852,7 +2836,7 @@ impl VoadApp {
                         }
                         if ui.button("Save File").clicked() {
                             let _ = tns::write_network_file(&self.tns_kind, &self.tns_content);
-                            self.status_text = format!("Saved {}.ora", self.tns_kind);
+                            self.workspace.status_text = format!("Saved {}.ora", self.tns_kind);
                         }
                     });
                     ui.add(
@@ -2865,29 +2849,38 @@ impl VoadApp {
             self.show_tns_editor = open;
         }
 
-        if self.show_recall_modal {
-            let mut open = self.show_recall_modal;
+        if self.workspace.show_recall_modal {
+            let mut open = self.workspace.show_recall_modal;
             let mut close_now = false;
             egui::Window::new("SQL Recall (F8)")
                 .open(&mut open)
                 .default_width(640.0)
                 .show(ctx, |ui| {
-                    ui.add(egui::TextEdit::singleline(&mut self.recall_filter).hint_text("Filter SQL history..."));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.workspace.recall_filter)
+                            .hint_text("Filter SQL history..."),
+                    );
                     ui.separator();
-                    let f = self.recall_filter.to_lowercase();
+                    let f = self.workspace.recall_filter.to_lowercase();
                     egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                         for item in &self.recall_items {
-                            if !f.is_empty() && !item.sql.to_lowercase().contains(&f) {
+                            let name = item.name.as_deref().unwrap_or_default();
+                            if !f.is_empty() && ![&item.sql, &item.connection_label, name].iter().any(|text| text.to_lowercase().contains(&f)) {
                                 continue;
                             }
-                            if ui.selectable_label(false, format!("[{}] {}", item.connection_label, item.sql)).clicked() {
-                                self.editor_tabs[self.active_editor_idx].sql = item.sql.clone();
+                            let label = if name.is_empty() {
+                                format!("[{}] {}", item.connection_label, item.sql)
+                            } else {
+                                format!("{name} — [{}] {}", item.connection_label, item.sql)
+                            };
+                            if ui.selectable_label(false, label).clicked() {
+                                self.workspace.open_editor("Editor", item.sql.clone());
                                 close_now = true;
                             }
                         }
                     });
                 });
-            self.show_recall_modal = open && !close_now;
+            self.workspace.show_recall_modal = open && !close_now;
         }
 
         if self.show_about {
@@ -2924,10 +2917,10 @@ impl eframe::App for VoadApp {
                 ui.separator();
                 ui.colored_label(egui::Color32::GRAY, "INS");
                 ui.separator();
-                if self.busy {
+                if self.connecting || self.workspace.busy {
                     ui.spinner();
                 }
-                ui.label(&self.status_text);
+                ui.label(&self.workspace.status_text);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(format!(
                         "Mode: {} | Pure Rust Native",
@@ -2937,14 +2930,24 @@ impl eframe::App for VoadApp {
             });
         });
 
-        egui::CentralPanel::default().show(ui, |ui| match self.active_view {
-            ActiveView::Editor => self.render_editor_view(&ctx, ui),
-            ActiveView::SchemaBrowser => self.render_schema_browser(&ctx, ui),
-            ActiveView::SessionBrowser => self.render_session_browser(&ctx, ui),
-            _ => self.render_secondary_views(&ctx, ui),
+        let scope = (
+            self.active_session_id.clone(),
+            format!("{:?}", self.workspace.active_window),
+        );
+        egui::CentralPanel::default().show(ui, |ui| {
+            ui.push_id(scope, |ui| match self.workspace.view() {
+                Some(ActiveView::Editor) => self.render_editor_view(&ctx, ui),
+                Some(ActiveView::SchemaBrowser) => self.render_schema_browser(&ctx, ui),
+                Some(ActiveView::SessionBrowser) => self.render_session_browser(&ctx, ui),
+                Some(_) => self.render_secondary_views(&ctx, ui),
+                None => {
+                    ui.label("Open a window from the toolbar.");
+                }
+            });
         });
 
         self.render_modals(&ctx);
+        self.render_editor_modals(&ctx);
     }
 }
 
@@ -2960,15 +2963,295 @@ fn json_cell_to_string(v: &serde_json::Value) -> String {
     }
 }
 
-fn rows_to_csv(cols: &[String], rows: &[Vec<serde_json::Value>]) -> String {
-    let mut csv = cols.join(",");
+fn rows_to_csv(columns: &[String], rows: &[Vec<serde_json::Value>]) -> String {
+    fn field(value: &str) -> String {
+        if value.contains([',', '"', '\r', '\n']) {
+            format!(r#""{}""#, value.replace('"', r#""""#))
+        } else {
+            value.to_owned()
+        }
+    }
+    let mut csv = columns
+        .iter()
+        .map(|value| field(value))
+        .collect::<Vec<_>>()
+        .join(",");
     csv.push('\n');
     for row in rows {
-        let line = row.iter().map(json_cell_to_string).collect::<Vec<_>>().join(",");
+        let line = (0..columns.len())
+            .map(|index| match row.get(index) {
+                Some(value) if !value.is_null() => field(&json_cell_to_string(value)),
+                _ => String::new(),
+            })
+            .collect::<Vec<_>>()
+            .join(",");
         csv.push_str(&line);
         csv.push('\n');
     }
     csv
+}
+
+fn rows_to_json(columns: &[String], rows: &[Vec<serde_json::Value>]) -> String {
+    // Column names can be duplicated in joins. Retain the column order and all values.
+    serde_json::json!({ "columns": columns, "rows": rows }).to_string()
+}
+
+fn rows_to_inserts(target: &str, columns: &[String], rows: &[Vec<serde_json::Value>]) -> String {
+    let target = target
+        .split('.')
+        .map(|word| crate::db::sql_identifier(word.trim().trim_matches('"')))
+        .collect::<Vec<_>>()
+        .join(".");
+    let columns_list = columns
+        .iter()
+        .map(|column| crate::db::sql_identifier(column))
+        .collect::<Vec<_>>()
+        .join(", ");
+    rows.iter()
+        .map(|row| {
+            let values = (0..columns.len())
+                .map(|index| {
+                    crate::db::sql_literal(row.get(index).unwrap_or(&serde_json::Value::Null))
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("INSERT INTO {target} ({columns_list}) VALUES ({values});\n")
+        })
+        .collect()
+}
+
+fn render_export_buttons(
+    ui: &mut egui::Ui,
+    columns: &[String],
+    rows: &[Vec<serde_json::Value>],
+    target: &mut String,
+    export: &mut Option<(String, String)>,
+) {
+    for (format, extension) in [("CSV", "csv"), ("JSON", "json"), ("INSERT", "sql")] {
+        ui.menu_button(format, |ui| {
+            let mut enabled = true;
+            if format == "INSERT" {
+                ui.add(egui::TextEdit::singleline(target).hint_text("Target table"));
+                enabled = !target.trim().is_empty()
+                    && target
+                        .split('.')
+                        .all(|part| !part.trim().trim_matches('"').is_empty());
+            }
+            let copy = ui.add_enabled(enabled, egui::Button::new("Copy")).clicked();
+            let save = ui
+                .add_enabled(enabled, egui::Button::new("Export to file"))
+                .clicked();
+            if copy || save {
+                let data = match format {
+                    "CSV" => rows_to_csv(columns, rows),
+                    "JSON" => rows_to_json(columns, rows),
+                    _ => rows_to_inserts(target, columns, rows),
+                };
+                if copy {
+                    ui.ctx().copy_text(data);
+                } else {
+                    *export = Some((format!("results.{extension}"), data));
+                }
+                ui.close();
+            }
+        })
+        .response
+        .on_hover_text(format!("Copy or export {format}"));
+    }
+}
+
+fn render_export_dialog(
+    ctx: &egui::Context,
+    id: egui::Id,
+    export: &mut Option<(String, String)>,
+    status: &mut String,
+) {
+    let Some((path, data)) = export else { return };
+    let mut open = true;
+    let mut saved = false;
+    egui::Window::new("Export Data Grid")
+        .id(id)
+        .open(&mut open)
+        .show(ctx, |ui| {
+            ui.label("Output file");
+            ui.text_edit_singleline(path);
+            if ui
+                .add_enabled(!path.trim().is_empty(), egui::Button::new("Save"))
+                .clicked()
+            {
+                let result = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(path.trim())
+                    .and_then(|mut file| std::io::Write::write_all(&mut file, data.as_bytes()));
+                match result {
+                    Ok(()) => {
+                        *status = format!("Exported to {}", path.trim());
+                        saved = true;
+                    }
+                    Err(error) => {
+                        *status = format!("Export failed: {error}");
+                        ui.label(status.as_str());
+                    }
+                }
+            }
+        });
+    if !open || saved {
+        *export = None;
+    }
+}
+
+fn render_description(
+    ctx: &egui::Context,
+    id: egui::Id,
+    detail: &ObjectDetailResponse,
+    selected: &mut String,
+    sorts: &mut HashMap<String, (usize, bool)>,
+) -> bool {
+    let mut open = true;
+    egui::Window::new(format!("Describe {}.{}", detail.owner, detail.name))
+        .id(id)
+        .open(&mut open)
+        .default_width(680.0)
+        .show(ctx, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for tab in &detail.tabs {
+                    ui.selectable_value(selected, tab.tab_id.clone(), &tab.label);
+                }
+            });
+            if let Some(tab) = detail.tabs.iter().find(|tab| &tab.tab_id == selected) {
+                egui::ScrollArea::both()
+                    .max_height(450.0)
+                    .show(ui, |ui| render_object_detail(ui, tab, sorts));
+            }
+        });
+    open
+}
+
+fn render_object_detail(
+    ui: &mut egui::Ui,
+    tab: &crate::models::ObjectDetailTab,
+    sorts: &mut HashMap<String, (usize, bool)>,
+) {
+    if let Some(text) = &tab.text {
+        ui.add(
+            egui::TextEdit::multiline(&mut text.as_str())
+                .code_editor()
+                .desired_width(f32::INFINITY),
+        );
+    } else if !tab.kv.is_empty() {
+        egui::Grid::new(format!("detail_kv_{}", tab.tab_id))
+            .striped(true)
+            .show(ui, |ui| {
+                for (key, value) in &tab.kv {
+                    ui.strong(key);
+                    ui.label(value);
+                    ui.end_row();
+                }
+            });
+    } else if !tab.columns.is_empty() {
+        let columns: Vec<_> = tab
+            .columns
+            .iter()
+            .map(|column| column.name.clone())
+            .collect();
+        render_toad_grid(
+            ui,
+            &format!("detail_{}", tab.tab_id),
+            &columns,
+            &tab.rows,
+            sorts,
+            None,
+        );
+    } else {
+        ui.label("No rows");
+    }
+}
+
+const TABLESPACE_TABS: &[(&str, &str)] = &[
+    ("space", "Space"),
+    ("files", "Files"),
+    ("objects", "Objects"),
+    ("free_space", "Free Space"),
+    ("io_stats", "IO Stats"),
+];
+
+fn tablespace_ddl(
+    tablespace: Option<&str>,
+    file: &str,
+    size: u64,
+    temporary: bool,
+) -> Option<String> {
+    if file.trim().is_empty() || size == 0 || tablespace.is_some_and(|name| name.trim().is_empty())
+    {
+        return None;
+    }
+    let file_type = if temporary { "TEMPFILE" } else { "DATAFILE" };
+    let path = crate::db::sql_literal(&serde_json::json!(file));
+    Some(match tablespace {
+        Some(name) => format!(
+            "ALTER TABLESPACE {} ADD {file_type} {path} SIZE {size}M;",
+            crate::db::sql_identifier(name)
+        ),
+        None => format!("ALTER DATABASE {file_type} {path} RESIZE {size}M;"),
+    })
+}
+
+fn column_value<'a>(
+    columns: &[String],
+    row: &'a [serde_json::Value],
+    name: &str,
+) -> Option<&'a serde_json::Value> {
+    row.get(
+        columns
+            .iter()
+            .position(|column| column.eq_ignore_ascii_case(name))?,
+    )
+}
+
+type RowValues = HashMap<String, serde_json::Value>;
+
+fn qualified_name(owner: &str, name: &str) -> String {
+    format!(
+        "{}.{}",
+        crate::db::sql_identifier(owner),
+        crate::db::sql_identifier(name)
+    )
+}
+
+fn drop_object_ddl(kind: &str, qualified: &str) -> Option<String> {
+    let verb = match kind {
+        "TABLE" | "VIEW" | "MATERIALIZED VIEW" | "INDEX" | "SEQUENCE" | "SYNONYM" | "PROCEDURE"
+        | "FUNCTION" | "PACKAGE" | "PACKAGE BODY" | "TRIGGER" | "TYPE" | "TYPE BODY" => kind,
+        _ => return None,
+    };
+    Some(format!("DROP {verb} {qualified}"))
+}
+
+fn session_key(columns: &[String], row: &[serde_json::Value]) -> Option<(i64, i64)> {
+    let sid = columns
+        .iter()
+        .position(|column| column.eq_ignore_ascii_case("SID"))?;
+    let serial = columns.iter().position(|column| {
+        column.eq_ignore_ascii_case("SERIAL#") || column.eq_ignore_ascii_case("SERIAL")
+    })?;
+    Some((row.get(sid)?.as_i64()?, row.get(serial)?.as_i64()?))
+}
+
+fn filter_grid_rows(
+    rows: Vec<Vec<serde_json::Value>>,
+    filter: &str,
+) -> Vec<Vec<serde_json::Value>> {
+    let needle = filter.trim().to_lowercase();
+    if needle.is_empty() {
+        return rows;
+    }
+    rows.into_iter()
+        .filter(|row| {
+            row.iter()
+                .any(|cell| json_cell_to_string(cell).to_lowercase().contains(&needle))
+        })
+        .collect()
 }
 
 fn prettify_tab_name(k: &str) -> String {
@@ -3160,7 +3443,18 @@ fn render_toad_grid(
                             continue;
                         }
                     }
-                    let txt = json_cell_to_string(cell);
+                    let mut txt = json_cell_to_string(cell);
+                    if id == "editor_data_grid" && (txt.chars().count() > 80 || txt.contains('\n'))
+                    {
+                        txt = txt
+                            .lines()
+                            .next()
+                            .unwrap_or("")
+                            .chars()
+                            .take(80)
+                            .collect::<String>()
+                            + "…";
+                    }
                     if cell.is_null() {
                         if ui
                             .selectable_label(
@@ -3247,4 +3541,205 @@ pub fn run_native_desktop(
         Box::new(move |cc| Ok(Box::new(VoadApp::new(cc, rt_handle, store, sessions)))),
     )
     .map_err(|e| anyhow::anyhow!("Native GUI error: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn make_app() -> (VoadApp, egui::Context) {
+        let ctx = egui::Context::default();
+        let store = Arc::new(
+            UserStore::from_connection(rusqlite::Connection::open_in_memory().unwrap()).unwrap(),
+        );
+        let sessions = Arc::new(SessionManager::new(store.clone()));
+        let app = VoadApp::with_context(&ctx, tokio::runtime::Handle::current(), store, sessions);
+        (app, ctx)
+    }
+
+    #[tokio::test]
+    async fn switches_connection_windows_and_routes_background_results() {
+        let (mut app, ctx) = make_app();
+        app.select_connection(Some("first".into()), "HR");
+        assert_eq!(app.workspace.editor_tabs[0].title, "Editor 1");
+        app.workspace.editor_tabs[0].sql = "SELECT 'first' FROM DUAL".into();
+        app.workspace.open_tool(ActiveView::SchemaBrowser);
+        assert!(!app.workspace.open_tool(ActiveView::SchemaBrowser));
+        app.workspace.sb_filter = "EMP".into();
+        app.select_connection(Some("second".into()), "SCOTT");
+        assert_eq!(app.workspace.windows, [WindowId::Editor(1)]);
+        assert_eq!(app.workspace.sb_schema, "SCOTT");
+        app.receive_workspace_msg(
+            &ctx,
+            "first",
+            WorkspaceMsg::StatementDone(1, Err("first result".into())),
+        );
+        assert!(
+            !app.workspace.editor_tabs[0]
+                .messages
+                .iter()
+                .any(|msg| msg.contains("first result"))
+        );
+        app.select_connection(Some("first".into()), "HR");
+        assert_eq!(app.workspace.sb_filter, "EMP");
+        assert_eq!(app.workspace.view(), Some(ActiveView::SchemaBrowser));
+        assert_eq!(app.workspace.editor_tabs[0].sql, "SELECT 'first' FROM DUAL");
+        assert!(
+            app.workspace.editor_tabs[0]
+                .messages
+                .iter()
+                .any(|msg| msg.contains("first result"))
+        );
+    }
+
+    #[tokio::test]
+    async fn closed_windows_and_disconnected_workspaces_ignore_late_messages() {
+        let (mut app, ctx) = make_app();
+        app.select_connection(Some("first".into()), "HR");
+        app.workspace.close(WindowId::Editor(99));
+        assert_eq!(app.workspace.windows.len(), 1);
+        app.workspace.close(WindowId::Editor(1));
+        assert_eq!(app.workspace.view(), None);
+        app.workspace.open_editor("Editor", String::new());
+        app.receive_workspace_msg(
+            &ctx,
+            "first",
+            WorkspaceMsg::StatementDone(1, Err("orphaned".into())),
+        );
+        assert_eq!(app.workspace.editor_tabs[0].id, 2);
+        assert!(
+            !app.workspace.editor_tabs[0]
+                .messages
+                .iter()
+                .any(|msg| msg.contains("orphaned"))
+        );
+        app.tx.send(AsyncMsg::Disconnected("first".into())).unwrap();
+        app.poll_async(&ctx);
+        app.receive_workspace_msg(
+            &ctx,
+            "first",
+            WorkspaceMsg::SchemasLoaded(vec!["WRONG".into()]),
+        );
+        assert!(!app.inactive_workspaces.contains_key("first"));
+        assert_eq!(app.workspace.schemas, ["HR"]);
+    }
+
+    #[tokio::test]
+    async fn sandbox_login_creates_window_and_editor_shortcuts_run_in_egui() {
+        let (mut app, ctx) = make_app();
+        let mut req = app.login_req.clone();
+        req.method = ConnectMethod::Sandbox;
+        app.connect_request(&ctx, req);
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while app.active_session_id.is_none() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+                app.poll_async(&ctx);
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(app.workspace.editor_tabs[0].title, "Editor 1");
+        assert!(!app.show_login_modal);
+        let chord = |app: &mut VoadApp, key, modifiers| {
+            let raw = egui::RawInput {
+                events: vec![egui::Event::Key {
+                    key,
+                    physical_key: Some(key),
+                    pressed: true,
+                    repeat: false,
+                    modifiers,
+                }],
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(raw, |ui| app.render_editor_view(&ctx, ui));
+            output.textures_delta.clear();
+        };
+        app.workspace.editor_tabs[0].sql = "select 7 from dual".into();
+        chord(
+            &mut app,
+            egui::Key::F,
+            egui::Modifiers::CTRL | egui::Modifiers::SHIFT,
+        );
+        assert_eq!(app.workspace.editor_tabs[0].sql, "SELECT 7\nFROM DUAL");
+        assert!(!app.workspace.editor_tabs[0].tools.find_open);
+        chord(&mut app, egui::Key::F2, egui::Modifiers::NONE);
+        assert!(app.workspace.editor_tabs[0].tools.fullscreen);
+        chord(&mut app, egui::Key::F9, egui::Modifiers::NONE);
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while app.workspace.editor_tabs[0].last_query.is_none() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+                app.poll_async(&ctx);
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            app.workspace.editor_tabs[0]
+                .last_query
+                .as_ref()
+                .unwrap()
+                .rows[0][0],
+            json!(7)
+        );
+        chord(&mut app, egui::Key::N, egui::Modifiers::CTRL);
+        assert_eq!(
+            app.workspace.editor_tabs[app.workspace.active_editor_idx].title,
+            "Editor 2"
+        );
+    }
+
+    #[test]
+    fn exports_escape_quotes_newlines_and_nulls() {
+        let columns = vec!["ID".into(), "VALUE".into()];
+        let rows = vec![
+            vec![json!(7), json!("a, \"b\"\nO'Reilly")],
+            vec![json!(8), json!(null)],
+        ];
+        assert_eq!(
+            rows_to_csv(&columns, &rows),
+            "ID,VALUE\n7,\"a, \"\"b\"\"\nO'Reilly\"\n8,\n"
+        );
+        let inserts = rows_to_inserts("HR.MY_TABLE", &columns, &rows);
+        assert!(inserts.contains("INSERT INTO \"HR\".\"MY_TABLE\" (\"ID\", \"VALUE\")"));
+        assert!(inserts.contains("O''Reilly"));
+        assert!(inserts.contains("VALUES (8, NULL)"));
+        let json: serde_json::Value = serde_json::from_str(&rows_to_json(&columns, &rows)).unwrap();
+        assert_eq!(json["rows"][1][1], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn tablespace_ddl_quotes_paths_and_disallows_invalid_sizes() {
+        assert_eq!(
+            tablespace_ddl(Some("DATA"), "/ora/a'b.dbf", 256, false).unwrap(),
+            "ALTER TABLESPACE \"DATA\" ADD DATAFILE '/ora/a''b.dbf' SIZE 256M;"
+        );
+        assert_eq!(
+            tablespace_ddl(None, "/ora/tmp.dbf", 10, true).unwrap(),
+            "ALTER DATABASE TEMPFILE '/ora/tmp.dbf' RESIZE 10M;"
+        );
+        assert!(tablespace_ddl(None, "", 100, false).is_none());
+        assert!(tablespace_ddl(Some("X"), "/ora/file.dbf", 0, false).is_none());
+    }
+
+    #[test]
+    fn row_editor_checks_numeric_inputs_and_preserves_unchanged_values() {
+        let mut draft = RowEdit {
+            action: "update",
+            keys: HashMap::new(),
+            fields: vec![RowField {
+                column: "SALARY".into(),
+                original: Some(json!(2.5)),
+                input: "42.75".into(),
+                selected: true,
+                null: false,
+                numeric: true,
+            }],
+        };
+        assert_eq!(draft.values().unwrap()["SALARY"], json!(42.75));
+        draft.fields[0].input = "2.5".into();
+        assert!(draft.values().unwrap().is_empty());
+        draft.fields[0].input = "wrong".into();
+        assert!(draft.values().is_err());
+    }
 }
