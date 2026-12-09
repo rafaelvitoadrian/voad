@@ -1,71 +1,111 @@
-# Voad — Rust Oracle Database IDE (Toad for Oracle 14.0 Edition)
+# Voad
 
-**Voad** is a complete, clean-room **Rust** Oracle Database IDE & Administration Client engineered by reverse-engineering the architecture, UI layout, active tabs, workflows, and bundled documentation of **Toad for Oracle 2020 R2 (v14.0.75.662 x64)**.
+Voad is a native Rust desktop client for Oracle Database with a SQL and PL/SQL editor, schema browsing, session monitoring, and a built-in sandbox. The interface follows classic Toad workflows and uses egui for the desktop UI and `oracle-rs` for Oracle Thin connections.
 
-It compiles to a **single native Rust binary** with an embedded desktop-grade MDI interface, a **pure-Rust async Oracle Thin Driver (`oracle-rs`)** requiring zero Oracle Instant Client / OCI libraries, and a **built-in Oracle-compatible Local Sandbox (`ORCL_SANDBOX`)** so every feature runs immediately out of the box.
+**[Download the latest release](https://github.com/rafaelvitoadrian/voad/releases/latest)**
 
-## Key Features
+![Voad SQL Editor showing employee records in the Data Grid, with Schema Browser and Session Browser open in the same workspace](docs/screenshots/editor.png)
 
-### 1. Oracle Database Login & Connection Manager (`TfrmLogin`)
-- **Saved Connections Grid**: Grid, Tabbed by User, Tabbed by Server, and Tabbed by Connect Method views; Favorites (`★`), per-connection color coding, Read-Only sessions, AES-256-GCM encrypted password storage, encrypted Export/Import, Batch Test Connections, and live **TNSPing** (real TCP Oracle TNS `CONNECT_DATA=(COMMAND=ping)` packet).
-- **Exact Connection Method Tabs** (`TNS` active by default):
-  - **TNS** *(Active)*: Parses real `tnsnames.ora` (`$TNS_ADMIN`, `$ORACLE_HOME/network/admin`, or `~/.voad/network/admin`), previews raw TNS entry, and supports **Send TNSNames entry to "Direct" tab**.
-  - **Direct**: Host, Port (`1521`), **Service Name** *(default)* / **SID**, Instance Name, Protocol (`TCP` / `TCPS` TLS), and Oracle Wallet path.
-  - **LDAP**: LDAP descriptor support + `ldap.ora` editor.
-- **Connect As Roles**: `Normal`, `SysASM`, `SysBackup`, `SysDBA`, `SysDG`, `SysKM`, `SysOper`.
-- **Installed Clients**: `SQLNET Editor`, `TNSNames Editor`, `LDAP Editor` with live file existence/read-only indicators.
+*SQL Editor and Data Grid with sample records from the built-in sandbox.*
 
-### 2. SQL & PL/SQL Editor (`TFormToadEditor`)
-- **Multi-Tab Workspace**: `SQL`, `PL/SQL`, `Text`, `RMAN`, `Hex` tabs + **SQL Desktop Layout** (`Data Grid` active by default) and **PL/SQL Desktop Layout** (`Call Stack` active by default).
-- **Left Dock**: Live **Navigator** AST outline (click any table/CTE/procedure/cursor/variable to jump to line) & **Code Snippets** library.
-- **Bottom Dock Panels**: `Messages`, `Data Grid` (CSV/JSON/SQL INSERT export, column calculations), `Auto Trace`, `DBMS Output`, `Query Viewer`, `Explain Plan` (`DBMS_XPLAN` + execution tree), `Script Output`, `Code Analysis` (rules + McCabe Cyclomatic Complexity, Halstead Volume, Maintainability Index), `Call Stack`, `Breakpoints`, `Watches`, `Profiler`, `PL/SQL Results`.
-- **Keyboard Shortcuts**: `F9` Execute Statement, `F5` Execute Script, `Ctrl+E` Explain Plan, `F4` Describe Object, `F8` SQL Recall, `Ctrl+Shift+F` Format Code, `Ctrl+B`/`Ctrl+Shift+B` Comment/Uncomment, `F2` Fullscreen, `F11`/`F12` Commit/Rollback, `Ctrl+J` Jump Search.
+## Install
 
-### 3. Schema Browser (`TfrmObjects` + RHS Object Tabs)
-- **4 LHS Display Styles**: `Dropdown`, `Tabbed (Multi-line)`, `Tabbed (Single row)`, `Treeview`.
-- **22+ Oracle Object Types** with Toad-authentic default active RHS tabs:
-  - **Tables** → **`Columns`** *(active)*, `Indexes`, `Constraints`, `Triggers`, `Data` (full Insert/Update/Delete row editor), `Script`, `Partitioning`, `Grants`, `Synonyms`, `Stats/Size`, `Referential`, `Used By`, `Policies`, `Auditing`.
-  - **Views** → **`Columns`** *(active)* + 11 tabs.
-  - **Procedures / Functions / Packages** → **`Source`** *(active)* + 8 tabs.
-  - **Triggers** → **`Source`** *(active)*, `Columns`, `Errors`.
-  - **Users** → `Info`, **`Role Grants`** *(active)* + 9 tabs.
-  - **Tablespaces** → **`Datafiles`** *(active)* + 6 tabs.
-  - Plus **Compile Invalid Objects**, **Favorites**, **Quick Filter**, **Send to Editor**.
+| Download | Run | Local data |
+| --- | --- | --- |
+| Windows x64 portable EXE or ZIP | Run the downloaded EXE, or extract the ZIP and run `voad-portable.exe`. | `voad-data` beside the executable |
+| Windows x64 installer | Run the `-setup.exe` package and open Voad from the Start menu. | `%APPDATA%\Voad` |
+| Linux x64 tarball | Extract the archive and run `./voad` in a desktop session. | `~/.voad` |
 
-### 4. DBA, Monitoring, Comparison & Utilities
-- **Session Browser** (`Sessions` active, `Locks`, `RBS Usage`, `Waits` + 11 session detail tabs + preset filters + Kill/Disconnect/Cancel SQL/Trace).
-- **Database Browser** (`Overview`, `Pluggable DBs` active, `Instance`, `Database`, `Options`, `Parameters`, `Redo Logs`).
-- **Tablespaces** (`Space` active with utilization bars, `Files`, `Objects`, `Space History`, `IO History`).
-- **DB Health Check** (`Checks`, `Settings`, `Schemas`, `Report Output` active, `Diffs Since Last Run`).
-- **Compare Schemas** & **Compare Data** with automated Oracle Sync Script generation.
-- **Object Search** (Object Names, Column Names, PL/SQL Source), **Export DDL**, **Spool SQL**, **Script Manager**, and **Toad Options** (Classic, Slate Blue, Dark Pro, High Contrast themes).
+Voad connects directly to Oracle through its bundled Thin driver, with no Oracle Instant Client installation required. Each release includes `SHA256SUMS.txt` for download verification. The v1.4.6 Windows packages use a self-signed certificate, which may trigger a Windows publisher warning. The v1.4.6 Linux tarball requires **glibc 2.43 or later**. On older Linux systems, build Voad locally using the instructions below.
 
-## Quick Start
+## Quick start
 
-```bash
-# Build & launch the Voad IDE server (default http://127.0.0.1:7878)
-cargo run --release
+1. Launch Voad. If **Database Login** opens, click **Close**, then click **Connect Sandbox (HR)** in the connection bar.
+2. Paste this query into the SQL Editor and press **F9**.
 
-# Custom host/port
-cargo run --release -- serve --host 0.0.0.0 --port 8080
+   ```sql
+   SELECT employee_id, first_name, last_name, job_id, hire_date, salary, department_id
+   FROM employees
+   ORDER BY employee_id;
+   ```
 
-# CLI Utilities
-cargo run -- tnsping ORCL_SANDBOX
-cargo run -- exec "SELECT * FROM hr.departments"
-cargo run -- exec "SELECT SYSDATE FROM DUAL" --connect user/pass@127.0.0.1:1521/FREEPDB1
-cargo run -- doctor
+3. Open **Database → Schema Browser** and select **EMPLOYEES** to inspect its columns. To try monitoring, open **Database → Monitor → Session Browser**.
+
+The sandbox runs locally with sample data. To connect to a real Oracle instance, open **New Connection**, select **Direct**, enter your host, port, service name or SID, and credentials, then click **Connect**. Choose **TNS** to use an alias from `tnsnames.ora`. Use **Save Pwd** if you want Voad to store the password encrypted on this machine. [Database Login guide](https://github.com/rafaelvitoadrian/voad/blob/main/docs/database_login.md)
+
+## What you can do
+
+| Tool | Workflows |
+| --- | --- |
+| **SQL and PL/SQL Editor** | Run statements and scripts, use bind variables and autocomplete, inspect execution plans and DBMS Output, and track or cancel queries in Query Viewer. |
+| **Data Grid** | Browse results as Oracle rows arrive, sort and filter rows, resize columns, inspect long values, and export CSV, JSON, or SQL INSERTs. Minimize Results to the right-side tab and restore it without losing fetched rows. |
+| **Schema Browser** | Inspect objects, columns, indexes, constraints, and DDL. Filter and edit table rows where your connection permits it. |
+| **Session Browser and Tablespaces** | Inspect sessions, locks, waits, and storage usage. Session cancellation, tracing, and other administrative actions depend on Oracle grants. |
+| **Workspaces** | Switch between connections with separate worksheet and tool tabs. Save and restore named workspaces. |
+
+### Editor shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `F9` / `Ctrl+Enter` | Run a statement or selected SQL |
+| `F5` | Run a script |
+| `Ctrl+E` | Explain the statement |
+| `F4` | Describe the object at the cursor |
+| `F6` | Switch focus between Editor and Results |
+| `F10` | Open the context menu in the focused Editor or Data Grid |
+| `Ctrl+Space` | Open SQL and schema suggestions |
+| `Ctrl+R` | Find and Replace |
+
+## Screenshots
+
+Captured in Voad v1.4.6 on Linux using the built-in sandbox and example connection settings.
+
+### Schema Browser
+
+![Schema Browser showing column names, Oracle types, nullable fields, and the primary key for HR.EMPLOYEES](docs/screenshots/schema-browser.png)
+
+### Session Browser
+
+![Session Browser showing sessions grouped by program and the selected session's current SQL statement](docs/screenshots/session-browser.png)
+
+### Database Login
+
+![Voad Database Login on the Direct tab with example host db.example.com, port 1521, and service FREEPDB1](docs/screenshots/login.png)
+
+## Build from source
+
+Use a current stable Rust toolchain and a C toolchain. On Ubuntu and Debian, install the native build dependencies first.
+
+```sh
+sudo apt install build-essential cmake pkg-config libgl1-mesa-dev \
+  libx11-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev
 ```
 
-## v1.0.0 — Release, Portable vs Installer, Signing
+```sh
+git clone https://github.com/rafaelvitoadrian/voad.git
+cd voad
+cargo run --release
+```
 
-| Edition | File | Data location |
-|---|---|---|
-| Portable | `voad-v1.0.0-windows-x64-portable.exe` / `.zip` | `./voad-data` next to the exe (`--portable`, `voad.portable` marker, or `*portable*.exe` name) |
-| Installer | `voad-v1.0.0-windows-x64-setup.exe` | `%APPDATA%\Voad` |
-| Linux | `voad-v1.0.0-linux-x64.tar.gz` | `~/.voad` |
+Use `cargo run --release -- --portable` to store app data beside the executable. From the source checkout, these commands run the local tests, check the runtime configuration, and execute a sandbox query.
 
-All Windows executables carry full PE version info, an `asInvoker` manifest, an icon, no packers (no UPX), and are Authenticode-signed (SHA-256 + RFC3161 timestamp).
-Releases built in CI sign with `WINDOWS_PFX_BASE64` / `WINDOWS_PFX_PASSWORD` secrets when present. Otherwise a **self-signed** certificate is used (`voad-codesign-public.cer`), which Windows will not treat as a trusted publisher; SmartScreen may still warn until a CA-issued (OV/EV) certificate is configured.
-Every release is gated by a ClamAV scan (`Infected files: 0`). Verify downloads with `SHA256SUMS.txt`.
+```sh
+cargo test
+cargo clippy --all-targets
+cargo run -- doctor
+cargo run -- exec 'SELECT * FROM departments'
+```
 
-CI: `.github/workflows/ci.yml` (test/clippy/Windows check). Release: `.github/workflows/release.yml` (on `v*` tags). Local build: `scripts/package-windows-release.sh`.
+For Windows cross-compilation from Linux, install the x86-64 MinGW-w64 toolchain and run `rustup target add x86_64-pc-windows-gnu` before `cargo build --release --target x86_64-pc-windows-gnu`.
+
+## Documentation and project status
+
+- [Editor guide](https://github.com/rafaelvitoadrian/voad/blob/main/docs/editor.md)
+- [Session Browser guide](https://github.com/rafaelvitoadrian/voad/blob/main/docs/session_browser.md)
+- [Toolbar inventory](https://github.com/rafaelvitoadrian/voad/blob/main/docs/toad_toolbar.md)
+- [Editor layout and context-menu coverage](https://github.com/rafaelvitoadrian/voad/blob/main/docs/toad_context_menus.md)
+- [Report an issue](https://github.com/rafaelvitoadrian/voad/issues)
+
+Direct Oracle workflows are tested against Oracle XE. Interactive PL/SQL debugging, profiling, free docking, and some Toad-specific commands are still gaps.
+
+[MIT License](LICENSE)

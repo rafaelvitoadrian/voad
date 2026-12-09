@@ -60,6 +60,8 @@ cp "$WORK/voad.exe" "$DIST/$PORT"
 Z="$WORK/zip"; mkdir -p "$Z"
 cp "$WORK/voad.exe" "$Z/voad-portable.exe"; touch "$Z/voad.portable"
 cp README.md LICENSE "$Z/"; [[ -f "$DIST/voad-codesign-public.cer" ]] && cp "$DIST/voad-codesign-public.cer" "$Z/"
+mkdir -p "$Z/docs"
+cp -R docs/screenshots "$Z/docs/"
 (cd "$Z" && zip -qr "$DIST/voad-v$VER-windows-x64-portable.zip" .)
 
 # installer
@@ -68,7 +70,7 @@ makensis -V2 -DVERSION="$VER" -DSRCEXE="$WORK/voad.exe" -DROOT="$ROOT" \
 sign "$WORK/setup-unsigned.exe" "$DIST/voad-v$VER-windows-x64-setup.exe"
 
 # linux
-tar -czf "$DIST/voad-v$VER-linux-x64.tar.gz" -C target/release voad -C "$ROOT" README.md LICENSE
+tar -czf "$DIST/voad-v$VER-linux-x64.tar.gz" -C target/release voad -C "$ROOT" README.md LICENSE docs/screenshots
 
 # verify
 for f in "$DIST/$PORT" "$DIST/voad-v$VER-windows-x64-setup.exe"; do
