@@ -114,8 +114,12 @@ pub struct Config {
     pub port: u16,
     /// Service name or SID
     pub service: ServiceMethod,
+    /// Optional Oracle instance requested in the connect descriptor.
+    pub instance_name: String,
     /// Username for authentication
     pub username: String,
+    /// Additional Oracle TTC authentication mode flags.
+    pub auth_mode: u32,
     /// Password for authentication (stored temporarily)
     password: String,
     /// TLS mode
@@ -147,7 +151,9 @@ impl Config {
             host: host.into(),
             port,
             service: ServiceMethod::ServiceName(service_name.into()),
+            instance_name: String::new(),
             username: username.into(),
+            auth_mode: 0,
             password: password.into(),
             tls_mode: TlsMode::Disable,
             tls_config: None,
@@ -171,7 +177,9 @@ impl Config {
             host: host.into(),
             port,
             service: ServiceMethod::Sid(sid.into()),
+            instance_name: String::new(),
             username: username.into(),
+            auth_mode: 0,
             password: password.into(),
             tls_mode: TlsMode::Disable,
             tls_config: None,
@@ -354,10 +362,13 @@ impl Config {
         ));
 
         // Connect data
-        let service_part = match &self.service {
+        let mut service_part = match &self.service {
             ServiceMethod::ServiceName(name) => format!("(SERVICE_NAME={})", name),
             ServiceMethod::Sid(sid) => format!("(SID={})", sid),
         };
+        if !self.instance_name.is_empty() {
+            service_part.push_str(&format!("(INSTANCE_NAME={})", self.instance_name));
+        }
         parts.push(format!("(CONNECT_DATA={})", service_part));
 
         format!("(DESCRIPTION={})", parts.join(""))
@@ -375,7 +386,9 @@ impl Default for Config {
             host: "localhost".to_string(),
             port: DEFAULT_PORT,
             service: ServiceMethod::ServiceName("FREEPDB1".to_string()),
+            instance_name: String::new(),
             username: String::new(),
+            auth_mode: 0,
             password: String::new(),
             tls_mode: TlsMode::Disable,
             tls_config: None,

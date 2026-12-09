@@ -229,15 +229,40 @@ impl SessionManager {
     }
 
     pub async fn connect(&self, req: ConnectRequest) -> Result<ActiveSessionInfo> {
+        self.open(req, true).await
+    }
+
+    pub async fn test_connection(&self, req: ConnectRequest) -> Result<ActiveSessionInfo> {
+        self.open(req, false).await
+    }
+
+    async fn open(&self, req: ConnectRequest, register: bool) -> Result<ActiveSessionInfo> {
+        let mut saved = req.saved_record();
+        let existing = if let Some(id) = &req.connection_id {
+            self.store.list_connections()?.into_iter().find(|item| &item.id == id)
+        } else if register {
+            self.store.list_connections()?.into_iter().find(|item| {
+                item.method == saved.method && item.connect_as == saved.connect_as
+                    && item.user.eq_ignore_ascii_case(&saved.user)
+                    && item.database.eq_ignore_ascii_case(&saved.database)
+            })
+        } else {
+            None
+        };
         let mut password = req.password.clone();
-        if password.is_empty() {
-            if let Some(cid) = &req.connection_id {
-                if let Ok(Some(saved)) = self.store.get_connection(cid) {
-                    if !saved.password.is_empty() {
-                        password = saved.password;
-                    }
-                }
+        if let Some(record) = &existing {
+            if password.is_empty()
+                && record.user == saved.user
+                && record.method == saved.method
+                && record.database.eq_ignore_ascii_case(&saved.database)
+                && record.protocol == saved.protocol
+                && let Some(record) = self.store.get_connection(&record.id)?
+            {
+                password = record.password;
             }
+            saved.id.clone_from(&record.id);
+            saved.relative_position = record.relative_position;
+            saved.custom_notes.clone_from(&record.custom_notes);
         }
 
         // Resolve TNS / Direct / LDAP / Sandbox
@@ -245,6 +270,8 @@ impl SessionManager {
         let mut target_port = if req.port == 0 { 1521 } else { req.port };
         let mut target_service = req.service_name.clone();
         let mut target_sid = req.sid.clone();
+        let mut target_instance = req.instance_name.clone();
+        let mut use_sid = matches!(req.target_type, crate::models::DirectTargetType::Sid);
         let mut use_tls = matches!(req.protocol, crate::models::DirectProtocol::TCPS);
         let mut db_label = req.database.clone();
 
@@ -255,16 +282,15 @@ impl SessionManager {
                 target_port = e.port;
                 target_service = e.service_name.clone();
                 target_sid = e.sid.clone();
+                target_instance = e.instance_name.clone();
+                use_sid = e.service_name.is_empty() && !e.sid.is_empty();
                 use_tls = e.protocol.eq_ignore_ascii_case("TCPS");
                 db_label = e.alias.clone();
+            } else if !req.database.eq_ignore_ascii_case("ORCL_SANDBOX") {
+                anyhow::bail!("TNS alias '{}' was not found in tnsnames.ora", req.database);
             }
         } else if req.method == ConnectMethod::Direct {
-            let svc_part = if matches!(req.target_type, crate::models::DirectTargetType::Sid) {
-                format!(":{}", target_sid)
-            } else {
-                format!("/{}", target_service)
-            };
-            db_label = format!("{}:{}{}", target_host, target_port, svc_part);
+            db_label = saved.database.clone();
         } else if req.method == ConnectMethod::Ldap {
             // Parse LDAP descriptor host:port/service or alias
             let desc = req.ldap_descriptor.trim();
@@ -276,14 +302,29 @@ impl SessionManager {
                     target_host = hp.to_string();
                 }
                 target_service = svc.to_string();
+                use_sid = false;
+            } else {
+                anyhow::ensure!(!desc.is_empty(), "Enter an LDAP database alias");
+                let entry = tns::resolve_ldap_alias(desc).await?;
+                target_host = entry.host;
+                target_port = entry.port;
+                target_service = entry.service_name;
+                target_sid = entry.sid;
+                target_instance = entry.instance_name;
+                use_tls = entry.protocol.eq_ignore_ascii_case("TCPS");
+                use_sid = target_service.is_empty() && !target_sid.is_empty();
             }
             db_label = if desc.is_empty() { "LDAP".into() } else { desc.to_string() };
         }
 
         let is_sandbox = req.method == ConnectMethod::Sandbox
-            || target_host.eq_ignore_ascii_case("sandbox.local")
-            || db_label.eq_ignore_ascii_case("ORCL_SANDBOX")
-            || req.oracle_home.contains("Sandbox");
+            || req.method == ConnectMethod::Tns && db_label.eq_ignore_ascii_case("ORCL_SANDBOX");
+        if !is_sandbox {
+            anyhow::ensure!(!req.user.trim().is_empty(), "User is required");
+            anyhow::ensure!(!password.is_empty(), "Password is required");
+            anyhow::ensure!(!if use_sid { &target_sid } else { &target_service }.trim().is_empty(),
+                "Oracle {} is required", if use_sid { "SID" } else { "service name" });
+        }
 
         let (backend, server_version, instance_name): (Arc<dyn OracleBackend>, String, String) =
             if is_sandbox {
@@ -299,13 +340,14 @@ impl SessionManager {
                     target_port,
                     &target_service,
                     &target_sid,
-                    matches!(req.target_type, crate::models::DirectTargetType::Sid),
+                    use_sid,
                     use_tls,
                     &req.wallet_path,
                     &req.user,
                     &password,
                     req.connect_as,
                     req.read_only,
+                    &target_instance,
                 )
                 .await?;
                 let ver = thin.server_version.clone();
@@ -349,40 +391,13 @@ impl SessionManager {
             spool_enabled: true,
         };
 
-        // Persist / update saved connection record
-        let saved = crate::models::SavedConnection {
-            id: req.connection_id.unwrap_or_default(),
-            user: user_upper,
-            database: db_label,
-            alias: info.alias.clone(),
-            method: req.method,
-            connect_as: req.connect_as,
-            host: target_host,
-            port: target_port,
-            target_type: req.target_type,
-            service_name: target_service,
-            sid: target_sid,
-            instance_name: req.instance_name,
-            protocol: req.protocol,
-            ldap_descriptor: req.ldap_descriptor,
-            oracle_home: if req.oracle_home.is_empty() {
-                "Voad Pure-Rust Thin Client (No OCI Required)".into()
-            } else {
-                req.oracle_home
-            },
-            wallet_path: req.wallet_path,
-            save_password: req.save_password,
-            password: if req.save_password { password } else { String::new() },
-            encrypted_password: None,
-            favorite: req.favorite,
-            auto_connect: req.auto_connect,
-            read_only: req.read_only,
-            color: info.color.clone(),
-            last_connect: Some(info.connected_at.clone()),
-            relative_position: 0,
-            custom_notes: String::new(),
-        };
-        let _ = self.store.upsert_connection(saved);
+        if !register {
+            return Ok(info);
+        }
+        saved.database = db_label;
+        saved.password = password;
+        saved.last_connect = Some(info.connected_at.clone());
+        self.store.upsert_connection(saved).map_err(|e| anyhow!("Oracle accepted the login, but the login record could not be saved: {e}"))?;
 
         let live = Arc::new(LiveSession {
             info: RwLock::new(info.clone()),

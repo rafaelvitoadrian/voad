@@ -1,6 +1,6 @@
 [package]
 name = "voad"
-version = "1.4.1"
+version = "1.4.2"
 edition = "2024"
 authors = ["Rafael Vito Adrian"]
 description = "Voad — 100% Pure Native Rust Oracle Database IDE & Administration Client (Zero WebView, Zero Ports)"
@@ -27,6 +27,7 @@ uuid = { version = "1", features = ["v4", "serde"] }
 clap = { version = "4", features = ["derive"] }
 anyhow = "1"
 regex = "1"
+ldap3 = { version = "0.12", default-features = false, features = ["tls-rustls-aws-lc-rs"] }
 base64 = "0.22"
 sha2 = "0.10"
 aes-gcm = "0.10"

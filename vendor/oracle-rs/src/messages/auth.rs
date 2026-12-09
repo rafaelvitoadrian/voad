@@ -162,6 +162,10 @@ impl AuthMessage {
         self.sequence_number = seq;
     }
 
+    pub(crate) fn set_auth_mode(&mut self, mode: u32) {
+        self.auth_mode |= mode;
+    }
+
     /// Set SYSDBA mode
     pub fn with_sysdba(mut self) -> Self {
         self.auth_mode |= auth_mode::SYSDBA;

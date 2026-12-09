@@ -264,7 +264,7 @@ impl UserStore {
         let mut list = Vec::new();
         for r in rows {
             if let Ok(mut sc) = serde_json::from_str::<SavedConnection>(&r?) {
-                sc.password = String::new(); // never send raw password in list
+                sc.password.clear();
                 list.push(sc);
             }
         }
@@ -278,19 +278,30 @@ impl UserStore {
         if let Some(row) = rows.next()? {
             let s: String = row.get(0)?;
             let mut sc: SavedConnection = serde_json::from_str(&s)?;
-            if sc.save_password {
-                if let Some(enc) = &sc.encrypted_password {
-                    if let Ok(p) = decrypt_password(enc, None) {
-                        sc.password = p;
-                    }
-                }
+            sc.password.clear();
+            if let Some(enc) = sc.encrypted_password.as_ref().filter(|_| sc.save_password) {
+                sc.password = decrypt_password(enc, None)
+                    .map_err(|_| anyhow::anyhow!("Saved password cannot be opened. Re-enter it and save the login record."))?;
             }
             return Ok(Some(sc));
         }
         Ok(None)
     }
 
-    pub fn upsert_connection(&self, mut sc: SavedConnection) -> Result<SavedConnection> {
+    pub fn upsert_connection(&self, sc: SavedConnection) -> Result<SavedConnection> {
+        let conn = self.conn.lock().unwrap();
+        Self::write_connection(&conn, sc)
+    }
+
+    pub fn upsert_connections(&self, items: Vec<SavedConnection>) -> Result<Vec<SavedConnection>> {
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction()?;
+        let records = items.into_iter().map(|record| Self::write_connection(&tx, record)).collect::<Result<Vec<_>>>()?;
+        tx.commit()?;
+        Ok(records)
+    }
+
+    fn write_connection(conn: &Connection, mut sc: SavedConnection) -> Result<SavedConnection> {
         if sc.id.is_empty() {
             sc.id = format!("conn-{}", Uuid::new_v4());
         }
@@ -302,13 +313,28 @@ impl UserStore {
         let mut stored = sc.clone();
         stored.password = String::new();
         let json = serde_json::to_string(&stored)?;
-        let conn = self.conn.lock().unwrap();
         conn.execute(
             "INSERT INTO saved_connections (id, payload, relative_position) VALUES (?1, ?2, ?3)
              ON CONFLICT(id) DO UPDATE SET payload = excluded.payload, relative_position = excluded.relative_position",
             params![stored.id, json, stored.relative_position],
         )?;
         Ok(stored)
+    }
+
+    pub fn update_login_flags(&self, id: &str, save_password: bool, auto_connect: bool) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        let payload: String = conn.query_row(
+            "SELECT payload FROM saved_connections WHERE id=?1", [id], |row| row.get(0),
+        )?;
+        let mut record: SavedConnection = serde_json::from_str(&payload)?;
+        record.save_password = save_password;
+        record.auto_connect = auto_connect;
+        record.password.clear();
+        if !save_password {
+            record.encrypted_password = None;
+        }
+        conn.execute("UPDATE saved_connections SET payload=?1 WHERE id=?2", params![serde_json::to_string(&record)?, id])?;
+        Ok(())
     }
 
     pub fn delete_connection(&self, id: &str) -> Result<()> {
@@ -356,17 +382,13 @@ impl UserStore {
         items: Vec<SavedConnection>,
         passphrase: Option<&str>,
     ) -> Result<usize> {
-        let mut count = 0;
-        for mut sc in items {
-            if let Some(enc) = &sc.encrypted_password {
-                if let Ok(plain) = decrypt_password(enc, passphrase) {
-                    sc.password = plain;
-                }
+        let mut items = items;
+        for sc in &mut items {
+            if let Some(enc) = sc.encrypted_password.as_ref().filter(|_| sc.save_password) {
+                sc.password = decrypt_password(enc, passphrase)?;
             }
-            self.upsert_connection(sc)?;
-            count += 1;
         }
-        Ok(count)
+        Ok(self.upsert_connections(items)?.len())
     }
 
     pub fn add_sql_recall(
@@ -674,6 +696,53 @@ impl UserStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn login_password_survives_reopen_and_can_be_forgotten() -> Result<()> {
+        let path = std::env::temp_dir().join(format!("voad-login-{}.db", Uuid::new_v4()));
+        let password = "test-only password that must not appear in the payload";
+        let record = SavedConnection {
+            id: "test-logon".into(), user: "LOGIN_TEST".into(),
+            password: password.into(), save_password: true, ..Default::default()
+        };
+        let id = record.id.clone();
+        {
+            let store = UserStore::from_connection(Connection::open(&path)?)?;
+            store.upsert_connection(record)?;
+            let payload: String = store.conn.lock().unwrap().query_row(
+                "SELECT payload FROM saved_connections WHERE id=?1", [&id], |row| row.get(0),
+            )?;
+            assert!(!payload.contains(password));
+            assert!(payload.contains("enc:v1:"));
+        }
+        let store = UserStore::from_connection(Connection::open(&path)?)?;
+        let listed = store.list_connections()?.into_iter().find(|r| r.id == id).unwrap();
+        assert!(listed.password.is_empty());
+        assert_eq!(store.get_connection(&id)?.unwrap().password, password);
+        store.update_login_flags(&id, false, true)?;
+        store.update_login_flags(&id, true, false)?;
+        let cleared = store.get_connection(&id)?.unwrap();
+        assert!(cleared.password.is_empty());
+        assert!(cleared.encrypted_password.is_none());
+        assert!(store.update_login_flags("missing", false, false).is_err());
+        drop(store);
+        std::fs::remove_file(path)?;
+        Ok(())
+    }
+
+    #[test]
+    fn login_password_export_requires_the_same_passphrase_and_import_is_atomic() -> Result<()> {
+        let source = UserStore::from_connection(Connection::open_in_memory()?)?;
+        let target = UserStore::from_connection(Connection::open_in_memory()?)?;
+        let record = SavedConnection {id: "exported".into(), password: "test-password".into(), ..Default::default()};
+        source.upsert_connection(record)?;
+        let exported: Vec<_> = source.export_connections(Some("the export passphrase"))?.into_iter().filter(|r| r.id == "exported").collect();
+        assert!(target.import_connections(exported.clone(), Some("wrong passphrase")).is_err());
+        assert!(target.get_connection("exported")?.is_none());
+        target.import_connections(exported, Some("the export passphrase"))?;
+        assert_eq!(target.get_connection("exported")?.unwrap().password, "test-password");
+        Ok(())
+    }
 
     #[test]
     fn snippet_favorite_and_named_sql_persist_across_reopens() -> Result<()> {

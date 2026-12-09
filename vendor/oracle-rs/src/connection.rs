@@ -1157,6 +1157,7 @@ impl Connection {
             self.config.password().as_bytes(),
             &service_name,
         );
+        auth.set_auth_mode(self.config.auth_mode);
 
         // Phase one: send username and session info
         {

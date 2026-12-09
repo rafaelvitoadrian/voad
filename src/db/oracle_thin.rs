@@ -29,6 +29,8 @@ struct OracleConnectParams {
     wallet_path: String,
     user: String,
     password: String,
+    connect_as: ConnectAs,
+    instance_name: String,
 }
 
 impl OracleConnectParams {
@@ -44,6 +46,17 @@ impl OracleConnectParams {
             Config::new(&self.host, self.port, svc, &self.user, &self.password)
         };
         cfg = cfg.connect_timeout(Duration::from_secs(15));
+        cfg.instance_name.clone_from(&self.instance_name);
+        use oracle_rs::constants::auth_mode;
+        cfg.auth_mode = match self.connect_as {
+            ConnectAs::Normal => 0,
+            ConnectAs::SysASM => auth_mode::SYSASM,
+            ConnectAs::SysBackup => auth_mode::SYSBKP,
+            ConnectAs::SysDBA => auth_mode::SYSDBA,
+            ConnectAs::SysDG => auth_mode::SYSDGD,
+            ConnectAs::SysKM => auth_mode::SYSKMT,
+            ConnectAs::SysOper => auth_mode::SYSOPER,
+        };
         if !self.wallet_path.trim().is_empty() {
             cfg = cfg
                 .with_wallet(self.wallet_path.trim(), None)
@@ -173,12 +186,14 @@ impl OracleThinBackend {
         wallet_path: &str,
         user: &str,
         password: &str,
-        _connect_as: ConnectAs,
+        connect_as: ConnectAs,
         read_only: bool,
+        instance_name: &str,
     ) -> Result<Self> {
         if host.trim().is_empty() {
             return Err(anyhow!("Oracle host is required for live Direct/TNS connection"));
         }
+        anyhow::ensure!(!instance_name.contains(['(', ')', '=']), "Invalid Oracle instance name");
         let params = OracleConnectParams {
             host: host.trim().to_string(),
             port,
@@ -189,6 +204,8 @@ impl OracleThinBackend {
             wallet_path: wallet_path.trim().to_string(),
             user: user.trim().to_string(),
             password: password.to_string(),
+            connect_as,
+            instance_name: instance_name.trim().to_owned(),
         };
         let cfg = params.build_config()?;
         let conn = Connection::connect_with_config(cfg)

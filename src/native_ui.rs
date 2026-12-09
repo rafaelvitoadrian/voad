@@ -1,6 +1,7 @@
 mod editor;
 mod editor_tools;
 mod editor_grid;
+mod login;
 mod query_jobs;
 mod schema_browser;
 mod session_browser;
@@ -297,6 +298,7 @@ const SESSION_DETAIL_TABS: &[(&str, &str)] = &[
 
 enum AsyncMsg {
     Connected(Result<ActiveSessionInfo, String>),
+    LoginTestDone(String),
     Disconnected(String),
     TnsPingDone(String),
     Workspace(String, WorkspaceMsg),
@@ -431,6 +433,7 @@ pub struct VoadApp {
     login_filter: String,
     login_req: ConnectRequest,
     login_status: String,
+    login_ui: login::LoginUi,
     show_tns_editor: bool,
     tns_kind: String,
     tns_content: String,
@@ -696,6 +699,7 @@ impl VoadApp {
             login_filter: String::new(),
             login_req: default_req,
             login_status: String::new(),
+            login_ui: Default::default(),
             show_tns_editor: false,
             tns_kind: "tnsnames".into(),
             tns_content: String::new(),
@@ -791,6 +795,10 @@ impl VoadApp {
                 AsyncMsg::TnsPingDone(m) => {
                     self.login_status = m.clone();
                     self.workspace.status_text = m;
+                }
+                AsyncMsg::LoginTestDone(message) => {
+                    self.login_ui.testing = false;
+                    self.login_status = message;
                 }
             }
             ctx.request_repaint();
@@ -1068,6 +1076,13 @@ impl VoadApp {
         if self.connecting {
             return;
         }
+        let action = match self.login_action(&req) {
+            Ok(action) => action,
+            Err(e) => {
+                self.login_status = format!("Cannot load login action. {e}");
+                return;
+            }
+        };
         self.connecting = true;
         self.login_status = format!("Connecting to {}@{}...", req.user, req.database);
         let sessions = self.sessions.clone();
@@ -1075,8 +1090,16 @@ impl VoadApp {
         let ctx = ctx.clone();
         self.rt.spawn(async move {
             let res = sessions.connect(req).await.map_err(|e| e.to_string());
+            let sid = res.as_ref().ok().map(|info| info.session_id.clone());
             let _ = tx.send(AsyncMsg::Connected(res));
             ctx.request_repaint();
+            if let (Some(action), Some(sid)) = (action, sid)
+                && let Ok(session) = sessions.get(&sid).await
+            {
+                let message = action.run(session.backend.as_ref()).await;
+                let _ = tx.send(AsyncMsg::Workspace(sid, WorkspaceMsg::TxMessage(message)));
+                ctx.request_repaint();
+            }
         });
     }
 
@@ -1648,7 +1671,7 @@ impl VoadApp {
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.small_button("Connect Sandbox (HR)").clicked() {
-                        let mut req = self.login_req.clone();
+                        let mut req = login::blank_login(false);
                         req.method = ConnectMethod::Sandbox;
                         req.user = "HR".into();
                         req.password = "hr".into();
@@ -2347,188 +2370,7 @@ impl VoadApp {
     }
 
     fn render_modals(&mut self, ctx: &egui::Context) {
-        if self.show_login_modal {
-            let mut open = self.show_login_modal;
-            egui::Window::new("Toad / Voad Database Login (TfrmLogin)")
-                .open(&mut open)
-                .default_width(820.0)
-                .default_height(500.0)
-                .show(ctx, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.add(toad_icons::img(toad_icons::LOGO, 32.0));
-                        ui.vertical(|ui| {
-                            ui.heading("Voad — Oracle Database Login");
-                            ui.label("Pure-Rust Oracle Thin Driver (No Oracle Instant Client / OCI required)");
-                        });
-                    });
-                    ui.separator();
-
-                    ui.columns(2, |cols| {
-                        cols[0].strong("Saved Connections");
-                        cols[0].add(
-                            egui::TextEdit::singleline(&mut self.login_filter)
-                                .hint_text("Filter saved logins..."),
-                        );
-                        cols[0].separator();
-                        egui::ScrollArea::vertical().max_height(310.0).show(&mut cols[0], |ui| {
-                            let filter = self.login_filter.to_lowercase();
-                            let mut picked = None;
-                            for c in &self.saved_connections {
-                                let label = format!("{}@{} ({:?})", c.user, c.database, c.method);
-                                if !filter.is_empty() && !label.to_lowercase().contains(&filter) {
-                                    continue;
-                                }
-                                if ui.selectable_label(false, label).clicked() {
-                                    picked = Some(c.clone());
-                                }
-                            }
-                            if let Some(c) = picked {
-                                self.login_req.connection_id = Some(c.id);
-                                self.login_req.user = c.user;
-                                self.login_req.password = c.password;
-                                self.login_req.database = c.database;
-                                self.login_req.method = c.method;
-                                self.login_req.connect_as = c.connect_as;
-                                self.login_req.host = c.host;
-                                self.login_req.port = c.port;
-                                self.login_req.target_type = c.target_type;
-                                self.login_req.service_name = c.service_name;
-                                self.login_req.sid = c.sid;
-                                self.login_req.protocol = c.protocol;
-                                self.login_req.wallet_path = c.wallet_path;
-                                self.login_req.read_only = c.read_only;
-                                self.login_req.save_password = c.save_password;
-                            }
-                        });
-
-                        cols[1].horizontal(|ui| {
-                            ui.selectable_value(&mut self.login_req.method, ConnectMethod::Direct, "Direct");
-                            ui.selectable_value(&mut self.login_req.method, ConnectMethod::Tns, "TNS");
-                            ui.selectable_value(&mut self.login_req.method, ConnectMethod::Ldap, "LDAP");
-                            ui.selectable_value(&mut self.login_req.method, ConnectMethod::Sandbox, "Sandbox");
-                        });
-                        cols[1].separator();
-                        egui::Grid::new("login_form_grid").num_columns(2).show(&mut cols[1], |ui| {
-                            ui.label("User / Schema:");
-                            ui.text_edit_singleline(&mut self.login_req.user);
-                            ui.end_row();
-                            ui.label("Password:");
-                            ui.add(egui::TextEdit::singleline(&mut self.login_req.password).password(true));
-                            ui.end_row();
-
-                            match self.login_req.method {
-                                ConnectMethod::Direct => {
-                                    ui.label("Host:");
-                                    ui.text_edit_singleline(&mut self.login_req.host);
-                                    ui.end_row();
-                                    ui.label("Port:");
-                                    ui.add(egui::DragValue::new(&mut self.login_req.port).range(1..=65535));
-                                    ui.end_row();
-                                    ui.label("Target:");
-                                    ui.horizontal(|ui| {
-                                        ui.radio_value(&mut self.login_req.target_type, DirectTargetType::ServiceName, "Service Name");
-                                        ui.radio_value(&mut self.login_req.target_type, DirectTargetType::Sid, "SID");
-                                    });
-                                    ui.end_row();
-                                    if self.login_req.target_type == DirectTargetType::ServiceName {
-                                        ui.label("Service Name:");
-                                        ui.text_edit_singleline(&mut self.login_req.service_name);
-                                    } else {
-                                        ui.label("SID:");
-                                        ui.text_edit_singleline(&mut self.login_req.sid);
-                                    }
-                                    ui.end_row();
-                                    ui.label("Protocol:");
-                                    ui.horizontal(|ui| {
-                                        ui.radio_value(&mut self.login_req.protocol, DirectProtocol::TCP, "TCP");
-                                        ui.radio_value(&mut self.login_req.protocol, DirectProtocol::TCPS, "TCPS (TLS)");
-                                    });
-                                    ui.end_row();
-                                    ui.label("Wallet Path:");
-                                    ui.text_edit_singleline(&mut self.login_req.wallet_path);
-                                    ui.end_row();
-                                }
-                                ConnectMethod::Tns => {
-                                    ui.label("TNS Alias:");
-                                    ui.text_edit_singleline(&mut self.login_req.database);
-                                    ui.end_row();
-                                }
-                                ConnectMethod::Ldap => {
-                                    ui.label("LDAP Descriptor:");
-                                    ui.text_edit_singleline(&mut self.login_req.ldap_descriptor);
-                                    ui.end_row();
-                                }
-                                ConnectMethod::Sandbox => {
-                                    ui.label("Database:");
-                                    ui.label("ORCL_SANDBOX (Built-in HR/SCOTT)");
-                                    ui.end_row();
-                                }
-                            }
-
-                            ui.label("Connect As:");
-                            egui::ComboBox::from_id_salt("login_connect_as")
-                                .selected_text(self.login_req.connect_as.as_str())
-                                .show_ui(ui, |ui| {
-                                    for r in [
-                                        ConnectAs::Normal,
-                                        ConnectAs::SysDBA,
-                                        ConnectAs::SysOper,
-                                        ConnectAs::SysASM,
-                                    ] {
-                                        ui.selectable_value(&mut self.login_req.connect_as, r, r.as_str());
-                                    }
-                                });
-                            ui.end_row();
-                        });
-                        cols[1].horizontal(|ui| {
-                            ui.checkbox(&mut self.login_req.save_password, "Save Password (AES-GCM)");
-                            ui.checkbox(&mut self.login_req.read_only, "Read-Only");
-                        });
-                    });
-
-                    ui.separator();
-                    if !self.login_status.is_empty() {
-                        ui.label(&self.login_status);
-                    }
-                    ui.horizontal(|ui| {
-                        if ui.button(egui::RichText::new("Connect").strong()).clicked() {
-                            let req = self.login_req.clone();
-                            self.connect_request(ctx, req);
-                        }
-                        if ui.button("TNSPing").clicked() {
-                            let host = self.login_req.host.clone();
-                            let port = self.login_req.port;
-                            let target = if self.login_req.method == ConnectMethod::Tns {
-                                self.login_req.database.clone()
-                            } else {
-                                host.clone()
-                            };
-                            let tx = self.tx.clone();
-                            let ctx = ctx.clone();
-                            self.rt.spawn(async move {
-                                let res = tns::tnsping(&target, Some(&host), Some(port)).await;
-                                let _ = tx.send(AsyncMsg::TnsPingDone(res.message));
-                                ctx.request_repaint();
-                            });
-                        }
-                        if ui.button("TNSNames Editor").clicked() {
-                            self.tns_content = tns::read_network_file(&self.tns_kind)
-                                .map(|(_, c)| c)
-                                .unwrap_or_default();
-                            self.show_tns_editor = true;
-                        }
-                        if ui.button("Quick Sandbox (HR)").clicked() {
-                            let mut req = self.login_req.clone();
-                            req.method = ConnectMethod::Sandbox;
-                            req.user = "HR".into();
-                            req.password = "hr".into();
-                            req.database = "ORCL_SANDBOX".into();
-                            self.connect_request(ctx, req);
-                        }
-                    });
-                });
-            self.show_login_modal = open;
-        }
+        self.render_database_login(ctx);
 
         if self.show_tns_editor {
             let mut open = self.show_tns_editor;
@@ -2546,8 +2388,15 @@ impl VoadApp {
                             }
                         }
                         if ui.button("Save File").clicked() {
-                            let _ = tns::write_network_file(&self.tns_kind, &self.tns_content);
-                            self.workspace.status_text = format!("Saved {}.ora", self.tns_kind);
+                            let message = match tns::write_network_file(&self.tns_kind, &self.tns_content) {
+                                Ok(_) => {
+                                    self.refresh_logins();
+                                    format!("Saved {}.ora", self.tns_kind)
+                                }
+                                Err(e) => format!("Could not save {}.ora. {e}", self.tns_kind),
+                            };
+                            self.login_status.clone_from(&message);
+                            self.workspace.status_text = message;
                         }
                     });
                     ui.add(

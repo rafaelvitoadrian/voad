@@ -254,8 +254,84 @@ async fn oracle_from_env(prefix: &str, read_only: bool) -> Result<oracle_thin::O
         &required("PASSWORD")?,
         crate::models::ConnectAs::Normal,
         read_only,
+        "",
     )
     .await
+}
+
+#[tokio::test]
+#[ignore = "requires Oracle XE fixtures and a local TNS alias for VOAD_LOGIN_XE"]
+async fn oracle_login_check_save_reopen_and_connect() -> Result<()> {
+    use crate::models::{ConnectAs, DirectTargetType, SavedConnection};
+    let path = std::env::temp_dir().join(format!("voad-xe-login-{}.db", Uuid::new_v4()));
+    let record = SavedConnection {
+        id: "xe-login".into(),
+        user: std::env::var("VOAD_TEST_ORACLE_USER")?,
+        password: std::env::var("VOAD_TEST_ORACLE_PASSWORD")?,
+        host: std::env::var("VOAD_TEST_ORACLE_HOST").unwrap_or_else(|_| "127.0.0.1".into()),
+        port: std::env::var("VOAD_TEST_ORACLE_PORT")?.parse()?,
+        service_name: std::env::var("VOAD_TEST_ORACLE_SERVICE")?,
+        method: ConnectMethod::Direct,
+        save_password: true,
+        alias: "XE Login Test".into(),
+        ..Default::default()
+    };
+    let initial_count;
+    {
+        let store = Arc::new(UserStore::from_connection(rusqlite::Connection::open(&path)?)?);
+        let manager = SessionManager::new(store.clone());
+        initial_count = store.list_connections()?.len();
+        let req = ConnectRequest::from(record.clone());
+        let info = manager.test_connection(req.clone()).await?;
+        assert!(!info.is_sandbox);
+        assert!(manager.get(&info.session_id).await.is_err());
+        assert!(store.get_connection(&record.id)?.is_none());
+        let mut wrong = req.clone();
+        wrong.password = "VOAD incorrect password for negative test".into();
+        assert!(manager.test_connection(wrong).await.is_err());
+        let mut invalid_sid = req.clone();
+        invalid_sid.target_type = DirectTargetType::Sid;
+        invalid_sid.sid = "VOAD_MISSING_SID".into();
+        assert!(manager.test_connection(invalid_sid).await.is_err());
+        let mut denied = req.clone();
+        denied.connect_as = ConnectAs::SysDBA;
+        assert!(manager.test_connection(denied).await.is_err());
+        let mut ldap_descriptor = req.clone();
+        ldap_descriptor.method = ConnectMethod::Ldap;
+        ldap_descriptor.ldap_descriptor = req.direct_database();
+        assert!(!manager.test_connection(ldap_descriptor.clone()).await?.is_sandbox);
+        if let Ok(alias) = std::env::var("VOAD_TEST_LOGIN_LDAP_ALIAS") {
+            ldap_descriptor.ldap_descriptor = alias;
+            assert!(!manager.test_connection(ldap_descriptor.clone()).await?.is_sandbox);
+            ldap_descriptor.ldap_descriptor = "VOAD_UNKNOWN_LDAP_ALIAS".into();
+            assert!(manager.test_connection(ldap_descriptor).await.unwrap_err().to_string().contains("has no Oracle connect descriptor"));
+        }
+        if std::env::var_os("VOAD_TEST_LOGIN_TNS_ALIAS").is_some() {
+            let mut tns = req.clone();
+            tns.method = ConnectMethod::Tns;
+            tns.database = std::env::var("VOAD_TEST_LOGIN_TNS_ALIAS")?;
+            assert!(!manager.test_connection(tns.clone()).await?.is_sandbox);
+            tns.database = "VOAD_UNKNOWN_TNS_ALIAS".into();
+            assert!(manager.test_connection(tns).await.unwrap_err().to_string().contains("was not found"));
+        }
+        manager.connect(req).await?;
+    }
+    let store = Arc::new(UserStore::from_connection(rusqlite::Connection::open(&path)?)?);
+    let reopened = store.get_connection(&record.id)?.context("saved Oracle login missing")?;
+    assert_eq!(reopened.password, record.password);
+    assert_eq!(store.list_connections()?.len(), initial_count + 1);
+    let manager = SessionManager::new(store.clone());
+    let info = manager.connect(reopened.into()).await?;
+    let live = manager.get(&info.session_id).await?;
+    assert_eq!(live.backend.execute_statement("SELECT 17 FROM DUAL", 1).await?.rows[0][0], json!(17));
+    store.update_login_flags(&record.id, false, false)?;
+    let cleared = store.get_connection(&record.id)?.context("cleared record missing")?;
+    assert!(cleared.password.is_empty() && cleared.encrypted_password.is_none());
+    assert!(manager.connect(cleared.into()).await.unwrap_err().to_string().contains("Password is required"));
+    drop(manager);
+    drop(store);
+    std::fs::remove_file(path)?;
+    Ok(())
 }
 
 #[tokio::test]

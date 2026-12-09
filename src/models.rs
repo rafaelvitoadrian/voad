@@ -169,6 +169,53 @@ fn default_port() -> u16 {
     1521
 }
 
+impl From<SavedConnection> for ConnectRequest {
+    fn from(c: SavedConnection) -> Self {
+        Self {
+            connection_id: Some(c.id), user: c.user, password: c.password,
+            database: c.database, method: c.method, connect_as: c.connect_as,
+            host: c.host, port: c.port, target_type: c.target_type,
+            service_name: c.service_name, sid: c.sid, instance_name: c.instance_name,
+            protocol: c.protocol, ldap_descriptor: c.ldap_descriptor,
+            oracle_home: c.oracle_home, wallet_path: c.wallet_path, save_password: c.save_password,
+            read_only: c.read_only, favorite: c.favorite, auto_connect: c.auto_connect,
+            color: c.color, alias: c.alias,
+        }
+    }
+}
+
+impl ConnectRequest {
+    pub fn direct_database(&self) -> String {
+        let host = self.host.trim();
+        let port = self.port;
+        match self.target_type {
+            DirectTargetType::ServiceName => format!("{host}:{port}/{}", self.service_name.trim()),
+            DirectTargetType::Sid => format!("{host}:{port}:{}", self.sid.trim()),
+        }
+    }
+
+    pub fn saved_record(&self) -> SavedConnection {
+        let database = match self.method {
+            ConnectMethod::Direct => self.direct_database(),
+            ConnectMethod::Ldap => self.ldap_descriptor.trim().to_owned(),
+            ConnectMethod::Sandbox => "ORCL_SANDBOX".into(),
+            ConnectMethod::Tns => self.database.trim().to_owned(),
+        };
+        SavedConnection {
+            id: self.connection_id.clone().unwrap_or_default(),
+            user: self.user.trim().to_owned(), database, alias: self.alias.clone(),
+            method: self.method, connect_as: self.connect_as, host: self.host.trim().to_owned(),
+            port: self.port, target_type: self.target_type, service_name: self.service_name.trim().to_owned(),
+            sid: self.sid.trim().to_owned(), instance_name: self.instance_name.clone(),
+            protocol: self.protocol, ldap_descriptor: self.ldap_descriptor.trim().to_owned(),
+            oracle_home: self.oracle_home.clone(), wallet_path: self.wallet_path.clone(),
+            save_password: self.save_password, password: self.password.clone(), encrypted_password: None,
+            favorite: self.favorite, auto_connect: self.auto_connect, read_only: self.read_only,
+            color: self.color.clone(), last_connect: None, relative_position: 0, custom_notes: String::new(),
+        }
+    }
+}
+
 fn default_color() -> String {
     "#2b6cb0".into()
 }

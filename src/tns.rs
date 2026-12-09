@@ -327,6 +327,48 @@ pub fn load_tns_entries() -> Vec<TnsEntry> {
     }
 }
 
+fn ldap_directory(contents: &str) -> Result<(String, String)> {
+    let lines: String = contents.lines().map(|line| line.split('#').next().unwrap_or_default()).collect::<Vec<_>>().join("\n");
+    let property = |name: &str| {
+        Regex::new(&format!(r#"(?im)^\s*{name}\s*=\s*(?:"([^"]+)"|([^\r\n]+))"#)).ok()
+            .and_then(|re| re.captures(&lines))
+            .and_then(|groups| groups.get(1).or_else(|| groups.get(2)))
+            .map(|m| m.as_str().trim().to_owned())
+    };
+    let context = property("DEFAULT_ADMIN_CONTEXT").filter(|s| !s.is_empty())
+        .ok_or_else(|| anyhow::anyhow!("Set DEFAULT_ADMIN_CONTEXT in ldap.ora"))?;
+    if let Some(url) = property("DIRECTORY_SERVER_URL") {
+        anyhow::ensure!(url.starts_with("ldap://") || url.starts_with("ldaps://"), "Use an ldap:// or ldaps:// directory URL");
+        return Ok((url, context));
+    }
+    let server = property("DIRECTORY_SERVERS").ok_or_else(|| anyhow::anyhow!("Set DIRECTORY_SERVERS in ldap.ora"))?;
+    let server = server.trim_matches(['(', ')']).split(',').next().unwrap_or_default().trim();
+    let mut parts = server.split(':');
+    let host = parts.next().filter(|s| !s.is_empty()).ok_or_else(|| anyhow::anyhow!("LDAP server is missing"))?;
+    let port = parts.next().unwrap_or("389").parse::<u16>()?;
+    Ok((format!("ldap://{host}:{port}"), context))
+}
+
+pub async fn resolve_ldap_alias(alias: &str) -> Result<TnsEntry> {
+    let (_, contents) = read_network_file("ldap")?;
+    let (url, context) = ldap_directory(&contents)?;
+    let (conn, mut ldap) = ldap3::LdapConnAsync::with_settings(
+        ldap3::LdapConnSettings::new().set_conn_timeout(Duration::from_secs(5)), &url,
+    ).await?;
+    ldap3::drive!(conn);
+    let filter = format!("(cn={})", ldap3::ldap_escape(alias.trim()));
+    let (rows, _) = ldap.with_timeout(Duration::from_secs(5))
+        .search(&context, ldap3::Scope::Subtree, &filter, vec!["orclNetDescString"])
+        .await?.success()?;
+    let _ = ldap.unbind().await;
+    let descriptor = rows.into_iter().map(ldap3::SearchEntry::construct).find_map(|entry| {
+        entry.attrs.into_iter().find(|(name, _)| name.eq_ignore_ascii_case("orclNetDescString"))
+            .and_then(|(_, values)| values.into_iter().next())
+    }).ok_or_else(|| anyhow::anyhow!("LDAP alias '{}' has no Oracle connect descriptor", alias))?;
+    parse_tnsnames(&format!("LDAP_ALIAS = {descriptor}")).into_iter().next()
+        .ok_or_else(|| anyhow::anyhow!("LDAP returned an invalid Oracle connect descriptor"))
+}
+
 /// Real Oracle TNS Ping over TCP (sends an actual TNS CONNECT packet `(CONNECT_DATA=(COMMAND=ping))`).
 pub async fn tnsping(target: &str, host_opt: Option<&str>, port_opt: Option<u16>) -> TnsPingResult {
     let entries = load_tns_entries();
