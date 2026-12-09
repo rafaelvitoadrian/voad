@@ -385,7 +385,7 @@ impl VoadApp {
             if toad_icons::icon_btn(ui, toad_icons::ED_SQL, "New SQL Tab (Ctrl+N)").clicked() {
                 self.workspace.open_editor("Editor", String::new());
             }
-            ui.menu_button("▾", |ui| {
+            ui.menu_button("v", |ui| {
                 for kind in [DocumentKind::PlSql, DocumentKind::Text, DocumentKind::Hex] {
                     if ui.button(format!("New {} tab", kind.label())).clicked() {
                         self.workspace.open_editor("Editor", String::new());
@@ -625,8 +625,10 @@ impl VoadApp {
             let editor_h=if fullscreen {avail_h}else{(avail_h*0.47).max(115.)};
             let mut render_text=|ui:&mut egui::Ui| {
                 let editor_h=ui.available_height().max(75.);
-                let editor_width=(ui.available_width()-48.).max(160.);
-                egui::ScrollArea::both().id_salt("sql_editor_scroll").max_height(editor_h).show(ui,|ui|{
+                let editor_width=(ui.available_width()-60.).max(160.);
+                ui.set_min_height(editor_h);
+                egui::ScrollArea::both().id_salt("sql_editor_scroll").max_height(editor_h)
+                    .min_scrolled_height(editor_h).auto_shrink([false,false]).show(ui,|ui|{
                 ui.horizontal_top(|ui|{
                     let tab=&mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
                     let dark=ui.visuals().dark_mode;
@@ -656,6 +658,9 @@ impl VoadApp {
                     if let Some(range)=edit.cursor_range {
                         let rect=edit.galley.pos_from_cursor(range.primary).translate(edit.galley_pos.to_vec2());
                         tab.tools.caret_anchor=Some(rect.left_bottom());
+                        let clip=edit.text_clip_rect;
+                        let line=egui::Rect::from_min_max(egui::pos2(clip.left(),rect.top()),egui::pos2(clip.right(),rect.bottom()));
+                        ui.painter().with_clip_rect(clip).rect_filled(line,0.,egui::Color32::from_rgba_unmultiplied(0,105,210,24));
                         let x=edit.galley_pos.x+81.*7.8;
                         if x<edit.text_clip_rect.right() {
                             ui.painter().with_clip_rect(edit.text_clip_rect).line_segment(
@@ -667,7 +672,12 @@ impl VoadApp {
                         tab.tools.completion=None;
                         tab.tools.completion_token+=1;
                         tab.tools.completion_loading=false;
-                        tab.tools.completion_due=Some(Instant::now()+Duration::from_millis(1500));
+                        let automatic=edit.cursor_range.is_some_and(|cursor| {
+                            editor_tools::completion_request(&tab.sql,cursor.primary.index.0,&self.workspace.editor_schema)
+                                .is_some_and(|(_,prefix,scope)| !prefix.chars().next().is_some_and(|c|c.is_ascii_digit())
+                                    && (!prefix.is_empty() || scope!=crate::db::editor::Scope::Any))
+                        });
+                        tab.tools.completion_due=automatic.then(||Instant::now()+Duration::from_millis(1500));
                     }
                     tab.tools.completion_due.is_some_and(|due|Instant::now()>=due)&&edit.response.has_focus()
                 }).inner

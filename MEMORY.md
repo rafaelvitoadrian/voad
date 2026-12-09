@@ -5,7 +5,7 @@
 ---
 
 ## 1. Project Identity & User Preferences
-- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, release `v1.4.0`)
+- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, release `v1.4.1`)
 - **Goal**: 100% feature & visual parity with **Toad for Oracle 2020 R2 (14.0.75.662 x64)** in **100% Pure Native Rust Desktop** (`eframe` / `egui` / `glow`).
 - **User Rights**: User explicitly stated they have full rights & authorization to replicate Toad including its visual theme and icon assets.
 - **Hard Architecture Requirements**:
@@ -103,3 +103,7 @@ Set `VOAD_TEST_ORACLE_HOST`, `VOAD_TEST_ORACLE_PORT`, `VOAD_TEST_ORACLE_SERVICE`
 ## 7. Voad v1.4.0
 
 The Editor streams Oracle cursor batches to a virtualized native grid. The Query Viewer tracks statement and script jobs, and Cancel Query interrupts the active TTC operation while retaining the Oracle session. Read-only queries can run on independent Oracle sessions. Code Insight uses a separate catalog connection, understands aliases, and inserts suggestions at the caret. See [Editor workflows and tests](docs/editor.md).
+
+## 8. Voad v1.4.1
+
+The statement pane retains its default split height. Grid navigation draws its controls directly, and a new execution dismisses Code Insight.

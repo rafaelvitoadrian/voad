@@ -54,27 +54,29 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
             .iter()
             .position(|&i| i == tools.grid_row)
             .unwrap_or_default();
-        for (label, destination, hint) in [
-            ("⏮", 0, "First row"),
-            ("◀", point.saturating_sub(1), "Previous row"),
+        for (direction, edge, destination, hint) in [
+            (-1., true, 0, "First row"),
+            (-1., false, point.saturating_sub(1), "Previous row"),
             (
-                "▶",
+                1.,
+                false,
                 (point + 1).min(indexes.len().saturating_sub(1)),
                 "Next row",
             ),
-            ("⏭", indexes.len().saturating_sub(1), "Last fetched row"),
+            (
+                1.,
+                true,
+                indexes.len().saturating_sub(1),
+                "Last fetched row",
+            ),
         ] {
-            if ui
-                .add_enabled(!indexes.is_empty(), egui::Button::new(label))
-                .on_hover_text(hint)
-                .clicked()
-            {
+            if navigator_button(ui, direction, edge, !indexes.is_empty(), hint).clicked() {
                 tools.grid_row = indexes[destination];
                 tools.grid_jump = Some(destination);
             }
         }
         if editable && let Some(table) = &result.editable_table {
-            for (button, action) in [("+", "Insert"), ("✎", "Update"), ("−", "Delete")] {
+            for (button, action) in [("+", "Insert"), ("Edit", "Update"), ("-", "Delete")] {
                 if ui.small_button(button).on_hover_text(action).clicked() {
                     tools.grid_draft = Draft::open(table, result, tools.grid_row, action);
                 }
@@ -114,6 +116,7 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
             egui::ScrollArea::horizontal()
                 .id_salt((tab.id, "grid_h"))
                 .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing = Vec2::ZERO;
                     let mut table = TableBuilder::new(ui)
                         .id_salt((tab.id, "result_grid"))
                         .resizable(true)
@@ -143,13 +146,13 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
                     table
                         .header(22., |mut row| {
                             row.col(|ui| {
-                                grid_cell(ui, "≡", lines, Some(header), false, false);
+                                grid_cell(ui, "#", lines, Some(header), false, false);
                             });
                             for (i, col) in cols.iter().enumerate() {
                                 row.col(|ui| {
                                     let name = match tools.grid_order {
-                                        Some((column, true)) if column == i => format!("{col} ▲"),
-                                        Some((column, false)) if column == i => format!("{col} ▼"),
+                                        Some((column, true)) if column == i => format!("{col} ^"),
+                                        Some((column, false)) if column == i => format!("{col} v"),
                                         _ => col.clone(),
                                     };
                                     if grid_cell(ui, &name, lines, Some(header), false, true)
@@ -172,7 +175,7 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
                                 row.col(|ui| {
                                     if grid_cell(
                                         ui,
-                                        if selected { "▸" } else { "" },
+                                        if selected { ">" } else { "" },
                                         lines,
                                         Some(header),
                                         false,
@@ -262,6 +265,39 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
     });
 }
 
+fn navigator_button(
+    ui: &mut egui::Ui,
+    direction: f32,
+    edge: bool,
+    enabled: bool,
+    hint: &str,
+) -> egui::Response {
+    let response = ui
+        .add_enabled(enabled, egui::Button::new("").min_size(Vec2::new(20., 19.)))
+        .on_hover_text(hint);
+    let center = response.rect.center();
+    let color = if enabled {
+        Color32::from_rgb(36, 113, 174)
+    } else {
+        ui.visuals().weak_text_color()
+    };
+    let tip = center + Vec2::new(4. * direction, 0.);
+    let back = center - Vec2::new(3. * direction, 0.);
+    ui.painter().add(egui::Shape::convex_polygon(
+        vec![tip, back + Vec2::new(0., -4.), back + Vec2::new(0., 4.)],
+        color,
+        Stroke::NONE,
+    ));
+    if edge {
+        let x = center.x + direction * 6.;
+        ui.painter().line_segment(
+            [egui::pos2(x, center.y - 4.), egui::pos2(x, center.y + 4.)],
+            Stroke::new(1.25, color),
+        );
+    }
+    response
+}
+
 fn grid_cell(
     ui: &mut egui::Ui,
     text: &str,
@@ -285,14 +321,11 @@ fn grid_cell(
         egui::Layout::left_to_right(Align::Center)
     };
     ui.with_layout(layout, |ui| {
-        ui.add_sized(
-            Vec2::new(ui.available_width(), 18.),
-            egui::Label::new(text).truncate().sense(if interactive {
-                egui::Sense::click()
-            } else {
-                egui::Sense::hover()
-            }),
-        )
+        ui.add(egui::Label::new(text).truncate().sense(if interactive {
+            egui::Sense::click()
+        } else {
+            egui::Sense::hover()
+        }))
     })
     .inner
 }

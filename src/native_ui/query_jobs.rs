@@ -465,6 +465,11 @@ impl VoadApp {
         };
         viewer.selected = Some(id);
         tab.last_query = None;
+        tab.tools.completion = None;
+        tab.tools.completion_due = None;
+        tab.tools.completion_token += 1;
+        tab.tools.completion_loading = false;
+
         tab.tools.grid_more = false;
         tab.tools.grid_row = 0;
         tab.tools.grid_order = None;
