@@ -337,6 +337,14 @@ pub(super) fn hex_document(bytes: &[u8]) -> String {
         .join("\n")
 }
 
+pub(super) fn load_document(path: &str, hex: bool) -> std::io::Result<String> {
+    if hex {
+        std::fs::read(path).map(|bytes| hex_document(&bytes))
+    } else {
+        std::fs::read_to_string(path)
+    }
+}
+
 pub(super) fn save_document(path: &str, text: &str, hex: bool) -> std::io::Result<()> {
     if !hex {
         return std::fs::write(path, text);
@@ -411,6 +419,11 @@ mod completion_tests {
         assert!(save_document(name, "AA GG", true).is_err());
         assert!(!path.exists());
         save_document(name, &hex_document(&[0, 42, 255]), true).unwrap();
+        assert_eq!(load_document(name, true).unwrap(), "00 2A FF");
+        assert_eq!(
+            load_document(name, false).unwrap_err().kind(),
+            std::io::ErrorKind::InvalidData
+        );
         assert_eq!(std::fs::read(&path).unwrap(), [0, 42, 255]);
         std::fs::remove_file(path).unwrap();
     }

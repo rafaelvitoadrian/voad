@@ -909,6 +909,7 @@ impl VoadApp {
                             });
                             for column in 0..HEADERS.len() {
                                 row.col(|ui| {
+                                    if !ui.is_rect_visible(ui.max_rect()) { return; }
                                     if let Some(r) = record {
                                         if matches!(column, 3 | 4) {
                                             let mut state = if column == 3 { r.auto_connect } else { r.save_password };

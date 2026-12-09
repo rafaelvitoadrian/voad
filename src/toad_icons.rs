@@ -35,8 +35,47 @@ pub fn img(icon: (&'static str, &'static [u8]), size: f32) -> egui::Image<'stati
 }
 
 pub fn icon_btn(ui: &mut egui::Ui, icon: (&'static str, &'static [u8]), tooltip: &str) -> egui::Response {
-    ui.add(egui::Button::image(img(icon, 16.0)).frame(false))
-        .on_hover_text(tooltip)
+    toolbar_button(ui, icon, tooltip, true)
+}
+
+pub fn toolbar_button(
+    ui: &mut egui::Ui,
+    icon: (&'static str, &'static [u8]),
+    tooltip: &str,
+    enabled: bool,
+) -> egui::Response {
+    let response = ui.add_enabled(enabled, egui::Button::image(img(icon, 16.)).frame_when_inactive(false)
+        .corner_radius(egui::CornerRadius::ZERO).min_size(egui::vec2(22., 22.)));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, tooltip));
+    response.on_hover_text(tooltip)
+}
+
+pub fn split_button(
+    ui: &mut egui::Ui,
+    icon: (&'static str, &'static [u8]),
+    tooltip: &str,
+    enabled: bool,
+    menu: impl FnOnce(&mut egui::Ui),
+) -> egui::Response {
+    let (primary, arrow) = ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.;
+        let primary = toolbar_button(ui, icon, tooltip, enabled);
+        let arrow = ui.add_enabled(enabled, egui::Button::new("").frame_when_inactive(false)
+            .corner_radius(egui::CornerRadius::ZERO).min_size(egui::vec2(12., 22.)));
+        let label = format!("{tooltip} options");
+        arrow.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, &label));
+        let p = arrow.rect.center();
+        let text = ui.visuals().text_color();
+        let color = if enabled { text } else { ui.visuals().weak_text_color() };
+        ui.painter().add(egui::Shape::convex_polygon(
+            vec![p + egui::vec2(-3., -1.5), p + egui::vec2(3., -1.5), p + egui::vec2(0., 2.)],
+            color,
+            egui::Stroke::NONE,
+        ));
+        (primary, arrow.on_hover_text(label))
+    }).inner;
+    egui::Popup::menu(&arrow).show(menu);
+    primary
 }
 
 pub fn icon_text_btn(
@@ -82,3 +121,58 @@ pub const ED_SQL: (&str, &[u8]) = ("bytes://ed_sql.png", include_bytes!("../asse
 pub const ED_OPEN: (&str, &[u8]) = ("bytes://ed_open.png", include_bytes!("../assets/toad/icons/ed_open.png"));
 pub const ED_SAVE: (&str, &[u8]) = ("bytes://ed_save.png", include_bytes!("../assets/toad/icons/ed_save.png"));
 pub const ED_NAV: (&str, &[u8]) = ("bytes://ed_nav.png", include_bytes!("../assets/toad/icons/ed_nav.png"));
+pub const ED_CONNECTION: (&str, &[u8]) = ("bytes://ed_connection.png", include_bytes!("../assets/toad/icons/ed_connection.png"));
+pub const ED_CLOSE_TAB: (&str, &[u8]) = ("bytes://ed_close_tab.png", include_bytes!("../assets/toad/icons/ed_close_tab.png"));
+pub const ED_NEW_PLSQL: (&str, &[u8]) = ("bytes://ed_new_plsql.png", include_bytes!("../assets/toad/icons/ed_new_plsql.png"));
+pub const ED_RELOAD_FILE: (&str, &[u8]) = ("bytes://ed_reload_file.png", include_bytes!("../assets/toad/icons/ed_reload_file.png"));
+pub const ED_SAVE_AS: (&str, &[u8]) = ("bytes://ed_save_as.png", include_bytes!("../assets/toad/icons/ed_save_as.png"));
+pub const ED_SAVE_ALL: (&str, &[u8]) = ("bytes://ed_save_all.png", include_bytes!("../assets/toad/icons/ed_save_all.png"));
+pub const ED_MAKE_CODE: (&str, &[u8]) = ("bytes://ed_make_code.png", include_bytes!("../assets/toad/icons/ed_make_code.png"));
+pub const ED_STRIP_CODE: (&str, &[u8]) = ("bytes://ed_strip_code.png", include_bytes!("../assets/toad/icons/ed_strip_code.png"));
+pub const MAIN_DISCONNECT: (&str, &[u8]) = ("bytes://main_disconnect.png", include_bytes!("../assets/toad/icons/main_disconnect.png"));
+pub const WORKSPACE_SAVE: (&str, &[u8]) = ("bytes://workspace_save.png", include_bytes!("../assets/toad/icons/workspace_save.png"));
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn native_split_button_keeps_overflow_and_primary_actions_separate() {
+        let ctx = egui::Context::default();
+        let draw = |events, enabled| {
+            let mut rect = egui::Rect::NOTHING;
+            let mut clicked = false;
+            let mut menu_visible = false;
+            let mut output = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| {
+                let result = split_button(ui, ED_SQL, "New SQL", enabled, |ui| {
+                    menu_visible = true;
+                    ui.label("New Text");
+                });
+                rect = result.rect;
+                clicked = result.clicked();
+            });
+            output.textures_delta.clear();
+            (rect, clicked, menu_visible)
+        };
+        let button = draw(vec![], true).0;
+        let primary = button.center();
+        let arrow = button.right_center() + egui::vec2(6., 0.);
+        let pointer = |pos, pressed| egui::Event::PointerButton {
+            pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE,
+        };
+        let press = |pos, enabled| {
+            draw(vec![egui::Event::PointerMoved(pos), pointer(pos, true)], enabled);
+            draw(vec![pointer(pos, false)], enabled)
+        };
+        let (_, clicked, menu_visible) = press(primary, true);
+        assert!(clicked);
+        assert!(!menu_visible);
+        let (_, clicked, menu_visible) = press(arrow, true);
+        assert!(!clicked);
+        assert!(menu_visible);
+        egui::Popup::close_all(&ctx);
+        let (_, clicked, menu_visible) = press(primary, false);
+        assert!(!clicked);
+        assert!(!menu_visible);
+    }
+}

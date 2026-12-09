@@ -151,24 +151,169 @@ impl PartialEq for NumericKey {
 
 impl Eq for NumericKey {}
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct ColumnLayout {
     widths: Vec<f32>,
     edges: Vec<f32>,
 }
 
+#[derive(Clone, Copy)]
+enum Headers<'a> {
+    Names(&'a [String]),
+    Typed(&'a [crate::models::ColumnMeta]),
+}
+
+impl<'a> Headers<'a> {
+    fn len(self) -> usize {
+        match self {
+            Self::Names(names) => names.len(),
+            Self::Typed(columns) => columns.len(),
+        }
+    }
+
+    fn name(self, index: usize) -> &'a str {
+        match self {
+            Self::Names(names) => &names[index],
+            Self::Typed(columns) => &columns[index].name,
+        }
+    }
+
+    fn data_type(self, index: usize) -> &'a str {
+        match self {
+            Self::Names(_) => "",
+            Self::Typed(columns) => &columns[index].data_type,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct GridData<'a> {
+    headers: Headers<'a>,
+    rows: &'a [Vec<Value>],
+    percent: Option<usize>,
+}
+
+#[derive(Default)]
+pub(super) struct TableInteraction {
+    pub row: Option<usize>,
+    pub double_click: bool,
+    pub additive: bool,
+}
+
+pub(super) fn render_table(
+    ui: &mut egui::Ui,
+    name: &str,
+    columns: &[String],
+    rows: &[Vec<Value>],
+    sorts: &mut HashMap<String, (usize, bool)>,
+    selected: Option<usize>,
+    height: f32,
+) -> TableInteraction {
+    let mut click = TableInteraction::default();
+    if columns.is_empty() {
+        return click;
+    }
+    let id = ui.scope_id().with(("toad-table", name, columns));
+    let data = GridData {
+        headers: Headers::Names(columns),
+        rows,
+        percent: columns.iter().position(|name| {
+            name.eq_ignore_ascii_case("PCT_USED") || name.eq_ignore_ascii_case("% USED")
+        }),
+    };
+    let palette = Palette::new(ui.visuals().dark_mode);
+    let mut view = GridView {
+        columns: ui
+            .ctx()
+            .data(|store| store.get_temp(id))
+            .unwrap_or_default(),
+        ..Default::default()
+    };
+    view.columns.sync(data);
+    let mut sort = sorts
+        .get(name)
+        .copied()
+        .filter(|(column, _)| *column < columns.len());
+    view.rows.sync(rows, "", sort);
+    let width = ui.available_width();
+    let height = height
+        .clamp(55., 520.)
+        .min((rows.len().max(2) as f32 * ROW_HEIGHT + 18.).max(55.));
+    let (header, _) = ui.allocate_exact_size(Vec2::new(width, HEADER_HEIGHT), Sense::hover());
+    let style = ui.spacing().scroll;
+    ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
+    let scroll = egui::ScrollArea::both()
+        .id_salt(id)
+        .max_width(width)
+        .max_height(height)
+        .content_margin(0)
+        .auto_shrink([false, false])
+        .show_viewport(ui, |ui, viewport| {
+            let content = Rect::from_min_size(
+                ui.cursor().min,
+                Vec2::new(
+                    view.columns.width().max(viewport.width()),
+                    (rows.len() as f32 * ROW_HEIGHT).max(viewport.height()),
+                ),
+            );
+            ui.allocate_exact_size(content.size(), Sense::hover());
+            let visible = viewport
+                .translate(content.min.to_vec2())
+                .intersect(ui.clip_rect());
+            let response = ui.interact(visible, id.with("cells"), Sense::click());
+            let hit = |point: Pos2| {
+                row_at(point.y - content.top(), view.rows.count())
+                    .and_then(|position| view.rows.row(position))
+            };
+            if response.clicked()
+                && let Some(point) = response.interact_pointer_pos()
+            {
+                click.row = hit(point);
+                click.double_click = response.double_clicked();
+                click.additive = ui.input(|input| input.modifiers.ctrl || input.modifiers.command);
+            } else if let Some(point) = response.hover_pos()
+                && point.x >= visible.left() + ROW_SELECTOR
+                && let Some(row) = hit(point)
+                && let Some(column) = view.columns.at(point.x - content.left())
+                && let Some(value) = rows[row].get(column)
+                && value.as_str().is_some_and(|text| text.len() > 40)
+            {
+                response.on_hover_text(json_cell_to_string(value));
+            }
+            let active = click.row.or(selected).map(|row| (row, None));
+            paint_body(ui, content, viewport, &view, data, active, &palette);
+            viewport.min.x
+        });
+    ui.spacing_mut().scroll = style;
+    paint_header(
+        ui,
+        header,
+        id,
+        scroll.inner,
+        &mut view.columns,
+        data,
+        &mut sort,
+    );
+    ui.ctx()
+        .data_mut(|store| store.insert_temp(id, view.columns));
+    if let Some(sort) = sort {
+        sorts.insert(name.to_owned(), sort);
+    }
+    click
+}
+
 impl ColumnLayout {
-    fn sync(&mut self, result: &QueryResult) {
-        if self.widths.len() != result.columns.len() {
-            self.widths = (0..result.columns.len())
+    fn sync(&mut self, result: GridData<'_>) {
+        if self.widths.len() != result.headers.len() {
+            self.widths = (0..result.headers.len())
                 .map(|column| Self::suggest_width(result, column))
                 .collect();
             self.update_edges();
         }
     }
 
-    fn suggest_width(result: &QueryResult, column: usize) -> f32 {
-        let label = result.columns[column].name.chars().count();
+    fn suggest_width(result: GridData<'_>, column: usize) -> f32 {
+        let label = result.headers.name(column).chars().count();
         let width = result
             .rows
             .iter()
@@ -178,7 +323,14 @@ impl ColumnLayout {
             .max()
             .unwrap_or(0)
             .max(label);
-        (width as f32 * 7.1 + 19.).clamp(39., 490.)
+        (width as f32 * 7.1 + 19.).clamp(
+            if result.percent == Some(column) {
+                104.
+            } else {
+                39.
+            },
+            490.,
+        )
     }
 
     fn update_edges(&mut self) {
@@ -305,7 +457,12 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
         .grid_view
         .rows
         .sync(&result.rows, &filter, tools.grid_order);
-    tools.grid_view.columns.sync(result);
+    let data = GridData {
+        headers: Headers::Typed(&result.columns),
+        rows: &result.rows,
+        percent: None,
+    };
+    tools.grid_view.columns.sync(data);
     if tools.grid_view.rows.position(tools.grid_row).is_none()
         && let Some(first) = tools.grid_view.rows.row(0)
     {
@@ -499,7 +656,15 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
                     ui.label("No cell selected");
                 }
             });
-            paint_body(ui, content, viewport, view, result, (*row, *col), &palette);
+            paint_body(
+                ui,
+                content,
+                viewport,
+                view,
+                data,
+                Some((*row, Some(*col))),
+                &palette,
+            );
             (viewport.min.x, long_value)
         });
     ui.spacing_mut().scroll = scroll_style;
@@ -513,9 +678,8 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
         id,
         output.inner.0,
         &mut view.columns,
-        result,
+        data,
         &mut tools.grid_order,
-        &palette,
     );
 
     ui.horizontal(|ui| {
@@ -574,11 +738,10 @@ fn paint_body(
     content: Rect,
     viewport: Rect,
     view: &GridView,
-    result: &QueryResult,
-    selection: (usize, usize),
+    result: GridData<'_>,
+    selection: Option<(usize, Option<usize>)>,
     palette: &Palette,
 ) {
-    let (row, column) = selection;
     let painter = ui.painter();
     let visible = viewport
         .translate(content.min.to_vec2())
@@ -606,7 +769,7 @@ fn paint_body(
         );
         painter.rect_filled(selector, 0., palette.chrome);
         borders(painter, selector, stroke);
-        if source == row {
+        if selection.is_some_and(|(row, _)| row == source) {
             let point = selector.center();
             painter.add(egui::Shape::convex_polygon(
                 vec![
@@ -620,24 +783,74 @@ fn paint_body(
         }
         for current in columns.clone() {
             let cell = view.columns.cell(current, origin, ROW_HEIGHT);
-            if source == row && current == column {
+            if selection.is_some_and(|(row, column)| {
+                row == source && column.is_none_or(|column| current == column)
+            }) {
                 cell_painter.rect_filled(cell, 0., palette.active);
-                cell_painter.rect_stroke(
-                    cell.shrink(0.5),
-                    0.,
-                    Stroke::new(1., palette.focus),
-                    egui::StrokeKind::Inside,
-                );
+                if selection.is_some_and(|(_, column)| column.is_some()) {
+                    cell_painter.rect_stroke(
+                        cell.shrink(0.5),
+                        0.,
+                        Stroke::new(1., palette.focus),
+                        egui::StrokeKind::Inside,
+                    );
+                }
             }
             borders(&cell_painter, cell, stroke);
             if let Some(value) = result.rows[source].get(current) {
-                let number = value.is_number() || numeric_type(&result.columns[current].data_type);
+                if result.percent == Some(current)
+                    && let Some(percent) = value.as_f64()
+                {
+                    let track = cell.shrink2(Vec2::new(4., 4.));
+                    let fill = Rect::from_min_size(
+                        track.min,
+                        Vec2::new(
+                            track.width() * (percent / 100.).clamp(0., 1.) as f32,
+                            track.height(),
+                        ),
+                    );
+                    cell_painter.rect_filled(track, 0., palette.chrome);
+                    cell_painter.rect_filled(fill, 0., palette.active);
+                    draw_text(
+                        &cell_painter,
+                        cell,
+                        format!("{percent:.1}%"),
+                        true,
+                        palette.text,
+                    );
+                    continue;
+                }
+                let number = value.is_number() || numeric_type(result.headers.data_type(current));
+                let text_color = match (result.headers.name(current), value.as_str()) {
+                    ("Severity", Some("CRITICAL")) | ("Diff Kind", Some("TARGET_ONLY")) => {
+                        if ui.visuals().dark_mode {
+                            Color32::LIGHT_RED
+                        } else {
+                            Color32::DARK_RED
+                        }
+                    }
+                    ("Severity", Some("WARNING")) | ("Diff Kind", Some("MODIFIED")) => {
+                        if ui.visuals().dark_mode {
+                            Color32::YELLOW
+                        } else {
+                            Color32::from_rgb(151, 86, 0)
+                        }
+                    }
+                    ("Severity", Some("OK" | "PASS")) | ("Diff Kind", Some("SOURCE_ONLY")) => {
+                        if ui.visuals().dark_mode {
+                            Color32::LIGHT_GREEN
+                        } else {
+                            Color32::DARK_GREEN
+                        }
+                    }
+                    _ => palette.text,
+                };
                 draw_text(
                     &cell_painter,
                     cell,
                     preview_text(value).into_owned(),
                     number,
-                    palette.text,
+                    text_color,
                 );
             }
         }
@@ -670,10 +883,10 @@ fn paint_header(
     id: egui::Id,
     left: f32,
     layout: &mut ColumnLayout,
-    result: &QueryResult,
+    result: GridData<'_>,
     order: &mut Option<(usize, bool)>,
-    palette: &Palette,
 ) {
+    let palette = Palette::new(ui.visuals().dark_mode);
     let painter = ui.painter_at(header);
     let stroke = Stroke::new(1., palette.line);
     painter.rect_filled(header, 0., palette.chrome);
@@ -717,12 +930,16 @@ fn paint_header(
         let label_hit =
             Rect::from_min_max(cell.min, Pos2::new(cell.max.x - 4., cell.max.y)).intersect(clip);
         if label_hit.is_positive() {
-            let response = ui
-                .interact(label_hit, id.with(("sort", column)), Sense::click())
-                .on_hover_text(format!(
+            let response = ui.interact(label_hit, id.with(("sort", column)), Sense::click());
+            let response = if result.headers.data_type(column).is_empty() {
+                response.on_hover_text(result.headers.name(column))
+            } else {
+                response.on_hover_text(format!(
                     "{} · {}",
-                    result.columns[column].name, result.columns[column].data_type
-                ));
+                    result.headers.name(column),
+                    result.headers.data_type(column)
+                ))
+            };
             if response.clicked() {
                 *order = Some((column, active.is_none_or(|(_, ascending)| !ascending)));
                 ui.ctx().request_repaint();
@@ -731,7 +948,7 @@ fn paint_header(
         draw_text(
             &painter,
             label,
-            result.columns[column].name.clone(),
+            result.headers.name(column).to_owned(),
             false,
             palette.text,
         );

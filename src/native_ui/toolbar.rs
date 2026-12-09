@@ -1,0 +1,461 @@
+use super::*;
+use toad_icons::{icon_btn, split_button, toolbar_button};
+
+#[derive(serde::Serialize, serde::Deserialize)]
+enum SavedWindow {
+    Editor {
+        title: String,
+        sql: String,
+        saved_sql: String,
+        kind: DocumentKind,
+        file: Option<String>,
+    },
+    Tool(ActiveView),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn saved_toolbar_workspace_round_trips_and_protects_unsaved_sql() -> anyhow::Result<()> {
+        let ctx = egui::Context::default();
+        let store = Arc::new(UserStore::from_connection(
+            rusqlite::Connection::open_in_memory()?,
+        )?);
+        let sessions = Arc::new(SessionManager::new(store.clone()));
+        let mut app =
+            VoadApp::with_context(&ctx, tokio::runtime::Handle::current(), store, sessions);
+        app.workspace
+            .open_editor("Worksheet", "SELECT 17 FROM DUAL".into());
+        app.workspace.open_tool(ActiveView::Tablespaces);
+        app.save_toolbar_workspace(String::new(), "Oracle tools".into())?;
+        let saved = app.store.list_workspaces()?.into_iter().next().unwrap();
+        app.workspace.editor_tabs[0].sql = "unsaved".into();
+        assert!(app.restore_toolbar_workspace(&ctx, saved.clone()).is_err());
+        assert_eq!(app.workspace.editor_tabs[0].sql, "unsaved");
+        app.workspace.editor_tabs[0].sql = app.workspace.editor_tabs[0].tools.saved_sql.clone();
+        app.restore_toolbar_workspace(&ctx, saved)?;
+        assert_eq!(app.workspace.view(), Some(ActiveView::Tablespaces));
+        assert_eq!(app.workspace.editor_tabs[1].sql, "SELECT 17 FROM DUAL");
+        let invalid = crate::models::WorkspaceLayout {
+            id: "invalid".into(),
+            name: "Broken".into(),
+            windows: vec![serde_json::Value::Null],
+            updated_at: String::new(),
+        };
+        assert!(app.restore_toolbar_workspace(&ctx, invalid).is_err());
+        assert_eq!(app.workspace.view(), Some(ActiveView::Tablespaces));
+        Ok(())
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct WorkspaceWindow {
+    window: SavedWindow,
+    active: bool,
+}
+
+impl VoadApp {
+    pub(super) fn render_standard_toolbar(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.;
+            for (icon, title, view) in [
+                (toad_icons::EDITOR, "Editor", ActiveView::Editor),
+                (
+                    toad_icons::SCHEMA_BROWSER,
+                    "Schema Browser",
+                    ActiveView::SchemaBrowser,
+                ),
+            ] {
+                if icon_btn(ui, icon, title).clicked() {
+                    self.switch_view(ctx, view);
+                }
+            }
+            ui.separator();
+            if split_button(
+                ui,
+                toad_icons::NEW_CONN,
+                "New Connection",
+                !self.connecting,
+                |ui| {
+                    if ui.button("New Connection…").clicked() {
+                        self.show_login_modal = true;
+                        ui.close();
+                    }
+                    let mut recent: Vec<_> = self
+                        .saved_connections
+                        .iter()
+                        .filter(|record| record.last_connect.is_some())
+                        .collect();
+                    recent.sort_by(|a, b| b.last_connect.cmp(&a.last_connect));
+                    let picked = recent.into_iter().take(12).find_map(|record| {
+                        ui.button(format!("{}@{}", record.user, record.database))
+                            .clicked()
+                            .then(|| record.id.clone())
+                    });
+                    if let Some(id) = picked {
+                        self.select_login(&id);
+                        if self.login_req.connection_id.as_deref() == Some(&id)
+                            && !self.login_req.password.is_empty()
+                        {
+                            self.connect_request(ctx, self.login_req.clone());
+                        } else {
+                            self.show_login_modal = true;
+                        }
+                        ui.close();
+                    }
+                },
+            )
+            .clicked()
+            {
+                self.show_login_modal = true;
+            }
+            let connected = self.active_session_id.is_some();
+            if split_button(
+                ui,
+                toad_icons::REFRESH,
+                "Test Connection",
+                connected,
+                |ui| {
+                    if ui.button("Test Current Connection").clicked() {
+                        self.run_tx_op(ctx, "ping");
+                        ui.close();
+                    }
+                    if ui.button("Refresh Schema List").clicked()
+                        && let Some(id) = self.active_session_id.clone()
+                    {
+                        self.load_schemas(ctx, id);
+                        ui.close();
+                    }
+                },
+            )
+            .clicked()
+            {
+                self.run_tx_op(ctx, "ping");
+            }
+            if split_button(
+                ui,
+                toad_icons::MAIN_DISCONNECT,
+                "End Connection",
+                connected,
+                |ui| {
+                    let picked = self.active_sessions.iter().find_map(|session| {
+                        ui.button(format!("{}@{}", session.user, session.database))
+                            .clicked()
+                            .then(|| session.session_id.clone())
+                    });
+                    if let Some(id) = picked {
+                        self.end_toolbar_connection(ctx, id);
+                        ui.close();
+                    }
+                },
+            )
+            .clicked()
+                && let Some(id) = self.active_session_id.clone()
+            {
+                self.end_toolbar_connection(ctx, id);
+            }
+            ui.separator();
+            for (icon, title, view) in [
+                (
+                    toad_icons::SESSION_BROWSER,
+                    "Session Browser",
+                    ActiveView::SessionBrowser,
+                ),
+                (
+                    toad_icons::DB_BROWSER,
+                    "Database Browser",
+                    ActiveView::DatabaseBrowser,
+                ),
+                (
+                    toad_icons::QUERY_BUILDER,
+                    "Query Builder",
+                    ActiveView::QueryBuilder,
+                ),
+                (
+                    toad_icons::OBJECT_SEARCH,
+                    "Object Search",
+                    ActiveView::ObjectSearch,
+                ),
+            ] {
+                if icon_btn(ui, icon, title).clicked() {
+                    self.switch_view(ctx, view);
+                }
+            }
+            ui.separator();
+            for (icon, title, command) in [
+                (toad_icons::COMMIT, "Commit", "commit"),
+                (toad_icons::ROLLBACK, "Rollback", "rollback"),
+            ] {
+                if toolbar_button(ui, icon, title, connected).clicked() {
+                    self.run_tx_op(ctx, command);
+                }
+            }
+            ui.separator();
+            self.render_workspace_toolbar(ctx, ui);
+            if split_button(ui, toad_icons::OPTIONS, "Options and Tools", true, |ui| {
+                for (icon, title, view) in [
+                    (toad_icons::OPTIONS, "Options", ActiveView::Options),
+                    (
+                        toad_icons::TABLESPACES,
+                        "Tablespaces",
+                        ActiveView::Tablespaces,
+                    ),
+                    (
+                        toad_icons::HEALTH_CHECK,
+                        "Database Health Check",
+                        ActiveView::HealthCheck,
+                    ),
+                    (toad_icons::ER_DIAGRAM, "ER Diagram", ActiveView::ErDiagram),
+                    (
+                        toad_icons::CREATE_OBJ,
+                        "Create Object",
+                        ActiveView::CreateObject,
+                    ),
+                    (
+                        toad_icons::COMPARE,
+                        "Compare Schemas and Data",
+                        ActiveView::Compare,
+                    ),
+                    (
+                        toad_icons::IMPORT_GEN,
+                        "Import and Export",
+                        ActiveView::ImportExport,
+                    ),
+                    (toad_icons::DIAGNOSE, "Diagnose", ActiveView::Diagnose),
+                    (
+                        toad_icons::TEAM_CODING,
+                        "Team Coding",
+                        ActiveView::TeamCoding,
+                    ),
+                    (toad_icons::UTPLSQL, "utPLSQL", ActiveView::UnitTesting),
+                    (
+                        toad_icons::AUTOMATION,
+                        "Automation Designer",
+                        ActiveView::Automation,
+                    ),
+                ] {
+                    if toad_icons::icon_text_btn(ui, icon, title, false).clicked() {
+                        self.switch_view(ctx, view);
+                        ui.close();
+                    }
+                }
+            })
+            .clicked()
+            {
+                self.switch_view(ctx, ActiveView::Options);
+            }
+        });
+    }
+
+    fn render_workspace_toolbar(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+        let title = self
+            .workspace
+            .toolbar_layout
+            .as_ref()
+            .map_or("<No Workspace selected>", |(_, name)| name);
+        egui::ComboBox::from_id_salt("toolbar_workspaces")
+            .width(153.)
+            .selected_text(title)
+            .show_ui(ui, |ui| match self.store.list_workspaces() {
+                Ok(layouts) => {
+                    if layouts.is_empty() {
+                        ui.label("No saved workspaces");
+                    }
+                    for layout in layouts {
+                        if ui.button(&layout.name).clicked() {
+                            self.workspace.status_text =
+                                self.restore_toolbar_workspace(ctx, layout).map_or_else(
+                                    |error| error.to_string(),
+                                    |()| "Workspace opened.".into(),
+                                );
+                            ui.close();
+                        }
+                    }
+                }
+                Err(error) => {
+                    ui.label(error.to_string());
+                }
+            });
+        if split_button(
+            ui,
+            toad_icons::WORKSPACE_SAVE,
+            "Save Workspace",
+            !self.workspace.windows.is_empty(),
+            |ui| {
+                if ui.button("Save New Workspace…").clicked() {
+                    self.workspace.toolbar_layout_dialog = true;
+                    ui.close();
+                }
+            },
+        )
+        .clicked()
+        {
+            if let Some((id, name)) = self.workspace.toolbar_layout.clone() {
+                self.workspace.status_text = self
+                    .save_toolbar_workspace(id, name)
+                    .map_or_else(|error| error.to_string(), |()| "Workspace saved.".into());
+            } else {
+                self.workspace.toolbar_layout_dialog = true;
+            }
+        }
+    }
+
+    pub(super) fn render_workspace_save_dialog(&mut self, ctx: &egui::Context) {
+        if !self.workspace.toolbar_layout_dialog {
+            return;
+        }
+        let mut close = false;
+        let response = egui::Modal::new(egui::Id::unique("save-workspace")).show(ctx, |ui| {
+            ui.heading("Save Workspace");
+            ui.label("Name:");
+            ui.add(
+                egui::TextEdit::singleline(&mut self.workspace.toolbar_layout_name)
+                    .desired_width(240.),
+            );
+            let name = self.workspace.toolbar_layout_name.trim().to_owned();
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(!name.is_empty(), egui::Button::new("Save"))
+                    .clicked()
+                {
+                    self.workspace.status_text =
+                        match self.save_toolbar_workspace(String::new(), name) {
+                            Ok(()) => {
+                                close = true;
+                                "Workspace saved.".into()
+                            }
+                            Err(error) => error.to_string(),
+                        };
+                }
+                if ui.button("Cancel").clicked() {
+                    close = true;
+                }
+            });
+        });
+        self.workspace.toolbar_layout_dialog = !close && !response.should_close();
+    }
+
+    fn save_toolbar_workspace(&mut self, id: String, name: String) -> anyhow::Result<()> {
+        let workspace = &self.workspace;
+        let windows = workspace
+            .windows
+            .iter()
+            .filter_map(|&window| {
+                let entry = match window {
+                    WindowId::Editor(id) => {
+                        let tab = workspace.editor_tabs.iter().find(|tab| tab.id == id)?;
+                        SavedWindow::Editor {
+                            title: tab.title.clone(),
+                            sql: tab.sql.clone(),
+                            saved_sql: tab.tools.saved_sql.clone(),
+                            kind: tab.kind,
+                            file: tab.tools.file_path.clone(),
+                        }
+                    }
+                    WindowId::Tool(view) => SavedWindow::Tool(view),
+                };
+                Some(serde_json::to_value(WorkspaceWindow {
+                    window: entry,
+                    active: workspace.active_window == Some(window),
+                }))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let item = self.store.save_workspace(crate::models::WorkspaceLayout {
+            id,
+            name,
+            windows,
+            updated_at: String::new(),
+        })?;
+        self.workspace.toolbar_layout = Some((item.id, item.name));
+        self.workspace.toolbar_layout_name.clear();
+        Ok(())
+    }
+
+    fn restore_toolbar_workspace(
+        &mut self,
+        ctx: &egui::Context,
+        layout: crate::models::WorkspaceLayout,
+    ) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            !self.workspace.busy
+                && self
+                    .workspace
+                    .editor_tabs
+                    .iter()
+                    .all(|tab| !self.workspace.query_viewer.is_running(tab.id)),
+            "Wait for current database work before switching workspaces."
+        );
+        anyhow::ensure!(
+            self.workspace
+                .editor_tabs
+                .iter()
+                .all(|tab| tab.sql == tab.tools.saved_sql),
+            "Save the modified editor tabs before switching workspaces."
+        );
+        let windows = layout
+            .windows
+            .into_iter()
+            .map(serde_json::from_value::<WorkspaceWindow>)
+            .collect::<Result<Vec<_>, _>>()?;
+        anyhow::ensure!(
+            !windows.is_empty(),
+            "The selected workspace contains no windows."
+        );
+        self.workspace.windows.clear();
+        self.workspace.editor_tabs.clear();
+        self.workspace.active_editor_idx = 0;
+        self.workspace.active_window = None;
+        self.workspace.pending_editor_saves.clear();
+        let mut active = None;
+        for entry in windows {
+            let window = match entry.window {
+                SavedWindow::Editor {
+                    title,
+                    sql,
+                    saved_sql,
+                    kind,
+                    file,
+                } => {
+                    self.workspace.open_editor("Editor", sql);
+                    let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
+                    tab.title = title;
+                    tab.kind = kind;
+                    tab.tools.file_path = file;
+                    tab.tools.saved_sql = saved_sql;
+                    WindowId::Editor(tab.id)
+                }
+                SavedWindow::Tool(view) => {
+                    self.workspace.open_tool(view);
+                    WindowId::Tool(view)
+                }
+            };
+            if entry.active {
+                active = Some(window);
+            }
+        }
+        if self.workspace.editor_tabs.is_empty() {
+            self.workspace.open_editor("Editor", String::new());
+        }
+        if let Some(window) = active {
+            self.workspace.activate(window);
+        }
+        if let Some(view) = self.workspace.view()
+            && view != ActiveView::Editor
+        {
+            self.switch_view(ctx, view);
+        }
+        self.workspace.toolbar_layout = Some((layout.id, layout.name));
+        Ok(())
+    }
+
+    pub(super) fn end_toolbar_connection(&mut self, ctx: &egui::Context, id: String) {
+        let (sessions, tx, ctx) = (self.sessions.clone(), self.tx.clone(), ctx.clone());
+        self.rt.spawn(async move {
+            let _ = sessions.disconnect(&id).await;
+            let _ = tx.send(AsyncMsg::Disconnected(id));
+            ctx.request_repaint();
+        });
+    }
+}

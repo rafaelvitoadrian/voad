@@ -329,20 +329,19 @@ impl Viewer {
                 .body(|body| {
                     body.rows(20., visible.len(), |mut row| {
                         let job = &self.jobs[visible[row.index()]];
-                        let values = [
-                            job.database.clone(),
-                            job.status.label().into(),
-                            job.started.format("%H:%M:%S").to_string(),
-                            job.stopped
-                                .map(|t| t.format("%H:%M:%S").to_string())
-                                .unwrap_or_default(),
-                            format!("{} msecs", job.elapsed()),
-                            job.kind.into(),
-                            job.rows.to_string(),
-                            job.sql.lines().next().unwrap_or_default().into(),
-                        ];
-                        for value in values {
+                        for column in 0..cols.len() {
                             row.col(|ui| {
+                                if !ui.is_rect_visible(ui.max_rect()) { return; }
+                                let value = match column {
+                                    0 => job.database.clone(),
+                                    1 => job.status.label().into(),
+                                    2 => job.started.format("%H:%M:%S").to_string(),
+                                    3 => job.stopped.map(|t| t.format("%H:%M:%S").to_string()).unwrap_or_default(),
+                                    4 => format!("{} msecs", job.elapsed()),
+                                    5 => job.kind.into(),
+                                    6 => job.rows.to_string(),
+                                    _ => job.sql.lines().next().unwrap_or_default().into(),
+                                };
                                 if ui
                                     .selectable_label(self.selected == Some(job.id), value)
                                     .clicked()

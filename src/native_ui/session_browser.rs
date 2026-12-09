@@ -154,13 +154,6 @@ struct PendingAction {
     action: SessionAction,
     targets: Vec<(SessionKey, Option<String>)>,
 }
-#[derive(Default)]
-struct GridOutput {
-    row: Option<usize>,
-    double_click: bool,
-    additive: bool,
-}
-
 pub(super) struct State {
     prefs: Preferences,
     saved_prefs: String,
@@ -1266,6 +1259,9 @@ impl VoadApp {
                                 });
                                 for &source in &visible {
                                     row.col(|ui| {
+                                        if !ui.is_rect_visible(ui.max_rect()) {
+                                            return;
+                                        }
                                         let label =
                                             values.get(source).map(db::text).unwrap_or_default();
                                         if ui.selectable_label(selected, label).clicked() {
@@ -2733,77 +2729,11 @@ fn standard_grid(
     sorts: &mut HashMap<String, (usize, bool)>,
     selected: Option<usize>,
     height: f32,
-) -> GridOutput {
-    let mut clicked = GridOutput::default();
-    if columns.is_empty() {
-        return clicked;
-    }
-    if rows.is_empty() {
+) -> editor_grid::TableInteraction {
+    if rows.is_empty() && !columns.is_empty() {
         ui.label("No matching rows.");
     }
-    let sort = sorts.get(id).copied();
-    let mut indexes: Vec<_> = (0..rows.len()).collect();
-    if let Some((column, asc)) = sort {
-        indexes.sort_by(|&a, &b| {
-            let left = rows[a].get(column).unwrap_or(&Value::Null);
-            let right = rows[b].get(column).unwrap_or(&Value::Null);
-            let order = match (left.as_f64(), right.as_f64()) {
-                (Some(a), Some(b)) => a.total_cmp(&b),
-                _ => db::text(left)
-                    .to_lowercase()
-                    .cmp(&db::text(right).to_lowercase()),
-            };
-            if asc { order } else { order.reverse() }
-        });
-    }
-    let mut table = TableBuilder::new(ui)
-        .id_salt(id)
-        .resizable(true)
-        .striped(false)
-        .max_scroll_height(height.max(55.))
-        .cell_layout(egui::Layout::left_to_right(Align::Center));
-    for col in columns {
-        let width = match col.as_str() {
-            "SQL_TEXT" | "MESSAGE" | "Value" => 350.,
-            "OBJECT_NAME" | "EVENT" | "PROGRAM" | "Metric / Attribute" => 190.,
-            _ => 118.,
-        };
-        table = table.column(Column::initial(width).at_least(55.).clip(true));
-    }
-    table
-        .header(22.0, |mut header| {
-            for (column, name) in columns.iter().enumerate() {
-                header.col(|ui| {
-                    if ui.small_button(name).clicked() {
-                        let asc = sort.is_none_or(|(prev, asc)| prev != column || !asc);
-                        sorts.insert(id.to_owned(), (column, asc));
-                    }
-                });
-            }
-        })
-        .body(|body| {
-            body.rows(20.0, indexes.len(), |mut row| {
-                let index = indexes[row.index()];
-                row.set_selected(selected == Some(index));
-                let values = &rows[index];
-                for column in 0..columns.len() {
-                    row.col(|ui| {
-                        let label = values.get(column).map(db::text).unwrap_or_default();
-                        let visible = label.lines().next().unwrap_or_default();
-                        let response = ui
-                            .selectable_label(selected == Some(index), visible)
-                            .on_hover_text(&label);
-                        if response.clicked() || response.double_clicked() {
-                            clicked.row = Some(index);
-                            clicked.double_click = response.double_clicked();
-                            clicked.additive =
-                                ui.input(|i| i.modifiers.ctrl || i.modifiers.command);
-                        }
-                    });
-                }
-            })
-        });
-    clicked
+    editor_grid::render_table(ui, id, columns, rows, sorts, selected, height)
 }
 
 #[cfg(test)]

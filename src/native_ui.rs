@@ -6,6 +6,7 @@ mod query_jobs;
 mod schema_browser;
 mod session_browser;
 mod tablespaces;
+mod toolbar;
 
 use crate::db::SessionManager;
 use crate::models::{
@@ -83,7 +84,7 @@ pub const ALL_55_OBJECT_TYPES: &[&str] = &[
     "HIERARCHY",
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum ActiveView {
     Editor,
     SchemaBrowser,
@@ -146,7 +147,7 @@ enum EditorLeftTab {
     Snippets,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 enum DocumentKind { #[default] Sql, PlSql, Text, Hex }
 
 impl DocumentKind {
@@ -341,6 +342,10 @@ struct ConnectionWorkspace {
     status_text: String,
     busy: bool,
     grid_sorts: HashMap<String, (usize, bool)>,
+    pending_editor_saves: std::collections::VecDeque<usize>,
+    toolbar_layout: Option<(String, String)>,
+    toolbar_layout_name: String,
+    toolbar_layout_dialog: bool,
     schemas: Vec<String>,
     editor_tabs: Vec<EditorTab>,
     query_viewer: query_jobs::Viewer,
@@ -466,6 +471,10 @@ impl ConnectionWorkspace {
             ),
             busy: false,
             grid_sorts: HashMap::new(),
+            pending_editor_saves: Default::default(),
+            toolbar_layout: None,
+            toolbar_layout_name: String::new(),
+            toolbar_layout_dialog: false,
             schemas: vec![schema.into()],
             editor_tabs: Vec::new(),
             query_viewer: query_jobs::Viewer::default(),
@@ -1593,45 +1602,8 @@ impl VoadApp {
 
     fn render_toolbar_and_conn_bar(&mut self, ctx: &egui::Context, root_ui: &mut egui::Ui) {
         egui::Panel::top("main_toolbar").show(root_ui, |ui| {
-            // Row 1: Compact Toad Icon Toolbar (exact Toad style from reference screenshot!)
-            ui.horizontal_wrapped(|ui| {
-                if toad_icons::icon_btn(ui, toad_icons::NEW_CONN, "New Connection (Login)").clicked() {
-                    self.show_login_modal = true;
-                }
-                if toad_icons::icon_btn(ui, toad_icons::COMMIT, "Commit").clicked() {
-                    self.run_tx_op(ctx, "commit");
-                }
-                if toad_icons::icon_btn(ui, toad_icons::ROLLBACK, "Rollback").clicked() {
-                    self.run_tx_op(ctx, "rollback");
-                }
-                ui.separator();
-                let tool_icons: &[((&'static str, &'static [u8]), &str, ActiveView)] = &[
-                    (toad_icons::EDITOR, "SQL / PL/SQL Editor", ActiveView::Editor),
-                    (toad_icons::SCHEMA_BROWSER, "Schema Browser", ActiveView::SchemaBrowser),
-                    (toad_icons::SESSION_BROWSER, "Session Browser", ActiveView::SessionBrowser),
-                    (toad_icons::DB_BROWSER, "Database Browser", ActiveView::DatabaseBrowser),
-                    (toad_icons::TABLESPACES, "Tablespaces", ActiveView::Tablespaces),
-                    (toad_icons::HEALTH_CHECK, "DB Health Check", ActiveView::HealthCheck),
-                    (toad_icons::OBJECT_SEARCH, "Object Search", ActiveView::ObjectSearch),
-                    (toad_icons::QUERY_BUILDER, "Visual Query Builder", ActiveView::QueryBuilder),
-                    (toad_icons::ER_DIAGRAM, "ER Diagram", ActiveView::ErDiagram),
-                    (toad_icons::CREATE_OBJ, "Create Object DDL Wizard", ActiveView::CreateObject),
-                    (toad_icons::COMPARE, "Compare Schemas & Data", ActiveView::Compare),
-                    (toad_icons::IMPORT_GEN, "Import CSV / Export DDL / Data Gen", ActiveView::ImportExport),
-                    (toad_icons::DIAGNOSE, "Diagnose / SGA / AWR", ActiveView::Diagnose),
-                    (toad_icons::TEAM_CODING, "Team Coding", ActiveView::TeamCoding),
-                    (toad_icons::UTPLSQL, "utPLSQL Unit Testing", ActiveView::UnitTesting),
-                    (toad_icons::AUTOMATION, "Automation Designer", ActiveView::Automation),
-                    (toad_icons::OPTIONS, "Options / Preferences", ActiveView::Options),
-                ];
-                for (icon, tip, view) in tool_icons {
-                    if toad_icons::icon_btn(ui, *icon, tip).clicked() {
-                        self.switch_view(ctx, *view);
-                    }
-                }
-            });
-
-            ui.separator();
+            self.render_standard_toolbar(ctx, ui);
+            ui.add(egui::Separator::default().spacing(1.));
 
             // Row 2: Connection Bar (like Toad's `VITO@192.168.100.106:1521/TOBA` bar)
             ui.horizontal(|ui| {
@@ -1665,14 +1637,7 @@ impl VoadApp {
                         }
                     }
                     if let Some(sid) = to_disconnect {
-                        let sessions = self.sessions.clone();
-                        let tx = self.tx.clone();
-                        let ctx = ctx.clone();
-                        self.rt.spawn(async move {
-                            let _ = sessions.disconnect(&sid).await;
-                            let _ = tx.send(AsyncMsg::Disconnected(sid));
-                            ctx.request_repaint();
-                        });
+                        self.end_toolbar_connection(ctx, sid);
                     }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1806,27 +1771,12 @@ impl VoadApp {
                         run.summary_ok, run.summary_warn, run.summary_crit
                     ));
                     ui.separator();
-                    egui::ScrollArea::both().show(ui, |ui| {
-                        egui::Grid::new("hc_grid").striped(true).show(ui, |ui| {
-                            for h in ["Category", "Check", "Severity", "Observed", "Recommendation"] {
-                                ui.strong(h);
-                            }
-                            ui.end_row();
-                            for item in &run.items {
-                                ui.label(&item.category);
-                                ui.label(&item.name);
-                                let sev_col = match item.severity.as_str() {
-                                    "CRITICAL" => egui::Color32::from_rgb(200, 30, 30),
-                                    "WARNING" => egui::Color32::from_rgb(190, 120, 0),
-                                    _ => egui::Color32::from_rgb(20, 130, 50),
-                                };
-                                ui.colored_label(sev_col, &item.severity);
-                                ui.label(&item.observed);
-                                ui.label(&item.recommendation);
-                                ui.end_row();
-                            }
-                        });
-                    });
+                    let columns = ["Category", "Check", "Severity", "Observed", "Recommendation"].map(String::from);
+                    let rows = run.items.iter().map(|item| {
+                        [&item.category, &item.name, &item.severity, &item.observed, &item.recommendation]
+                            .into_iter().map(|value| serde_json::Value::from(value.as_str())).collect()
+                    }).collect::<Vec<_>>();
+                    render_toad_grid(ui, "hc_grid", &columns, &rows, &mut self.workspace.grid_sorts, None);
                 }
             }
             ActiveView::ObjectSearch => {
@@ -2123,25 +2073,12 @@ impl VoadApp {
                             res.target_schema,
                             res.items.len()
                         ));
-                        egui::Grid::new("cmp_schema_grid").striped(true).show(ui, |ui| {
-                            for h in ["Diff Kind", "Object Type", "Object Name", "Detail"] {
-                                ui.strong(h);
-                            }
-                            ui.end_row();
-                            for d in &res.items {
-                                let col = match d.diff_kind.as_str() {
-                                    "SOURCE_ONLY" => egui::Color32::from_rgb(0, 120, 60),
-                                    "TARGET_ONLY" => egui::Color32::from_rgb(180, 40, 40),
-                                    "MODIFIED" => egui::Color32::from_rgb(180, 110, 0),
-                                    _ => ui.visuals().text_color(),
-                                };
-                                ui.colored_label(col, &d.diff_kind);
-                                ui.label(&d.object_type);
-                                ui.label(&d.object_name);
-                                ui.label(&d.detail);
-                                ui.end_row();
-                            }
-                        });
+                        let columns = ["Diff Kind", "Object Type", "Object Name", "Detail"].map(String::from);
+                        let rows = res.items.iter().map(|item| {
+                            [&item.diff_kind, &item.object_type, &item.object_name, &item.detail]
+                                .into_iter().map(|value| serde_json::Value::from(value.as_str())).collect()
+                        }).collect::<Vec<_>>();
+                        render_toad_grid(ui, "cmp_schema_grid", &columns, &rows, &mut self.workspace.grid_sorts, None);
                         if self.workspace.cmp_show_sync && !res.sync_script.is_empty() {
                             ui.separator();
                             ui.strong("Sync Script:");
@@ -2287,16 +2224,10 @@ impl VoadApp {
                     }
                 });
                 ui.separator();
-                egui::Grid::new("tc_grid").striped(true).show(ui, |ui| {
-                    ui.strong("#");
-                    ui.strong("Event");
-                    ui.end_row();
-                    for (i, l) in self.workspace.tc_log.iter().enumerate() {
-                        ui.label((i + 1).to_string());
-                        ui.monospace(l);
-                        ui.end_row();
-                    }
-                });
+                let rows = self.workspace.tc_log.iter().enumerate()
+                    .map(|(index, event)| vec![serde_json::json!(index + 1), serde_json::json!(event)])
+                    .collect::<Vec<_>>();
+                render_toad_grid(ui, "tc_grid", &["#".into(), "Event".into()], &rows, &mut self.workspace.grid_sorts, None);
             }
             ActiveView::UnitTesting => {
                 ui.strong("utPLSQL Unit Testing");
@@ -2322,33 +2253,17 @@ impl VoadApp {
                     }
                 });
                 ui.separator();
-                egui::Grid::new("ut_grid").striped(true).show(ui, |ui| {
-                    for h in ["Status", "Test SQL", "Result"] {
-                        ui.strong(h);
-                    }
-                    ui.end_row();
-                    for (name, ok, msg) in &self.workspace.ut_results {
-                        ui.label(if *ok { "PASS" } else { "FAIL" });
-                        ui.monospace(name);
-                        ui.label(msg);
-                        ui.end_row();
-                    }
-                });
+                let rows = self.workspace.ut_results.iter().map(|(name, ok, message)| {
+                    vec![serde_json::json!(if *ok { "PASS" } else { "FAIL" }), serde_json::json!(name), serde_json::json!(message)]
+                }).collect::<Vec<_>>();
+                render_toad_grid(ui, "ut_grid", &["Status".into(), "Test SQL".into(), "Result".into()], &rows, &mut self.workspace.grid_sorts, None);
             }
             ActiveView::Automation => {
                 ui.strong("Automation Designer (TFormToadAppDesigner)");
-                egui::Grid::new("auto_grid").striped(true).show(ui, |ui| {
-                    for h in ["Step", "Action", "Description"] {
-                        ui.strong(h);
-                    }
-                    ui.end_row();
-                    for (i, (name, desc)) in self.workspace.auto_steps.iter().enumerate() {
-                        ui.label((i + 1).to_string());
-                        ui.strong(name);
-                        ui.label(desc);
-                        ui.end_row();
-                    }
-                });
+                let rows = self.workspace.auto_steps.iter().enumerate().map(|(index, (name, desc))| {
+                    vec![serde_json::json!(index + 1), serde_json::json!(name), serde_json::json!(desc)]
+                }).collect::<Vec<_>>();
+                render_toad_grid(ui, "auto_grid", &["Step".into(), "Action".into(), "Description".into()], &rows, &mut self.workspace.grid_sorts, None);
                 if ui.button("Run Automation Pipeline").clicked() {
                     self.workspace
                         .auto_log
@@ -2376,6 +2291,7 @@ impl VoadApp {
     }
 
     fn render_modals(&mut self, ctx: &egui::Context) {
+        self.render_workspace_save_dialog(ctx);
         self.render_database_login(ctx);
 
         if self.show_tns_editor {
@@ -2716,15 +2632,8 @@ fn render_object_detail(
                 .desired_width(f32::INFINITY),
         );
     } else if !tab.kv.is_empty() {
-        egui::Grid::new(format!("detail_kv_{}", tab.tab_id))
-            .striped(true)
-            .show(ui, |ui| {
-                for (key, value) in &tab.kv {
-                    ui.strong(key);
-                    ui.label(value);
-                    ui.end_row();
-                }
-            });
+        let rows = tab.kv.iter().map(|(key, value)| vec![serde_json::json!(key), serde_json::json!(value)]).collect::<Vec<_>>();
+        render_toad_grid(ui, &format!("detail_kv_{}", tab.tab_id), &["Property".into(), "Value".into()], &rows, sorts, None);
     } else if !tab.columns.is_empty() {
         let columns: Vec<_> = tab
             .columns
@@ -2876,28 +2785,13 @@ fn render_any_section_as_grid(
             render_toad_grid(ui, id, &cols, &filtered, sorts, None);
         }
     } else if let Some(obj) = val.as_object() {
-        // Key-Value metric/property grid (e.g. Database Browser `overview`)
-        egui::Grid::new(id)
-            .striped(true)
-            .min_col_width(180.0)
-            .show(ui, |ui| {
-                ui.strong("Metric / Property");
-                ui.strong("Value");
-                ui.end_row();
-                for (k, v) in obj {
-                    let k_pretty = prettify_tab_name(k);
-                    let v_str = json_cell_to_string(v);
-                    if !filter.is_empty()
-                        && !k_pretty.to_lowercase().contains(filter)
-                        && !v_str.to_lowercase().contains(filter)
-                    {
-                        continue;
-                    }
-                    ui.strong(k_pretty);
-                    ui.label(v_str);
-                    ui.end_row();
-                }
-            });
+        let rows: Vec<_> = obj.iter().filter_map(|(key, value)| {
+            let key = prettify_tab_name(key);
+            let rendered = json_cell_to_string(value);
+            (filter.is_empty() || key.to_lowercase().contains(filter) || rendered.to_lowercase().contains(filter))
+                .then(|| vec![serde_json::json!(key), value.clone()])
+        }).collect();
+        render_toad_grid(ui, id, &["Metric / Property".into(), "Value".into()], &rows, sorts, None);
     } else if let Some(arr) = val.as_array() {
         if arr.is_empty() {
             ui.colored_label(egui::Color32::GRAY, "(Empty)");
@@ -2922,9 +2816,6 @@ fn render_any_section_as_grid(
     }
 }
 
-/// Core Native Toad Data Grid with clickable column sorting (▲/▼), Toad Blue (`#0078D7`)
-/// row selection, automatic `% Used` progress bar rendering, and crisp NULL badges.
-/// Returns `Some(original_row_index)` if the user clicked a row.
 fn render_toad_grid(
     ui: &mut egui::Ui,
     id: &str,
@@ -2933,110 +2824,8 @@ fn render_toad_grid(
     sorts: &mut HashMap<String, (usize, bool)>,
     selected_row: Option<usize>,
 ) -> Option<usize> {
-    let sort_state = sorts.get(id).copied();
-    let mut indices: Vec<usize> = (0..rows.len()).collect();
-    if let Some((scol, asc)) = sort_state {
-        indices.sort_by(|&a, &b| {
-            let va = rows[a].get(scol);
-            let vb = rows[b].get(scol);
-            let ord = match (va.and_then(|v| v.as_f64()), vb.and_then(|v| v.as_f64())) {
-                (Some(na), Some(nb)) => na.partial_cmp(&nb).unwrap_or(std::cmp::Ordering::Equal),
-                _ => {
-                    let sa = va.map(json_cell_to_string).unwrap_or_default().to_lowercase();
-                    let sb = vb.map(json_cell_to_string).unwrap_or_default().to_lowercase();
-                    sa.cmp(&sb)
-                }
-            };
-            if asc { ord } else { ord.reverse() }
-        });
-    }
-
-    let pct_col = columns
-        .iter()
-        .position(|c| c.eq_ignore_ascii_case("PCT_USED") || c.eq_ignore_ascii_case("% USED"));
-
-    let mut clicked_sort: Option<usize> = None;
-    let mut clicked_row: Option<usize> = None;
-
-    egui::Grid::new(id)
-        .striped(true)
-        .min_col_width(68.0)
-        .spacing([10.0, 3.0])
-        .show(ui, |ui| {
-            ui.strong("#");
-            for (cidx, col) in columns.iter().enumerate() {
-                let arrow = match sort_state {
-                    Some((sc, true)) if sc == cidx => " ▲",
-                    Some((sc, false)) if sc == cidx => " ▼",
-                    _ => "",
-                };
-                if ui
-                    .button(egui::RichText::new(format!("{col}{arrow}")).strong())
-                    .clicked()
-                {
-                    clicked_sort = Some(cidx);
-                }
-            }
-            ui.end_row();
-
-            for (display_idx, &orig_idx) in indices.iter().enumerate() {
-                let row = &rows[orig_idx];
-                let is_sel = selected_row == Some(orig_idx);
-                if ui
-                    .selectable_label(is_sel, (display_idx + 1).to_string())
-                    .clicked()
-                {
-                    clicked_row = Some(orig_idx);
-                }
-                for (cidx, cell) in row.iter().enumerate() {
-                    if pct_col == Some(cidx) {
-                        if let Some(pct) = cell.as_f64() {
-                            ui.add(
-                                egui::ProgressBar::new((pct as f32 / 100.0).clamp(0.0, 1.0))
-                                    .desired_width(90.0)
-                                    .text(format!("{pct:.1}%")),
-                            );
-                            continue;
-                        }
-                    }
-                    let mut txt = json_cell_to_string(cell);
-                    if id == "editor_data_grid" && (txt.chars().count() > 80 || txt.contains('\n'))
-                    {
-                        txt = txt
-                            .lines()
-                            .next()
-                            .unwrap_or("")
-                            .chars()
-                            .take(80)
-                            .collect::<String>()
-                            + "…";
-                    }
-                    if cell.is_null() {
-                        if ui
-                            .selectable_label(
-                                is_sel,
-                                egui::RichText::new("(null)").italics().color(egui::Color32::GRAY),
-                            )
-                            .clicked()
-                        {
-                            clicked_row = Some(orig_idx);
-                        }
-                    } else if ui.selectable_label(is_sel, txt).clicked() {
-                        clicked_row = Some(orig_idx);
-                    }
-                }
-                ui.end_row();
-            }
-        });
-
-    if let Some(cidx) = clicked_sort {
-        let next = match sort_state {
-            Some((sc, asc)) if sc == cidx => (cidx, !asc),
-            _ => (cidx, true),
-        };
-        sorts.insert(id.to_string(), next);
-    }
-    clicked_row
+    let height = ui.available_height() - 25.;
+    editor_grid::render_table(ui, id, columns, rows, sorts, selected_row, height).row
 }
 
 fn apply_toad_theme(ctx: &egui::Context, dark: bool) {
