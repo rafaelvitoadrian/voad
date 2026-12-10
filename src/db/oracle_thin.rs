@@ -1,3 +1,5 @@
+mod compare;
+mod debugger;
 mod editor;
 mod session_browser;
 
@@ -5,7 +7,7 @@ use crate::db::OracleBackend;
 use crate::models::{
     AutoTraceStat, ColumnMeta, ConnectAs, DataCompareResult, ExplainPlanNode, ExplainPlanResult,
     HealthCheckItem, HealthCheckRun, ObjectDetailResponse, ObjectDetailTab, QueryResult,
-    SchemaCompareResult, SchemaDiffItem, SchemaObjectSummary, ScriptExecutionResult,
+    SchemaCompareResult, SchemaObjectSummary, ScriptExecutionResult,
     ScriptStatementResult,
 };
 use crate::sql_engine::split_statements;
@@ -1381,10 +1383,9 @@ impl OracleBackend for OracleThinBackend {
         let mut items = Vec::new();
         let invalid_cnt = self
             .query_raw("SELECT COUNT(*) FROM all_objects WHERE status <> 'VALID'", 1)
-            .await
-            .ok()
-            .and_then(|(_, r)| r.first().and_then(|x| x.first()).and_then(|v| v.as_i64()))
-            .unwrap_or(0);
+            .await?
+            .1.first().and_then(|row| row.first()).and_then(|value| value.as_i64())
+            .ok_or_else(|| anyhow!("Oracle did not return the count of invalid objects"))?;
         items.push(HealthCheckItem {
             id: "hc_invalid_objs".into(),
             category: "Schema Integrity".into(),
@@ -1432,34 +1433,7 @@ impl OracleBackend for OracleThinBackend {
     }
 
     async fn compare_schemas(&self, source_schema: &str, target_schema: &str) -> Result<SchemaCompareResult> {
-        let src = self.list_objects(source_schema, "TABLES", None).await.unwrap_or_default();
-        let tgt = self.list_objects(target_schema, "TABLES", None).await.unwrap_or_default();
-        let mut items = Vec::new();
-        let mut sync = String::new();
-        for o in &src {
-            if !tgt.iter().any(|x| x.name == o.name) {
-                let ddl = format!("-- Create missing table {}.{} from {}.{}\n", target_schema, o.name, source_schema, o.name);
-                sync.push_str(&ddl);
-                items.push(SchemaDiffItem {
-                    object_type: "TABLE".into(),
-                    object_name: o.name.clone(),
-                    diff_kind: "SOURCE_ONLY".into(),
-                    detail: format!("Exists in {} only", source_schema),
-                    sync_sql: ddl,
-                });
-            }
-        }
-        let mut summary = HashMap::new();
-        summary.insert("source_only".into(), items.len());
-        summary.insert("target_only".into(), 0);
-        summary.insert("modified".into(), 0);
-        Ok(SchemaCompareResult {
-            source_schema: source_schema.into(),
-            target_schema: target_schema.into(),
-            summary,
-            items,
-            sync_script: sync,
-        })
+        self.schema_diff(source_schema, target_schema).await
     }
 
     async fn compare_data(
@@ -1469,35 +1443,201 @@ impl OracleBackend for OracleThinBackend {
         target_schema: &str,
         target_table: &str,
     ) -> Result<DataCompareResult> {
-        let (_, sr) = self.query_raw(&format!("SELECT * FROM \"{}\".\"{}\" WHERE ROWNUM <= 200", source_schema, source_table), 200).await.unwrap_or_default();
-        let (_, tr) = self.query_raw(&format!("SELECT * FROM \"{}\".\"{}\" WHERE ROWNUM <= 200", target_schema, target_table), 200).await.unwrap_or_default();
-        Ok(DataCompareResult {
-            source_table: format!("{}.{}", source_schema, source_table),
-            target_table: format!("{}.{}", target_schema, target_table),
-            source_count: sr.len(),
-            target_count: tr.len(),
-            matches_count: sr.len().min(tr.len()),
-            source_only: vec![],
-            target_only: vec![],
-            differences: vec![],
-            sync_script: "-- Live Oracle Data Compare completed.".into(),
-        })
+        self.data_diff(source_schema, source_table, target_schema, target_table).await
     }
 
-    async fn export_ddl(&self, schema: &str, object_types: &[String], _object_names: &[String]) -> Result<String> {
-        let mut ddl = format!("-- Voad DDL Export for Schema {}\n\n", schema);
-        for ot in object_types {
-            for obj in self.list_objects(schema, ot, None).await.unwrap_or_default().into_iter().take(25) {
-                let d = self.get_object_detail(schema, ot, &obj.name).await?;
-                if let Some(tab) = d.tabs.iter().find(|t| t.tab_id == "script" || t.tab_id == "source") {
-                    if let Some(txt) = &tab.text {
-                        ddl.push_str(txt);
-                        ddl.push_str("\n\n");
-                    }
-                }
-            }
+    async fn export_ddl(&self, schema: &str, object_types: &[String], object_names: &[String]) -> Result<String> {
+        self.schema_ddl(schema, object_types, object_names).await
+    }
+
+    async fn utplsql_report(&self, path: &str) -> Result<String> {
+        use oracle_rs::{BindParam, OracleType};
+        anyhow::ensure!(!self.read_only, "utPLSQL requires a writable connection");
+        let conn = self.conn.lock().await;
+        let result = conn.execute_plsql(
+            "DECLARE report CLOB; BEGIN
+                 DBMS_LOB.CREATETEMPORARY(report, TRUE);
+                 FOR line IN (SELECT COLUMN_VALUE AS text FROM TABLE(UT.RUN(:path, UT_JUNIT_REPORTER()))) LOOP
+                     DBMS_LOB.WRITEAPPEND(report, LENGTH(line.text || CHR(10)), line.text || CHR(10));
+                 END LOOP;
+                 :report := report;
+             END;",
+            &[BindParam::input(Value::String(path.into())), BindParam::output(OracleType::Clob, 32767)],
+        ).await?;
+        let report = match result.get(0) {
+            Some(Value::Lob(lob)) => match lob.as_locator() {
+                Some(locator) => Some(conn.read_clob(locator).await?),
+                None => lob.as_string()?,
+            },
+            Some(Value::String(report)) => Some(report.clone()),
+            _ => None,
+        };
+        report.ok_or_else(|| anyhow!("Oracle returned no utPLSQL report"))
+    }
+
+    async fn debug_plsql(&self, sql: &str, schema: &str, points: Vec<super::debugger::Breakpoint>, session: super::debugger::Session) -> Result<()> {
+        self.debug_block(sql, schema, points, session).await
+    }
+
+    async fn routine_parameters(&self, schema: &str, routine: &[String]) -> Result<Vec<crate::db::editor::RoutineParameter>> {
+        let literal = |value: &str| super::sql_literal(&serde_json::json!(value));
+        let filter = match routine {
+            [name] => format!("owner={} AND package_name IS NULL AND object_name={}", literal(schema), literal(name)),
+            [prefix, name] => format!(
+                "((owner={} AND package_name={}) OR (owner={} AND package_name IS NULL)) AND object_name={}",
+                literal(schema), literal(prefix), literal(prefix), literal(name)),
+            [owner, package, name] => format!("owner={} AND package_name={} AND object_name={}",
+                literal(owner), literal(package), literal(name)),
+            _ => return Ok(Vec::new()),
+        };
+        let (_, rows) = self.complete_query(&format!(
+            "SELECT owner || '.' || CASE WHEN package_name IS NOT NULL THEN package_name || '.' END ||
+                    object_name || CASE WHEN overload IS NOT NULL THEN ' #' || overload END,
+                    position, argument_name, COALESCE(data_type, type_name, 'UNKNOWN'), in_out, defaulted
+               FROM all_arguments WHERE {filter} AND position > 0 AND data_level=0
+              ORDER BY owner, package_name, object_name, subprogram_id, position"
+        )).await?;
+        Ok(rows.iter().filter_map(|row| Some(crate::db::editor::RoutineParameter {
+            signature: row.first()?.as_str()?.into(),
+            position: row.get(1)?.as_u64()?.try_into().ok()?,
+            name: row.get(2)?.as_str()?.into(),
+            data_type: row.get(3)?.as_str()?.into(),
+            mode: row.get(4)?.as_str()?.into(),
+            optional: row.get(5)?.as_str()? == "Y",
+        })).collect())
+    }
+
+    async fn tune_sql(&self, sql_id: &str) -> Result<String> {
+        use oracle_rs::{BindParam, OracleType};
+        anyhow::ensure!(!self.read_only, "SQL Tuning Advisor requires a writable connection");
+        anyhow::ensure!(sql_id.len() == 13 && sql_id.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()),
+            "Enter a valid Oracle SQL ID");
+        let (_, packs) = self.query_raw(
+            "SELECT value FROM v$parameter WHERE name = 'control_management_pack_access'", 1,
+        ).await.map_err(|error| anyhow!("Cannot verify Oracle Management Pack access: {error}"))?;
+        let enabled = packs.first().and_then(|row| row.first())
+            .and_then(serde_json::Value::as_str).unwrap_or_default();
+        anyhow::ensure!(enabled == "DIAGNOSTIC+TUNING",
+            "Oracle SQL Tuning Advisor requires CONTROL_MANAGEMENT_PACK_ACCESS=DIAGNOSTIC+TUNING (current: {enabled})");
+        let task = format!("VOAD_{}", Uuid::new_v4().simple());
+        let conn = self.conn.lock().await;
+        conn.execute_plsql(
+            "DECLARE task VARCHAR2(128); BEGIN task := DBMS_SQLTUNE.CREATE_TUNING_TASK(
+                sql_id => :sql_id, task_name => :task_name, scope => DBMS_SQLTUNE.SCOPE_LIMITED, time_limit => 20); END;",
+            &[BindParam::input(Value::String(sql_id.into())), BindParam::input(Value::String(task.clone()))],
+        ).await?;
+        let report = async {
+            conn.execute_plsql(
+                "BEGIN DBMS_SQLTUNE.EXECUTE_TUNING_TASK(:task_name); END;",
+                &[BindParam::input(Value::String(task.clone()))],
+            ).await?;
+            let data = conn.execute_plsql(
+                "BEGIN :report := DBMS_SQLTUNE.REPORT_TUNING_TASK(:task_name); END;",
+                &[BindParam::output(OracleType::Clob, 32767), BindParam::input(Value::String(task.clone()))],
+            ).await?;
+            let text = match data.get(0) {
+                Some(Value::Lob(lob)) => match lob.as_locator() {
+                    Some(locator) => Some(conn.read_clob(locator).await?),
+                    None => lob.as_string()?,
+                },
+                Some(Value::String(text)) => Some(text.clone()),
+                _ => None,
+            };
+            text.ok_or_else(|| anyhow!("Oracle returned no SQL Tuning Advisor report"))
+        }.await;
+        let cleanup = conn.execute_plsql("BEGIN DBMS_SQLTUNE.DROP_TUNING_TASK(:task_name); END;",
+            &[BindParam::input(Value::String(task.clone()))]).await;
+        match (report, cleanup) {
+            (Ok(report), Ok(_)) => Ok(report),
+            (Err(error), Ok(_)) => Err(error),
+            (Ok(report), Err(cleanup)) => Ok(format!("{report}\nOracle could not remove task {task}: {cleanup}")),
+            (Err(error), Err(cleanup)) => Err(anyhow!("{error}; could not remove task {task}: {cleanup}")),
         }
-        Ok(ddl)
+    }
+
+    async fn verify_statement(&self, sql: &str) -> Result<()> {
+        let sql = super::editor::verifiable_sql(sql)?;
+        let conn = self.conn.lock().await;
+        conn.execute_plsql(
+            "DECLARE c INTEGER := DBMS_SQL.OPEN_CURSOR; BEGIN
+               DBMS_SQL.PARSE(c, :statement, DBMS_SQL.NATIVE);
+               DBMS_SQL.CLOSE_CURSOR(c);
+             EXCEPTION WHEN OTHERS THEN
+               IF DBMS_SQL.IS_OPEN(c) THEN DBMS_SQL.CLOSE_CURSOR(c); END IF;
+               RAISE;
+             END;",
+            &[oracle_rs::BindParam::input(Value::String(sql))],
+        ).await?;
+        Ok(())
+    }
+
+    async fn schema_catalog(&self, owner: &str) -> Result<super::catalog::Catalog> {
+        use super::catalog::{Catalog, Column, ForeignKey};
+        use anyhow::Context;
+        let owner_sql = super::sql_literal(&serde_json::json!(owner));
+        let (_, rows) = self.complete_query(&format!(
+            "SELECT c.table_name, c.column_name, c.data_type,
+                    CASE WHEN EXISTS (
+                        SELECT 1 FROM all_constraints k JOIN all_cons_columns kc
+                          ON kc.owner=k.owner AND kc.constraint_name=k.constraint_name
+                         WHERE k.owner=c.owner AND k.table_name=c.table_name
+                           AND k.constraint_type='P' AND kc.column_name=c.column_name
+                    ) THEN 1 ELSE 0 END
+               FROM all_tab_columns c JOIN all_tables t
+                 ON t.owner=c.owner AND t.table_name=c.table_name
+              WHERE c.owner={owner_sql} ORDER BY c.table_name, c.column_id"
+        )).await?;
+        let mut catalog = Catalog { owner: owner.into(), ..Catalog::default() };
+        for row in rows {
+            let table = row[0].as_str().context("Oracle returned an unnamed table")?;
+            let column = row[1].as_str().context("Oracle returned an unnamed column")?;
+            let data_type = row[2].as_str().context("Oracle returned a column without its type")?;
+            catalog.tables.entry(table.into()).or_default().push(Column {
+                name: column.into(), data_type: data_type.into(), primary: row[3].as_i64() == Some(1),
+            });
+        }
+        let (_, rows) = self.complete_query(&format!(
+            "SELECT fk.constraint_name, fk.table_name, pk.table_name, fc.column_name, pc.column_name
+               FROM all_constraints fk JOIN all_constraints pk
+                 ON pk.owner=fk.r_owner AND pk.constraint_name=fk.r_constraint_name
+               JOIN all_cons_columns fc ON fc.owner=fk.owner AND fc.constraint_name=fk.constraint_name
+               JOIN all_cons_columns pc ON pc.owner=pk.owner AND pc.constraint_name=pk.constraint_name
+                                        AND pc.position=fc.position
+              WHERE fk.owner={owner_sql} AND pk.owner={owner_sql} AND fk.constraint_type='R'
+              ORDER BY fk.constraint_name, fc.position"
+        )).await?;
+        let mut relations = std::collections::BTreeMap::<String, ForeignKey>::new();
+        for row in rows {
+            let names = row.iter().map(|v| v.as_str().context("Oracle returned incomplete foreign key metadata"))
+                .collect::<Result<Vec<_>>>()?;
+            let [key, from, to, source_column, target_column] = names.as_slice() else { continue };
+            if !catalog.tables.contains_key(*from) || !catalog.tables.contains_key(*to) { continue; }
+            relations.entry((*key).into()).or_insert_with(|| ForeignKey {
+                name: (*key).into(), from: (*from).into(), to: (*to).into(), columns: Vec::new(),
+            }).columns.push(((*source_column).into(), (*target_column).into()));
+        }
+        catalog.relations = relations.into_values().collect();
+        Ok(catalog)
+    }
+
+    async fn team_lock(&self, key: u32, operation: &str) -> Result<()> {
+        anyhow::ensure!(!self.read_only, "Team Coding requires a writable Oracle connection");
+        let (sql, args) = match operation {
+            "checkout" => ("BEGIN :result := TO_CHAR(DBMS_LOCK.REQUEST(:lock_id, 6, 0, FALSE)); END;", 0),
+            "verify" => ("BEGIN :result := TO_CHAR(DBMS_LOCK.REQUEST(:lock_id, 6, 0, FALSE)); END;", 4),
+            "release" => ("BEGIN :result := TO_CHAR(DBMS_LOCK.RELEASE(:lock_id)); END;", 0),
+            _ => return Err(anyhow!("Unknown Team Coding lock operation")),
+        };
+        let conn = self.conn.lock().await;
+        let bind = || [oracle_rs::BindParam::output(oracle_rs::OracleType::Varchar, 16),
+            oracle_rs::BindParam::input(Value::Integer(i64::from(key)))];
+        let result = conn.execute_plsql(sql, &bind()).await?;
+        let code = result.get_string(0).and_then(|code| code.parse::<i64>().ok()).ok_or_else(|| anyhow!("Oracle returned no Team Coding lock status"))?;
+        if operation == "verify" && code == 0 {
+            conn.execute_plsql("BEGIN :result := TO_CHAR(DBMS_LOCK.RELEASE(:lock_id)); END;", &bind()).await?;
+        }
+        anyhow::ensure!(code == args, "Team Coding {operation} rejected by Oracle (DBMS_LOCK status {code})");
+        Ok(())
     }
 
     async fn close(&self) -> Result<()> {

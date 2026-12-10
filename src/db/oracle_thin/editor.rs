@@ -334,6 +334,7 @@ impl OracleThinBackend {
             )
         };
         let from = match scope {
+            Scope::Local { .. } | Scope::Projected { .. } => return Ok(Vec::new()),
             Scope::Any => format!("{} UNION ALL {schemas}", objects_in(&owner)),
             Scope::Objects => format!(
                 "{} AND object_type IN ('TABLE','VIEW','MATERIALIZED VIEW','SYNONYM') UNION ALL {schemas}",

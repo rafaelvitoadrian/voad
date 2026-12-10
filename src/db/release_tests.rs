@@ -1113,3 +1113,129 @@ async fn oracle_editor_script_stop_fetch_and_readonly_worker() -> Result<()> {
     );
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "requires the disposable Oracle XE fixture and EXECUTE on SYS.DBMS_LOCK"]
+async fn oracle_catalog_compare_export_and_parse_without_execution() -> Result<()> {
+    let backend = oracle_from_env("VOAD_TEST_ORACLE", false).await?;
+    let observer = oracle_from_env("VOAD_TEST_ORACLE", false).await?;
+    let owner = std::env::var("VOAD_TEST_ORACLE_USER")?;
+    let suffix = Uuid::new_v4().simple().to_string().to_uppercase();
+    let suffix = &suffix[..8];
+    let src = format!("VOAD_S_{suffix}");
+    let dst = format!("VOAD_T_{suffix}");
+    backend.execute_statement(&format!("CREATE TABLE {src} (ID NUMBER PRIMARY KEY, LABEL VARCHAR2(30))"), 0).await?;
+    backend.execute_statement(&format!("CREATE TABLE {dst} (ID NUMBER PRIMARY KEY REFERENCES {src}(ID), LABEL VARCHAR2(30))"), 0).await?;
+    let run = async {
+        backend.execute_statement(&format!("INSERT INTO {src} SELECT LEVEL, 'original' FROM DUAL CONNECT BY LEVEL <= 241"), 0).await?;
+        backend.execute_statement(&format!("INSERT INTO {dst} SELECT ID, CASE WHEN ID=240 THEN 'changed' ELSE LABEL END FROM {src}"), 0).await?;
+        backend.commit().await?;
+        let comparison = backend.compare_data(&owner, &src, &owner, &dst).await?;
+        assert_eq!(comparison.source_count, 241);
+        assert_eq!(comparison.target_count, 241);
+        assert_eq!(comparison.matches_count, 240);
+        assert_eq!(comparison.differences[0]["target"]["LABEL"], "changed");
+        let schema = backend.compare_schemas(&owner, &owner).await?;
+        assert!(schema.items.is_empty());
+        let catalog = backend.schema_catalog(&owner).await?;
+        assert!(catalog.tables[&src][0].primary);
+        assert!(catalog.relations.iter().any(|key| key.from == dst && key.to == src));
+        let ddl = backend.export_ddl(&owner, &["TABLE".into()], &[src.clone(), dst.clone()]).await?;
+        assert!(ddl.contains(&src) && ddl.contains(&dst));
+        assert!(backend.export_ddl(&owner, &["TABLE".into()], &["NO_SUCH_VOAD_TABLE".into()]).await.is_err());
+        backend.verify_statement(&format!("DELETE FROM {src} WHERE 1 = 1")).await?;
+        assert_eq!(backend.execute_statement(&format!("SELECT COUNT(*) FROM {src}"), 1).await?.rows[0][0], 241);
+        assert!(backend.verify_statement("DROP TABLE VOAD_RELEASE_TEST").await.is_err());
+        let lock = 461_298_176;
+        backend.team_lock(lock, "checkout").await?;
+        assert!(observer.team_lock(lock, "checkout").await.is_err());
+        backend.team_lock(lock, "verify").await?;
+        backend.team_lock(lock, "release").await?;
+        observer.team_lock(lock, "checkout").await?;
+        observer.team_lock(lock, "release").await?;
+        Ok::<_, anyhow::Error>(())
+    }.await;
+    let _ = backend.execute_statement(&format!("DROP TABLE {dst} PURGE"), 0).await;
+    let _ = backend.execute_statement(&format!("DROP TABLE {src} PURGE"), 0).await;
+    run
+}
+
+#[tokio::test]
+#[ignore = "requires Oracle XE with DEBUG CONNECT SESSION and EXECUTE on SYS.DBMS_DEBUG"]
+async fn oracle_plsql_debugger_pauses_and_can_step() -> Result<()> {
+    use crate::db::debugger::{Breakpoint, Command, Event, Session, Step};
+    let backend = oracle_from_env("VOAD_TEST_ORACLE", false).await?;
+    let owner = std::env::var("VOAD_TEST_ORACLE_USER")?;
+    let id = Uuid::new_v4().simple().to_string().to_uppercase();
+    let procedure = format!("VOAD_DEBUG_{}", &id[..8]);
+    backend.execute_statement(&format!(
+        "CREATE PROCEDURE {procedure}(p_initial IN NUMBER) IS
+         n NUMBER := p_initial;
+         BEGIN
+           n := n + 1;
+           n := n + 1;
+           IF n <> 5 THEN raise_application_error(-20005, 'Incorrect result'); END IF;
+         END;"), 0).await?;
+    backend.execute_statement(&format!("ALTER PROCEDURE {procedure} COMPILE DEBUG"), 0).await?;
+    let result = async {
+        let (client, commands) = tokio::sync::mpsc::channel(1);
+        let (events, mut reader) = tokio::sync::mpsc::unbounded_channel();
+        let (_stop, stop) = tokio::sync::oneshot::channel();
+        let script = format!("BEGIN
+  {procedure}(:initial);
+END;");
+        let points = vec![Breakpoint { owner: owner.clone(), unit: procedure.clone(), namespace: 1, line: 4 }];
+        let run = backend.debug_plsql(&script, &owner, points, Session { bindings: vec![oracle_rs::Value::Integer(3)], commands, events, stop });
+        tokio::pin!(run);
+        let mut stopped_in_unit = false;
+        let mut stepped = false;
+        let mut reached_cursor = false;
+        loop {
+            tokio::select! {
+                Some(event) = reader.recv() => match event {
+                    Event::Paused(pause) => {
+                        eprintln!("PL/SQL debugger pause: {pause:?}");
+                        let in_unit = pause.unit.as_deref() == Some(procedure.as_str());
+                        let command = if in_unit && pause.line == Some(4) {
+                            stopped_in_unit = true;
+                            Command::Step(Step::Over)
+                        } else if in_unit && pause.line == Some(5) {
+                            stepped = true;
+                            Command::RunTo(Breakpoint { owner: owner.clone(), unit: procedure.clone(), namespace: 1, line: 6 })
+                        } else {
+                            reached_cursor |= in_unit && pause.line == Some(6);
+                            Command::Step(Step::Continue)
+                        };
+                        client.send(command).await?;
+                    }
+                    Event::Detail(detail) => eprintln!("PL/SQL debugger: {detail}"),
+                    Event::BreakpointChanged(..) => {} ,
+                },
+                result = &mut run => { result?; break; }
+                _ = tokio::time::sleep(std::time::Duration::from_secs(45)) => anyhow::bail!("Debugger timed out"),
+            }
+        }
+        assert!(stopped_in_unit && stepped && reached_cursor);
+        Ok::<_, anyhow::Error>(())
+    }.await;
+    let _ = backend.execute_statement(&format!("DROP PROCEDURE {procedure}"), 0).await;
+    result
+}
+
+#[tokio::test]
+#[ignore = "requires an Oracle fixture with the catalog role; exercises the disabled pack path on XE"]
+async fn oracle_tuning_advisor_checks_pack_before_creating_task() -> Result<()> {
+    let backend = oracle_from_env("VOAD_TEST_ORACLE", false).await?;
+    let invalid = backend.tune_sql("invalid").await.unwrap_err().to_string();
+    assert!(invalid.contains("valid Oracle SQL ID"));
+    let packages = backend.execute_statement(
+        "SELECT value FROM v$parameter WHERE name = 'control_management_pack_access'", 1,
+    ).await?;
+    let pack = packages.rows[0][0].as_str().unwrap_or_default();
+    if pack != "DIAGNOSTIC+TUNING" {
+        let disabled = backend.tune_sql("0000000000000").await.unwrap_err().to_string();
+        assert!(disabled.contains("CONTROL_MANAGEMENT_PACK_ACCESS=DIAGNOSTIC+TUNING"));
+        eprintln!("{disabled}");
+    }
+    Ok(())
+}

@@ -221,7 +221,6 @@ pub(super) fn render_table(
             name.eq_ignore_ascii_case("PCT_USED") || name.eq_ignore_ascii_case("% USED")
         }),
     };
-    let palette = ThemeTokens::of(ui);
     let mut view = GridView {
         columns: ui
             .ctx()
@@ -304,7 +303,7 @@ pub(super) fn render_table(
                     ui.close();
                 }
             });
-            paint_body(ui, content, viewport, &view, data, active, &palette);
+            paint_body(ui, content, viewport, &view, data, active, None);
             viewport.min.x
         });
     paint_header(
@@ -445,9 +444,11 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
         return;
     }
     let tools = &mut tab.tools;
-    let palette = ThemeTokens::of(ui);
     let count = result.rows.len();
     let filter = tools.grid_filter.trim().to_lowercase();
+    if tools.grid_view.rows.filter != filter || tools.grid_view.rows.sort != tools.grid_order {
+        tools.grid_anchor = None;
+    }
     tools
         .grid_view
         .rows
@@ -506,6 +507,13 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
         })
         .response
         .on_hover_text("Export dataset");
+        if ui.button("Grid Analysis").clicked() { tools.grid_analysis.open(); }
+        if ui.add_enabled(tools.grid_view.rows.count() > 0, egui::Button::new("Print Preview")).clicked() {
+            let headers = result.columns.iter().map(|c| c.name.clone()).collect::<Vec<_>>();
+            tools.grid_print = Some(super::grid_analysis::PrintPreview::new("Query Results", &headers,
+                (0..tools.grid_view.rows.count()).filter_map(|index| tools.grid_view.rows.row(index))
+                    .filter_map(|source| result.rows.get(source)).map(Vec::as_slice)));
+        }
         ui.separator();
         let rows = &tools.grid_view.rows;
         let point = rows.position(tools.grid_row).unwrap_or(0);
@@ -581,6 +589,9 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
                 && let Some(position) = row_at(pointer.y - content.top(), view.rows.count())
                 && let Some(index) = view.rows.row(position)
             {
+                if response.clicked() && ui.input(|input| input.modifiers.shift) {
+                    tools.grid_anchor.get_or_insert((*row, *col));
+                } else { tools.grid_anchor = None; }
                 *row = index;
                 if pointer.x >= body.left() + ROW_SELECTOR
                     && let Some(column) = view.columns.at(pointer.x - content.left())
@@ -600,6 +611,9 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
                     move_selection(ui, &view.rows, *row, *col, result.columns.len(), page)
                     && let Some(index) = view.rows.row(position)
                 {
+                    if ui.input(|input| input.modifiers.shift) {
+                        tools.grid_anchor.get_or_insert((*row, *col));
+                    } else { tools.grid_anchor = None; }
                     *row = index;
                     *col = column;
                     let top = content.min + Vec2::new(0., position as f32 * ROW_HEIGHT);
@@ -722,6 +736,11 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
                     }
                 });
             });
+            let range = tools.grid_anchor.and_then(|(anchor_row, anchor_col)| {
+                let start = view.rows.position(anchor_row)?;
+                let end = view.rows.position(*row)?;
+                Some((start.min(end)..=start.max(end), anchor_col.min(*col)..=anchor_col.max(*col)))
+            });
             paint_body(
                 ui,
                 content,
@@ -729,7 +748,7 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
                 view,
                 data,
                 Some((*row, Some(*col))),
-                &palette,
+                range,
             );
             (viewport.min.x, long_value)
         });
@@ -762,6 +781,19 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
             format!("Row {displayed} of {count}")
         });
     });
+    if tools.grid_analysis.open {
+        let headers = result.columns.iter().map(|c| c.name.clone()).collect::<Vec<_>>();
+        let visible = (0..view.rows.count()).filter_map(|i| view.rows.row(i))
+            .filter_map(|source| result.rows.get(source)).map(Vec::as_slice).collect::<Vec<_>>();
+        let selected = view.rows.position(*row).map_or(&visible[0..0], |end| {
+            let start = tools.grid_anchor.and_then(|(row, _)| view.rows.position(row)).unwrap_or(end);
+            &visible[start.min(end)..=start.max(end)]
+        });
+        let col_start = tools.grid_anchor.map_or(*col, |(_, col)| col.min(headers.len() - 1));
+        tools.grid_analysis.render(ui, id.with("analysis"), &headers, &visible, selected, (col_start.min(*col), col_start.max(*col)));
+    }
+    super::grid_analysis::PrintPreview::show(ui.ctx(), id.with("print"), &mut tools.grid_print);
+
 }
 
 fn move_selection(
@@ -805,8 +837,9 @@ fn paint_body(
     view: &GridView,
     result: GridData<'_>,
     selection: Option<(usize, Option<usize>)>,
-    palette: &ThemeTokens,
+    range: Option<(std::ops::RangeInclusive<usize>, std::ops::RangeInclusive<usize>)>,
 ) {
+    let palette = ThemeTokens::of(ui);
     let painter = ui.painter();
     let visible = viewport
         .translate(content.min.to_vec2())
@@ -867,11 +900,10 @@ fn paint_body(
         }
         for current in columns.clone() {
             let cell = view.columns.cell(current, origin, ROW_HEIGHT);
-            if selection.is_some_and(|(row, column)| {
-                row == source && column.is_none_or(|column| current == column)
-            }) {
+            let active = selection.is_some_and(|(row, column)| row == source && column.is_none_or(|column| current == column));
+            if active || range.as_ref().is_some_and(|(rows, cols)| rows.contains(&index) && cols.contains(&current)) {
                 cell_painter.rect_filled(cell, 0., palette.selection);
-                if selection.is_some_and(|(_, column)| column.is_some()) {
+                if active && selection.is_some_and(|(_, column)| column.is_some()) {
                     cell_painter.rect_stroke(
                         cell.shrink(0.5),
                         0.,

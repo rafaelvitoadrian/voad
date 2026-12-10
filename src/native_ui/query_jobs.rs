@@ -497,6 +497,9 @@ impl VoadApp {
         tab.tools.grid_col = 0;
         tab.tools.grid_jump = None;
         tab.tools.grid_view = Default::default();
+        tab.tools.grid_anchor = None;
+        tab.tools.grid_analysis = Default::default();
+        tab.tools.grid_print = None;
         tab.tools.grid_order = None;
         if script {
             tab.bottom_tab = EditorBottomTab::ScriptOutput;

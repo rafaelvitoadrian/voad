@@ -1,34 +1,80 @@
 use super::*;
 
-fn schema_object_menu(
-    response: &egui::Response,
-    object: (&str, &str, &str),
-    selected: &mut Option<(String, String, String)>,
-    describe: &mut bool,
-    select_sql: &mut Option<String>,
-) {
+enum BrowserAction {
+    Describe,
+    Ddl,
+    Favorites,
+    CompareData,
+    TestPackage,
+    Editor(String),
+    Confirm(String, String),
+}
+
+fn schema_object_menu(response: &egui::Response, object: (&str, &str, &str), writable: bool) -> Option<BrowserAction> {
     let (owner, kind, name) = object;
+    let mut action = None;
     response.context_menu(|ui| {
-        if ui.button("Describe").clicked() {
-            *selected = Some((owner.to_owned(), kind.to_owned(), name.to_owned()));
-            *describe = true;
-            ui.close();
+        let qualified = qualified_name(owner, name);
+        if ui.button("Describe").clicked() { action = Some(BrowserAction::Describe); }
+        if ui.button("Open DDL in Editor").clicked() { action = Some(BrowserAction::Ddl); }
+        if ui.button("Copy Qualified Name").clicked() { ui.ctx().copy_text(qualified.clone()); ui.close(); }
+        if ui.button("Add to Favorite Folder").clicked() { action = Some(BrowserAction::Favorites); }
+        if matches!(kind, "TABLE" | "VIEW" | "MATERIALIZED VIEW")
+            && ui.button("Compare Data…").clicked()
+        { action = Some(BrowserAction::CompareData); }
+        if kind == "PACKAGE" && ui.button("Run Unit Tests…").clicked() {
+            action = Some(BrowserAction::TestPackage);
         }
-        if ui.button("Copy Qualified Name").clicked() {
-            ui.ctx().copy_text(qualified_name(owner, name));
-            ui.close();
+        if matches!(kind, "TABLE" | "VIEW" | "MATERIALIZED VIEW" | "SYNONYM") {
+            if ui.button("Select rows in Editor").clicked() {
+                action = Some(BrowserAction::Editor(format!("SELECT * FROM {qualified};")));
+            }
+            if ui.button("Count rows in Editor").clicked() {
+                action = Some(BrowserAction::Editor(format!("SELECT COUNT(*) FROM {qualified};")));
+            }
         }
-        if matches!(kind, "TABLE" | "VIEW" | "MATERIALIZED VIEW" | "SYNONYM")
-            && ui.button("Select * in Editor").clicked()
+        ui.menu_button("Inspect in Editor", |ui| {
+            for command in super::schema_actions::object_actions(owner, kind, name) {
+                if let super::schema_actions::Action::Query(label, sql) = command
+                    && ui.button(label).clicked()
+                {
+                    action = Some(BrowserAction::Editor(sql));
+                    ui.close();
+                }
+            }
+        });
+        for command in super::schema_actions::object_actions(owner, kind, name) {
+            if let super::schema_actions::Action::Execute(label, sql) = command
+                && ui.add_enabled(writable, egui::Button::new(label)).clicked()
+            {
+                action = Some(BrowserAction::Confirm(sql, qualified.clone()));
+            }
+        }
+        let compilation = match kind {
+            "PACKAGE BODY" => Some(format!("ALTER PACKAGE {qualified} COMPILE BODY")),
+            "TYPE BODY" => Some(format!("ALTER TYPE {qualified} COMPILE BODY")),
+            "PACKAGE" | "TYPE" | "TRIGGER" | "PROCEDURE" | "FUNCTION" | "VIEW" => Some(format!("ALTER {kind} {qualified} COMPILE")),
+            _ => None,
+        };
+        if let Some(sql) = compilation && ui.add_enabled(writable, egui::Button::new("Compile")).clicked() {
+            action = Some(BrowserAction::Confirm(sql, qualified.clone()));
+        }
+        if kind == "TABLE" && ui.add_enabled(writable, theme::destructive_button(ui, "Truncate")).clicked() {
+            action = Some(BrowserAction::Confirm(format!("TRUNCATE TABLE {qualified}"), qualified.clone()));
+        }
+        if let Some(ddl) = drop_object_ddl(kind, &qualified)
+            && ui.add_enabled(writable, theme::destructive_button(ui, "Drop")).clicked()
         {
-            *select_sql = Some(format!("SELECT * FROM {};", qualified_name(owner, name)));
-            ui.close();
+            action = Some(BrowserAction::Confirm(ddl, qualified));
         }
+        if action.is_some() { ui.close(); }
     });
+    action
 }
 
 impl VoadApp {
     pub(super) fn render_schema_browser(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+        let writable = self.active_session().is_some_and(|session| !session.read_only);
         ui.horizontal_wrapped(|ui| {
             ui.label("Schema:");
             let mut sc = self.workspace.sb_schema.clone();
@@ -132,73 +178,86 @@ impl VoadApp {
                 ui.separator();
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     let mut clicked = None;
-                    let mut describe = false;
-                    let mut select_sql = None;
+                    let mut action = None;
+                    let mut item = |ui: &mut egui::Ui, owner: &str, kind: &str, name: &str, label: &str| {
+                        let selected = self.workspace.sb_selected_name.as_deref() == Some(name)
+                            && self.workspace.sb_schema == owner && self.workspace.sb_object_type == kind;
+                        let response = ui.add(egui::Button::selectable(selected, label).truncate()).on_hover_text(label);
+                        let object_action = schema_object_menu(&response, (owner, kind, name), writable);
+                        if response.clicked() || object_action.is_some() {
+                            clicked = Some((owner.to_owned(), kind.to_owned(), name.to_owned()));
+                            action = object_action;
+                        }
+                    };
                     if self.workspace.sb_favorites_only {
                         let filter = self.workspace.sb_filter.to_lowercase();
+                        let mut folders = std::collections::BTreeMap::<&str, Vec<_>>::new();
                         for favorite in &self.favorites {
+                            let folder = favorite["folder"].as_str().unwrap_or("Favorites");
                             let owner = favorite["schema"].as_str().unwrap_or_default();
                             let kind = favorite["object_type"].as_str().unwrap_or_default();
                             let name = favorite["object_name"].as_str().unwrap_or_default();
                             let label = format!("{owner}.{name} ({kind})");
-                            if !label.to_lowercase().contains(&filter) {
-                                continue;
+                            if label.to_lowercase().contains(&filter) || folder.to_lowercase().contains(&filter) {
+                                folders.entry(folder).or_default().push((owner, kind, name, label));
                             }
-                            let response = ui.add(
-                                egui::Button::selectable(self.workspace.sb_selected_name.as_deref() == Some(name), &label)
-                                    .truncate()
-                            ).on_hover_text(&label);
-                            if response.clicked() {
-                                clicked =
-                                    Some((owner.to_string(), kind.to_string(), name.to_string()));
-                            }
-                            schema_object_menu(
-                                &response,
-                                (owner, kind, name),
-                                &mut clicked,
-                                &mut describe,
-                                &mut select_sql,
-                            );
+                        }
+                        for (folder, entries) in folders {
+                            egui::CollapsingHeader::new(folder).default_open(true).show(ui, |ui| {
+                                for (owner, kind, name, label) in entries { item(ui, owner, kind, name, &label); }
+                            });
                         }
                     } else {
                         for object in &self.workspace.sb_objects {
-                            let selected =
-                                self.workspace.sb_selected_name.as_deref() == Some(&object.name);
-                            let suffix = if object.status.eq_ignore_ascii_case("INVALID") {
-                                " [INVALID]"
-                            } else {
-                                ""
-                            };
-                            let label = format!("{}{suffix}", object.name);
-                            let response = ui.add(egui::Button::selectable(selected, &label).truncate())
-                                .on_hover_text(&label);
-                            if response.clicked() {
-                                clicked = Some((
-                                    object.owner.clone(),
-                                    object.object_type.clone(),
-                                    object.name.clone(),
-                                ));
-                            }
-                            schema_object_menu(
-                                &response,
-                                (&object.owner, &object.object_type, &object.name),
-                                &mut clicked,
-                                &mut describe,
-                                &mut select_sql,
-                            );
+                            let label = if object.status.eq_ignore_ascii_case("INVALID") {
+                                format!("{} [INVALID]", object.name)
+                            } else { object.name.clone() };
+                            item(ui, &object.owner, &object.object_type, &object.name, &label);
                         }
                     }
                     if let Some((owner, kind, name)) = clicked {
-                        self.workspace.sb_schema = owner;
-                        self.workspace.sb_object_type = kind;
-                        self.load_object_detail(ctx, name);
-                        if describe {
-                            self.workspace.sb_describe_tab = String::new();
-                            self.workspace.sb_describe = true;
+                        self.workspace.sb_schema.clone_from(&owner);
+                        self.workspace.sb_object_type.clone_from(&kind);
+                        self.load_object_detail(ctx, name.clone());
+                        match action {
+                            Some(BrowserAction::Describe) => {
+                                self.workspace.sb_describe_tab = String::new();
+                                self.workspace.sb_describe = true;
+                            }
+                            Some(BrowserAction::Ddl) => self.workspace.sb_show_ddl = true,
+                            Some(BrowserAction::Favorites) => {
+                                let folder = self.workspace.sb_favorite_folder.trim();
+                                if folder.is_empty() {
+                                    self.workspace.status_text = "Enter a favorite folder name in the object details.".into();
+                                } else if self.favorites.iter().any(|item| item["folder"] == folder
+                                    && item["schema"] == owner && item["object_type"] == kind && item["object_name"] == name)
+                                {
+                                    self.workspace.status_text = format!("Already in {folder}.");
+                                } else {
+                                    match self.store.add_favorite(folder, &owner, &kind, &name)
+                                        .and_then(|_| self.store.list_favorites())
+                                    {
+                                        Ok(favorites) => {
+                                            self.favorites = favorites;
+                                            self.workspace.status_text = format!("Added to {folder}.");
+                                        }
+                                        Err(error) => self.workspace.status_text = format!("Add favorite: {error:#}"),
+                                    }
+                                }
+                            }
+                            Some(BrowserAction::CompareData) => {
+                                self.workspace.cmp_src_schema = owner;
+                                self.workspace.cmp_src_table = name;
+                                self.switch_view(ctx, ActiveView::Compare);
+                            }
+                            Some(BrowserAction::TestPackage) => {
+                                self.workspace.testing.set_suite(format!("{owner}.{name}"));
+                                self.switch_view(ctx, ActiveView::UnitTesting);
+                            }
+                            Some(BrowserAction::Editor(sql)) => self.workspace.open_editor("Editor", sql),
+                            Some(BrowserAction::Confirm(sql, title)) => self.workspace.sb_confirmation = Some((sql, title)),
+                            None => {}
                         }
-                    }
-                    if let Some(sql) = select_sql {
-                        self.workspace.open_editor("Editor", sql);
                     }
                 });
             });
@@ -231,16 +290,28 @@ impl VoadApp {
                     .and_then(|item| item["id"].as_str())
                     .map(str::to_owned);
                 ui.horizontal_wrapped(|ui| {
+                    ui.label("Favorite folder");
+                    ui.add(theme::text_field(&mut self.workspace.sb_favorite_folder)
+                        .hint_text("Folder name").desired_width(140.));
+                    if let Some(id) = &favorite
+                        && ui.add_enabled(!self.workspace.sb_favorite_folder.trim().is_empty(), egui::Button::new("Move favorite")).clicked()
+                    {
+                        let result = self.store.move_favorite(id, self.workspace.sb_favorite_folder.trim())
+                            .and_then(|()| self.store.list_favorites());
+                        match result {
+                            Ok(items) => self.favorites = items,
+                            Err(error) => self.workspace.status_text = format!("Move favorite: {error}"),
+                        }
+                    }
+                });
+                ui.horizontal_wrapped(|ui| {
                     ui.strong(format!(
                         "{}.{} ({})",
                         detail.owner, detail.name, detail.object_type
                     ));
                     if ui
-                        .button(if favorite.is_some() {
-                            "Remove Favorite"
-                        } else {
-                            "Add Favorite"
-                        })
+                        .add_enabled(favorite.is_some() || !self.workspace.sb_favorite_folder.trim().is_empty(),
+                            egui::Button::new(if favorite.is_some() { "Remove Favorite" } else { "Add Favorite" }))
                         .clicked()
                     {
                         let result = if let Some(id) = &favorite {
@@ -248,7 +319,7 @@ impl VoadApp {
                         } else {
                             self.store
                                 .add_favorite(
-                                    "Favorites",
+                                    self.workspace.sb_favorite_folder.trim(),
                                     &detail.owner,
                                     &detail.object_type,
                                     &detail.name,
@@ -295,6 +366,25 @@ impl VoadApp {
                             Some((format!("TRUNCATE TABLE {qualified}"), qualified.clone()));
                     }
                 });
+                if let Some((sql, title)) = self.workspace.sb_confirmation.clone() {
+                    let mut open = true;
+                    egui::Window::new(format!("Confirm {title}"))
+                        .id(ui.scope_id().with("ddl"))
+                        .open(&mut open)
+                        .show(ctx, |ui| {
+                            ui.code(&sql);
+                            if ui.button("Confirm").clicked() {
+                                self.workspace.sb_confirmation = None;
+                                self.run_schema_change(ctx, &detail, Some(sql.clone()), None);
+                            }
+                            if ui.button("Cancel").clicked() {
+                                self.workspace.sb_confirmation = None;
+                            }
+                        });
+                    if !open {
+                        self.workspace.sb_confirmation = None;
+                    }
+                }
                 egui::ScrollArea::horizontal().id_salt("schema-detail-tabs").show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 2.;
@@ -328,25 +418,7 @@ impl VoadApp {
                         &mut self.workspace.grid_sorts,
                     );
                 }
-                if let Some((sql, title)) = self.workspace.sb_confirmation.clone() {
-                    let mut open = true;
-                    egui::Window::new(format!("Confirm {title}"))
-                        .id(scope.with("ddl"))
-                        .open(&mut open)
-                        .show(ctx, |ui| {
-                            ui.code(&sql);
-                            if ui.button("Confirm").clicked() {
-                                self.workspace.sb_confirmation = None;
-                                self.run_schema_change(ctx, &detail, Some(sql.clone()), None);
-                            }
-                            if ui.button("Cancel").clicked() {
-                                self.workspace.sb_confirmation = None;
-                            }
-                        });
-                    if !open {
-                        self.workspace.sb_confirmation = None;
-                    }
-                }
+
                 render_export_dialog(
                     ctx,
                     scope.with("export"),

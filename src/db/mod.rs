@@ -1,3 +1,6 @@
+pub(crate) mod catalog;
+mod compare;
+pub(crate) mod debugger;
 pub mod editor;
 pub mod oracle_thin;
 pub mod sandbox;
@@ -174,6 +177,10 @@ pub trait OracleBackend: Send + Sync {
     }
 
     // Database Browser (TDBrowserForm - 12 tabs)
+    async fn tune_sql(&self, _sql_id: &str) -> Result<String> {
+        Err(anyhow!("Oracle SQL Tuning Advisor requires a live Oracle connection"))
+    }
+
     async fn get_database_browser(&self) -> Result<serde_json::Value>;
 
     // Tablespaces (TfrmTableSpaces - 5 tabs)
@@ -204,6 +211,26 @@ pub trait OracleBackend: Send + Sync {
 
     // Export DDL
     async fn export_ddl(&self, schema: &str, object_types: &[String], object_names: &[String]) -> Result<String>;
+
+    async fn utplsql_report(&self, _path: &str) -> Result<String> {
+        Err(anyhow!("utPLSQL requires a live Oracle connection with utPLSQL installed"))
+    }
+
+    async fn debug_plsql(&self, _sql: &str, _schema: &str, _points: Vec<debugger::Breakpoint>, _session: debugger::Session) -> Result<()> {
+        Err(anyhow!("The PL/SQL debugger requires a live Oracle connection"))
+    }
+
+    async fn routine_parameters(&self, _schema: &str, _routine: &[String]) -> Result<Vec<editor::RoutineParameter>> {
+        Ok(Vec::new())
+    }
+
+    async fn verify_statement(&self, sql: &str) -> Result<()>;
+
+    async fn schema_catalog(&self, owner: &str) -> Result<catalog::Catalog>;
+
+    async fn team_lock(&self, _key: u32, _operation: &str) -> Result<()> {
+        Err(anyhow!("Team Coding checkout requires an Oracle connection with DBMS_LOCK access"))
+    }
 
     async fn close(&self) -> Result<()>;
 }

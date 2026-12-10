@@ -212,7 +212,18 @@ pub(super) struct State {
     pending: Option<PendingAction>,
     action_results: Vec<(SessionKey, Result<String, String>)>,
     export: Option<(String, String)>,
+    print_preview: Option<super::grid_analysis::PrintPreview>,
+    tuning: Option<(String, Option<Result<String, String>>)>,
+    confirm_tuning: Option<String>,
 }
+impl State {
+    pub(super) fn receive_tuning(&mut self, sql_id: String, result: Result<String, String>) {
+        if let Some((current, pending)) = &mut self.tuning && *current == sql_id {
+            *pending = Some(result);
+        }
+    }
+}
+
 impl Default for State {
     fn default() -> Self {
         Self {
@@ -273,6 +284,9 @@ impl Default for State {
             pending: None,
             action_results: vec![],
             export: None,
+            print_preview: None,
+            tuning: None,
+            confirm_tuning: None,
         }
     }
 }
@@ -843,6 +857,9 @@ impl VoadApp {
             }
         }
         self.render_session_browser_dialogs(ctx);
+        self.render_session_tuning(ctx);
+        super::grid_analysis::PrintPreview::show(ctx, egui::Id::unique(("session-print", self.active_session_id.clone())),
+            &mut self.workspace.session_browser.print_preview);
         self.save_session_browser_settings();
     }
 
@@ -1075,6 +1092,13 @@ impl VoadApp {
                     .then_some(i)
                 })
                 .collect();
+            if ui.small_button("Print Preview").clicked() {
+                let headers = visible.iter().map(|&index| cols[index].clone()).collect::<Vec<_>>();
+                let projected = rows.iter().map(|row| visible.iter().map(|&index| row[index].clone()).collect::<Vec<_>>())
+                    .collect::<Vec<_>>();
+                state.print_preview = Some(super::grid_analysis::PrintPreview::new("Session Browser", &headers,
+                    projected.iter().map(Vec::as_slice)));
+            }
             let items = session_lines(&cols, &rows, &state.prefs.group, &state.collapsed);
             let monitor = state
                 .snapshot
@@ -1814,6 +1838,7 @@ impl VoadApp {
     }
 
     fn render_sql_inspection(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, cursor: bool) {
+        let can_tune = self.active_session().is_some_and(|session| !session.read_only && !session.is_sandbox);
         let state = &mut self.workspace.session_browser;
         ui.horizontal_wrapped(|ui| {
             ui.selectable_value(
@@ -1849,6 +1874,7 @@ impl VoadApp {
         }
         let mut edit = false;
         let mut estimate = false;
+        let mut quest = false;
         ui.horizontal_wrapped(|ui| {
             if !inspection.sql_id.is_empty() {
                 ui.label(format!(
@@ -1870,7 +1896,13 @@ impl VoadApp {
             {
                 state.sql_tab = SqlTab::Information;
             }
+            quest = ui.button("Quest SQL Optimizer…").clicked();
             ui.checkbox(&mut state.prefs.format_sql, "Format Statement");
+            if ui.add_enabled(can_tune && !inspection.sql_id.is_empty() &&
+                state.tuning.as_ref().is_none_or(|(_, result)| result.is_some()), egui::Button::new("SQL Tuning Advisor")).clicked()
+            {
+                state.confirm_tuning = Some(inspection.sql_id.clone());
+            }
             if state.sql_tab == SqlTab::Plan {
                 estimate = ui
                     .button("Explain as connected user")
@@ -1927,11 +1959,54 @@ impl VoadApp {
                 }
             }
         }
+        if quest { self.open_quest_handoff(text.clone()); }
         if edit {
             self.workspace.open_editor("Editor", text.clone());
         }
         if estimate {
             self.estimate_session_sql(ctx, text);
+        }
+    }
+
+    fn render_session_tuning(&mut self, ctx: &egui::Context) {
+        let state = &mut self.workspace.session_browser;
+        if let Some(id) = state.confirm_tuning.clone() {
+            let mut open = true;
+            let mut approved = false;
+            egui::Window::new("SQL Tuning Advisor").id(egui::Id::unique("tuning-confirm"))
+                .open(&mut open).resizable(false).show(ctx, |ui| {
+                    ui.label(format!("Analyze Oracle SQL ID {id}"));
+                    ui.label("Requires Oracle Tuning Pack and the ADVISOR privilege.");
+                    approved = ui.button("Run advisor").clicked();
+                });
+            if !open || approved { state.confirm_tuning = None; }
+            if approved && let Some(sid) = self.active_session_id.clone() {
+                state.tuning = Some((id.clone(), None));
+                let (sessions, tx, ctx) = (self.sessions.clone(), self.tx.clone(), ctx.clone());
+                self.rt.spawn(async move {
+                    let result = match sessions.get(&sid).await {
+                        Ok(live) => live.backend.tune_sql(&id).await.map_err(|error| format!("{error:#}")),
+                        Err(error) => Err(error.to_string()),
+                    };
+                    let _ = tx.send(AsyncMsg::Workspace(sid, WorkspaceMsg::SessionTuningDone(id, result)));
+                    ctx.request_repaint();
+                });
+            }
+        }
+        if let Some((id, result)) = &state.tuning {
+            let mut open = true;
+            egui::Window::new(format!("SQL Tuning Advisor · {id}")).id(egui::Id::unique("tuning-report"))
+                .open(&mut open).default_size([660., 420.]).show(ctx, |ui| {
+                    match result {
+                        Some(Ok(report)) => {
+                            if ui.button("Copy report").clicked() { ctx.copy_text(report.clone()); }
+                            egui::ScrollArea::both().show(ui, |ui| ui.monospace(report));
+                        }
+                        Some(Err(error)) => theme::error_banner(ui, error),
+                        None => { ui.spinner(); ui.label("Running SQL Tuning Advisor…"); }
+                    }
+                });
+            if !open && result.is_some() { state.tuning = None; }
         }
     }
 

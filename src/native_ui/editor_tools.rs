@@ -270,6 +270,22 @@ pub(super) fn bind_values(
         .collect()
 }
 
+pub(super) fn argument_placeholders(parameters: &[crate::db::editor::RoutineParameter]) -> (String, Range<usize>) {
+    let mut first = 0..0;
+    let mut arguments = Vec::with_capacity(parameters.len());
+    for parameter in parameters {
+        let label = crate::db::sql_identifier(&parameter.name);
+        let value = if parameter.mode == "IN" { "NULL".to_owned() }
+            else { format!("{}_value", parameter.name.to_lowercase()) };
+        if arguments.is_empty() {
+            let start = label.chars().count() + " => ".len();
+            first = start..start + value.chars().count();
+        }
+        arguments.push(format!("{label} => {value}"));
+    }
+    (arguments.join(", "), first)
+}
+
 pub(super) struct Completion {
     pub range: Range<usize>,
     pub caret: usize,
@@ -302,13 +318,7 @@ pub(super) fn completion_request(
     let start = char_to_byte(sql, range.start);
     let prefix = sql[start..byte].to_ascii_uppercase();
     let previous = sql[..start].trim_end();
-    let identifier = |name: &str| {
-        if name.starts_with('"') {
-            name.trim_matches('"').into()
-        } else {
-            name.to_ascii_uppercase()
-        }
-    };
+    use super::completion_scope::identifier;
     if let Some(left) = previous.strip_suffix('.') {
         let expr = left
             .rsplit(|ch: char| !(ch.is_alphanumeric() || matches!(ch, '_' | '$' | '#' | '.' | '"')))
@@ -322,41 +332,10 @@ pub(super) fn completion_request(
         let relation_position = before.split_whitespace().next_back().is_some_and(|word| {
             ["FROM", "JOIN", "INTO", "UPDATE", "TABLE"].iter().any(|keyword| word.eq_ignore_ascii_case(keyword))
         });
-        if owner.is_none() && !ignore_aliases && !relation_position {
-            static REFERENCES: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
-                Regex::new(
-                r#"(?i)\b(?:FROM|JOIN|UPDATE|INTO)\s+((?:"[^"]+"|[\w$#]+)(?:\.(?:"[^"]+"|[\w$#]+))?)(?:\s+(?:AS\s+)?([\w$#]+))?"#).unwrap()
-            });
-            let mut statement = statement_at_cursor(sql, Some(caret..caret));
-            let ignored: Vec<_> = crate::sql_engine::code_tokens(&statement)
-                .filter(|token| {
-                    let text = token.as_str();
-                    text.starts_with("--") || text.starts_with("/*") || text.contains('\'')
-                })
-                .map(|token| token.range())
-                .collect();
-            for span in ignored {
-                let blank = " ".repeat(span.len());
-                statement.replace_range(span, &blank);
-            }
-            let mut search_at = 0;
-            while let Some(entry) = REFERENCES.captures_at(&statement, search_at) {
-                let table = entry.get(1).expect("reference contains a relation");
-                search_at = table.end();
-                let (table_owner, table) = table.as_str().rsplit_once('.').unwrap_or((schema, table.as_str()));
-                let alias = entry.get(2).map(|m| m.as_str()).filter(|alias| {
-                    !crate::sql_engine::ORACLE_KEYWORDS.contains(&alias.to_ascii_uppercase().as_str())
-                });
-                if alias.is_some_and(|alias| name.eq_ignore_ascii_case(alias))
-                    || name.eq_ignore_ascii_case(table.trim_matches('"'))
-                {
-                    return Some((
-                        range,
-                        prefix,
-                        Scope::Columns { owner: identifier(table_owner), table: identifier(table) },
-                    ));
-                }
-            }
+        if owner.is_none() && !ignore_aliases && !relation_position
+            && let Some(scope) = super::completion_scope::resolve(sql, byte, schema, &name)
+        {
+            return Some((range, prefix, scope));
         }
         return Some((range, prefix, Scope::Qualified { name, owner }));
     }

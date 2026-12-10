@@ -2300,6 +2300,43 @@ impl OracleBackend for OracleSandbox {
         Ok(out)
     }
 
+    async fn verify_statement(&self, sql: &str) -> Result<()> {
+        let sql = super::editor::verifiable_sql(sql)?;
+        let db = self.conn.lock().unwrap();
+        db.prepare(&Self::translate_oracle_sql(&sql))?;
+        Ok(())
+    }
+
+    async fn schema_catalog(&self, owner: &str) -> Result<super::catalog::Catalog> {
+        use super::catalog::{Catalog, Column, ForeignKey};
+        let db = self.conn.lock().unwrap();
+        let tables = Self::schema_tables(owner);
+        let mut catalog = Catalog { owner: owner.into(), ..Catalog::default() };
+        for table in &tables {
+            let mut statement = db.prepare("SELECT name, type, pk FROM pragma_table_info(?1) ORDER BY cid")?;
+            let columns = statement.query_map([table], |row| Ok(Column {
+                name: row.get(0)?, data_type: row.get(1)?, primary: row.get::<_, i64>(2)? > 0,
+            }))?.collect::<rusqlite::Result<Vec<_>>>()?;
+            catalog.tables.insert((*table).into(), columns);
+            let mut statement = db.prepare(
+                "SELECT id, \"table\", \"from\", \"to\" FROM pragma_foreign_key_list(?1) ORDER BY id, seq",
+            )?;
+            let mut keys = std::collections::BTreeMap::<i64, ForeignKey>::new();
+            for row in statement.query_map([table], |row| Ok((
+                row.get::<_, i64>(0)?, row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?, row.get::<_, String>(3)?,
+            )))? {
+                let (id, target, source_column, target_column) = row?;
+                if !tables.contains(&target.as_str()) { continue; }
+                keys.entry(id).or_insert_with(|| ForeignKey {
+                    name: format!("{table}/{id}"), from: (*table).into(), to: target, columns: Vec::new(),
+                }).columns.push((source_column, target_column));
+            }
+            catalog.relations.extend(keys.into_values());
+        }
+        Ok(catalog)
+    }
+
     async fn close(&self) -> Result<()> {
         Ok(())
     }

@@ -9,8 +9,21 @@ enum SavedWindow {
         saved_sql: String,
         kind: DocumentKind,
         file: Option<String>,
+        #[serde(default)]
+        desktop: SavedEditorDesktop,
     },
     Tool(ActiveView),
+}
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct SavedEditorDesktop {
+    pane: ResultsPane,
+    dock: ResultsDock,
+    pinned: bool,
+    split: bool,
+    navigator: bool,
+    bottom_tab: Option<EditorBottomTab>,
 }
 
 #[cfg(test)]
@@ -352,6 +365,14 @@ impl VoadApp {
                             saved_sql: tab.tools.saved_sql.clone(),
                             kind: tab.kind,
                             file: tab.tools.file_path.clone(),
+                            desktop: SavedEditorDesktop {
+                                pane: tab.tools.results_pane,
+                                dock: tab.tools.results_dock,
+                                pinned: tab.tools.pin_results,
+                                split: tab.tools.split_editor,
+                                navigator: tab.tools.navigator_open,
+                                bottom_tab: Some(tab.bottom_tab),
+                            },
                         }
                     }
                     WindowId::Tool(view) => SavedWindow::Tool(view),
@@ -417,12 +438,19 @@ impl VoadApp {
                     saved_sql,
                     kind,
                     file,
+                    desktop,
                 } => {
                     self.workspace.open_editor("Editor", sql);
                     let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
                     tab.title = title;
                     tab.kind = kind;
                     tab.tools.file_path = file;
+                    tab.tools.results_pane = desktop.pane;
+                    tab.tools.results_dock = desktop.dock;
+                    tab.tools.pin_results = desktop.pinned;
+                    tab.tools.split_editor = desktop.split;
+                    tab.tools.navigator_open = desktop.navigator;
+                    if let Some(bottom_tab) = desktop.bottom_tab { tab.bottom_tab = bottom_tab; }
                     tab.tools.saved_sql = saved_sql;
                     WindowId::Editor(tab.id)
                 }

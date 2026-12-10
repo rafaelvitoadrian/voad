@@ -659,6 +659,21 @@ impl UserStore {
         Ok(ws)
     }
 
+    pub(crate) fn load_tool_setting<T: serde::de::DeserializeOwned + Default>(&self, key: &str) -> T {
+        let conn = self.conn.lock().unwrap();
+        conn.query_row("SELECT value FROM kv_settings WHERE key = ?1", [key], |row| row.get::<_, String>(0))
+            .ok().and_then(|value| serde_json::from_str(&value).ok()).unwrap_or_default()
+    }
+
+    pub(crate) fn save_tool_setting(&self, key: &str, value: &impl serde::Serialize) -> Result<()> {
+        let data = serde_json::to_string(value)?;
+        self.conn.lock().unwrap().execute(
+            "INSERT INTO kv_settings(key, value) VALUES(?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value", params![key, data],
+        )?;
+        Ok(())
+    }
+
     pub fn list_favorites(&self) -> Result<Vec<serde_json::Value>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
@@ -684,6 +699,13 @@ impl UserStore {
             params![id, folder, schema, obj_type, obj_name],
         )?;
         Ok(id)
+    }
+
+    pub(crate) fn move_favorite(&self, id: &str, folder: &str) -> Result<()> {
+        self.conn.lock().unwrap().execute(
+            "UPDATE favorites SET folder = ?1 WHERE id = ?2", params![folder, id],
+        )?;
+        Ok(())
     }
 
     pub fn delete_favorite(&self, id: &str) -> Result<()> {

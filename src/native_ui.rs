@@ -1,13 +1,24 @@
+mod completion_scope;
+mod data_exchange;
 mod editor;
 mod editor_tools;
 mod editor_grid;
+mod grid_analysis;
+mod insight_options;
 mod login;
+mod plsql_debugger;
 mod query_jobs;
+mod quest_optimizer;
+mod rman;
+mod schema_actions;
 mod schema_browser;
+mod schema_design;
 mod session_browser;
 mod tablespaces;
+mod team_coding;
 mod theme;
 mod toolbar;
+mod workflows;
 
 use crate::db::SessionManager;
 use crate::models::{
@@ -130,7 +141,7 @@ impl ActiveView {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum EditorBottomTab {
     DataGrid,
     Messages,
@@ -173,12 +184,30 @@ impl EditorBottomTab {
     }
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum ResultsPane {
     #[default]
     Docked,
     Collapsed,
     Hidden,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+enum ResultsDock {
+    #[default]
+    Bottom,
+    Top,
+    Left,
+    Right,
+    Floating,
+}
+
+impl ResultsDock {
+    const ALL: [Self; 5] = [Self::Bottom, Self::Top, Self::Left, Self::Right, Self::Floating];
+    fn label(self) -> &'static str {
+        match self { Self::Bottom => "Bottom", Self::Top => "Top", Self::Left => "Left",
+            Self::Right => "Right", Self::Floating => "Floating" }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -188,11 +217,11 @@ enum EditorLeftTab {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
-enum DocumentKind { #[default] Sql, PlSql, Text, Hex }
+enum DocumentKind { #[default] Sql, PlSql, Text, Hex, Rman }
 
 impl DocumentKind {
     fn label(self)->&'static str {
-        match self {Self::Sql=>"SQL",Self::PlSql=>"PL/SQL",Self::Text=>"Text",Self::Hex=>"Hex"}
+        match self {Self::Sql=>"SQL",Self::PlSql=>"PL/SQL",Self::Text=>"Text",Self::Hex=>"Hex",Self::Rman=>"RMAN"}
     }
 
     fn icon(self) -> (&'static str, &'static [u8]) {
@@ -201,6 +230,7 @@ impl DocumentKind {
             Self::PlSql => toad_icons::ED_NEW_PLSQL,
             Self::Text => toad_icons::ED_MESSAGES,
             Self::Hex => toad_icons::ED_GRID,
+            Self::Rman => toad_icons::ED_SQL,
         }
     }
 
@@ -252,10 +282,17 @@ struct EditorControls {
     fullscreen: bool,
     fullscreen_grid: bool,
     results_pane: ResultsPane,
+    results_dock: ResultsDock,
+    pin_results: bool,
     focus_results: bool,
     open_context_menu: bool,
     rename: Option<String>,
     reset_split: bool,
+    split_editor: bool,
+    secondary_focused: bool,
+    verify_running: bool,
+    rman_running: bool,
+    rman_confirm: bool,
     completion: Option<editor_tools::Completion>,
     completion_token: usize,
     completion_loading: bool,
@@ -272,11 +309,16 @@ struct EditorControls {
     grid_col: usize,
     grid_filter: String,
     grid_view: editor_grid::GridView,
+    grid_anchor: Option<(usize, usize)>,
+    grid_analysis: grid_analysis::Analysis,
+    grid_print: Option<grid_analysis::PrintPreview>,
     grid_draft: Option<editor_grid::Draft>,
     grid_sql: Option<String>,
     grid_reload: Option<String>,
     caret_anchor: Option<egui::Pos2>,
     completion_due: Option<Instant>,
+    parameter_call: Option<(Vec<String>, usize)>,
+    parameters: Vec<crate::db::editor::RoutineParameter>,
     recall_preview: Option<(usize, String)>,
     navigator_open: bool,
     script_tab: usize,
@@ -376,6 +418,10 @@ enum WorkspaceMsg {
     SchemasLoaded(Vec<String>),
     StatementDone(usize, Result<QueryResult, String>),
     QueryJob(u64, query_jobs::Event),
+    RmanDone(usize, Result<String, String>),
+    DebuggerEvent(usize, crate::db::debugger::Event),
+    DebuggerDone(usize, Result<(), String>),
+    VerifyDone(usize, Result<(), String>),
     ExplainDone(usize, Result<ExplainPlanResult, String>),
     TxMessage(String),
     EditorCompletion(
@@ -384,6 +430,7 @@ enum WorkspaceMsg {
         usize,
         Result<Vec<crate::db::editor::Suggestion>, String>,
     ),
+    EditorParameters(usize, Vec<String>, Vec<crate::db::editor::RoutineParameter>),
     EditorDescribe(usize, Result<ObjectDetailResponse, String>),
     ObjectsLoaded(usize, Result<Vec<SchemaObjectSummary>, String>),
     ObjectDetailLoaded(usize, Result<ObjectDetailResponse, String>),
@@ -391,6 +438,7 @@ enum WorkspaceMsg {
     SchemaChangeDone(usize, bool, Result<String, String>),
     CompileInvalidDone(Result<serde_json::Value, String>),
     SessionBrowser(session_browser::Message),
+    SessionTuningDone(String, Result<String, String>),
     DbBrowserLoaded(Result<serde_json::Value, String>),
     TablespacesLoaded(Result<serde_json::Value, String>),
     HealthCheckDone(Result<HealthCheckRun, String>),
@@ -398,6 +446,10 @@ enum WorkspaceMsg {
     CompareSchemasDone(Result<SchemaCompareResult, String>),
     CompareDataDone(Result<DataCompareResult, String>),
     ExportDdlDone(Result<String, String>),
+    TeamCodingDone(Result<team_coding::Response, String>),
+    SchemaDesignDone(String, Result<crate::db::catalog::Catalog, String>),
+    TestsDone(Result<Vec<workflows::TestResult>, String>),
+    PipelineDone(Result<workflows::PipelineOutcome, String>),
 }
 
 struct ConnectionWorkspace {
@@ -408,6 +460,7 @@ struct ConnectionWorkspace {
     status_text: String,
     busy: bool,
     grid_sorts: HashMap<String, (usize, bool)>,
+    insight_cache: Arc<insight_options::Cache>,
     pending_editor_saves: std::collections::VecDeque<usize>,
     pending_editor_close: Vec<usize>,
     toolbar_layout: Option<(String, String)>,
@@ -416,6 +469,7 @@ struct ConnectionWorkspace {
     schemas: Vec<String>,
     editor_tabs: Vec<EditorTab>,
     query_viewer: query_jobs::Viewer,
+    debugger: plsql_debugger::Debugger,
     active_editor_idx: usize,
     editor_left_tab: EditorLeftTab,
     snippet_filter: String,
@@ -438,6 +492,8 @@ struct ConnectionWorkspace {
     sb_table_data: Option<(QueryResult, Vec<String>)>,
     sb_row: Option<usize>,
     sb_favorites_only: bool,
+    sb_favorite_folder: String,
+    sb_show_ddl: bool,
     sb_describe: bool,
     sb_describe_tab: String,
     sb_confirmation: Option<(String, String)>,
@@ -457,11 +513,7 @@ struct ConnectionWorkspace {
     health_check_run: Option<HealthCheckRun>,
     search_term: String,
     search_results: Vec<serde_json::Value>,
-    qb_table: String,
-    qb_columns: String,
-    qb_where: String,
-    qb_order_by: String,
-    qb_sql: String,
+    schema_design: schema_design::Design,
     co_type: String,
     co_schema: String,
     co_name: String,
@@ -478,15 +530,16 @@ struct ConnectionWorkspace {
     import_table: String,
     import_csv: String,
     import_generated_sql: String,
+    import_delimiter: u8,
+    export_object_types: String,
+    export_object_names: String,
     datagen_rows: usize,
     diag_tab: usize,
-    tc_object: String,
-    tc_comment: String,
-    tc_log: Vec<String>,
-    ut_suite_sql: String,
-    ut_results: Vec<(String, bool, String)>,
-    auto_steps: Vec<(String, String)>,
-    auto_log: Vec<String>,
+    team_coding: team_coding::TeamCoding,
+    insight_alias_name: String,
+    insight_alias_target: String,
+    testing: workflows::Testing,
+    automation: workflows::Automation,
 }
 
 pub struct VoadApp {
@@ -496,6 +549,10 @@ pub struct VoadApp {
     tx: mpsc::UnboundedSender<AsyncMsg>,
     rx: mpsc::UnboundedReceiver<AsyncMsg>,
     dark_mode: bool,
+    quest_preferences: quest_optimizer::Preferences,
+    quest_handoff: Option<quest_optimizer::Handoff>,
+    insight_options: insight_options::Options,
+    insight_aliases: std::collections::BTreeMap<String, (String, String)>,
     window_title: String,
     jump_query: String,
     saved_connections: Vec<SavedConnection>,
@@ -535,6 +592,7 @@ impl ConnectionWorkspace {
             status_text: "Ready".into(),
             busy: false,
             grid_sorts: HashMap::new(),
+            insight_cache: Arc::default(),
             pending_editor_saves: Default::default(),
             pending_editor_close: Vec::new(),
             toolbar_layout: None,
@@ -543,6 +601,7 @@ impl ConnectionWorkspace {
             schemas: vec![schema.into()],
             editor_tabs: Vec::new(),
             query_viewer: query_jobs::Viewer::default(),
+            debugger: plsql_debugger::Debugger::default(),
             active_editor_idx: 0,
             editor_left_tab: EditorLeftTab::Navigator,
             snippet_filter: String::new(),
@@ -565,6 +624,8 @@ impl ConnectionWorkspace {
             sb_table_data: None,
             sb_row: None,
             sb_favorites_only: false,
+            sb_favorite_folder: "Favorites".into(),
+            sb_show_ddl: false,
             sb_describe: false,
             sb_describe_tab: "columns".into(),
             sb_confirmation: None,
@@ -583,11 +644,7 @@ impl ConnectionWorkspace {
             health_check_run: None,
             search_term: String::new(),
             search_results: Vec::new(),
-            qb_table: "EMPLOYEES".into(),
-            qb_columns: "EMPLOYEE_ID, FIRST_NAME, LAST_NAME, SALARY".into(),
-            qb_where: "SALARY > 5000".into(),
-            qb_order_by: "SALARY DESC".into(),
-            qb_sql: String::new(),
+            schema_design: schema_design::Design::default(),
             co_type: "TABLE".into(),
             co_schema: schema.into(),
             co_name: "NEW_TABLE".into(),
@@ -602,20 +659,18 @@ impl ConnectionWorkspace {
             cmp_show_sync: false,
             export_ddl_text: String::new(),
             import_table: "EMPLOYEES".into(),
-            import_csv: "ID,NAME\n1,Alice\n2,Bob".into(),
+            import_csv: String::new(),
             import_generated_sql: String::new(),
+            import_delimiter: b',',
+            export_object_types: String::new(),
+            export_object_names: String::new(),
             datagen_rows: 10,
             diag_tab: 0,
-            tc_object: "HR.EMPLOYEES".into(),
-            tc_comment: "Initial revision".into(),
-            tc_log: vec!["Team Coding ready (local SQLite ledger).".into()],
-            ut_suite_sql: "SELECT 1 FROM DUAL".into(),
-            ut_results: Vec::new(),
-            auto_steps: vec![
-                ("Health Check".into(), "Run DB Health Check".into()),
-                ("Export Schema DDL".into(), "Generate DDL for current schema".into()),
-            ],
-            auto_log: Vec::new(),
+            team_coding: team_coding::TeamCoding::default(),
+            insight_alias_name: String::new(),
+            insight_alias_target: String::new(),
+            testing: workflows::Testing::default(),
+            automation: workflows::Automation::default(),
         };
         workspace.open_editor("Editor", "SELECT * FROM DUAL;".into());
         workspace
@@ -630,6 +685,7 @@ impl ConnectionWorkspace {
         self.sb_table_data = None;
         self.sb_row = None;
         self.sb_describe = false;
+        self.sb_show_ddl = false;
         self.sb_where.clear();
         self.sb_row_edit = None;
         self.sb_confirmation = None;
@@ -735,6 +791,9 @@ impl VoadApp {
         let (tx, rx) = mpsc::unbounded_channel();
         let saved_connections = store.list_connections().unwrap_or_default();
         let snippets = store.list_snippets().unwrap_or_default();
+        let quest_preferences = store.load_tool_setting("quest_optimizer");
+        let insight_options = store.load_tool_setting("insight_options");
+        let insight_aliases = store.load_tool_setting("insight_aliases");
         let options = store.get_options().unwrap_or_default();
         let dark_mode = options.theme != "light";
         theme::apply_theme(ctx, dark_mode);
@@ -772,6 +831,10 @@ impl VoadApp {
             tx,
             rx,
             dark_mode,
+            insight_aliases,
+            insight_options,
+            quest_preferences,
+            quest_handoff: None,
             window_title: String::new(),
             jump_query: String::new(),
             saved_connections,
@@ -810,7 +873,12 @@ impl VoadApp {
         let workspace = sid
             .as_ref()
             .and_then(|id| self.inactive_workspaces.remove(id))
-            .unwrap_or_else(|| ConnectionWorkspace::new(schema));
+            .unwrap_or_else(|| {
+                let mut workspace = ConnectionWorkspace::new(schema);
+                workspace.automation.pipeline = self.store.load_tool_setting("automation_steps");
+                workspace.team_coding.repository = self.store.load_tool_setting("team_coding_repo");
+                workspace
+            });
         let old = std::mem::replace(&mut self.workspace, workspace);
         if let Some(previous) = std::mem::replace(&mut self.active_session_id, sid) {
             self.inactive_workspaces.insert(previous, old);
@@ -903,7 +971,7 @@ impl VoadApp {
         } else {
             return;
         };
-        if !matches!(&msg, WorkspaceMsg::SchemasLoaded(_)) {
+        if !matches!(&msg, WorkspaceMsg::SchemasLoaded(_) | WorkspaceMsg::TestsDone(_) | WorkspaceMsg::PipelineDone(_) | WorkspaceMsg::TeamCodingDone(_) | WorkspaceMsg::SchemaDesignDone(..) | WorkspaceMsg::VerifyDone(..) | WorkspaceMsg::EditorParameters(..) | WorkspaceMsg::RmanDone(..) | WorkspaceMsg::SessionTuningDone(..) | WorkspaceMsg::DebuggerEvent(..) | WorkspaceMsg::DebuggerDone(..)) {
             workspace.busy = false;
         }
         match msg {
@@ -955,6 +1023,36 @@ impl VoadApp {
                     self.launch_editor_job(ctx,sql,vec![],false,Default::default());
                 }
             }
+            WorkspaceMsg::RmanDone(id, result) => {
+                if let Some(tab) = workspace.editor_tabs.iter_mut().find(|tab| tab.id == id) {
+                    tab.tools.rman_running = false;
+                    let (caption, output) = match result {
+                        Ok(output) => ("RMAN finished.", output),
+                        Err(error) => ("RMAN ERROR", error),
+                    };
+                    tab.messages.push(format!("{caption}\n{output}"));
+                    tab.bottom_tab = EditorBottomTab::Messages;
+                    tab.tools.results_pane = ResultsPane::Docked;
+                    tab.tools.fullscreen = false;
+                    workspace.status_text = caption.into();
+                }
+            }
+            WorkspaceMsg::DebuggerEvent(editor, event) => workspace.debugger.receive(editor, event),
+            WorkspaceMsg::DebuggerDone(editor, result) => workspace.debugger.finish(editor, result),
+            WorkspaceMsg::VerifyDone(id, result) => {
+                if let Some(tab) = workspace.editor_tabs.iter_mut().find(|tab| tab.id == id) {
+                    tab.tools.verify_running = false;
+                    let message = match result {
+                        Ok(()) => "Statement verified without execution.".into(),
+                        Err(error) => format!("Verify ERROR: {error}"),
+                    };
+                    tab.messages.push(message.clone());
+                    tab.bottom_tab = EditorBottomTab::Messages;
+                    tab.tools.results_pane = ResultsPane::Docked;
+                    tab.tools.fullscreen = false;
+                    workspace.status_text = message;
+                }
+            }
             WorkspaceMsg::ExplainDone(idx, res) => {
                 if let Some(tab) = workspace.editor_tabs.iter_mut().find(|tab| tab.id == idx) {
                     let ts = chrono::Local::now().format("%H:%M:%S");
@@ -995,6 +1093,11 @@ impl VoadApp {
                     }
                 }
             }
+            WorkspaceMsg::EditorParameters(editor, routine, parameters) => {
+                if let Some(tab) = workspace.editor_tabs.iter_mut().find(|tab| tab.id == editor)
+                    && tab.tools.parameter_call.as_ref().is_some_and(|(current, _)| current == &routine)
+                { tab.tools.parameters = parameters; }
+            }
             WorkspaceMsg::EditorDescribe(id, result) => {
                 if let Some(tab) = workspace.editor_tabs.iter_mut().find(|tab| tab.id == id) {
                     match result {
@@ -1027,6 +1130,15 @@ impl VoadApp {
                 if request == workspace.sb_object_request {
                     match result {
                         Ok(detail) => {
+                            if std::mem::take(&mut workspace.sb_show_ddl) {
+                                let ddl = detail.tabs.iter().find(|tab| tab.tab_id == "script")
+                                    .and_then(|tab| tab.text.as_ref()).filter(|text| !text.trim_start().starts_with("--"));
+                                if let Some(ddl) = ddl {
+                                    workspace.open_editor("Object DDL", ddl.clone());
+                                } else {
+                                    workspace.status_text = "DDL is unavailable for this object.".into();
+                                }
+                            }
                             workspace.sb_active_tab = detail.active_tab.clone();
                             workspace.sb_detail = Some(detail);
                         }
@@ -1078,6 +1190,7 @@ impl VoadApp {
             WorkspaceMsg::CompileInvalidDone(Err(error)) => {
                 workspace.status_text = format!("Compile invalid failed: {error}");
             }
+            WorkspaceMsg::SessionTuningDone(id, result) => workspace.session_browser.receive_tuning(id, result),
             WorkspaceMsg::SessionBrowser(message) => {
                 let outcome = workspace.session_browser.receive(message, &mut workspace.status_text);
                 refresh_sessions = outcome == session_browser::Refresh::Snapshot;
@@ -1155,6 +1268,24 @@ impl VoadApp {
             }
             WorkspaceMsg::ExportDdlDone(Err(e)) => {
                 workspace.status_text = format!("Export DDL error: {e}");
+            }
+            WorkspaceMsg::SchemaDesignDone(owner, result) => workspace.schema_design.receive(owner, result),
+            WorkspaceMsg::TeamCodingDone(result) => workspace.team_coding.receive(result),
+            WorkspaceMsg::TestsDone(result) => workspace.testing.receive(result),
+            WorkspaceMsg::PipelineDone(result) => {
+                workspace.automation.running = false;
+                match result {
+                    Ok(output) => {
+                        if let Some(health) = &output.health {
+                            workspace.health_check_run = Some(health.clone());
+                            if let Err(error) = self.store.save_health_run(health) {
+                                workspace.status_text = format!("Save health report: {error}");
+                            }
+                        }
+                        workspace.automation.output = Some(output);
+                    }
+                    Err(error) => workspace.status_text = format!("Automation error: {error}"),
+                }
             }
         }
         if let Some(dropped) = refresh_schema
@@ -1234,6 +1365,10 @@ impl VoadApp {
 
     fn run_script(&mut self, ctx: &egui::Context) {
         let Some(tab)=self.workspace.editor_tabs.get(self.workspace.active_editor_idx) else {return;};
+        if tab.kind == DocumentKind::Rman {
+            self.run_rman(ctx);
+            return;
+        }
         if !tab.kind.executable(){return;}
         let sql=tab.sql.clone();
         if sql_engine::strip_leading_comments(&sql).trim().is_empty() {
@@ -1245,6 +1380,27 @@ impl VoadApp {
         else {self.workspace.editor_tabs[self.workspace.active_editor_idx].tools.script_prompt=Some(
             (sql,names.into_iter().map(|name|(name,String::new())).collect())
         );}
+    }
+
+    fn verify_editor_statement(&mut self, ctx: &egui::Context) {
+        let (Some(sid), Some(tab)) = (
+            self.active_session_id.clone(),
+            self.workspace.editor_tabs.get(self.workspace.active_editor_idx),
+        ) else { return };
+        if !tab.kind.executable() || tab.tools.verify_running { return; }
+        let sql = editor_tools::statement_at_cursor(&tab.sql, editor_tools::cursor_range(ctx, self.editor_id()));
+        let id = tab.id;
+        self.workspace.editor_tabs[self.workspace.active_editor_idx].tools.verify_running = true;
+        self.workspace.status_text = "Verifying statement…".into();
+        let (sessions, tx, ctx) = (self.sessions.clone(), self.tx.clone(), ctx.clone());
+        self.rt.spawn(async move {
+            let result = match sessions.get(&sid).await {
+                Ok(live) => live.backend.verify_statement(&sql).await.map_err(|error| format!("{error:#}")),
+                Err(error) => Err(error.to_string()),
+            };
+            let _ = tx.send(AsyncMsg::Workspace(sid, WorkspaceMsg::VerifyDone(id, result)));
+            ctx.request_repaint();
+        });
     }
 
     fn run_explain(&mut self, ctx: &egui::Context) {
@@ -2025,118 +2181,8 @@ impl VoadApp {
                     self.load_object_detail(ctx, name);
                 }
             }
-            ActiveView::QueryBuilder => {
-                ui.heading("Query Builder");
-                let input_width = (ui.available_width() - 120.).clamp(140., 460.);
-                ui.scope(|ui| {
-                    ui.spacing_mut().item_spacing = egui::vec2(10., 10.);
-                    for (label, text) in [
-                        ("Table", &mut self.workspace.qb_table),
-                        ("Columns", &mut self.workspace.qb_columns),
-                        ("WHERE", &mut self.workspace.qb_where),
-                        ("ORDER BY", &mut self.workspace.qb_order_by),
-                    ] {
-                        ui.horizontal(|ui| {
-                            let label = ui.allocate_ui_with_layout(
-                                egui::vec2(92., theme::CONTROL_HEIGHT),
-                                egui::Layout::left_to_right(egui::Align::Center),
-                                |ui| {
-                                    ui.set_min_width(92.);
-                                    ui.label(label)
-                                },
-                            ).inner;
-                            ui.add_sized([input_width, theme::CONTROL_HEIGHT], theme::text_field(text))
-                                .labelled_by(label.id);
-                        });
-                    }
-                });
-                ui.horizontal(|ui| {
-                    if ui.add(theme::primary_button(ui, "Generate SQL")).clicked() {
-                        let mut sql = format!(
-                            "SELECT {}\n  FROM {}.{}",
-                            self.workspace.qb_columns,
-                            self.workspace.sb_schema,
-                            self.workspace.qb_table
-                        );
-                        if !self.workspace.qb_where.trim().is_empty() {
-                            sql.push_str(&format!("\n WHERE {}", self.workspace.qb_where.trim()));
-                        }
-                        if !self.workspace.qb_order_by.trim().is_empty() {
-                            sql.push_str(&format!(
-                                "\n ORDER BY {}",
-                                self.workspace.qb_order_by.trim()
-                            ));
-                        }
-                        sql.push(';');
-                        self.workspace.qb_sql = sql;
-                    }
-                    if ui.button("Send to Editor").clicked() && !self.workspace.qb_sql.is_empty() {
-                        self.workspace
-                            .open_editor("Editor", self.workspace.qb_sql.clone());
-                    }
-                });
-                ui.add(
-                    egui::TextEdit::multiline(&mut self.workspace.qb_sql)
-                        .code_editor()
-                        .desired_width(f32::INFINITY),
-                );
-            }
-            ActiveView::ErDiagram => {
-                ui.heading("ER Diagram");
-                let palette = theme::ThemeTokens::of(ui);
-                let size = egui::vec2(ui.available_width().max(788.), ui.available_height().max(228.));
-                egui::ScrollArea::both().id_salt("schema-diagram").show(ui, |ui| {
-                    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-                    let painter = ui.painter_at(rect);
-                    painter.rect_filled(rect, 6., palette.bg_content);
-                    let tables = [
-                        ("DEPARTMENTS", &["PK DEPARTMENT_ID", "DEPARTMENT_NAME", "LOCATION_ID"][..]),
-                        ("EMPLOYEES", &["PK EMPLOYEE_ID", "FIRST_NAME", "LAST_NAME", "FK DEPARTMENT_ID", "FK JOB_ID"][..]),
-                        ("JOBS", &["PK JOB_ID", "JOB_TITLE", "MIN_SALARY", "MAX_SALARY"][..]),
-                    ];
-                    let width = 208.;
-                    let header_height = 30.;
-                    let row_height = 25.;
-                    let inset = 24.;
-                    let gap = 52.;
-                    let position = |index: usize| rect.min + egui::vec2(inset + index as f32 * (width + gap), inset);
-                    let anchor = |index, row: usize, right: bool| {
-                        position(index) + egui::vec2(if right { width } else { 0. }, header_height + (row as f32 + 0.5) * row_height)
-                    };
-                    for (from, to) in [(anchor(0, 0, true), anchor(1, 3, false)), (anchor(1, 4, true), anchor(2, 0, false))] {
-                        let elbow = (from.x + to.x) * 0.5;
-                        painter.add(egui::Shape::line(
-                            vec![from, egui::pos2(elbow, from.y), egui::pos2(elbow, to.y), to],
-                            egui::Stroke::new(1.25, palette.info),
-                        ));
-                    }
-                    let border = egui::Stroke::new(1., palette.border_hairline);
-                    for (index, (name, columns)) in tables.into_iter().enumerate() {
-                        let pos = position(index);
-                        let card = egui::Rect::from_min_size(pos, egui::vec2(width, header_height + columns.len() as f32 * row_height));
-                        let header = egui::Rect::from_min_size(pos, egui::vec2(width, header_height));
-                        painter.add(ui.visuals().popup_shadow.as_shape(card, 6));
-                        painter.rect_filled(card, 6., palette.bg_sidebar);
-                        painter.rect_filled(header, egui::CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, palette.bg_chrome);
-                        painter.hline(header.x_range(), header.bottom(), border);
-                        painter.rect_stroke(card, 6., border, egui::StrokeKind::Inside);
-                        painter.text(header.left_center() + egui::vec2(10., 0.), egui::Align2::LEFT_CENTER,
-                            name, theme::heading_font(13.), palette.text_primary);
-                        for (index, column) in columns.iter().enumerate() {
-                            let row_y = header.bottom() + (index as f32 + 0.5) * row_height;
-                            let (key, name) = column.split_once(' ').map_or((None, *column), |(key, name)| (Some(key), name));
-                            if let Some(key) = key {
-                                let badge = egui::Rect::from_center_size(egui::pos2(pos.x + 22., row_y), egui::vec2(24., 16.));
-                                painter.rect_filled(badge, 4., palette.selection);
-                                painter.text(badge.center(), egui::Align2::CENTER_CENTER, key,
-                                    theme::heading_font(10.), palette.info);
-                            }
-                            painter.text(egui::pos2(pos.x + 42., row_y), egui::Align2::LEFT_CENTER,
-                                name, egui::FontId::monospace(12.5), palette.text_primary);
-                        }
-                    }
-                });
-            }
+            ActiveView::QueryBuilder => self.render_schema_design(ctx, ui, false),
+            ActiveView::ErDiagram => self.render_schema_design(ctx, ui, true),
             ActiveView::CreateObject => {
                 egui::ScrollArea::vertical().id_salt("create-object").show(ui, |ui| {
                 ui.heading("Create Object");
@@ -2207,6 +2253,7 @@ impl VoadApp {
                         if let Some(sid) = self.active_session_id.clone() {
                             let s1 = self.workspace.cmp_src_schema.clone();
                             let s2 = self.workspace.cmp_tgt_schema.clone();
+                            self.workspace.cmp_schema_res = None;
                             let sessions = self.sessions.clone();
                             let tx = self.tx.clone();
                             let ctx = ctx.clone();
@@ -2236,6 +2283,7 @@ impl VoadApp {
                             let t1 = self.workspace.cmp_src_table.clone();
                             let s2 = self.workspace.cmp_tgt_schema.clone();
                             let t2 = self.workspace.cmp_tgt_table.clone();
+                            self.workspace.cmp_data_res = None;
                             let sessions = self.sessions.clone();
                             let tx = self.tx.clone();
                             let ctx = ctx.clone();
@@ -2253,7 +2301,11 @@ impl VoadApp {
                             });
                         }
                     }
-                    ui.checkbox(&mut self.workspace.cmp_show_sync, "Show Sync Script");
+                    let has_script = self.workspace.cmp_schema_res.as_ref().is_some_and(|r| !r.sync_script.is_empty())
+                        || self.workspace.cmp_data_res.as_ref().is_some_and(|r| !r.sync_script.is_empty());
+                    if has_script {
+                        ui.checkbox(&mut self.workspace.cmp_show_sync, "Show Sync Script");
+                    }
                 });
                 ui.separator();
                 egui::ScrollArea::both().show(ui, |ui| {
@@ -2279,14 +2331,10 @@ impl VoadApp {
                     if let Some(res) = &self.workspace.cmp_data_res {
                         ui.separator();
                         ui.strong(format!(
-                            "Data Compare ({} vs {}): matching={}, source_only={}, target_only={}, differences={}",
-                            res.source_table,
-                            res.target_table,
-                            res.matches_count,
-                            res.source_only.len(),
-                            res.target_only.len(),
-                            res.differences.len()
+                            "{} ({} rows) / {} ({} rows) · {} matching",
+                            res.source_table, res.source_count, res.target_table, res.target_count, res.matches_count
                         ));
+                        data_exchange::compare_data_grid(ui, res, &mut self.workspace.grid_sorts);
                         if self.workspace.cmp_show_sync && !res.sync_script.is_empty() {
                             ui.code(&res.sync_script);
                         }
@@ -2295,16 +2343,25 @@ impl VoadApp {
             }
             ActiveView::ImportExport => {
                 ui.horizontal_wrapped(|ui| {
-                    if toad_icons::icon_text_btn(ui, toad_icons::EXPORT_DDL, "Export Current Schema DDL", false).clicked() {
+                    ui.label("Object types");
+                    ui.add(theme::text_field(&mut self.workspace.export_object_types).desired_width(180.).hint_text("All supported types"));
+                    ui.label("Object names");
+                    ui.add(theme::text_field(&mut self.workspace.export_object_names).desired_width(160.).hint_text("All objects"));
+                    if toad_icons::icon_text_btn(ui, toad_icons::EXPORT_DDL, "Export Schema DDL", false).clicked() {
                         if let Some(sid) = self.active_session_id.clone() {
                             let schema = self.workspace.sb_schema.clone();
+                            let kinds = self.workspace.export_object_types.split(',').map(str::trim)
+                                .filter(|item| !item.is_empty()).map(str::to_owned).collect::<Vec<_>>();
+                            let names = self.workspace.export_object_names.split(',').map(str::trim)
+                                .filter(|item| !item.is_empty()).map(str::to_owned).collect::<Vec<_>>();
+                            self.workspace.export_ddl_text.clear();
                             let sessions = self.sessions.clone();
                             let tx = self.tx.clone();
                             let ctx = ctx.clone();
                             self.workspace.busy = true;
                             self.rt.spawn(async move {
                                 let res = match sessions.get(&sid).await {
-                                    Ok(live) => live.backend.export_ddl(&schema, &[], &[]).await.map_err(|e| e.to_string()),
+                                    Ok(live) => live.backend.export_ddl(&schema, &kinds, &names).await.map_err(|e| e.to_string()),
                                     Err(e) => Err(e.to_string()),
                                 };
                                 let _ = tx.send(AsyncMsg::Workspace(
@@ -2315,44 +2372,43 @@ impl VoadApp {
                             });
                         }
                     }
-                    ui.separator();
-                    ui.label("Target Table:");
+                });
+                ui.separator();
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Target table");
                     ui.add(theme::text_field(&mut self.workspace.import_table).desired_width(150.));
-                    if ui.button("Generate INSERTs from CSV").clicked() {
-                        let mut lines = self.workspace.import_csv.lines();
-                        if let Some(hdr) = lines.next() {
-                            let mut out = String::new();
-                            for row in lines {
-                                if row.trim().is_empty() {
-                                    continue;
-                                }
-                                let vals = row
-                                    .split(',')
-                                    .map(|v| format!("'{}'", v.trim().replace('\'', "''")))
-                                    .collect::<Vec<_>>()
-                                    .join(", ");
-                                out.push_str(&format!(
-                                    "INSERT INTO {}.{} ({}) VALUES ({});\n",
-                                    self.workspace.sb_schema,
-                                    self.workspace.import_table,
-                                    hdr,
-                                    vals
-                                ));
+                    egui::ComboBox::from_id_salt("csv-delimiter")
+                        .selected_text(match self.workspace.import_delimiter { b';' => "Semicolon", b'\t' => "Tab", _ => "Comma" })
+                        .show_ui(ui, |ui| {
+                            for (separator, label) in [(b',', "Comma"), (b';', "Semicolon"), (b'\t', "Tab")] {
+                                ui.selectable_value(&mut self.workspace.import_delimiter, separator, label);
                             }
-                            self.workspace.export_ddl_text.clear();
-                            self.workspace.import_generated_sql = out;
+                        });
+                    if ui.button("Generate INSERTs from CSV").clicked() {
+                        self.workspace.export_ddl_text.clear();
+                        self.workspace.import_generated_sql.clear();
+                        match data_exchange::csv_insert_sql(&self.workspace.sb_schema,
+                            &self.workspace.import_table, &self.workspace.import_csv, self.workspace.import_delimiter) {
+                            Ok((count, sql)) => {
+                                self.workspace.import_generated_sql = sql;
+                                self.workspace.status_text = format!("{count} INSERT statements generated.");
+                            }
+                            Err(error) => self.workspace.status_text = format!("CSV import error: {error:#}"),
                         }
                     }
                     if ui.button("Generate Synthetic Data").clicked() {
-                        let mut out = String::new();
-                        for i in 1..=self.workspace.datagen_rows {
-                            out.push_str(&format!(
-                                "INSERT INTO {}.{} (ID, NAME) VALUES ({i}, 'Sample_{i}');\n",
-                                self.workspace.sb_schema, self.workspace.import_table
-                            ));
+                        match data_exchange::destination(&self.workspace.sb_schema, &self.workspace.import_table) {
+                            Ok(table) => {
+                                let mut out = String::new();
+                                use std::fmt::Write;
+                                for i in 1..=self.workspace.datagen_rows {
+                                    let _ = writeln!(out, "INSERT INTO {table} (ID, NAME) VALUES ({i}, 'Sample_{i}');");
+                                }
+                                self.workspace.export_ddl_text.clear();
+                                self.workspace.import_generated_sql = out;
+                            }
+                            Err(error) => self.workspace.status_text = format!("Invalid target table: {error}"),
                         }
-                        self.workspace.export_ddl_text.clear();
-                        self.workspace.import_generated_sql = out;
                     }
                 });
                 ui.separator();
@@ -2363,13 +2419,26 @@ impl VoadApp {
                         .desired_rows(4)
                         .desired_width(f32::INFINITY),
                 );
-                ui.label("Generated SQL / Exported DDL:");
                 let display = if !self.workspace.export_ddl_text.is_empty() {
                     &mut self.workspace.export_ddl_text
                 } else {
                     &mut self.workspace.import_generated_sql
                 };
-                ui.add(egui::TextEdit::multiline(display).code_editor().desired_rows(12).desired_width(f32::INFINITY));
+                let mut open_editor = false;
+                ui.horizontal_wrapped(|ui| {
+                    ui.strong("SQL output");
+                    open_editor = ui.add_enabled(!display.is_empty(), egui::Button::new("Open in Editor")).clicked();
+                    if ui.add_enabled(!display.is_empty(), egui::Button::new("Copy SQL")).clicked() {
+                        ui.ctx().copy_text(display.clone());
+                    }
+                });
+                egui::ScrollArea::vertical().id_salt("import-export-output").show(ui, |ui| {
+                    ui.add(egui::TextEdit::multiline(display).code_editor().desired_rows(10).desired_width(f32::INFINITY));
+                });
+                if open_editor {
+                    let sql = display.clone();
+                    self.workspace.open_editor("Editor", sql);
+                }
             }
             ActiveView::Diagnose => {
                 ui.horizontal(|ui| {
@@ -2394,77 +2463,11 @@ impl VoadApp {
                     self.run_statement(ctx);
                 }
             }
-            ActiveView::TeamCoding => {
-                ui.strong("Team Coding Manager");
-                ui.horizontal(|ui| {
-                    ui.label("Object:");
-                    ui.text_edit_singleline(&mut self.workspace.tc_object);
-                    ui.label("Comment:");
-                    ui.text_edit_singleline(&mut self.workspace.tc_comment);
-                    if ui.button("Check-Out").clicked() {
-                        self.workspace.tc_log.push(format!(
-                            "CHECK-OUT {} ({})",
-                            self.workspace.tc_object, self.workspace.tc_comment
-                        ));
-                    }
-                    if ui.button("Check-In").clicked() {
-                        self.workspace.tc_log.push(format!(
-                            "CHECK-IN {} ({})",
-                            self.workspace.tc_object, self.workspace.tc_comment
-                        ));
-                    }
-                });
-                ui.separator();
-                let rows = self.workspace.tc_log.iter().enumerate()
-                    .map(|(index, event)| vec![serde_json::json!(index + 1), serde_json::json!(event)])
-                    .collect::<Vec<_>>();
-                render_toad_grid(ui, "tc_grid", &["#".into(), "Event".into()], &rows, &mut self.workspace.grid_sorts, None);
-            }
-            ActiveView::UnitTesting => {
-                ui.strong("utPLSQL Unit Testing");
-                ui.horizontal(|ui| {
-                    ui.label("Assertion SQL:");
-                    ui.text_edit_singleline(&mut self.workspace.ut_suite_sql);
-                    if toad_icons::icon_text_btn(
-                        ui,
-                        toad_icons::RUN_STMT,
-                        "Run Test in Editor",
-                        false,
-                    )
-                    .clicked()
-                    {
-                        self.workspace.ut_results.push((
-                            self.workspace.ut_suite_sql.clone(),
-                            true,
-                            "Executed in SQL Editor".into(),
-                        ));
-                        self.workspace
-                            .open_editor("Editor", self.workspace.ut_suite_sql.clone());
-                        self.run_statement(ctx);
-                    }
-                });
-                ui.separator();
-                let rows = self.workspace.ut_results.iter().map(|(name, ok, message)| {
-                    vec![serde_json::json!(if *ok { "PASS" } else { "FAIL" }), serde_json::json!(name), serde_json::json!(message)]
-                }).collect::<Vec<_>>();
-                render_toad_grid(ui, "ut_grid", &["Status".into(), "Test SQL".into(), "Result".into()], &rows, &mut self.workspace.grid_sorts, None);
-            }
-            ActiveView::Automation => {
-                ui.heading("Automation Designer");
-                let rows = self.workspace.auto_steps.iter().enumerate().map(|(index, (name, desc))| {
-                    vec![serde_json::json!(index + 1), serde_json::json!(name), serde_json::json!(desc)]
-                }).collect::<Vec<_>>();
-                render_toad_grid(ui, "auto_grid", &["Step".into(), "Action".into(), "Description".into()], &rows, &mut self.workspace.grid_sorts, None);
-                if ui.button("Run Automation Pipeline").clicked() {
-                    self.workspace
-                        .auto_log
-                        .push("Pipeline executed: Health Check + Export DDL".into());
-                }
-                for l in &self.workspace.auto_log {
-                    ui.monospace(l);
-                }
-            }
+            ActiveView::TeamCoding => self.render_team_coding(ctx, ui),
+            ActiveView::UnitTesting => self.render_unit_testing(ctx, ui),
+            ActiveView::Automation => self.render_automation(ctx, ui),
             ActiveView::Options => {
+                egui::ScrollArea::vertical().id_salt("full-options").show(ui, |ui| {
                 ui.heading("Options");
                 let palette = theme::ThemeTokens::of(ui);
                 egui::Frame::new().fill(palette.bg_sidebar).corner_radius(6)
@@ -2488,6 +2491,70 @@ impl VoadApp {
                             self.workspace.status_text = "Options saved.".into();
                         }
                     });
+                ui.separator();
+                ui.strong("Code Insight");
+                ui.horizontal_wrapped(|ui| {
+                    ui.checkbox(&mut self.insight_options.columns, "Columns");
+                    ui.checkbox(&mut self.insight_options.objects, "Objects");
+                    ui.checkbox(&mut self.insight_options.routines, "Routines");
+                    ui.checkbox(&mut self.insight_options.keywords, "Keywords");
+                });
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Auto-popup delay");
+                    ui.add(egui::DragValue::new(&mut self.insight_options.delay_ms).range(0..=5000).suffix(" ms"))
+                        .on_hover_text("0 disables automatic popups. Manual completion remains available.");
+                    ui.label("Catalog cache");
+                    ui.add(egui::DragValue::new(&mut self.insight_options.cache_seconds).range(0..=300).suffix(" s"))
+                        .on_hover_text("0 disables caching. Metadata is retained per connection.");
+                    if ui.button("Save Code Insight").clicked() {
+                        self.workspace.status_text = match self.store.save_tool_setting("insight_options", &self.insight_options) {
+                            Ok(()) => "Code Insight settings saved.".into(),
+                            Err(error) => format!("Save Code Insight settings: {error:#}"),
+                        };
+                    }
+                    if ui.button("Clear cache").clicked() { self.workspace.insight_cache = Arc::default(); }
+                });
+                ui.separator();
+                ui.strong("Code Insight aliases");
+                ui.horizontal_wrapped(|ui| {
+                    ui.add(theme::text_field(&mut self.workspace.insight_alias_name).hint_text("Alias").desired_width(100.));
+                    ui.add(theme::text_field(&mut self.workspace.insight_alias_target).hint_text("SCHEMA.TABLE").desired_width(180.));
+                    if ui.button("Save alias").clicked() {
+                        let name = self.workspace.insight_alias_name.trim().to_uppercase();
+                        let target = self.workspace.insight_alias_target.trim();
+                        let valid = |input: &str| !input.is_empty() && input.chars()
+                            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '$' | '#'));
+                        self.workspace.status_text = match target.split_once('.') {
+                            Some((owner, table)) if valid(&name) && valid(owner) && valid(table) => {
+                                let mut aliases = self.insight_aliases.clone();
+                                aliases.insert(name, (owner.to_uppercase(), table.to_uppercase()));
+                                match self.store.save_tool_setting("insight_aliases", &aliases) {
+                                    Ok(()) => { self.insight_aliases = aliases; "Code Insight alias saved.".into() }
+                                    Err(error) => format!("Save alias: {error}"),
+                                }
+                            }
+                            _ => "Enter an alias and a target in SCHEMA.TABLE format.".into(),
+                        };
+                    }
+                });
+                let mut remove = None;
+                for (alias, (owner, table)) in &self.insight_aliases {
+                    ui.horizontal(|ui| {
+                        ui.monospace(format!("{alias} → {owner}.{table}"));
+                        if ui.small_button("Remove").clicked() { remove = Some(alias.clone()); }
+                    });
+                }
+                if let Some(alias) = remove {
+                    let mut aliases = self.insight_aliases.clone();
+                    aliases.remove(&alias);
+                    match self.store.save_tool_setting("insight_aliases", &aliases) {
+                        Ok(()) => self.insight_aliases = aliases,
+                        Err(error) => self.workspace.status_text = format!("Remove alias: {error}"),
+                    }
+                }
+                ui.separator();
+                self.render_quest_options(ui);
+                });
             }
             ActiveView::Editor | ActiveView::SchemaBrowser | ActiveView::SessionBrowser => {}
         }
@@ -2676,6 +2743,10 @@ impl VoadApp {
             });
         });
 
+        self.render_floating_results(&ctx);
+        self.render_debugger_window(&ctx);
+        self.render_rman_confirmation(&ctx);
+        self.render_quest_handoff(&ctx);
         self.render_modals(&ctx);
         self.render_editor_modals(&ctx);
     }
@@ -3151,6 +3222,29 @@ mod tests {
             |ui| app.render_editor_view(ctx, ui),
         );
         frame.textures_delta.clear();
+    }
+
+    #[tokio::test]
+    async fn split_shortcut_renders_both_panes_with_one_document() {
+        let (mut app, ctx) = make_app();
+        app.show_login_modal = false;
+        let sql = "SELECT 'two panes' FROM DUAL;";
+        app.workspace.editor_tabs[0].sql = sql.into();
+        let primary = app.editor_id();
+        editor_tools::set_cursor(&ctx, primary, 0..0);
+        editor_key(&mut app, &ctx, egui::Key::F2, egui::Modifiers::CTRL, None);
+        assert!(app.workspace.editor_tabs[0].tools.split_editor);
+        editor_tools::set_cursor(&ctx, primary.with("secondary"), 5..5);
+        let mut frame = ctx.run_ui(egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1050., 800.))),
+            ..Default::default()
+        }, |ui| app.render_editor_view(&ctx, ui));
+        frame.textures_delta.clear();
+        let top = ctx.read_response(primary).unwrap().rect;
+        let bottom = ctx.read_response(primary.with("secondary")).unwrap().rect;
+        assert!(top.bottom() <= bottom.top());
+        assert_eq!(app.workspace.editor_tabs.len(), 1);
+        assert_eq!(app.workspace.editor_tabs[0].sql, sql);
     }
 
     #[tokio::test]
