@@ -279,9 +279,12 @@ impl EditorTab {
 #[derive(Default)]
 struct EditorControls {
     find_open: bool,
+    focus_after_find: bool,
     find: String,
     replace: String,
     match_case: bool,
+    find_selected: bool,
+    find_selection: editor_tools::FindSelection,
     goto: Option<String>,
     save_name: Option<String>,
     fullscreen: bool,
@@ -441,6 +444,7 @@ enum WorkspaceMsg {
     EditorDescribe(usize, Result<ObjectDetailResponse, String>),
     ObjectsLoaded(usize, Result<Vec<SchemaObjectSummary>, String>),
     ObjectDetailLoaded(usize, Result<ObjectDetailResponse, String>),
+    SchemaInspectionLoaded(usize, Result<QueryResult, String>),
     TableDataLoaded(usize, Result<(QueryResult, Vec<String>), String>),
     SchemaChangeDone(usize, bool, Result<String, String>),
     CompileInvalidDone(Result<serde_json::Value, String>),
@@ -491,6 +495,7 @@ struct ConnectionWorkspace {
     sb_objects: Vec<SchemaObjectSummary>,
     sb_selected_name: Option<String>,
     sb_detail: Option<ObjectDetailResponse>,
+    sb_inspection: schema_browser::Inspection,
     sb_active_tab: String,
     sb_list_request: usize,
     sb_object_request: usize,
@@ -627,6 +632,7 @@ impl ConnectionWorkspace {
             sb_objects: Vec::new(),
             sb_selected_name: None,
             sb_detail: None,
+            sb_inspection: Default::default(),
             sb_active_tab: "columns".into(),
             sb_list_request: 0,
             sb_object_request: 0,
@@ -690,6 +696,7 @@ impl ConnectionWorkspace {
     }
 
     fn clear_schema_selection(&mut self) {
+        self.sb_inspection.clear();
         self.sb_object_request += 1;
         self.sb_data_request += 1;
         self.sb_data_started = false;
@@ -762,6 +769,9 @@ impl ConnectionWorkspace {
             return;
         };
         self.windows.remove(position);
+        if window == WindowId::Tool(ActiveView::SchemaBrowser) {
+            self.sb_inspection.clear();
+        }
         if let WindowId::DatabaseTool(id) = window {
             self.database_tools.close(id);
         }
@@ -1183,7 +1193,9 @@ impl VoadApp {
                                     workspace.status_text = "DDL is unavailable for this object.".into();
                                 }
                             }
-                            workspace.sb_active_tab = detail.active_tab.clone();
+                            if workspace.sb_inspection.label_is_absent() {
+                                workspace.sb_active_tab = detail.active_tab.clone();
+                            }
                             workspace.sb_detail = Some(detail);
                         }
                         Err(error) => {
@@ -1191,6 +1203,9 @@ impl VoadApp {
                         }
                     }
                 }
+            }
+            WorkspaceMsg::SchemaInspectionLoaded(request, result) => {
+                workspace.sb_inspection.receive(request, result);
             }
             WorkspaceMsg::TableDataLoaded(request, result) => {
                 if request == workspace.sb_data_request {

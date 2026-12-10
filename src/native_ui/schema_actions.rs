@@ -93,7 +93,10 @@ pub(super) fn object_actions(owner: &str, kind: &str, name: &str) -> Vec<Action>
     }];
     match kind {
         "TABLE" | "VIEW" | "MATERIALIZED VIEW" => {
-            actions.push(query("Columns", "ALL_TAB_COLS", "OWNER", "TABLE_NAME"));
+            // DATA_DEFAULT is LONG; keep this metadata grid on supported scalar fields.
+            actions.push(Action::Query("Columns", format!(
+                "SELECT COLUMN_ID, COLUMN_NAME, DATA_TYPE, DATA_LENGTH, DATA_PRECISION, DATA_SCALE, NULLABLE, CHAR_LENGTH, CHAR_USED, HIDDEN_COLUMN, VIRTUAL_COLUMN, IDENTITY_COLUMN\nFROM ALL_TAB_COLS\nWHERE OWNER = {owner} AND TABLE_NAME = {name}\nORDER BY INTERNAL_COLUMN_ID"
+            )));
             actions.push(query(
                 "Constraints",
                 "ALL_CONSTRAINTS",

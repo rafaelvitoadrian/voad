@@ -1,5 +1,41 @@
 use super::*;
 
+#[derive(Default)]
+pub(super) struct Inspection {
+    request: usize,
+    label: Option<&'static str>,
+    sql: String,
+    running: bool,
+    result: Option<Result<QueryResult, String>>,
+}
+
+impl Inspection {
+    pub(super) fn label_is_absent(&self) -> bool { self.label.is_none() }
+
+    pub(super) fn clear(&mut self) {
+        self.request += 1;
+        self.label = None;
+        self.sql.clear();
+        self.running = false;
+        self.result = None;
+    }
+
+    fn start(&mut self, label: &'static str, sql: String) -> usize {
+        self.clear();
+        self.label = Some(label);
+        self.sql = sql;
+        self.running = true;
+        self.request
+    }
+
+    pub(super) fn receive(&mut self, request: usize, result: Result<QueryResult, String>) {
+        if self.request == request && self.label.is_some() {
+            self.running = false;
+            self.result = Some(result);
+        }
+    }
+}
+
 enum BrowserAction {
     Describe,
     Ddl,
@@ -7,6 +43,7 @@ enum BrowserAction {
     CompareData,
     TestPackage,
     Editor(String),
+    Inspect(&'static str, String),
     Confirm(String, String),
 }
 
@@ -33,12 +70,12 @@ fn schema_object_menu(response: &egui::Response, object: (&str, &str, &str), wri
                 action = Some(BrowserAction::Editor(format!("SELECT COUNT(*) FROM {qualified};")));
             }
         }
-        ui.menu_button("Inspect in Editor", |ui| {
+        ui.menu_button("Inspect", |ui| {
             for command in super::schema_actions::object_actions(owner, kind, name) {
                 if let super::schema_actions::Action::Query(label, sql) = command
                     && ui.button(label).clicked()
                 {
-                    action = Some(BrowserAction::Editor(sql));
+                    action = Some(BrowserAction::Inspect(label, sql));
                     ui.close();
                 }
             }
@@ -218,7 +255,12 @@ impl VoadApp {
                     if let Some((owner, kind, name)) = clicked {
                         self.workspace.sb_schema.clone_from(&owner);
                         self.workspace.sb_object_type.clone_from(&kind);
-                        self.load_object_detail(ctx, name.clone());
+                        if matches!(&action, Some(BrowserAction::Inspect(..))) {
+                            self.workspace.clear_schema_selection();
+                            self.workspace.sb_selected_name = Some(name.clone());
+                        } else {
+                            self.load_object_detail(ctx, name.clone());
+                        }
                         match action {
                             Some(BrowserAction::Describe) => {
                                 self.workspace.sb_describe_tab = String::new();
@@ -253,6 +295,7 @@ impl VoadApp {
                                 self.switch_view(ctx, ActiveView::UnitTesting);
                             }
                             Some(BrowserAction::Editor(sql)) => self.workspace.open_editor("Editor", sql),
+                            Some(BrowserAction::Inspect(label, sql)) => self.inspect_schema_object(ctx, label, sql),
                             Some(BrowserAction::Confirm(sql, title)) => self.workspace.sb_confirmation = Some((sql, title)),
                             None => {}
                         }
@@ -392,10 +435,17 @@ impl VoadApp {
                                 self.workspace.sb_active_tab.clone_from(&tab.tab_id);
                             }
                         }
+                        if let Some(label) = self.workspace.sb_inspection.label
+                            && theme::modern_tab(ui, None, label, self.workspace.sb_active_tab == "inspection", None).0.clicked()
+                        {
+                            self.workspace.sb_active_tab = "inspection".into();
+                        }
                     });
                 });
                 ui.separator();
-                if self.workspace.sb_active_tab == "data" {
+                if self.workspace.sb_active_tab == "inspection" {
+                    self.render_schema_inspection(ctx, ui);
+                } else if self.workspace.sb_active_tab == "data" {
                     self.render_schema_data(ctx, ui, &detail, readonly);
                 } else if let Some(tab) = detail
                     .tabs
@@ -423,10 +473,61 @@ impl VoadApp {
                     &mut self.workspace.sb_export_file,
                     &mut self.workspace.status_text,
                 );
+            } else if !self.workspace.sb_inspection.label_is_absent() {
+                self.render_schema_inspection(ctx, ui);
             } else {
                 ui.label("Select a schema object to inspect it.");
             }
         });
+    }
+
+    fn inspect_schema_object(&mut self, ctx: &egui::Context, label: &'static str, sql: String) {
+        let Some(sid) = self.active_session_id.clone() else { return; };
+        let request = self.workspace.sb_inspection.start(label, sql.clone());
+        self.workspace.sb_active_tab = "inspection".into();
+        let (sessions, tx, ctx) = (self.sessions.clone(), self.tx.clone(), ctx.clone());
+        self.rt.spawn(async move {
+            let result = match sessions.get(&sid).await {
+                Ok(live) => live.backend.execute_statement(&sql, 500).await.map_err(|e| format!("{e:#}")),
+                Err(error) => Err(format!("{error:#}")),
+            };
+            let _ = tx.send(AsyncMsg::Workspace(sid, WorkspaceMsg::SchemaInspectionLoaded(request, result)));
+            ctx.request_repaint();
+        });
+    }
+
+    fn render_schema_inspection(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+        let inspection = &self.workspace.sb_inspection;
+        let Some(label) = inspection.label else { return; };
+        let running = inspection.running;
+        let sql = inspection.sql.clone();
+        let mut refresh = false;
+        let mut close = false;
+        ui.strong(format!("{}.{} — {label}", self.workspace.sb_schema,
+            self.workspace.sb_selected_name.as_deref().unwrap_or_default()));
+        ui.horizontal(|ui| {
+            refresh = ui.add_enabled(!running, egui::Button::new("Refresh")).clicked();
+            close = ui.button("Close inspection").clicked();
+            if running { ui.spinner(); theme::status_label(ui, "Reading object metadata…"); }
+        });
+        if let Some(result) = &inspection.result {
+            match result {
+                Ok(grid) => {
+                    theme::status_label(ui, &format!("{} row(s) · {} ms · maximum 500 rows", grid.rows.len(), grid.elapsed_ms));
+                    for warning in &grid.warnings { ui.label(warning); }
+                    let columns = grid.columns.iter().map(|column| column.name.clone()).collect::<Vec<_>>();
+                    render_toad_grid(ui, "schema-inspection", &columns, &grid.rows, &mut self.workspace.grid_sorts, None);
+                }
+                Err(error) => { theme::error_banner(ui, format!("{label} — {}.{}: {error}", self.workspace.sb_schema,
+                    self.workspace.sb_selected_name.as_deref().unwrap_or_default())); }
+            }
+        }
+        if close {
+            self.workspace.sb_inspection.clear();
+            self.workspace.sb_active_tab = self.workspace.sb_detail.as_ref().map(|detail| detail.active_tab.clone()).unwrap_or_default();
+        } else if refresh {
+            self.inspect_schema_object(ctx, label, sql);
+        }
     }
 
     pub(super) fn load_schema_data(&mut self, ctx: &egui::Context) {
@@ -686,5 +787,95 @@ impl VoadApp {
             ));
             ctx.request_repaint();
         });
+    }
+}
+
+#[cfg(test)]
+mod inspection_tests {
+    use super::*;
+
+    #[test]
+    fn inspection_keeps_error_locally_and_rejects_replaced_or_closed_requests() {
+        let mut state = Inspection::default();
+        let first = state.start("Columns", "SELECT 1 FROM DUAL".into());
+        let second = state.start("Constraints", "SELECT 2 FROM DUAL".into());
+        state.receive(first, Err("old response".into()));
+        assert!(state.running);
+        assert!(state.result.is_none());
+        state.receive(second, Err("ORA-00942: table or view does not exist".into()));
+        assert!(!state.running);
+        assert_eq!(state.label, Some("Constraints"));
+        assert!(state.result.as_ref().unwrap().as_ref().unwrap_err().contains("ORA-00942"));
+        state.clear();
+        state.receive(second, Err("late response".into()));
+        assert!(state.label_is_absent());
+        assert!(state.result.is_none());
+    }
+
+    #[test]
+    fn changing_object_clears_inspection_without_modifying_worksheet() {
+        let mut workspace = ConnectionWorkspace::new("HR");
+        workspace.editor_tabs[0].sql = "SELECT 'keep draft' FROM DUAL".into();
+        let first = workspace.sb_inspection.start("Columns", "SELECT 1 FROM DUAL".into());
+        workspace.clear_schema_selection();
+        workspace.sb_inspection.receive(first, Err("late response".into()));
+        assert!(workspace.sb_inspection.result.is_none());
+        assert_eq!(workspace.editor_tabs.len(), 1);
+        assert_eq!(workspace.editor_tabs[0].sql, "SELECT 'keep draft' FROM DUAL");
+        workspace.open_tool(ActiveView::SchemaBrowser);
+        let request = workspace.sb_inspection.start("Columns", "SELECT 1 FROM DUAL".into());
+        workspace.close(WindowId::Tool(ActiveView::SchemaBrowser));
+        workspace.sb_inspection.receive(request, Err("closed response".into()));
+        assert!(workspace.sb_inspection.result.is_none());
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the disposable VOAD_MENU Oracle XE fixture"]
+    async fn oracle_schema_inspection_routes_result_and_error_without_editor_execution() -> Result<()> {
+        let (mut app, ctx) = super::super::tests::make_app();
+        let mut request = login::blank_login(false);
+        request.method = ConnectMethod::Direct;
+        request.host = "127.0.0.1".into();
+        request.port = 11521;
+        request.service_name = "XEPDB1".into();
+        request.user = "SYSTEM".into();
+        request.password = std::env::var("VOAD_MENU_ORACLE_PASSWORD")?;
+        let info = app.sessions.connect(request).await?;
+        app.active_sessions.push(info.clone());
+        app.select_connection(Some(info.session_id.clone()), "SYSTEM");
+        app.workspace.sb_selected_name = Some("AQ$_QUEUES".into());
+        let original = app.workspace.editor_tabs[0].sql.clone();
+        let sql = super::super::schema_actions::object_actions("SYSTEM", "TABLE", "AQ$_QUEUES")
+            .into_iter().find_map(|action| match action {
+                super::super::schema_actions::Action::Query("Columns", sql) => Some(sql), _ => None,
+            }).unwrap();
+        app.inspect_schema_object(&ctx, "Columns", sql);
+        app.select_connection(Some("other-workspace".into()), "HR");
+        tokio::time::timeout(Duration::from_secs(15), async {
+            loop {
+                app.poll_async(&ctx);
+                if !app.inactive_workspaces[&info.session_id].sb_inspection.running { break; }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        }).await?;
+        assert!(app.workspace.sb_inspection.result.is_none());
+        app.select_connection(Some(info.session_id.clone()), "SYSTEM");
+        let grid = app.workspace.sb_inspection.result.as_ref().unwrap().as_ref().map_err(|e| anyhow::anyhow!("{e}"))?;
+        let column = grid.columns.iter().position(|column| column.name == "COLUMN_NAME").unwrap();
+        assert!(grid.rows.iter().any(|row| row[column].as_str() == Some("NAME")));
+        app.inspect_schema_object(&ctx, "Catalog properties", "SELECT * FROM VOAD_ABSENT_CATALOG_FIXTURE".into());
+        tokio::time::timeout(Duration::from_secs(15), async {
+            while app.workspace.sb_inspection.running {
+                app.poll_async(&ctx);
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        }).await?;
+        assert!(app.workspace.sb_inspection.result.as_ref().unwrap().as_ref().unwrap_err().contains("ORA-00942"));
+        assert_eq!(app.workspace.editor_tabs.len(), 1);
+        assert_eq!(app.workspace.editor_tabs[0].sql, original);
+        assert!(app.workspace.editor_tabs[0].last_query.is_none());
+        app.sessions.get(&info.session_id).await?.backend.execute_statement("SELECT 1 FROM DUAL", 1).await?;
+        app.sessions.disconnect(&info.session_id).await?;
+        Ok(())
     }
 }

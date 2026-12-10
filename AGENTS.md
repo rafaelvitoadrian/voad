@@ -8,7 +8,7 @@
 - The required fidelity includes original icons, control appearance/layout and every applicable usage flow, including Add/Edit/Apply/Save/Delete/Cancel and conditional actions. A read-only view, SQL preview or main button alone does not establish complete Toad parity; follow the detailed mapping and verification rules in SKILL.md.
 
 ## Project
-- Repo: https://github.com/rafaelvitoadrian/voad (branch `main`, release `v1.4.12`)
+- Repo: https://github.com/rafaelvitoadrian/voad (branch `main`, version `v1.4.14`)
 - Goal: every Toad for Oracle 2020 R2 (14.0.75.662 x64) feature exists and works in Voad, incl. active tabs per object type and login flow.
 - Stack: Rust 2024, 100% Pure Native Rust Desktop GUI (`eframe` / `egui` / `glow` — ZERO WebView, ZERO HTML/JS, ZERO TCP ports, ZERO external DLLs), real Toad 14.0 icon assets (`assets/toad/`, `assets/windows/voad.ico`), `oracle-rs` (pure-Rust Thin driver with auto-reconnect), `rusqlite` (local store + `ORCL_SANDBOX`).
 - Reference material (outside repo, may need re-extraction): Toad installer in Google Drive folder `Toad` (file ID `137f1kYyWnfBawqWqVshbcrPauurZmkNZ`) -> MSI -> 592 files + 1,085 Delphi DFM forms. Specs: `toad_reverse_engineering_spec.md`, `voad_vs_toad_gap_analysis.md` in the conversation artifact dir.

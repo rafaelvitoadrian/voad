@@ -38,6 +38,8 @@ Open **Query Viewer** to see the status, database, start and stop times, duratio
 
 ## Verification
 
+Ctrl+F / Ctrl+R opens the native Find/Replace dialog. Choose **Selected text** to restrict search and replacement to the selection captured when opening the dialog. **Use current selection** captures it again. Other document edits invalidate the scope and disable replacement until it is selected again; switching to Global explicitly searches the whole worksheet. Replacement text is literal, and Replace/Replace All support Undo/Redo. The remaining Toad dialog options and macros are tracked in [the remaining gaps](toad_remaining_gaps.md).
+
 ```shell
 cargo test
 cargo clippy --all-targets

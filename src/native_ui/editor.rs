@@ -1,5 +1,20 @@
 use super::*;
 
+fn replace_find_text(tab: &mut EditorTab, ctx: &egui::Context, editor: egui::Id, range: std::ops::Range<usize>, replacement: &str) -> usize {
+    let mut state = egui::TextEdit::load_state(ctx, editor).unwrap_or_default();
+    let old_cursor = state.cursor.char_range().unwrap_or_default();
+    let mut undoer = state.undoer();
+    undoer.add_undo(&(old_cursor, tab.sql.clone()));
+    let end = editor_tools::replace_selection(&mut tab.sql, range, replacement);
+    let cursor = egui::text::CCursorRange::one(egui::text::CCursor::new(end));
+    undoer.add_undo(&(cursor, tab.sql.clone()));
+    state.set_undoer(undoer);
+    state.cursor.set_char_range(Some(cursor));
+    egui::TextEdit::store_state(ctx, editor, state);
+    tab.tools.dismiss_completion();
+    end
+}
+
 fn format_document(tab: &mut EditorTab, ctx: &egui::Context, editor: egui::Id, case_only: bool) {
     if !tab.kind.executable() {
         return;
@@ -185,6 +200,7 @@ fn editor_context_menu(
         ui.separator();
         for label in ["Find…", "Find and Replace…"] {
             if ui.button(label).clicked() {
+                tab.tools.find_selection.capture(&tab.sql, editor_tools::cursor_range(ui.ctx(), editor));
                 tab.tools.find_open = true;
                 ui.ctx().memory_mut(|memory| memory.request_focus(editor.with("find")));
                 ui.close();
@@ -676,6 +692,13 @@ impl VoadApp {
         let editor_id = self.editor_id();
         let tab = &mut self.workspace.editor_tabs[index];
         let editor_focused = ctx.memory(|memory| memory.has_focus(editor_id));
+        if tab.tools.find_open && !editor_focused {
+            if key(Modifiers::NONE, Key::Escape) {
+                tab.tools.find_open = false;
+                ctx.memory_mut(|memory| memory.request_focus(editor_id));
+            }
+            return;
+        }
         // egui treats Ctrl+H as Backspace even when Shift is also held.
         if editor_focused && key(Modifiers::CTRL | Modifiers::SHIFT, Key::H) {
             self.workspace.status_text = "Highlight Snippet uses Ctrl+H.".into();
@@ -917,6 +940,7 @@ impl VoadApp {
         if key(Modifiers::CTRL | Modifiers::SHIFT, Key::F) {
             format_document(tab, ctx, editor_id, false);
         } else if key(Modifiers::CTRL, Key::F) || key(Modifiers::CTRL, Key::R) {
+            tab.tools.find_selection.capture(&tab.sql, editor_tools::cursor_range(ctx, editor_id));
             tab.tools.find_open = true;
             ctx.memory_mut(|memory| memory.request_focus(editor_id.with("find")));
         }
@@ -925,17 +949,17 @@ impl VoadApp {
             if let Some(pattern) = editor_tools::find_pattern(&tab.tools.find, tab.tools.match_case)
             {
                 let cursor = editor_tools::cursor_range(ctx, editor_id).unwrap_or_default();
-                let found = if backwards {
-                    editor_tools::find_previous(&tab.sql, &pattern, cursor.start)
-                } else {
-                    editor_tools::find_next(&tab.sql, &pattern, cursor.end)
-                };
+                let scope = if tab.tools.find_selected { tab.tools.find_selection.range(&tab.sql) }
+                    else { Some(0..tab.sql.chars().count()) };
+                let found = scope.and_then(|scope| editor_tools::find_in_scope(&tab.sql, &pattern, scope,
+                    if backwards { cursor.start } else { cursor.end }, backwards));
                 if let Some(range) = found {
                     editor_tools::set_cursor(ctx, editor_id, range);
                 } else {
                     self.workspace.status_text = "No matches found.".into();
                 }
             } else {
+                tab.tools.find_selection.capture(&tab.sql, editor_tools::cursor_range(ctx, editor_id));
                 tab.tools.find_open = true;
                 ctx.memory_mut(|memory| memory.request_focus(editor_id.with("find")));
             }
@@ -971,65 +995,107 @@ impl VoadApp {
         }
     }
 
-    fn render_editor_find(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+    fn render_editor_find(&mut self, ctx: &egui::Context, _ui: &mut egui::Ui) {
         let editor_id = self.editor_id();
         let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
+        if std::mem::take(&mut tab.tools.focus_after_find) {
+            ctx.memory_mut(|memory| memory.request_focus(editor_id));
+        }
         if !tab.tools.find_open {
             return;
         }
-        let palette = theme::ThemeTokens::of(ui);
-        egui::Frame::new()
-            .fill(palette.bg_editor_toolbar)
-            .stroke(egui::Stroke::new(1., palette.border_hairline))
-            .corner_radius(6)
-            .inner_margin(egui::Margin::symmetric(8, 5))
-            .show(ui, |ui| ui.horizontal_wrapped(|ui| {
-            ui.add(theme::text_field(&mut tab.tools.find)
-                .id(editor_id.with("find")).desired_width(128.).hint_text("Find"));
-            ui.add(theme::text_field(&mut tab.tools.replace)
-                .desired_width(128.).hint_text("Replace with"));
+        let mut open = true;
+        egui::Window::new("Replace Text")
+            .id(editor_id.with("find-dialog"))
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .default_width(390.)
+            .show(ctx, |ui| {
+            egui::Grid::new(editor_id.with("find-fields")).spacing([10., 10.]).show(ui, |ui| {
+                ui.label("Text to find:");
+                ui.add(theme::text_field(&mut tab.tools.find)
+                    .id(editor_id.with("find")).desired_width(240.).min_size(egui::vec2(240., 28.)));
+                ui.end_row();
+                ui.label("Replace with:");
+                ui.add(theme::text_field(&mut tab.tools.replace)
+                    .id(editor_id.with("replace")).desired_width(240.).min_size(egui::vec2(240., 28.)));
+                ui.end_row();
+            });
+            ui.add_space(10.);
             ui.checkbox(&mut tab.tools.match_case, "Case Sensitive");
+            ui.group(|ui| {
+                ui.label("Scope");
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut tab.tools.find_selected, false, "Global");
+                    ui.radio_value(&mut tab.tools.find_selected, true, "Selected text");
+                });
+            if ui.button("Use current selection").clicked() {
+                tab.tools.find_selection.capture(&tab.sql, editor_tools::cursor_range(ctx, editor_id));
+            }
+            });
+            let scope = if tab.tools.find_selected { tab.tools.find_selection.range(&tab.sql) }
+                else { Some(0..tab.sql.chars().count()) };
+            if scope.is_none() { ui.label("Select text and use current selection before searching."); }
             let pattern = editor_tools::find_pattern(&tab.tools.find, tab.tools.match_case);
             let cursor = editor_tools::cursor_range(ctx, editor_id).unwrap_or_default();
-            if ui.button("Find Next").clicked()
+            ui.add_space(10.);
+            ui.horizontal_wrapped(|ui| {
+            if ui.add_enabled(scope.is_some(), egui::Button::new("Find Next")).clicked()
                 && let Some(pattern) = &pattern
             {
-                if let Some(range) = editor_tools::find_next(&tab.sql, pattern, cursor.end) {
+                if let Some(range) = scope.clone().and_then(|scope| editor_tools::find_in_scope(&tab.sql, pattern, scope, cursor.end, false)) {
                     editor_tools::set_cursor(ctx, editor_id, range);
                 } else {
                     self.workspace.status_text = "No matches found.".into();
                 }
             }
-            if ui.button("Find Previous").clicked()
+            if ui.add_enabled(scope.is_some(), egui::Button::new("Find Previous")).clicked()
                 && let Some(range) = pattern.as_ref().and_then(|pattern| {
-                    editor_tools::find_previous(&tab.sql, pattern, cursor.start)
+                    scope.clone().and_then(|scope| editor_tools::find_in_scope(&tab.sql, pattern, scope, cursor.start, true))
                 })
             {
                 editor_tools::set_cursor(ctx, editor_id, range);
             }
-            if ui.button("Replace").clicked()
+            if ui.add_enabled(scope.is_some(), egui::Button::new("Replace")).clicked()
                 && let Some(pattern) = &pattern
             {
-                let range = editor_tools::find_next(&tab.sql, pattern, cursor.start);
+                let range = scope.clone().and_then(|scope| editor_tools::find_in_scope(&tab.sql, pattern, scope, cursor.start, false));
                 if let Some(range) = range {
-                    let end =
-                        editor_tools::replace_selection(&mut tab.sql, range, &tab.tools.replace);
+                    let scope = scope.clone().unwrap();
+                    let removed = range.end - range.start;
+                    let end = replace_find_text(tab, ctx, editor_id, range, &tab.tools.replace.clone());
+                    if tab.tools.find_selected {
+                        tab.tools.find_selection.updated(&tab.sql, scope.start..scope.end - removed + tab.tools.replace.chars().count());
+                    }
                     editor_tools::set_cursor(ctx, editor_id, end..end);
                 }
             }
-            if ui.button("Replace All").clicked()
+            if ui.add_enabled(scope.is_some(), egui::Button::new("Replace All")).clicked()
                 && let Some(pattern) = pattern
+                && let Some(scope) = scope
             {
-                let count = pattern.find_iter(&tab.sql).count();
-                tab.sql = pattern
-                    .replace_all(&tab.sql, regex::NoExpand(&tab.tools.replace))
-                    .into_owned();
+                let selected = &tab.sql[editor_tools::char_to_byte(&tab.sql, scope.start)..editor_tools::char_to_byte(&tab.sql, scope.end)];
+                let count = pattern.find_iter(selected).count();
+                let replacement = pattern.replace_all(selected, regex::NoExpand(&tab.tools.replace)).into_owned();
+                if count > 0 {
+                    let end = replace_find_text(tab, ctx, editor_id, scope.clone(), &replacement);
+                    if tab.tools.find_selected { tab.tools.find_selection.updated(&tab.sql, scope.start..end); }
+                }
                 self.workspace.status_text = format!("{count} match(es) replaced.");
             }
-            if ui.small_button("×").clicked() {
+            if ui.button("Close").clicked() {
                 tab.tools.find_open = false;
+                tab.tools.focus_after_find = true;
+                ctx.request_repaint();
             }
-        }));
+            });
+        });
+        if !open {
+            tab.tools.find_open = false;
+            tab.tools.focus_after_find = true;
+            ctx.request_repaint();
+        }
     }
 
     fn render_execution_toolbar(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, has_sql: bool, running: bool) {
@@ -2486,5 +2552,54 @@ fn completion_insert(item: &crate::db::editor::Suggestion) -> String {
         format!("\"{}\"", item.name.replace('"', "\"\""))
     } else {
         item.name.clone()
+    }
+}
+
+#[cfg(test)]
+mod find_replace_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn find_field_blocks_editor_commands_and_escape_returns_to_editor() {
+        let (mut app, ctx) = super::super::tests::make_app();
+        app.workspace.editor_tabs[0].sql = "select 'keep draft' from dual".into();
+        app.workspace.editor_tabs[0].tools.find_open = true;
+        let id = app.editor_id();
+        ctx.memory_mut(|memory| memory.request_focus(id.with("find")));
+        let original = app.workspace.editor_tabs[0].sql.clone();
+        for (key, modifiers) in [(egui::Key::F, egui::Modifiers::CTRL | egui::Modifiers::SHIFT),
+            (egui::Key::F9, egui::Modifiers::NONE), (egui::Key::Escape, egui::Modifiers::NONE)] {
+            let mut output = ctx.run_ui(egui::RawInput {
+                events: vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }],
+                ..Default::default()
+            }, |ui| app.editor_shortcuts(ui.ctx()));
+            output.textures_delta.clear();
+            assert_eq!(app.workspace.editor_tabs[0].sql, original);
+            assert!(app.workspace.editor_tabs[0].last_query.is_none());
+        }
+        assert!(!app.workspace.editor_tabs[0].tools.find_open);
+        assert!(ctx.memory(|memory| memory.has_focus(id)));
+    }
+
+    #[test]
+    fn replacement_preserves_surrounding_sql_and_can_be_undone_and_redone() {
+        let ctx = egui::Context::default();
+        let id = egui::Id::unique("find-replace-undo");
+        let original = "SELECT 'é';\r\nfoo foo\r\nSELECT 'foo';";
+        let mut tab = EditorTab::new(1, "Editor".into(), original.into());
+        let start = original.chars().position(|ch| ch == '\n').unwrap() + 1;
+        let end = start + 7;
+        editor_tools::set_cursor(&ctx, id, start..end);
+        let next = replace_find_text(&mut tab, &ctx, id, start..end, "$1 $1");
+        assert_eq!(next, start + 5);
+        assert_eq!(tab.sql, "SELECT 'é';\r\n$1 $1\r\nSELECT 'foo';");
+        let state = egui::TextEdit::load_state(&ctx, id).unwrap();
+        let current = (state.cursor.char_range().unwrap(), tab.sql.clone());
+        let mut undoer = state.undoer();
+        let undone = undoer.undo(&current).unwrap().clone();
+        assert_eq!(undone.1, original);
+        assert_eq!(undone.0.as_sorted_char_range().start.0, start);
+        assert_eq!(undone.0.as_sorted_char_range().end.0, end);
+        assert_eq!(undoer.redo(&undone).unwrap().1, current.1);
     }
 }

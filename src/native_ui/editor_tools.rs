@@ -94,6 +94,38 @@ pub fn find_next(text: &str, pattern: &Regex, from: usize) -> Option<Range<usize
     Some(byte_to_char(text, found.start())..byte_to_char(text, found.end()))
 }
 
+#[derive(Default)]
+pub(super) struct FindSelection {
+    text: String,
+    range: Option<Range<usize>>,
+}
+
+impl FindSelection {
+    pub(super) fn capture(&mut self, text: &str, range: Option<Range<usize>>) {
+        self.text = text.into();
+        self.range = range.filter(|range| range.start < range.end && range.end <= text.chars().count());
+    }
+
+    pub(super) fn range(&self, text: &str) -> Option<Range<usize>> {
+        (self.text == text).then(|| self.range.clone()).flatten()
+    }
+
+    pub(super) fn updated(&mut self, text: &str, range: Range<usize>) {
+        self.text = text.into();
+        self.range = Some(range);
+    }
+}
+
+pub(super) fn find_in_scope(text: &str, pattern: &Regex, scope: Range<usize>, from: usize, backwards: bool) -> Option<Range<usize>> {
+    if scope.start > scope.end || scope.end > text.chars().count() { return None; }
+    let start = char_to_byte(text, scope.start);
+    let end = char_to_byte(text, scope.end);
+    let scoped = &text[start..end];
+    let position = from.clamp(scope.start, scope.end) - scope.start;
+    let found = if backwards { find_previous(scoped, pattern, position) } else { find_next(scoped, pattern, position) }?;
+    Some(scope.start + found.start..scope.start + found.end)
+}
+
 pub(super) fn find_previous(text: &str, pattern: &Regex, from: usize) -> Option<Range<usize>> {
     let byte = char_to_byte(text, from);
     let found = pattern
@@ -183,6 +215,38 @@ mod tests {
         assert!(find_pattern("", false).is_none());
         assert_eq!(goto_line(text, 2), Some(7));
         assert_eq!(goto_line(text, 3), None);
+    }
+
+    #[test]
+    fn selected_search_wraps_inside_unicode_scope_and_excludes_partial_matches() {
+        let text = "foo é foo\nFOO foo";
+        let pattern = find_pattern("foo", false).unwrap();
+        assert_eq!(find_in_scope(text, &pattern, 6..13, 0, false), Some(6..9));
+        assert_eq!(find_in_scope(text, &pattern, 6..13, 9, false), Some(10..13));
+        assert_eq!(find_in_scope(text, &pattern, 6..13, 13, false), Some(6..9));
+        assert_eq!(find_in_scope(text, &pattern, 6..13, 6, true), Some(10..13));
+        assert_eq!(find_in_scope(text, &pattern, 7..12, 7, false), None);
+        assert_eq!(find_in_scope(text, &pattern, 99..100, 0, false), None);
+        assert_eq!(find_in_scope(text, &pattern, 6..6, 6, false), None);
+    }
+
+    #[test]
+    fn selection_scope_is_invalidated_by_external_edits_and_tracks_replacements() {
+        let mut selection = FindSelection::default();
+        let mut text = "é foo foo tail".to_owned();
+        selection.capture(&text, Some(2..9));
+        assert_eq!(selection.range(&text), Some(2..9));
+        let end = replace_selection(&mut text, 2..5, "$1");
+        selection.updated(&text, 2..8);
+        assert_eq!(end, 4);
+        assert_eq!(text, "é $1 foo tail");
+        assert_eq!(selection.range(&text), Some(2..8));
+        text.insert(0, 'x');
+        assert!(selection.range(&text).is_none());
+        selection.capture(&text, Some(0..0));
+        assert!(selection.range(&text).is_none());
+        selection.capture(&text, Some(1..99));
+        assert!(selection.range(&text).is_none());
     }
 
     #[test]

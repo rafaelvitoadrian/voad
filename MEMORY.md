@@ -5,7 +5,7 @@
 ---
 
 ## 1. Project Identity & User Preferences
-- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, release `v1.4.12`)
+- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.14`)
 - **Goal**: 100% feature & visual parity with **Toad for Oracle 2020 R2 (14.0.75.662 x64)** in **100% Pure Native Rust Desktop** (`eframe` / `egui` / `glow`).
 - **User Rights**: User explicitly stated they have full rights & authorization to replicate Toad including its visual theme and icon assets.
 - **Hard Architecture Requirements**:
@@ -123,4 +123,10 @@ The statement pane retains its default split height. Grid navigation draws its c
 
 ## Serah terima audit Database 2026-12-10
 
-Baca SKILL.md dari GitHub pada setiap tugas. Audit lengkap terbaru: docs/toad_database_skill_audit.md, TSV per 130 aksi dan 9511 deklarasi kontrol. Banyak wizard/alur tetap belum setara; jangan mengklaim seluruh menu selesai. Perubahan snapshot menambah 69 ikon menu asli, 42 ikon form asli, Edit parameter NLS/Oracle, keyboard grid, isolasi halaman dan perbaikan framing server-side piggyback Thin. Baseline v1.4.12 benar-benar gagal ALTER SESSION nls_date_format dengan invalid length indicator:8; diperbaiki sesudah reproduksi pada XE baru. 344 tes aplikasi, 311 tes driver, 2 uji Oracle parameter dan replay 4/4 lulus; lihat audit untuk batas Desktop. Snapshot ini dipush untuk pindah sesi, tanpa rilis binary baru karena verifikasi Desktop belum selesai. Fixture password/SQLite tidak disertakan paket. Buat fixture baru.
+Baca SKILL.md dari GitHub pada setiap tugas. Audit lengkap terbaru: docs/toad_database_skill_audit.md, TSV per 130 aksi dan 9511 deklarasi kontrol. Banyak wizard/alur tetap belum setara; jangan mengklaim seluruh menu selesai. Perubahan snapshot menambah 69 ikon menu asli, 42 ikon form asli, Edit parameter NLS/Oracle, keyboard grid, isolasi halaman dan perbaikan framing server-side piggyback Thin. Baseline v1.4.12 benar-benar gagal ALTER SESSION nls_date_format dengan invalid length indicator:8; diperbaiki sesudah reproduksi pada XE baru. 344 tes aplikasi, 311 tes driver, 2 uji Oracle parameter dan replay 4/4 lulus; lihat audit untuk batas Desktop. Snapshot ini kemudian dirilis sebagai v1.4.13 atas permintaan pengguna, dengan batas Desktop tertulis dalam catatan rilis. Fixture password/SQLite tidak disertakan paket. Buat fixture baru.
+
+## Editor / Schema Browser setelah v1.4.13
+
+Daftar gap pengguna disimpan di `docs/toad_remaining_gaps.md`, termasuk bukti DFM/CHM, pekerjaan dan sisa batas. Native Find/Replace sekarang dialog dengan scope Global/Selected text, invalidasi scope saat dokumen diubah, replacement literal, undo/redo dan pemulihan fokus. Jangan mengklaim seluruh opsi/macros dialog Toad sudah sama. Inspect katalog membaca grid di RHS Schema Browser dengan Refresh/Close dan isolasi workspace/request; bukan worksheet. Columns memakai proyeksi scalar tanpa DATA_DEFAULT LONG. Klik objek biasa masih dapat gagal `buffer underflow` pada get_object_detail lama; daftar objek dan katalog LONG belum terbukti lengkap. Jalur Inspect tidak memanggil detail lama secara tidak perlu.
+
+Verifikasi: 350 tes aplikasi, 18 opt-in diabaikan oleh suite biasa; satu tes Oracle XE inspeksi dijalankan terpisah dan lulus. Check/Clippy/Windows GNU tanpa warning baru, replay DFM 4/4. Desktop menguji Replace All seleksi, Undo, scope usang, F9 pada input dialog, Escape, refresh/close inspeksi dan draft Editor tetap utuh; Light/Dark normal dan 680×478. Runtime Toad Windows dan seluruh 55 tipe objek belum diuji. Tidak ada perubahan pada src/db, vendor, store atau sql_engine untuk pekerjaan ini.
