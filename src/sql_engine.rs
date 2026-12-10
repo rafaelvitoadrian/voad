@@ -14,7 +14,8 @@ pub(crate) const ORACLE_KEYWORDS: &[&str] = &[
     "PRIMARY", "KEY", "FOREIGN", "REFERENCES", "UNIQUE", "CHECK", "CONSTRAINT", "DEFAULT",
     "VARCHAR2", "NUMBER", "DATE", "TIMESTAMP", "CLOB", "BLOB", "INTEGER", "BOOLEAN", "PLS_INTEGER",
     "EXPLAIN", "PLAN", "WITH", "START", "CONNECT", "PRIOR", "LEVEL", "ROWNUM", "SYSDATE", "DUAL",
-    "DESC", "ASC", "NULLS", "FIRST", "LAST", "OVER", "PARTITION", "ROWS", "ONLY",
+    "DESC", "ASC", "NULLS", "FIRST", "LAST", "OVER", "PARTITION", "ROWS", "ONLY", "ADD", "CHAR",
+    "VARCHAR", "RETURNING", "OFFSET", "NATURAL",
 ];
 
 /// Strips leading SQL line (`--`) and block (`/* ... */`) comments so statement classifiers
@@ -52,21 +53,34 @@ pub fn split_statements(script: &str) -> Vec<String> {
 pub(crate) fn statement_ranges(script: &str) -> Vec<std::ops::Range<usize>> {
     let mut ranges = Vec::new();
     let mut start = 0;
-    for token in SQL_TOKEN.find_iter(script) {
-        let end = token.start();
-        let standalone_slash = token.as_str() == "/"
+    for token in formatter::token_ranges(script).map_while(|range| range) {
+        let end = token.start;
+        if end < start {
+            continue;
+        }
+        let word = &script[token.clone()];
+        if (word.eq_ignore_ascii_case("DESC") || word.eq_ignore_ascii_case("DESCRIBE"))
+            && strip_leading_comments(&script[start..end]).is_empty()
+        {
+            let line_end = script[token.end..].find('\n')
+                .map_or(script.len(), |newline| token.end + newline);
+            push_statement_range(script, start, line_end, &mut ranges);
+            start = line_end;
+            continue;
+        }
+        let standalone_slash = word == "/"
             && script[..end]
                 .rsplit('\n')
                 .next()
                 .is_some_and(|part| part.trim().is_empty())
-            && script[token.end()..]
+            && script[token.end..]
                 .split('\n')
                 .next()
                 .is_some_and(|part| part.trim().is_empty());
-        let sql_separator = token.as_str() == ";" && !is_plsql_unit(&script[start..end]);
+        let sql_separator = word == ";" && !is_plsql_unit(&script[start..end]);
         if standalone_slash || sql_separator {
             push_statement_range(script, start, end, &mut ranges);
-            start = token.end();
+            start = token.end;
         }
     }
     push_statement_range(script, start, script.len(), &mut ranges);
@@ -119,75 +133,9 @@ static SQL_TOKEN: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
     .unwrap()
 });
 
-/// Formats Oracle SQL/PLSQL with configurable keyword casing and structured indentation (mirrors Toad Formatter).
-pub fn format_sql(sql: &str, uppercase_keywords: bool, case_only: bool) -> String {
-    let keywords: HashSet<&str> = ORACLE_KEYWORDS.iter().copied().collect();
-    let tokens: Vec<_> = SQL_TOKEN.find_iter(sql).collect();
-    let mut result = String::with_capacity(sql.len());
-    let mut end = 0;
-    let mut depth = 0usize;
-    for (index, token) in tokens.iter().enumerate() {
-        let text = token.as_str();
-        let up = text.to_ascii_uppercase();
-        let previous = index
-            .checked_sub(1)
-            .and_then(|index| tokens.get(index))
-            .map(|token| token.as_str().to_ascii_uppercase());
-        let next = tokens
-            .get(index + 1)
-            .map(|token| token.as_str().to_ascii_uppercase());
-        let gap = &sql[end..token.start()];
-        let clause = match up.as_str() {
-            "SELECT" | "FROM" | "WHERE" | "HAVING" | "UNION" | "INTERSECT" | "MINUS" | "VALUES"
-            | "FETCH" => true,
-            "GROUP" | "ORDER" | "CONNECT" => next.as_deref() == Some("BY"),
-            "START" => next.as_deref() == Some("WITH"),
-            "INNER" | "LEFT" | "RIGHT" | "FULL" | "CROSS" => {
-                matches!(next.as_deref(), Some("JOIN" | "OUTER"))
-            }
-            "JOIN" => !matches!(
-                previous.as_deref(),
-                Some("INNER" | "LEFT" | "RIGHT" | "FULL" | "OUTER" | "CROSS")
-            ),
-            _ => false,
-        };
-        if !case_only
-            && clause
-            && !gap.is_empty()
-            && !gap.contains('\n')
-            && previous.as_deref() != Some(".")
-        {
-            result.push('\n');
-            result.push_str(&"    ".repeat(depth));
-        } else {
-            result.push_str(gap);
-        }
-        if keywords.contains(up.as_str())
-            && previous.as_deref() != Some(".")
-            && next.as_deref() != Some(".")
-        {
-            if uppercase_keywords {
-                result.push_str(&up);
-            } else {
-                result.push_str(&text.to_ascii_lowercase());
-            }
-        } else {
-            result.push_str(text);
-        }
-        match text {
-            "(" => depth += 1,
-            ")" => depth = depth.saturating_sub(1),
-            _ => {}
-        }
-        end = token.end();
-    }
-    result.push_str(&sql[end..]);
-    if case_only {
-        result
-    } else {
-        result.trim().to_string()
-    }
-}
+mod formatter;
+pub use formatter::format_sql;
+pub(crate) use formatter::map_formatted_offsets;
 
 /// Converts text case (`upper`, `lower`, `initcap`).
 pub fn transform_case(text: &str, mode: &str) -> String {
@@ -549,10 +497,76 @@ mod formatter_tests {
     use super::*;
 
     #[test]
+    fn long_worksheet_formats_nested_queries_without_changing_script_units() {
+        let mut sql = "-- Intro with café\nselect 1 from dual;\n".repeat(140);
+        sql.push_str(concat!(
+            "select /*+ leading(t) */ t.id, case when t.val between 1 and 2 then 'Top' else 'Other' end as label, ",
+            "(select count(*) from dual where 1=1) as n from t left join u on t.id = u.id ",
+            "where t.flag = 1 and t.id not in (select a.id from a) order by t.id;\n",
+            "select n from t,u where t.id = u.id(+);\n",
+            "WHERE ;\n",
+            "select q'!a; it's a literal!', nq'[x ] y ; z]', 1e-5, 3.14, :b, &&table., a.id@remote from dual;\n",
+            "DESC dual\n",
+            "select * from dual\n/\n",
+            "BEGIN\n   dbms_output.put_line('a;b');\nEND;\n/\n",
+            "alter table t add (x varchar2(120 char\n);\n",
+            "select id, name from t;ORDER BY 1 DESC;\n",
+        ));
+        let formatted = format_sql(&sql, true, false);
+        assert_eq!(format_sql(&formatted, true, false), formatted);
+        let original_units = split_statements(&sql);
+        let formatted_units = split_statements(&formatted);
+        assert_eq!(original_units.len(), formatted_units.len());
+        for snippet in [
+            "SELECT /*+ leading(t) */\n    t.id,\n    CASE\n        WHEN",
+            "BETWEEN 1 AND 2 THEN 'Top'",
+            "(\n        SELECT count(*)\n        FROM DUAL\n        WHERE 1 = 1\n    ) AS n",
+            "LEFT JOIN u\n    ON t.id = u.id\nWHERE t.flag = 1\n    AND",
+            "u.id(+)",
+            "q'!a; it's a literal!'",
+            "nq'[x ] y ; z]'",
+            "1e-5",
+            "3.14",
+            "&&table.",
+            "a.id@remote",
+            "WHERE ;",
+            "DESC dual\nSELECT *\nFROM DUAL\n/\n",
+            "BEGIN\n   dbms_output.put_line('a;b');\nEND;\n/\n",
+            "ALTER TABLE t ADD (x VARCHAR2(120 CHAR\n);",
+            "FROM t;ORDER BY 1 DESC;",
+        ] {
+            assert!(formatted.contains(snippet), "{snippet}\n{}", formatted.lines()
+                .rev().take(42).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n"));
+        }
+    }
+
+    #[test]
+    fn script_boundaries_distinguish_alternative_quotes_and_describe_commands() {
+        let sql = "describe dual\nselect q'!it's one literal; still inside!' from dual;\nselect 2 from dual;";
+        assert_eq!(split_statements(sql), [
+            "describe dual",
+            "select q'!it's one literal; still inside!' from dual",
+            "select 2 from dual",
+        ]);
+        let unfinished = "select 1 from dual;\nselect 'missing closing quote; where n = 1;";
+        assert_eq!(split_statements(unfinished), ["select 1 from dual", "select 'missing closing quote; where n = 1;"]);
+    }
+
+    #[test]
+    fn formatter_keeps_incomplete_literals_and_formats_case_without_reflow() {
+        let broken = "select q'[unfinished from dual;\nselect 2 from dual;";
+        assert_eq!(format_sql(broken, true, false), broken);
+        let sql = " select  id, 'select', :from   from dual; \r\n";
+        assert_eq!(format_sql(sql, true, true), " SELECT  id, 'select', :from   FROM DUAL; \r\n");
+        let sql = "select id, name from t\r\nwhere id=1;\r\n";
+        assert_eq!(format_sql(sql, true, false), "SELECT\r\n    id,\r\n    name\r\nFROM t\r\nWHERE id = 1;\r\n");
+    }
+
+    #[test]
     fn formatter_preserves_literal_values_and_comments() {
         let sql = "select 'a  from  b', q'[where and]', \"Some Where\", :where from dual -- select a  from b\nwhere 1=1";
         let result = format_sql(sql, true, false);
-        assert!(result.starts_with("SELECT "));
+        assert!(result.starts_with("SELECT\n"));
         for unchanged in [
             "'a  from  b'",
             "q'[where and]'",
@@ -563,7 +577,7 @@ mod formatter_tests {
             assert!(result.contains(unchanged), "{unchanged}");
         }
         assert!(result.contains("\nFROM DUAL"));
-        assert!(result.contains("\nWHERE 1=1"));
+        assert!(result.contains("\nWHERE 1 = 1"));
         assert_eq!(format_sql("", true, false), "");
     }
 }

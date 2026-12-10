@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::Context as _;
 use crate::db::editor::{Cancel, Emit, Outcome, Page, Settings};
 use oracle_rs::{BindParam, OracleType, QueryResult as ThinResult};
 
@@ -117,7 +118,7 @@ impl OracleThinBackend {
                     } else {
                         sql.trim_end_matches(';')
                     };
-                    let response = conn.execute(sql, &settings.bindings).await?;
+                    let response = conn.execute(sql, &settings.bindings).await.context("Execute statement")?;
                     if settings.auto_commit
                         && !*cancel.borrow()
                         && matches!(
@@ -191,7 +192,8 @@ async fn read_pages(
     emit: Emit<'_>,
     start: Instant,
 ) -> Result<Outcome> {
-    let mut response = conn.query_prefetched(sql, &settings.bindings, 1).await?;
+    let mut response = conn.query_prefetched(sql, &settings.bindings, 1)
+        .await.context("Execute query")?;
     let cursor = response.cursor_id;
     let result = async {
         let first_ms = elapsed(start);
@@ -207,7 +209,7 @@ async fn read_pages(
         let mut total = 0;
         loop {
             let more = response.has_more_rows;
-            let rows = display_rows(conn, &response).await?;
+            let rows = display_rows(conn, &response).await.context("Read result values")?;
             total += rows.len();
             emit(Page {
                 columns: std::mem::take(&mut columns),
@@ -231,7 +233,7 @@ async fn read_pages(
             }
             response = conn
                 .fetch_after(cursor, &cols, 64, response.rows.last())
-                .await?;
+                .await.context("Fetch next page")?;
             if response.rows.is_empty() && response.has_more_rows {
                 return Err(anyhow!("Oracle returned an empty page for an open cursor"));
             }

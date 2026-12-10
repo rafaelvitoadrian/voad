@@ -294,12 +294,19 @@ pub async fn run_script(
         }
         .await;
         cancelled = outcome.cancelled;
+        let rejected_packet = result.as_ref().err().is_some_and(|error| matches!(
+            error.downcast_ref::<oracle_rs::Error>(),
+            Some(oracle_rs::Error::OracleError { code: 3137, .. })
+        ));
         let error = result
             .err()
-            .map(|error| format!("Line {} · {error}", unit.line));
+            .map(|error| format!("Line {} · {}", unit.line, execution_error(&error)));
         if let Some(error) = &error {
             report.error_count += 1;
             let _ = writeln!(report.script_output, "{error}");
+        }
+        if rejected_packet {
+            let _ = writeln!(report.script_output, "Script stopped after the TTC protocol error.");
         }
         if let Some(path) = &spool {
             use std::io::Write;
@@ -333,6 +340,9 @@ pub async fn run_script(
                 columns: cols,
                 rows,
             });
+        }
+        if rejected_packet {
+            break;
         }
         if error.is_some()
             && let Some(action) = &on_error

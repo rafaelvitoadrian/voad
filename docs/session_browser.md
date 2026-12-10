@@ -9,7 +9,7 @@ Connect to Oracle and choose **Database → Monitor → Session Browser**. Open 
 | RBS Usage | Inspect active transactions and undo usage, then select a transaction row to jump to the owning session. |
 | Waits | Inspect recent changes in system wait counters, group cumulative waits by session or event, hide idle events and change time units. |
 | Session details | Session, Process, IO, Waits, Current Statement, Open Cursors, Access, Locks, RBS Usage, Long Ops and Statistics. Use F6 to refresh details and F5 to refresh the browser. Use the detail configuration to reorder and hide tabs. |
-| SQL inspection | Read and format full SQL, copy it or send it to an editor. View the cached cursor plan, request an estimated plan, or inspect total and per-execution metrics. |
+| SQL inspection | Read and format full SQL with the Editor formatter. Copy follows the display setting. Load in Editor retains the database text. View the cached cursor plan, request an estimated plan, or inspect total and per-execution metrics. |
 | Session actions | Kill immediately, disconnect immediately or after a transaction, cancel the current SQL, or change SQL tracing settings. Review each target in the batch confirmation and inspect per-session outcomes. |
 
 ## Verification
@@ -27,4 +27,4 @@ To log activity during a manual test, start the application with `RUST_LOG=voad=
 
 ## Differences from Toad 14
 
-Voad uses Oracle's `DBMS_MONITOR` tracing and provides CSV export. Toad's print preview, proprietary SQL Optimizer and SGA Trace handoff, and OEM Tuning Advisor integration are outside this release. The last-minute wait view measures differences between Oracle counter samples. Actual execution plans, remote administrative actions, and each grid's available metadata depend on the Oracle instance, container, and grants. The integration fixture is single-instance XE with both `V$` and `GV$` query paths.
+Voad uses Oracle's `DBMS_MONITOR` tracing and provides CSV export and Print Preview. Quest SQL Optimizer is available through the file and clipboard handoff. The SQL Tuning Advisor requires the Oracle Tuning Pack and suitable privileges. The SGA button shows SQL Information. See the [Editor and Session Browser audit](toad-editor-session-audit.md) for the remaining differences. The last-minute wait view measures differences between Oracle counter samples. Actual execution plans, remote administrative actions, and each grid's available metadata depend on the Oracle instance, container, and grants. The integration fixture is single-instance XE with both `V$` and `GV$` query paths.

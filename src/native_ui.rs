@@ -1358,6 +1358,10 @@ impl VoadApp {
             self.workspace.status_text="Enter a SQL statement first.".into();
             return;
         }
+        if sql_engine::statement_ranges(&sql).len() > 1 {
+            self.workspace.status_text = "Run accepts one statement. Use Run Script (F5) for a worksheet.".into();
+            return;
+        }
         let bindings=editor_tools::bind_inputs(&sql);
         if bindings.is_empty() {self.launch_editor_job(ctx,sql,vec![],false,Default::default());}
         else {self.workspace.editor_tabs[self.workspace.active_editor_idx].tools.bind_dialog=Some((sql,bindings));}
@@ -1637,13 +1641,12 @@ impl VoadApp {
                 });
 
                 ui.menu_button("Edit", |ui| {
-                    if ui.button("Format SQL").clicked()
-                        && let Some(tab) = self
-                            .workspace
-                            .editor_tabs
-                            .get_mut(self.workspace.active_editor_idx)
-                    {
-                        tab.sql = sql_engine::format_sql(&tab.sql, true, false);
+                    if ui.add_enabled(
+                        self.workspace.editor_tabs.get(self.workspace.active_editor_idx)
+                            .is_some_and(|tab| tab.kind.executable()),
+                        egui::Button::new("Format SQL"),
+                    ).clicked() {
+                        self.format_active_document(ctx, false);
                         ui.close();
                     }
                     if ui.button("UPPERCASE").clicked()
@@ -3270,6 +3273,49 @@ mod tests {
         editor_key(&mut app, &ctx, egui::Key::H, egui::Modifiers::CTRL, None);
         assert_eq!(app.workspace.editor_tabs[0].sql, sql);
         assert_eq!(editor_tools::cursor_range(&ctx, id), Some(position..position));
+    }
+
+    #[tokio::test]
+    async fn highlight_then_format_preserves_the_other_statements_and_supports_undo() {
+        let (mut app, ctx) = make_app();
+        app.show_login_modal = false;
+        let prefix = "select 'café' from dual;\n\n";
+        let snippet = "select a, b from t where a=1 and b=2";
+        let suffix = ";\n\nwhere ;\nselect 'after' from dual;";
+        let sql = format!("{prefix}{snippet}{suffix}");
+        app.workspace.editor_tabs[0].sql.clone_from(&sql);
+        let id = app.editor_id();
+        let position = prefix.chars().count() + 10;
+        editor_tools::set_cursor(&ctx, id, position..position);
+        editor_key(&mut app, &ctx, egui::Key::H, egui::Modifiers::CTRL, None);
+        let original_selection = editor_tools::cursor_range(&ctx, id);
+        let messages = app.workspace.editor_tabs[0].messages.clone();
+        assert_eq!(original_selection, Some(prefix.chars().count()..prefix.chars().count() + snippet.len()));
+        editor_key(&mut app, &ctx, egui::Key::F, egui::Modifiers::CTRL | egui::Modifiers::SHIFT, None);
+        let formatted = "SELECT\n    a,\n    b\nFROM t\nWHERE a = 1\n    AND b = 2";
+        assert_eq!(app.workspace.editor_tabs[0].sql, format!("{prefix}{formatted}{suffix}"));
+        assert_eq!(editor_tools::cursor_range(&ctx, id), Some(prefix.chars().count()..prefix.chars().count() + formatted.len()));
+        assert_eq!(app.workspace.editor_tabs[0].messages, messages);
+        editor_key(&mut app, &ctx, egui::Key::Z, egui::Modifiers::CTRL | egui::Modifiers::COMMAND, None);
+        assert_eq!(app.workspace.editor_tabs[0].sql, sql);
+        assert_eq!(editor_tools::cursor_range(&ctx, id), original_selection);
+    }
+
+    #[tokio::test]
+    async fn run_rejects_a_selected_script_and_format_ignores_text_worksheets() {
+        let (mut app, ctx) = make_app();
+        app.show_login_modal = false;
+        let sql = "select 1 from dual; select 2 from dual;";
+        let id = app.editor_id();
+        app.workspace.editor_tabs[0].sql = sql.into();
+        editor_tools::set_cursor(&ctx, id, 0..sql.len());
+        editor_key(&mut app, &ctx, egui::Key::F9, egui::Modifiers::NONE, None);
+        assert!(app.workspace.status_text.contains("one statement"));
+        assert!(!app.show_login_modal);
+
+        app.workspace.editor_tabs[0].kind = DocumentKind::Text;
+        editor_key(&mut app, &ctx, egui::Key::F, egui::Modifiers::CTRL | egui::Modifiers::SHIFT, None);
+        assert_eq!(app.workspace.editor_tabs[0].sql, sql);
     }
 
     #[tokio::test]

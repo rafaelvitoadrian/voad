@@ -224,7 +224,7 @@ impl Viewer {
                         if let Some(tab) = tab {
                             tab.tools.grid_more = false;
                             tab.tools.grid_reload = None;
-                            tab.messages.push(format!("ERROR: {error}"));
+                            tab.messages.push(format!("ERROR · Query #{} ({})\n{error}", job.id, job.kind));
                             tab.bottom_tab = EditorBottomTab::Messages;
                         }
                         error
@@ -554,7 +554,7 @@ impl VoadApp {
                 Ok(live)=> {
                     let result=live.backend.execute_editor(&statement,&settings,cancel,&mut |page|send(Event::Page(page))).await;
                     let success=result.as_ref().is_ok_and(|r|!r.cancelled);
-                    (Event::Done(result.map_err(|e|e.to_string())),success)
+                    (Event::Done(result.map_err(|error| crate::db::editor::execution_error(&error))),success)
                 }
                 Err(error)=>(Event::Done(Err(error.to_string())),false),
             };

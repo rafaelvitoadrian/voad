@@ -207,6 +207,7 @@ pub(super) struct State {
     cursor_session: Option<SessionKey>,
     cursor_full_grid: bool,
     sql: Option<Result<SqlInspection, String>>,
+    formatted_statement: Option<String>,
     sql_tab: SqlTab,
     estimated_plan: Option<Result<String, String>>,
     pending: Option<PendingAction>,
@@ -279,6 +280,7 @@ impl Default for State {
             cursor_session: None,
             cursor_full_grid: false,
             sql: None,
+            formatted_statement: None,
             sql_tab: SqlTab::default(),
             estimated_plan: None,
             pending: None,
@@ -331,6 +333,7 @@ impl State {
     fn clear_sql(&mut self) {
         self.sql_id += 1;
         self.sql = None;
+        self.formatted_statement = None;
         self.estimated_plan = None;
     }
 
@@ -408,6 +411,7 @@ impl State {
                 self.details = result;
             }
             Message::Sql(id, result) if id == self.sql_id && self.prefs.fetch_details => {
+                self.formatted_statement = None;
                 self.sql = Some(result)
             }
             Message::Estimate(id, result) if id == self.sql_id && self.prefs.fetch_details => {
@@ -1875,6 +1879,7 @@ impl VoadApp {
         let mut edit = false;
         let mut estimate = false;
         let mut quest = false;
+        let mut copy = false;
         ui.horizontal_wrapped(|ui| {
             if !inspection.sql_id.is_empty() {
                 ui.label(format!(
@@ -1883,14 +1888,7 @@ impl VoadApp {
                     inspection.child.map_or("—".into(), |c| c.to_string())
                 ));
             }
-            if toad_icons::icon_btn(ui, toad_icons::SB_COPY_SQL, "Copy text to clipboard").clicked()
-            {
-                ctx.copy_text(if state.prefs.format_sql {
-                    sql_engine::format_sql(&inspection.text, true, false)
-                } else {
-                    inspection.text.clone()
-                });
-            }
+            copy = toad_icons::icon_btn(ui, toad_icons::SB_COPY_SQL, "Copy text to clipboard").clicked();
             edit = toad_icons::icon_btn(ui, toad_icons::SB_EDITOR, "Load in Editor").clicked();
             if toad_icons::icon_btn(ui, toad_icons::SB_SGA, "Show SQL statistics in SGA").clicked()
             {
@@ -1912,14 +1910,17 @@ impl VoadApp {
                     .clicked();
             }
         });
-        let text = inspection.text.clone();
+        let text = &inspection.text;
+        let shown = if state.prefs.format_sql && (copy || state.sql_tab == SqlTab::Statement) {
+            state.formatted_statement.get_or_insert_with(|| sql_engine::format_sql(text, true, false))
+        } else {
+            text
+        };
+        if copy {
+            ctx.copy_text(shown.to_owned());
+        }
         match state.sql_tab {
             SqlTab::Statement => {
-                let shown = if state.prefs.format_sql {
-                    sql_engine::format_sql(&text, true, false)
-                } else {
-                    text.clone()
-                };
                 egui::ScrollArea::both()
                     .max_height((ui.available_height() - 12.).max(70.))
                     .show(ui, |ui| {
@@ -1959,12 +1960,11 @@ impl VoadApp {
                 }
             }
         }
-        if quest { self.open_quest_handoff(text.clone()); }
-        if edit {
-            self.workspace.open_editor("Editor", text.clone());
-        }
-        if estimate {
-            self.estimate_session_sql(ctx, text);
+        if quest || edit || estimate {
+            let original = text.clone();
+            if quest { self.open_quest_handoff(original.clone()); }
+            if edit { self.workspace.open_editor("Editor", original.clone()); }
+            if estimate { self.estimate_session_sql(ctx, original); }
         }
     }
 

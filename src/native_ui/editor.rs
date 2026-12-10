@@ -1,5 +1,67 @@
 use super::*;
 
+fn format_document(tab: &mut EditorTab, ctx: &egui::Context, editor: egui::Id, case_only: bool) {
+    if !tab.kind.executable() {
+        return;
+    }
+    let mut state = egui::TextEdit::load_state(ctx, editor).unwrap_or_default();
+    let old_cursor = state.cursor.char_range().unwrap_or_default();
+    let selection = old_cursor.as_sorted_char_range();
+    let selected = !selection.is_empty();
+    let bytes = if selected {
+        editor_tools::char_to_byte(&tab.sql, selection.start.0)
+            ..editor_tools::char_to_byte(&tab.sql, selection.end.0)
+    } else {
+        0..tab.sql.len()
+    };
+    let original = &tab.sql[bytes.clone()];
+    let formatted = sql_engine::format_sql(original, true, case_only);
+    if original == formatted {
+        return;
+    }
+    let caret = old_cursor.primary.index.0;
+    let offsets = std::array::from_fn::<_, 11, _>(|i| {
+        let pos = tab.tools.bookmarks.get(i).copied().flatten().unwrap_or(caret);
+        editor_tools::char_to_byte(&tab.sql, pos).saturating_sub(bytes.start)
+    });
+    let mapped = sql_engine::map_formatted_offsets(original, &formatted, offsets);
+    let start = editor_tools::byte_to_char(&tab.sql, bytes.start);
+    let end = start + original.chars().count();
+    let new_end = start + formatted.chars().count();
+    for (bookmark, offset) in tab.tools.bookmarks.iter_mut().zip(mapped) {
+        if let Some(position) = bookmark {
+            if *position >= end {
+                *position = new_end + (*position - end);
+            } else if *position >= start {
+                *position = start + editor_tools::byte_to_char(&formatted, offset);
+            }
+        }
+    }
+    let cursor = if selected {
+        if old_cursor.primary.index.0 >= old_cursor.secondary.index.0 {
+            (start, new_end)
+        } else {
+            (new_end, start)
+        }
+    } else {
+        let position = editor_tools::byte_to_char(&formatted, mapped[10]);
+        (position, position)
+    };
+    let cursor = egui::text::CCursorRange::two(
+        egui::text::CCursor::new(cursor.0),
+        egui::text::CCursor::new(cursor.1),
+    );
+    let mut undoer = state.undoer();
+    undoer.add_undo(&(old_cursor, tab.sql.clone()));
+    tab.sql.replace_range(bytes, &formatted);
+    undoer.add_undo(&(cursor, tab.sql.clone()));
+    state.set_undoer(undoer);
+    state.cursor.set_char_range(Some(cursor));
+    egui::TextEdit::store_state(ctx, editor, state);
+    ctx.memory_mut(|memory| memory.request_focus(editor));
+    tab.tools.dismiss_completion();
+}
+
 enum SqlMenuAction {
     Execute,
     Script,
@@ -135,7 +197,7 @@ fn editor_context_menu(
         if tab.kind.executable() {
             ui.separator();
             if ui.button("Format Code").clicked() {
-                tab.sql = sql_engine::format_sql(&tab.sql, true, false);
+                format_document(tab, ui.ctx(), editor, false);
                 ui.close();
             }
             ui.menu_button("Refactor", |ui| {
@@ -166,6 +228,7 @@ fn editor_context_menu(
                 let range = editor_tools::snippet_range(&tab.sql, Some(position..position));
                 if !range.is_empty() {
                     editor_tools::set_cursor(ui.ctx(), editor, range);
+                    tab.tools.dismiss_completion();
                 }
                 ui.close();
             }
@@ -371,6 +434,13 @@ impl VoadApp {
         let secondary = self.workspace.editor_tabs.get(self.workspace.active_editor_idx)
             .is_some_and(|tab| tab.tools.split_editor && tab.tools.secondary_focused);
         if secondary { id.with("secondary") } else { id }
+    }
+
+    pub(super) fn format_active_document(&mut self, ctx: &egui::Context, case_only: bool) {
+        let editor = self.editor_id();
+        if let Some(tab) = self.workspace.editor_tabs.get_mut(self.workspace.active_editor_idx) {
+            format_document(tab, ctx, editor, case_only);
+        }
     }
 
     fn editor_completion(&mut self, ctx: &egui::Context) {
@@ -641,6 +711,7 @@ impl VoadApp {
             let range = editor_tools::snippet_range(&tab.sql, Some(position..position));
             if !range.is_empty() {
                 editor_tools::set_cursor(ctx, editor_id, range);
+                tab.tools.dismiss_completion();
             }
             return;
         }
@@ -844,9 +915,7 @@ impl VoadApp {
         }
 
         if key(Modifiers::CTRL | Modifiers::SHIFT, Key::F) {
-            if tab.kind.executable() {
-                tab.sql = sql_engine::format_sql(&tab.sql, true, false);
-            }
+            format_document(tab, ctx, editor_id, false);
         } else if key(Modifiers::CTRL, Key::F) || key(Modifiers::CTRL, Key::R) {
             tab.tools.find_open = true;
             ctx.memory_mut(|memory| memory.request_focus(editor_id.with("find")));
@@ -1021,8 +1090,7 @@ impl VoadApp {
                     if ui.add_enabled(ready, egui::Button::image_and_text(
                         toad_icons::img(toad_icons::FORMAT, 16.), "Format",
                     ).frame_when_inactive(false)).on_hover_text("Format SQL (Ctrl+Shift+F)").clicked() {
-                        let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
-                        tab.sql = sql_engine::format_sql(&tab.sql, true, false);
+                        self.format_active_document(ctx, false);
                     }
                     let writable = !running && self.active_session().is_some_and(|session| !session.read_only);
                     for (icon, label, command) in [
@@ -1126,16 +1194,12 @@ impl VoadApp {
             }
             ui.separator();
             if toad_icons::split_button(ui, toad_icons::FORMAT, "Format SQL (Ctrl+Shift+F)", has_sql, |ui| {
-                for (label, case) in [("UPPERCASE", "upper"), ("lowercase", "lower")] {
-                    if ui.button(label).clicked() {
-                        let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
-                        tab.sql = sql_engine::transform_case(&tab.sql, case);
-                        ui.close();
-                    }
+                if ui.button("Format Case Only").clicked() {
+                    self.format_active_document(ctx, true);
+                    ui.close();
                 }
             }).clicked() {
-                let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
-                tab.sql = sql_engine::format_sql(&tab.sql, true, false);
+                self.format_active_document(ctx, false);
             }
             if toad_icons::split_button(ui, toad_icons::ED_MAKE_CODE, "Make Code Statement", has_sql, |ui| {
                 for language in ["PLSQL", "Python", "Rust", "Java"] {

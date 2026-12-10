@@ -29,6 +29,7 @@ Acuan statis berasal dari `TFORMTOADEDITOR.dfm` versi 14.0.75.662, bagian **Popu
 | F4, F10 | Describe Object dan context menu bagian yang fokus. |
 | F2, F6, Ctrl+Alt+Page Up/Down | Mode layar penuh Editor, pindah fokus Editor–Results, dan pindah tab Results. |
 | Ctrl+F, Ctrl+R, F3, Shift+F3, Ctrl+G | Find, Replace, pencarian maju/mundur, dan Go to Line. |
+| Ctrl+Shift+F | Format Code. Menerapkan format pada seleksi yang ada, termasuk hasil Ctrl+H, atau seluruh worksheet jika seleksi kosong. |
 | Ctrl+B | Comment Block. VOAD menyediakan Ctrl+Shift+B untuk Uncomment. |
 | Alt+Up/Down | Riwayat SQL per koneksi. Setelah melewati entri terbaru, draft asli kembali. |
 | Ctrl+Tab | Siklus worksheet pada koneksi yang aktif. VOAD juga mendukung arah mundur dengan Shift. |

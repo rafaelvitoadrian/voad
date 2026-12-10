@@ -10,6 +10,7 @@ Open **Database → Editor**. The Editor uses the native egui layout and Toad Cl
 | Ctrl+E | Generate an Oracle Explain Plan. |
 | Ctrl+T, Ctrl+Period or Ctrl+Space | Open Code Insight. Ctrl+Shift+T bypasses aliases in the active statement. Tab extends the common prefix if possible, Enter or double-click inserts, and Escape dismisses. |
 | Ctrl+H | Highlight the SQL snippet at the caret. |
+| Ctrl+Shift+F | Format the highlighted SQL or the entire worksheet when there is no selection. Undo restores the prior text and selection. |
 | Alt+Up / Alt+Down | Browse SQL Recall, then return to the draft. |
 | Ctrl+D | Open Quick Describe. |
 | Ctrl+Shift+0–9 / Ctrl+0–9 | Toggle or jump to a worksheet bookmark. |
@@ -48,6 +49,6 @@ Set the Oracle XE fixture variables from MEMORY.md before the last command. The 
 
 ## Toad parity gaps
 
-See the [Toad 14 Editor shortcut audit and test scenarios](toad_editor_shortcuts.md).
+See the [Toad Editor and Session Browser audit](toad-editor-session-audit.md) and the [Editor shortcut scenarios](toad_editor_shortcuts.md).
 
-Interactive PL/SQL step debugging, Profiling, TKPROF integration, external RMAN, external TSR/SQL*Plus and the remaining SQL*Plus commands are still gaps. The autocompletion catalog handles Oracle objects, schemas, columns, package members and common relation aliases. Toad's entire SQL parser and custom Code Insight mappings require further work.
+The native formatter covers common Oracle DML, including nested SELECT statements, CASE, joins, hints and quoted literals. Format Case Only leaves whitespace intact. QPS profiles, advanced PL/SQL layout, refactoring, external TSR/SQL*Plus and the remaining SQL*Plus commands are open. See [workflow verification](workflow-parity.md) for the PL/SQL debugger and RMAN coverage.

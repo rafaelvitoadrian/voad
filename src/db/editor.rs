@@ -45,6 +45,37 @@ impl Outcome {
 pub type Cancel = watch::Receiver<bool>;
 pub type Emit<'a> = &'a mut (dyn FnMut(Page) + Send);
 
+pub(crate) fn execution_error(error: &anyhow::Error) -> String {
+    let Some(oracle_rs::Error::OracleError { code, message }) = error.downcast_ref() else {
+        return format!("{error:#}");
+    };
+    let id = format!("ORA-{code:05}");
+    let readable: String = message
+        .chars()
+        .filter(|ch| *ch != '\u{fffd}' && (!ch.is_control() || matches!(ch, '\t' | '\n')))
+        .collect();
+    let readable = readable.trim();
+    let detail = readable.strip_prefix(&id).unwrap_or(readable).trim_start_matches(':').trim();
+    let description = if *code == 3137 {
+        let explanation = format!("{id}: Oracle rejected a malformed TTC protocol packet.");
+        if detail.chars().any(char::is_alphanumeric) {
+            format!("{explanation} Oracle detail: {detail}")
+        } else {
+            explanation
+        }
+    } else if detail.is_empty() {
+        format!("{id}: Oracle returned no readable error detail.")
+    } else {
+        format!("{id}: {detail}")
+    };
+    let mut context = error.chain()
+        .take_while(|cause| cause.downcast_ref::<oracle_rs::Error>().is_none())
+        .map(ToString::to_string)
+        .collect::<Vec<_>>();
+    context.push(description);
+    context.join(" · ")
+}
+
 pub(super) fn verifiable_sql(input: &str) -> anyhow::Result<String> {
     let statements = crate::sql_engine::split_statements(input);
     anyhow::ensure!(statements.len() == 1, "Verify one SQL statement at a time");
@@ -61,6 +92,26 @@ pub(super) fn verifiable_sql(input: &str) -> anyhow::Result<String> {
 #[cfg(test)]
 mod verification_tests {
     use super::*;
+    #[test]
+    fn execution_error_keeps_oracle_codes_and_explains_missing_detail() {
+        let oracle = |code, detail| anyhow::Error::from(oracle_rs::Error::oracle(code, detail));
+        let rejected = execution_error(&oracle(3137, "\u{1}\u{fffd}\0"));
+        assert_eq!(rejected, "ORA-03137: Oracle rejected a malformed TTC protocol packet.");
+        let detail = "ORA-03137: malformed TTC packet from client rejected: [123]";
+        assert!(execution_error(&oracle(3137, detail)).ends_with("rejected: [123]"));
+        assert!(execution_error(&oracle(3137, "\0").context("Fetch next page"))
+            .starts_with("Fetch next page · ORA-03137"));
+        assert_eq!(
+            execution_error(&oracle(933, "ORA-00933: SQL command not properly ended")),
+            "ORA-00933: SQL command not properly ended"
+        );
+        assert_eq!(
+            execution_error(&oracle(904, "\u{1}")),
+            "ORA-00904: Oracle returned no readable error detail."
+        );
+        assert_eq!(execution_error(&anyhow::anyhow!("Sandbox unavailable")), "Sandbox unavailable");
+    }
+
     #[test]
     fn verifies_only_a_single_parse_safe_statement() {
         assert!(verifiable_sql("-- comment\nUPDATE t SET value = 'a;b'").is_ok());

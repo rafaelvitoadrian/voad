@@ -38,6 +38,7 @@ use crate::buffer::{ReadBuffer, WriteBuffer};
 use crate::transport::{TlsConfig, TlsOracleStream, connect_tls};
 use crate::capabilities::Capabilities;
 use crate::config::{Config, ServiceMethod};
+use crate::constants::ccap_value;
 use crate::constants::{BindDirection, FetchOrientation, FunctionCode, MessageType, OracleType, PacketType, PACKET_HEADER_SIZE};
 use crate::cursor::{ScrollableCursor, ScrollResult};
 use crate::error::{Error, Result};
@@ -1584,7 +1585,7 @@ impl Connection {
             let error_response = inner.handle_marker_reset().await?;
             let payload = &error_response[PACKET_HEADER_SIZE..];
             // Parse error response to extract the actual Oracle error
-            let _: QueryResult = self.parse_error_response(payload)?;
+            let _: QueryResult = Self::parse_error_response(payload, inner.capabilities.ttc_field_version)?;
             return Err(Error::Protocol("PL/SQL execution failed".to_string()));
         }
 
@@ -1958,7 +1959,7 @@ impl Connection {
         if packet_type == PacketType::Marker as u8 {
             let error_response = inner.handle_marker_reset().await?;
             let payload = &error_response[PACKET_HEADER_SIZE..];
-            return self.parse_error_response(payload);
+            return Self::parse_error_response(payload, inner.capabilities.ttc_field_version);
         }
 
         // Parse query response - use cursor's columns since they're already defined
@@ -2230,7 +2231,7 @@ impl Connection {
             let error_response = inner.handle_marker_reset().await?;
             let payload = &error_response[PACKET_HEADER_SIZE..];
             // Parse error response to extract the actual Oracle error
-            let _: QueryResult = self.parse_error_response(payload)?;
+            let _: QueryResult = Self::parse_error_response(payload, inner.capabilities.ttc_field_version)?;
             // If we get here without error, something unexpected happened
             return Err(Error::Protocol("Unexpected successful response after MARKER".to_string()));
         }
@@ -2320,7 +2321,7 @@ impl Connection {
         if packet_type == PacketType::Marker as u8 {
             let error_response = inner.handle_marker_reset().await?;
             let payload = &error_response[PACKET_HEADER_SIZE..];
-            let _: QueryResult = self.parse_error_response(payload)?;
+            let _: QueryResult = Self::parse_error_response(payload, inner.capabilities.ttc_field_version)?;
             return Err(Error::Protocol("Scroll operation failed".to_string()));
         }
 
@@ -2472,7 +2473,7 @@ impl Connection {
             };
             if packet.get(4) == Some(&(PacketType::Marker as u8)) {
                 let reply = inner.handle_marker_reset().await?;
-                return self.parse_error_response(&reply[PACKET_HEADER_SIZE..]);
+                return Self::parse_error_response(&reply[PACKET_HEADER_SIZE..], inner.capabilities.ttc_field_version);
             }
             let offset = PACKET_HEADER_SIZE + if data.is_empty() { 0 } else { 2 };
             if packet.len() <= offset { return Err(Error::Protocol("Empty query response".into())); }
@@ -3590,110 +3591,26 @@ impl Connection {
         Ok((error_code, error_msg, cursor_id))
     }
 
-    /// Parse error response packet (received after marker reset)
-    fn parse_error_response(&self, payload: &[u8]) -> Result<QueryResult> {
-        if payload.len() < 3 {
-            return Err(Error::Protocol("Error response too short".to_string()));
-        }
-
+    /// Parse the error response received after a marker reset.
+    fn parse_error_response(payload: &[u8], field_version: u8) -> Result<QueryResult> {
         let mut buf = ReadBuffer::from_slice(payload);
-
-        // Skip data flags
         buf.skip(2)?;
-
-        // Read message type
         let msg_type = buf.read_u8()?;
-
-        // Check for error message type (4)
-        if msg_type == MessageType::Error as u8 {
-            // Parse error info per Python's _process_error_info
-            let _call_status = buf.read_ub4()?;  // end of call status
-            buf.skip_ub2()?;  // end to end seq#
-            buf.skip_ub4()?;  // current row number
-            buf.skip_ub2()?;  // error number (short form)
-            buf.skip_ub2()?;  // array elem error
-            buf.skip_ub2()?;  // array elem error
-            let _cursor_id = buf.read_ub2()?;  // cursor id
-            let _error_pos = buf.read_sb2()?;  // error position
-            buf.skip_ub1()?;  // sql type (19c and earlier)
-            buf.skip_ub1()?;  // fatal?
-            buf.skip_ub1()?;  // flags
-            buf.skip_ub1()?;  // user cursor options
-            buf.skip_ub1()?;  // UPI parameter
-            buf.skip_ub1()?;  // flags
-
-            // Rowid (rba, partition_id, skip 1, block_num, slot_num)
-            buf.skip_ub4()?; // rba
-            buf.skip_ub2()?; // partition_id
-            buf.skip_ub1()?; // skip
-            buf.skip_ub4()?; // block_num
-            buf.skip_ub2()?; // slot_num
-
-            buf.skip_ub4()?;  // OS error
-            buf.skip_ub1()?;  // statement number
-            buf.skip_ub1()?;  // call number
-            buf.skip_ub2()?;  // padding
-            buf.skip_ub4()?;  // success iters
-
-            // oerrdd (logical rowid)
-            let oerrdd_len = buf.read_ub4()?;
-            if oerrdd_len > 0 {
-                buf.skip_raw_bytes_chunked()?;
-            }
-
-            // batch error codes array
-            let num_batch_errors = buf.read_ub2()?;
-            if num_batch_errors > 0 {
-                // Skip batch error data - we don't process it for now
-                buf.skip_ub1()?;  // first byte
-                for _ in 0..num_batch_errors {
-                    buf.skip_ub2()?;  // error code
-                }
-            }
-
-            // batch error row offset array
-            let num_offsets = buf.read_ub4()?;
-            if num_offsets > 0 {
-                buf.skip_ub1()?;  // first byte
-                for _ in 0..num_offsets {
-                    buf.skip_ub4()?;  // offset
-                }
-            }
-
-            // batch error messages array
-            let num_batch_msgs = buf.read_ub2()?;
-            if num_batch_msgs > 0 {
-                // Skip batch error messages
-                buf.skip_ub1()?;  // packed size
-                for _ in 0..num_batch_msgs {
-                    buf.skip_ub2()?;  // chunk length
-                    buf.read_string_with_length()?;  // message
-                    buf.skip(2)?;  // end marker
-                }
-            }
-
-            // Extended error number (UB4)
-            let error_num = buf.read_ub4()?;
-            let _row_count = buf.read_ub8()?;  // row number (extended)
-
-            // Read error message
-            let error_msg = if error_num != 0 {
-                buf.read_string_with_length()?.map(|s| s.trim().to_string())
-            } else {
-                None
-            };
-
-            return Err(Error::OracleError {
-                code: error_num,
-                message: error_msg.unwrap_or_else(|| format!("ORA-{:05}", error_num)),
-            });
+        if msg_type != MessageType::Error as u8 {
+            return Err(Error::Protocol(format!(
+                "Expected error message type 4, got {}",
+                msg_type
+            )));
         }
 
-        // If not an error message type, return generic error
-        Err(Error::Protocol(format!(
-            "Expected error message type 4, got {}",
-            msg_type
-        )))
+        let (code, message, _, _) = Self::parse_error_fields(
+            &mut buf,
+            field_version >= ccap_value::FIELD_VERSION_20_1,
+        )?;
+        Err(Error::OracleError {
+            code,
+            message: message.unwrap_or_else(|| format!("ORA-{code:05}")),
+        })
     }
 
     /// Parse DML response to extract rows affected
@@ -3774,6 +3691,13 @@ impl Connection {
 
     /// Parse error info and return (error_code, error_msg, cursor_id, row_count)
     fn parse_error_info_with_rowcount(&self, buf: &mut ReadBuffer) -> Result<(u32, Option<String>, u16, u64)> {
+        Self::parse_error_fields(buf, true)
+    }
+
+    fn parse_error_fields(
+        buf: &mut ReadBuffer,
+        has_sql_type_and_checksum: bool,
+    ) -> Result<(u32, Option<String>, u16, u64)> {
         // End of call status
         let _call_status = buf.read_ub4()?;
         // End to end seq#
@@ -3858,10 +3782,10 @@ impl Connection {
         // Row count (UB8) - this is the rows affected!
         let row_count = buf.read_ub8()?;
 
-        // Fields added in Oracle Database 20c (TTC field version >= 16)
-        // We always skip these since we support Oracle 20c+
-        buf.skip_ub4()?; // sql_type
-        buf.skip_ub4()?; // server_checksum
+        if has_sql_type_and_checksum {
+            buf.skip_ub4()?; // sql_type
+            buf.skip_ub4()?; // server_checksum
+        }
 
         // Error message
         let error_msg = if error_code != 0 {
@@ -3882,7 +3806,6 @@ impl Connection {
     /// - For each column: metadata fields
     /// - After columns: current date, dcb flags, etc.
     fn parse_describe_info(&self, buf: &mut ReadBuffer, ttc_field_version: u8) -> Result<Vec<ColumnInfo>> {
-        use crate::constants::ccap_value;
 
         // Skip max row size
         buf.skip_ub4()?;
@@ -5371,6 +5294,36 @@ fn oracle_type_from_name(type_name: &str) -> crate::constants::OracleType {
 mod tests {
     use super::*;
     use crate::row::Value;
+
+    #[test]
+    fn marker_error_reads_legacy_and_modern_oracle_message_layouts() {
+        for field_version in [
+            ccap_value::FIELD_VERSION_19_1,
+            ccap_value::FIELD_VERSION_20_1,
+            ccap_value::FIELD_VERSION_23_4,
+        ] {
+            let mut packet = WriteBuffer::new();
+            packet.write_u16_be(0).unwrap();
+            packet.write_u8(MessageType::Error as u8).unwrap();
+            packet.write_zeros(28).unwrap();
+            packet.write_ub4(3137).unwrap();
+            packet.write_ub8(0).unwrap();
+            if field_version >= ccap_value::FIELD_VERSION_20_1 {
+                packet.write_ub4(1).unwrap();
+                packet.write_ub4(42).unwrap();
+            }
+            let expected = "ORA-03137: malformed TTC packet from client rejected";
+            packet.write_string_with_length(Some(expected)).unwrap();
+            assert!(matches!(
+                Connection::parse_error_response(packet.as_slice(), field_version),
+                Err(Error::OracleError { code: 3137, message }) if message == expected
+            ));
+            assert!(matches!(
+                Connection::parse_error_response(&packet.as_slice()[..packet.len() - 1], field_version),
+                Err(Error::BufferUnderflow { .. })
+            ));
+        }
+    }
 
     #[test]
     fn test_query_options_default() {
