@@ -5,6 +5,7 @@
 - Read and apply [SKILL.md](SKILL.md) at the start of every VOAD request and before implementation, including a resumed session. Do not substitute conversation memory for reading the file.
 - When GitHub is available, check the latest skill on the requested repository's `main` without overwriting local work. The skill explains reference discovery, DFM/runtime evidence, tool-owned MDI results, dialogs, state, tests and release verification.
 - The discoverable skill entrypoint is [.agents/skills/voad-toad-dfm/SKILL.md](.agents/skills/voad-toad-dfm/SKILL.md). Root SKILL.md is the single source of truth. Update it when the user establishes a new implementation rule.
+- The required fidelity includes original icons, control appearance/layout and every applicable usage flow, including Add/Edit/Apply/Save/Delete/Cancel and conditional actions. A read-only view, SQL preview or main button alone does not establish complete Toad parity; follow the detailed mapping and verification rules in SKILL.md.
 
 ## Project
 - Repo: https://github.com/rafaelvitoadrian/voad (branch `main`, release `v1.4.12`)

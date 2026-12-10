@@ -1,6 +1,6 @@
 ---
 name: voad-toad-dfm
-description: "Gunakan pada setiap permintaan proyek VOAD untuk mempelajari DFM dan alur Toad sebelum implementasi, memilih MDI/dialog yang benar, serta memverifikasi fungsi dan hasil di alat asal."
+description: "Gunakan pada setiap permintaan VOAD untuk mencocokkan DFM, ikon, tampilan kontrol dan seluruh alur Toad, termasuk Add/Edit/Save/Delete/Cancel, memilih MDI/dialog yang benar, dan memverifikasi hasil nyata di alat asal."
 ---
 
 # Entrypoint skill VOAD
