@@ -5,7 +5,7 @@
 ---
 
 ## 1. Project Identity & User Preferences
-- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, release `v1.4.9`)
+- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, release `v1.4.10`)
 - **Goal**: 100% feature & visual parity with **Toad for Oracle 2020 R2 (14.0.75.662 x64)** in **100% Pure Native Rust Desktop** (`eframe` / `egui` / `glow`).
 - **User Rights**: User explicitly stated they have full rights & authorization to replicate Toad including its visual theme and icon assets.
 - **Hard Architecture Requirements**:
@@ -37,6 +37,7 @@
 ---
 
 ## 3. Release History & Current Codebase Layout
+- `v1.4.10`: Selection-aware SQL formatting in the Editor and Session Browser, TTC error details after marker reset, and the [Editor and Session Browser audit](docs/toad-editor-session-audit.md).
 - `v1.4.9`: Live Compare, Team Coding, utPLSQL, Automation, metadata-driven query design, debugger shortcuts, Code Insight settings, Schema Browser actions and a Quest SQL Optimizer handoff. [Workflow verification](docs/workflow-parity.md).
 - `v1.4.8`: Centralized native theme tokens, compact Results, typed worksheet controls, Highlight Snippet, SQL Recall navigation, bookmarks, Quick Describe, and a more context-aware Code Insight pick list. [Editor shortcut audit](docs/toad_editor_shortcuts.md).
 - `v1.4.7`: Graphite Dark and Light themes, improved native Data Grid and SQL line numbers, and DFM-aligned typed worksheet tab creation.
