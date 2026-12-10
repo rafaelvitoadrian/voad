@@ -8,7 +8,11 @@ Open **Database → Editor**. The Editor uses the native egui layout and Toad Cl
 | Ctrl+Enter or Shift+F9 | Execute SQL at the caret, including selected or embedded SQL in a PL/SQL block. |
 | F5 | Run a script in sequence. Script Output shows output, source-line errors, per-statement grids and variables. |
 | Ctrl+E | Generate an Oracle Explain Plan. |
-| Ctrl+T, Ctrl+Period or Ctrl+Space | Open Code Insight at the caret. It also opens after a 1.5-second typing pause. Use the arrow keys, Enter or Tab to insert, and Escape to close. |
+| Ctrl+T, Ctrl+Period or Ctrl+Space | Open Code Insight. Ctrl+Shift+T bypasses aliases in the active statement. Tab extends the common prefix if possible, Enter or double-click inserts, and Escape dismisses. |
+| Ctrl+H | Highlight the SQL snippet at the caret. |
+| Alt+Up / Alt+Down | Browse SQL Recall, then return to the draft. |
+| Ctrl+D | Open Quick Describe. |
+| Ctrl+Shift+0–9 / Ctrl+0–9 | Toggle or jump to a worksheet bookmark. |
 | F4 / F8 | Describe the object at the caret / open SQL Recall. |
 | F2 / Shift+F2 | Toggle the full statement pane / full result pane. |
 | F6 | Move focus between the statement editor and Results. |
@@ -43,5 +47,7 @@ cargo test oracle_ -- --ignored --test-threads=1 --nocapture
 Set the Oracle XE fixture variables from MEMORY.md before the last command. The Editor tests cover results across multiple Oracle fetches and network packets, CLOB text, typed binds, catalog completion, actual Oracle cancellation with transaction preservation, cancellation between batches, DBMS output, script errors and read-only worker sessions.
 
 ## Toad parity gaps
+
+See the [Toad 14 Editor shortcut audit and test scenarios](toad_editor_shortcuts.md).
 
 Interactive PL/SQL step debugging, Profiling, TKPROF integration, external RMAN, external TSR/SQL*Plus and the remaining SQL*Plus commands are still gaps. The autocompletion catalog handles Oracle objects, schemas, columns, package members and common relation aliases. Toad's entire SQL parser and custom Code Insight mappings require further work.

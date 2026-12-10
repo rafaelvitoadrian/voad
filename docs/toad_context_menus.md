@@ -13,4 +13,4 @@ The [DFM inventory](toad_context_menu_inventory.tsv) includes all 1,085 forms fr
 | Login | Connect, test, edit, delete with confirmation and copy the user/database label. Login uses side-by-side panes on wide viewports and stacks them at narrower widths. | Toad-specific dialog views and Oracle Client Home options. |
 | Session Browser | Existing session actions and navigation from the session and wait grids. | Print, the full grid layout menu, and edition-dependent optimization actions. |
 
-The supplied DFM defaults and help do not identify a `Ctrl+Shift+H` action. The current release does not bind it to an assumed action. The reference material does establish `Ctrl+R` for Find and Replace, `F10` for the focused context menu, and `F6` to move between Editor and Results.
+The supplied DFM defaults and help do not identify a `Ctrl+Shift+H` action. VOAD consumes it in the focused worksheet to prevent the egui Ctrl+H deletion. Both the DFM and the Toad help map Ctrl+H to Highlight Snippet. The reference material does establish `Ctrl+R` for Find and Replace, `F10` for the focused context menu, and `F6` to move between Editor and Results.

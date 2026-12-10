@@ -10,13 +10,17 @@ impl VoadApp {
             }
             copy = ui.button("Copy CSV").clicked();
             ui.add(
-                egui::TextEdit::singleline(&mut self.workspace.tablespaces_filter)
+                theme::text_field(&mut self.workspace.tablespaces_filter)
                     .hint_text("Filter tablespaces/files"),
             );
         });
         ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.;
             for &(key, label) in TABLESPACE_TABS {
-                ui.selectable_value(&mut self.workspace.tablespaces_tab, key.into(), label);
+                let active = self.workspace.tablespaces_tab == key;
+                if theme::modern_tab(ui, None, label, active, None).0.clicked() {
+                    self.workspace.tablespaces_tab = key.into();
+                }
             }
         });
         let selected_tablespace = self.workspace.tablespaces_selection.clone();
@@ -39,7 +43,7 @@ impl VoadApp {
                 ui.label(name);
             }
             ui.add(
-                egui::TextEdit::singleline(&mut self.workspace.tablespaces_file)
+                theme::text_field(&mut self.workspace.tablespaces_file)
                     .desired_width(280.0)
                     .hint_text("Datafile path on Oracle server"),
             );

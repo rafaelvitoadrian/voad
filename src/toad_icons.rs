@@ -64,9 +64,37 @@ pub fn split_button(
     enabled: bool,
     menu: impl FnOnce(&mut egui::Ui),
 ) -> egui::Response {
+    split_control(ui, icon, None, tooltip, enabled, menu)
+}
+
+pub fn split_button_with_label(
+    ui: &mut egui::Ui,
+    icon: (&'static str, &'static [u8]),
+    label: &str,
+    enabled: bool,
+    menu: impl FnOnce(&mut egui::Ui),
+) -> egui::Response {
+    split_control(ui, icon, Some(label), label, enabled, menu)
+}
+
+fn split_control(
+    ui: &mut egui::Ui,
+    icon: (&'static str, &'static [u8]),
+    label: Option<&str>,
+    tooltip: &str,
+    enabled: bool,
+    menu: impl FnOnce(&mut egui::Ui),
+) -> egui::Response {
     let (primary, arrow) = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.;
-        let primary = toolbar_button(ui, icon, tooltip, enabled);
+        let primary = if let Some(label) = label {
+            ui.add_enabled(
+                enabled,
+                egui::Button::image_and_text(img(icon, 16.), label).frame_when_inactive(false),
+            )
+        } else {
+            toolbar_button(ui, icon, tooltip, enabled)
+        };
         ui.spacing_mut().button_padding.x = 3.;
         let arrow = ui.add_enabled(
             enabled,

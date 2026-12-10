@@ -319,7 +319,7 @@ impl Viewer {
                 table = table.column(egui_extras::Column::initial(width).clip(true));
             }
             table
-                .header(21., |mut row| {
+                .header(28., |mut row| {
                     for col in cols {
                         row.col(|ui| {
                             ui.label(egui::RichText::new(col).font(theme::heading_font(11.5)));
@@ -327,7 +327,7 @@ impl Viewer {
                     }
                 })
                 .body(|body| {
-                    body.rows(20., visible.len(), |mut row| {
+                    body.rows(25., visible.len(), |mut row| {
                         let job = &self.jobs[visible[row.index()]];
                         row.set_selected(self.selected == Some(job.id));
                         for column in 0..cols.len() {
@@ -345,13 +345,13 @@ impl Viewer {
                                 };
                                 let mut label = egui::RichText::new(value);
                                 if column == 1 {
-                                    let palette = theme::Palette::of(ui);
+                                    let palette = theme::ThemeTokens::of(ui);
                                     label = label.color(match job.status {
                                         Status::Finished => palette.success_text(),
-                                        Status::Error => palette.error,
+                                        Status::Error => palette.destructive,
                                         Status::CancelPending | Status::Cancelled => palette.warning_text(),
-                                        Status::Running | Status::Fetching => palette.focus,
-                                        Status::Queued => palette.muted_text,
+                                        Status::Running | Status::Fetching => palette.info,
+                                        Status::Queued => palette.text_muted,
                                     });
                                 }
                                 let response = ui.add(egui::Label::new(label).truncate().sense(egui::Sense::click()));
@@ -490,10 +490,7 @@ impl VoadApp {
         };
         viewer.selected = Some(id);
         tab.last_query = None;
-        tab.tools.completion = None;
-        tab.tools.completion_due = None;
-        tab.tools.completion_token += 1;
-        tab.tools.completion_loading = false;
+        tab.tools.dismiss_completion();
 
         tab.tools.grid_more = false;
         tab.tools.grid_row = 0;

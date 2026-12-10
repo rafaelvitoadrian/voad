@@ -785,9 +785,10 @@ impl VoadApp {
             self.workspace.session_browser.reset_details();
         }
         let state = &mut self.workspace.session_browser;
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.;
             for &(id, label) in SESSION_TOP_TABS {
-                if ui.selectable_label(state.top == id, label).clicked() && state.top != id {
+                if theme::modern_tab(ui, None, label, state.top == id, None).0.clicked() && state.top != id {
                     state.top = id.into();
                     refresh = true;
                 }
@@ -832,7 +833,7 @@ impl VoadApp {
                     .size_range(300.0..=ui.available_width().max(300.0))
                     .show(ui, |ui| self.render_sessions(ctx, ui));
             }
-            egui::CentralPanel::default().show(ui, |ui| self.render_details(ctx, ui));
+            egui::CentralPanel::default().frame(theme::content_frame(ui)).show(ui, |ui| self.render_details(ctx, ui));
         } else {
             match top.as_str() {
                 "locks" => self.render_lock_view(ctx, ui, false),
@@ -991,7 +992,7 @@ impl VoadApp {
                     }
                 });
             let response = ui.add(
-                egui::TextEdit::singleline(&mut state.quick)
+                theme::text_field(&mut state.quick)
                     .desired_width(190.0)
                     .hint_text("Enter text to search..."),
             );
@@ -1137,7 +1138,7 @@ impl VoadApp {
                     table = table.column(Column::initial(width).at_least(55.0));
                 }
                 table
-                    .header(22.0, |mut header| {
+                    .header(28., |mut header| {
                         header.col(|ui| {
                             ui.strong("Program / UserName");
                         });
@@ -1153,7 +1154,7 @@ impl VoadApp {
                         }
                     })
                     .body(|body| {
-                        body.rows(20.0, items.len(), |mut row| match &items[row.index()] {
+                        body.rows(25., items.len(), |mut row| match &items[row.index()] {
                             Line::Group(name, keys, open) => {
                                 row.col(|ui| {
                                     ui.horizontal(|ui| {
@@ -1264,14 +1265,14 @@ impl VoadApp {
                                         }
                                         let label =
                                             values.get(source).map(db::text).unwrap_or_default();
-                                        let palette = theme::Palette::of(ui);
+                                        let palette = theme::ThemeTokens::of(ui);
                                         let mut label = egui::RichText::new(&label);
                                         if cols[source].eq_ignore_ascii_case("STATUS") {
                                             let status = values.get(source).and_then(serde_json::Value::as_str);
                                             label = label.color(match status {
                                                 Some("ACTIVE") => palette.success_text(),
                                                 Some("KILLED" | "SNIPED") => palette.warning_text(),
-                                                _ => palette.muted_text,
+                                                _ => palette.text_muted,
                                             });
                                         }
                                         if ui.add(egui::Label::new(label).truncate().sense(egui::Sense::click())).clicked() {
@@ -1594,13 +1595,14 @@ impl VoadApp {
         let mut changed = false;
         let visible = state.prefs.detail_order.clone();
         ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.;
             for id in visible {
                 if state.prefs.hidden_details.contains(&id) {
                     continue;
                 }
                 if let Some(&(id, label)) = SESSION_DETAIL_TABS.iter().find(|&&(key, _)| key == id)
                 {
-                    let response = ui.selectable_label(state.detail == id, label);
+                    let response = theme::modern_tab(ui, None, label, state.detail == id, None).0;
                     if response.clicked() && state.detail != id {
                         state.detail = id.into();
                         changed = true;
@@ -1829,7 +1831,7 @@ impl VoadApp {
         let inspection = match state.sql.as_ref() {
             Some(Ok(data)) => data,
             Some(Err(error)) => {
-                ui.colored_label(ui.visuals().error_fg_color, error);
+                theme::error_banner(ui, error);
                 return;
             }
             None => {
@@ -1979,7 +1981,12 @@ impl VoadApp {
                                 });
                             }
                         });
-                    clicked = ui.button("Confirm").clicked();
+                    let button = match pending.action {
+                        SessionAction::Kill => theme::destructive_button(ui, "Kill Session"),
+                        SessionAction::Disconnect { .. } => theme::destructive_button(ui, "Disconnect Session"),
+                        _ => theme::primary_button(ui, "Confirm"),
+                    };
+                    clicked = ui.add(button).clicked();
                 });
             if clicked {
                 run = Some(pending);
@@ -2183,7 +2190,7 @@ impl VoadApp {
                                         condition.operator,
                                         Operator::IsNull | Operator::IsNotNull
                                     ),
-                                    egui::TextEdit::singleline(&mut condition.value)
+                                    theme::text_field(&mut condition.value)
                                         .desired_width(125.),
                                 );
                                 if ui.small_button("Lookup").clicked() {
@@ -2216,7 +2223,7 @@ impl VoadApp {
                         _ => {}
                     }
                     if let Some(error) = &filter_error {
-                        ui.colored_label(ui.visuals().error_fg_color, error);
+                        theme::error_banner(ui, error);
                     }
                     ui.horizontal(|ui| {
                         let valid = !filter.conditions.is_empty() && expressions.is_ok();
@@ -2282,7 +2289,7 @@ impl VoadApp {
                                 }
                             }
                             Err(error) => {
-                                ui.colored_label(ui.visuals().error_fg_color, error);
+                                theme::error_banner(ui, error);
                             }
                         }
                     }
@@ -2335,7 +2342,7 @@ impl VoadApp {
 
 fn get_table(ui: &mut egui::Ui, data: &Value) -> Option<(Vec<String>, db::Rows)> {
     if let Some(error) = data.get("error").and_then(Value::as_str) {
-        ui.colored_label(ui.visuals().error_fg_color, error);
+        theme::error_banner(ui, error);
         return None;
     }
     db::read_table(data)
@@ -2558,7 +2565,7 @@ fn render_single_details(
             (ui.available_height() - 16.).max(90.),
         );
     } else if let Some(error) = data[section]["error"].as_str() {
-        ui.colored_label(ui.visuals().error_fg_color, error);
+        theme::error_banner(ui, error);
     } else {
         ui.label("No detail rows.");
     }

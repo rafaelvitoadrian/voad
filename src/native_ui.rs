@@ -195,6 +195,15 @@ impl DocumentKind {
         match self {Self::Sql=>"SQL",Self::PlSql=>"PL/SQL",Self::Text=>"Text",Self::Hex=>"Hex"}
     }
 
+    fn icon(self) -> (&'static str, &'static [u8]) {
+        match self {
+            Self::Sql => toad_icons::ED_SQL,
+            Self::PlSql => toad_icons::ED_NEW_PLSQL,
+            Self::Text => toad_icons::ED_MESSAGES,
+            Self::Hex => toad_icons::ED_GRID,
+        }
+    }
+
     fn executable(self)->bool { matches!(self,Self::Sql|Self::PlSql) }
 }
 
@@ -250,7 +259,10 @@ struct EditorControls {
     completion: Option<editor_tools::Completion>,
     completion_token: usize,
     completion_loading: bool,
+    completion_ignore_aliases: bool,
     describe: Option<ObjectDetailResponse>,
+    quick_describe: Option<String>,
+    bookmarks: [Option<usize>; 10],
     describe_tab: String,
     long_value: Option<String>,
     export_file: Option<(String, String)>,
@@ -265,6 +277,7 @@ struct EditorControls {
     grid_reload: Option<String>,
     caret_anchor: Option<egui::Pos2>,
     completion_due: Option<Instant>,
+    recall_preview: Option<(usize, String)>,
     navigator_open: bool,
     script_tab: usize,
     saved_sql: String,
@@ -342,9 +355,18 @@ const SESSION_DETAIL_TABS: &[(&str, &str)] = &[
     ("statistics", "Statistics"),
 ];
 
+impl EditorControls {
+    fn dismiss_completion(&mut self) {
+        self.completion = None;
+        self.completion_due = None;
+        self.completion_loading = false;
+        self.completion_token += 1;
+    }
+}
+
 enum AsyncMsg {
     Connected(Result<ActiveSessionInfo, String>),
-    LoginTestDone(String),
+    LoginTestDone(Result<String, String>),
     Disconnected(String),
     TnsPingDone(String),
     Workspace(String, WorkspaceMsg),
@@ -359,7 +381,6 @@ enum WorkspaceMsg {
     EditorCompletion(
         usize,
         String,
-        std::ops::Range<usize>,
         usize,
         Result<Vec<crate::db::editor::Suggestion>, String>,
     ),
@@ -511,10 +532,7 @@ impl ConnectionWorkspace {
             active_window: None,
             next_editor_id: 1,
             editor_schema: schema.into(),
-            status_text: format!(
-                "Ready — Pure Native Rust Desktop (Zero-Port, No WebView) | Mode: {}",
-                crate::paths::runtime_mode_label()
-            ),
+            status_text: "Ready".into(),
             busy: false,
             grid_sorts: HashMap::new(),
             pending_editor_saves: Default::default(),
@@ -634,6 +652,12 @@ impl ConnectionWorkspace {
         self.activate(WindowId::Editor(id));
     }
 
+    fn open_worksheet(&mut self, kind: DocumentKind, sql: String) {
+        let title = if kind == DocumentKind::Sql { "Editor" } else { kind.label() };
+        self.open_editor(title, sql);
+        self.editor_tabs[self.active_editor_idx].kind = kind;
+    }
+
     fn open_tool(&mut self, view: ActiveView) -> bool {
         let window = WindowId::Tool(view);
         let opened = !self.windows.contains(&window);
@@ -712,8 +736,8 @@ impl VoadApp {
         let saved_connections = store.list_connections().unwrap_or_default();
         let snippets = store.list_snippets().unwrap_or_default();
         let options = store.get_options().unwrap_or_default();
-        let dark_mode = options.theme == "dark";
-        theme::apply(ctx, dark_mode);
+        let dark_mode = options.theme != "light";
+        theme::apply_theme(ctx, dark_mode);
         let recall_items = store.list_sql_recall(false, None).unwrap_or_default();
 
         let default_req = ConnectRequest {
@@ -824,7 +848,7 @@ impl VoadApp {
                     self.load_session_browser_settings();
                     self.regenerate_create_ddl();
                     self.show_login_modal = false;
-                    self.login_status = format!("Connected: {}@{}", info.user, info.database);
+                    self.set_login_status(format!("Connected: {}@{}", info.user, info.database), false);
                     self.workspace.status_text = format!(
                         "{}@{} | {} | Schema: {}",
                         info.user, info.database, info.server_version, info.current_schema
@@ -836,7 +860,7 @@ impl VoadApp {
                 AsyncMsg::Connected(Err(e)) => {
                     tracing::warn!("database login failed");
                     self.connecting = false;
-                    self.login_status = format!("Connection failed: {e}");
+                    self.set_login_status(format!("Connection failed: {e}"), true);
                     self.workspace.status_text = format!("Connection failed: {e}");
                 }
                 AsyncMsg::Disconnected(sid) => {
@@ -852,12 +876,15 @@ impl VoadApp {
                 }
                 AsyncMsg::Workspace(sid, msg) => self.receive_workspace_msg(ctx, &sid, msg),
                 AsyncMsg::TnsPingDone(m) => {
-                    self.login_status = m.clone();
+                    self.set_login_status(m.clone(), false);
                     self.workspace.status_text = m;
                 }
                 AsyncMsg::LoginTestDone(message) => {
                     self.login_ui.testing = false;
-                    self.login_status = message;
+                    match message {
+                        Ok(message) => self.set_login_status(message, false),
+                        Err(message) => self.set_login_status(message, true),
+                    }
                 }
             }
             ctx.request_repaint();
@@ -948,13 +975,24 @@ impl VoadApp {
                     }
                 }
             }
-            WorkspaceMsg::EditorCompletion(id, revision, range, token, result) => {
-                if let Some(tab)=workspace.editor_tabs.iter_mut().find(|tab|tab.id==id && tab.tools.completion_token==token) {
-                    tab.tools.completion_loading=false;
-                    if tab.sql==revision {match result {
-                        Ok(entries)=>tab.tools.completion=Some(editor_tools::Completion {range,entries,selected:0}),
-                        Err(error)=>workspace.status_text=format!("Code Insight: {error}"),
-                    }}
+            WorkspaceMsg::EditorCompletion(id, revision, token, result) => {
+                if let Some(tab) = workspace.editor_tabs.iter_mut().find(|tab| {
+                    tab.id == id && tab.tools.completion_token == token && tab.sql == revision
+                }) {
+                    tab.tools.completion_loading = false;
+                    if let Some(popup) = &mut tab.tools.completion {
+                        match result {
+                            Ok(entries) => {
+                                let previous = popup.entries.get(popup.selected);
+                                popup.selected = previous
+                                    .and_then(|item| entries.iter().position(|entry| entry == item))
+                                    .unwrap_or(0);
+                                popup.entries = entries;
+                                popup.reveal_selection = true;
+                            }
+                            Err(error) => workspace.status_text = format!("Code Insight: {error}"),
+                        }
+                    }
                 }
             }
             WorkspaceMsg::EditorDescribe(id, result) => {
@@ -1143,12 +1181,12 @@ impl VoadApp {
         let action = match self.login_action(&req) {
             Ok(action) => action,
             Err(e) => {
-                self.login_status = format!("Cannot load login action. {e}");
+                self.set_login_status(format!("Cannot load login action. {e}"), true);
                 return;
             }
         };
         self.connecting = true;
-        self.login_status = format!("Connecting to {}@{}...", req.user, req.database);
+        self.set_login_status(format!("Connecting to {}@{}...", req.user, req.database), false);
         let sessions = self.sessions.clone();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
@@ -1429,8 +1467,8 @@ impl VoadApp {
                         ui.close();
                     }
                     if ui.button("New PL/SQL Tab").clicked() {
-                        self.workspace.open_editor(
-                            "PL/SQL",
+                        self.workspace.open_worksheet(
+                            DocumentKind::PlSql,
                             "BEGIN\n  DBMS_OUTPUT.PUT_LINE('Hello from Voad Native');\nEND;\n/"
                                 .into(),
                         );
@@ -1608,10 +1646,9 @@ impl VoadApp {
                     }
                 });
 
-                ui.separator();
-                // Inline Jump Search right next to Help (exact Toad layout!)
+                theme::toolbar_separator(ui);
                 let jump_width = (ui.available_width() - 59.).clamp(48., 180.);
-                let jump_resp = ui.add(egui::TextEdit::singleline(&mut self.jump_query)
+                let jump_resp = ui.add(theme::text_field(&mut self.jump_query)
                     .desired_width(jump_width).hint_text("Jump Search...(Ctrl+J)"));
                 if ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::J)) {
                     jump_resp.request_focus();
@@ -1622,7 +1659,7 @@ impl VoadApp {
                     if ui.small_button(label).on_hover_text("Switch color theme").clicked() {
                         self.dark_mode = !self.dark_mode;
                         self.options.theme = if self.dark_mode { "dark" } else { "light" }.into();
-                        theme::apply(ctx, self.dark_mode);
+                        theme::apply_theme(ctx, self.dark_mode);
                         if let Err(error) = self.store.save_options(&self.options) {
                             self.workspace.status_text = format!("Could not save theme. {error}");
                         }
@@ -1674,7 +1711,7 @@ impl VoadApp {
     fn render_toolbar_and_conn_bar(&mut self, ctx: &egui::Context, root_ui: &mut egui::Ui) {
         egui::Panel::top("main_toolbar").show(root_ui, |ui| {
             let toolbar_frame = egui::Frame::new()
-                .fill(theme::Palette::of(ui).sidebar)
+                .fill(theme::ThemeTokens::of(ui).bg_sidebar)
                 .inner_margin(egui::Margin::symmetric(1, 1));
             toolbar_frame.show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
@@ -1685,24 +1722,35 @@ impl VoadApp {
             // Row 2: Connection Bar (like Toad's `VITO@192.168.100.106:1521/TOBA` bar)
             ui.horizontal(|ui| {
                 if self.active_sessions.is_empty() {
-                    ui.weak("(Not connected — click New Connection or Connect Sandbox)");
+                    let palette = theme::ThemeTokens::of(ui);
+                    let (dot, _) = ui.allocate_exact_size(egui::vec2(8., 16.), egui::Sense::hover());
+                    ui.painter().circle_filled(dot.center(), 3., palette.destructive);
+                    theme::status_label(ui, "Disconnected");
                 } else {
                     let tabs_width = (ui.available_width() - 186.).max(150.);
                     egui::ScrollArea::horizontal()
                         .id_salt("connections")
                         .max_width(tabs_width)
                         .show(ui, |ui| ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 2.;
                     let mut to_select = None;
                     let mut to_disconnect = None;
                     for s in &self.active_sessions {
                         let is_cur = self.active_session_id.as_deref() == Some(s.session_id.as_str());
                         let label = format!("{}@{}", s.user, s.database);
-                        if workspace_tab(ui, toad_icons::SB_CONNECTION, &label, is_cur).clicked() {
-                            to_select = Some(s.session_id.clone());
-                        }
-                        if ui.small_button("x").on_hover_text("Disconnect").clicked() {
-                            to_disconnect = Some(s.session_id.clone());
-                        }
+                        ui.push_id(&s.session_id, |ui| {
+                            if is_cur {
+                                let (dot, _) = ui.allocate_exact_size(egui::vec2(8., 16.), egui::Sense::hover());
+                                ui.painter().circle_filled(dot.center(), 3., theme::ThemeTokens::of(ui).success);
+                            }
+                            let (tab, close) = theme::modern_tab(ui, None, &label, is_cur, Some("Disconnect"));
+                            if tab.clicked() {
+                                to_select = Some(s.session_id.clone());
+                            }
+                            if close {
+                                to_disconnect = Some(s.session_id.clone());
+                            }
+                        });
                     }
                     if let Some(sid) = to_select {
                         let schema = self
@@ -1738,49 +1786,75 @@ impl VoadApp {
                 });
             });
 
-            ui.separator();
+            ui.add(egui::Separator::default().spacing(1.));
 
-            egui::ScrollArea::horizontal()
-                .id_salt("window_bar")
-                .show(ui, |ui| {
+            theme::tab_strip(ui, self, |ui, app| {
+                egui::ScrollArea::horizontal().id_salt("window_bar").show(ui, |ui| {
                     ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 2.;
+                        let current = app.workspace.active_window;
+                        let reveal = theme::tab_selection_changed(ui, current);
                         let mut activate = None;
                         let mut close = None;
-                        for &window in &self.workspace.windows {
-                            let (icon, title) = match window {
-                                WindowId::Editor(id) => {
-                                    let tab = self
-                                        .workspace
-                                        .editor_tabs
-                                        .iter()
-                                        .find(|tab| tab.id == id)
-                                        .unwrap();
-                                    (toad_icons::EDITOR, tab.title.as_str())
-                                }
-                                WindowId::Tool(view) => view.window_label(),
-                            };
+                        for window in app.workspace.windows.clone() {
+                            let (icon, title) = app.window_caption(window);
                             ui.push_id(format!("{window:?}"), |ui| {
-                                let selected = self.workspace.active_window == Some(window);
-                                if workspace_tab(ui, icon, title, selected).clicked() {
+                                let selected = current == Some(window);
+                                let (tab, closed) = theme::modern_tab(ui, Some(icon), &title, selected, Some("Close window"));
+                                if selected && reveal {
+                                    tab.scroll_to_me(None);
+                                }
+                                if tab.clicked() {
                                     activate = Some(window);
                                 }
-                                if ui.small_button("×").on_hover_text("Close window").clicked() {
+                                if closed {
                                     close = Some(window);
+                                }
+                                if let WindowId::Editor(id) = window {
+                                    tab.context_menu(|ui| app.editor_tab_menu(ui, id));
                                 }
                             });
                         }
                         if let Some(window) = activate {
-                            self.workspace.activate(window);
+                            app.workspace.activate(window);
                         }
                         if let Some(window) = close {
                             match window {
-                                WindowId::Editor(id) => self.request_editor_close(ctx, vec![id]),
-                                WindowId::Tool(_) => self.workspace.close(window),
+                                WindowId::Editor(id) => app.request_editor_close(ctx, vec![id]),
+                                WindowId::Tool(_) => app.workspace.close(window),
                             }
                         }
                     });
                 });
+            }, |ui, app| {
+                theme::tab_menu(ui, "+", "New worksheet", |ui| app.editor_new_tab_menu(ui));
+                theme::tab_menu(ui, "⌄", "Open windows", |ui| {
+                    let picked = app.workspace.windows.iter().find(|&&window| {
+                        let (icon, title) = app.window_caption(window);
+                        toad_icons::icon_text_btn(ui, icon, &title, app.workspace.active_window == Some(window)).clicked()
+                    }).copied();
+                    if let Some(window) = picked {
+                        app.workspace.activate(window);
+                        ui.close();
+                    }
+                });
+            });
         });
+    }
+
+    fn window_caption(&self, window: WindowId) -> ((&'static str, &'static [u8]), String) {
+        match window {
+            WindowId::Editor(id) => {
+                let tab = self.workspace.editor_tabs.iter().find(|tab| tab.id == id)
+                    .expect("editor window has a document");
+                let title = if tab.sql != tab.tools.saved_sql { format!("{} *", tab.title) } else { tab.title.clone() };
+                (tab.kind.icon(), title)
+            }
+            WindowId::Tool(view) => {
+                let (icon, title) = view.window_label();
+                (icon, title.to_owned())
+            }
+        }
     }
 
     fn render_secondary_views(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
@@ -1792,7 +1866,7 @@ impl VoadApp {
                     }
                     ui.separator();
                     ui.add(
-                        egui::TextEdit::singleline(&mut self.workspace.db_browser_filter)
+                        theme::text_field(&mut self.workspace.db_browser_filter)
                             .desired_width(180.0)
                             .hint_text("Filter rows..."),
                     );
@@ -1868,7 +1942,7 @@ impl VoadApp {
             ActiveView::ObjectSearch => {
                 ui.horizontal(|ui| {
                     ui.label("Search term:");
-                    ui.text_edit_singleline(&mut self.workspace.search_term);
+                    ui.add(theme::text_field(&mut self.workspace.search_term).desired_width(180.));
                     if toad_icons::icon_text_btn(ui, toad_icons::OBJECT_SEARCH, "Search", false).clicked() {
                         if let Some(sid) = self.active_session_id.clone() {
                             let term = self.workspace.search_term.clone();
@@ -1952,23 +2026,32 @@ impl VoadApp {
                 }
             }
             ActiveView::QueryBuilder => {
-                ui.strong("Visual Query Builder (TFmQueryBuilder)");
-                egui::Grid::new("qb_form").show(ui, |ui| {
-                    ui.label("Table:");
-                    ui.text_edit_singleline(&mut self.workspace.qb_table);
-                    ui.end_row();
-                    ui.label("Columns:");
-                    ui.text_edit_singleline(&mut self.workspace.qb_columns);
-                    ui.end_row();
-                    ui.label("WHERE:");
-                    ui.text_edit_singleline(&mut self.workspace.qb_where);
-                    ui.end_row();
-                    ui.label("ORDER BY:");
-                    ui.text_edit_singleline(&mut self.workspace.qb_order_by);
-                    ui.end_row();
+                ui.heading("Query Builder");
+                let input_width = (ui.available_width() - 120.).clamp(140., 460.);
+                ui.scope(|ui| {
+                    ui.spacing_mut().item_spacing = egui::vec2(10., 10.);
+                    for (label, text) in [
+                        ("Table", &mut self.workspace.qb_table),
+                        ("Columns", &mut self.workspace.qb_columns),
+                        ("WHERE", &mut self.workspace.qb_where),
+                        ("ORDER BY", &mut self.workspace.qb_order_by),
+                    ] {
+                        ui.horizontal(|ui| {
+                            let label = ui.allocate_ui_with_layout(
+                                egui::vec2(92., theme::CONTROL_HEIGHT),
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    ui.set_min_width(92.);
+                                    ui.label(label)
+                                },
+                            ).inner;
+                            ui.add_sized([input_width, theme::CONTROL_HEIGHT], theme::text_field(text))
+                                .labelled_by(label.id);
+                        });
+                    }
                 });
                 ui.horizontal(|ui| {
-                    if ui.button("Generate SQL").clicked() {
+                    if ui.add(theme::primary_button(ui, "Generate SQL")).clicked() {
                         let mut sql = format!(
                             "SELECT {}\n  FROM {}.{}",
                             self.workspace.qb_columns,
@@ -1999,49 +2082,71 @@ impl VoadApp {
                 );
             }
             ActiveView::ErDiagram => {
-                ui.strong("ER Diagram (Native Rust Canvas)");
-                let palette = theme::Palette::of(ui);
-                let size = egui::vec2(ui.available_width().max(850.), ui.available_height().clamp(230., 460.));
-                egui::ScrollArea::horizontal().id_salt("schema-diagram").show(ui, |ui| {
+                ui.heading("ER Diagram");
+                let palette = theme::ThemeTokens::of(ui);
+                let size = egui::vec2(ui.available_width().max(788.), ui.available_height().max(228.));
+                egui::ScrollArea::both().id_salt("schema-diagram").show(ui, |ui| {
                     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
                     let painter = ui.painter_at(rect);
-                    painter.rect_filled(rect, 6., palette.content);
+                    painter.rect_filled(rect, 6., palette.bg_content);
                     let tables = [
-                        ("DEPARTMENTS", &["PK DEPARTMENT_ID", "DEPARTMENT_NAME", "LOCATION_ID"][..], egui::vec2(40., 50.)),
-                        ("EMPLOYEES", &["PK EMPLOYEE_ID", "FIRST_NAME", "LAST_NAME", "FK DEPARTMENT_ID", "FK JOB_ID"][..], egui::vec2(320., 50.)),
-                        ("JOBS", &["PK JOB_ID", "JOB_TITLE", "MIN_SALARY", "MAX_SALARY"][..], egui::vec2(620., 50.)),
+                        ("DEPARTMENTS", &["PK DEPARTMENT_ID", "DEPARTMENT_NAME", "LOCATION_ID"][..]),
+                        ("EMPLOYEES", &["PK EMPLOYEE_ID", "FIRST_NAME", "LAST_NAME", "FK DEPARTMENT_ID", "FK JOB_ID"][..]),
+                        ("JOBS", &["PK JOB_ID", "JOB_TITLE", "MIN_SALARY", "MAX_SALARY"][..]),
                     ];
-                    for (from, to) in [((240., 88.), (320., 154.)), ((520., 176.), (620., 88.))] {
-                        let elbow = (from.0 + to.0) * 0.5;
-                        let points = [from, (elbow, from.1), (elbow, to.1), to]
-                            .map(|(x, y)| rect.min + egui::vec2(x, y));
-                        painter.add(egui::Shape::line(points.to_vec(), egui::Stroke::new(1.25, palette.focus)));
+                    let width = 208.;
+                    let header_height = 30.;
+                    let row_height = 25.;
+                    let inset = 24.;
+                    let gap = 52.;
+                    let position = |index: usize| rect.min + egui::vec2(inset + index as f32 * (width + gap), inset);
+                    let anchor = |index, row: usize, right: bool| {
+                        position(index) + egui::vec2(if right { width } else { 0. }, header_height + (row as f32 + 0.5) * row_height)
+                    };
+                    for (from, to) in [(anchor(0, 0, true), anchor(1, 3, false)), (anchor(1, 4, true), anchor(2, 0, false))] {
+                        let elbow = (from.x + to.x) * 0.5;
+                        painter.add(egui::Shape::line(
+                            vec![from, egui::pos2(elbow, from.y), egui::pos2(elbow, to.y), to],
+                            egui::Stroke::new(1.25, palette.info),
+                        ));
                     }
-                    for (name, cols, offset) in tables {
-                        let pos = rect.min + offset;
-                        let card = egui::Rect::from_min_size(pos, egui::vec2(200., 33. + cols.len() as f32 * 22.));
-                        painter.rect_filled(card, 6., palette.chrome);
-                        let header = egui::Rect::from_min_size(pos, egui::vec2(200., 27.));
-                        painter.rect_filled(header, egui::CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, palette.muted_fill);
-                        let border = egui::Stroke::new(1., palette.border);
+                    let border = egui::Stroke::new(1., palette.border_hairline);
+                    for (index, (name, columns)) in tables.into_iter().enumerate() {
+                        let pos = position(index);
+                        let card = egui::Rect::from_min_size(pos, egui::vec2(width, header_height + columns.len() as f32 * row_height));
+                        let header = egui::Rect::from_min_size(pos, egui::vec2(width, header_height));
+                        painter.add(ui.visuals().popup_shadow.as_shape(card, 6));
+                        painter.rect_filled(card, 6., palette.bg_sidebar);
+                        painter.rect_filled(header, egui::CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, palette.bg_chrome);
                         painter.hline(header.x_range(), header.bottom(), border);
                         painter.rect_stroke(card, 6., border, egui::StrokeKind::Inside);
                         painter.text(header.left_center() + egui::vec2(10., 0.), egui::Align2::LEFT_CENTER,
-                            name, theme::heading_font(12.), palette.text);
-                        for (index, col) in cols.iter().enumerate() {
-                            painter.text(pos + egui::vec2(10., 38. + index as f32 * 22.), egui::Align2::LEFT_CENTER,
-                                col, egui::FontId::monospace(12.), palette.text);
+                            name, theme::heading_font(13.), palette.text_primary);
+                        for (index, column) in columns.iter().enumerate() {
+                            let row_y = header.bottom() + (index as f32 + 0.5) * row_height;
+                            let (key, name) = column.split_once(' ').map_or((None, *column), |(key, name)| (Some(key), name));
+                            if let Some(key) = key {
+                                let badge = egui::Rect::from_center_size(egui::pos2(pos.x + 22., row_y), egui::vec2(24., 16.));
+                                painter.rect_filled(badge, 4., palette.selection);
+                                painter.text(badge.center(), egui::Align2::CENTER_CENTER, key,
+                                    theme::heading_font(10.), palette.info);
+                            }
+                            painter.text(egui::pos2(pos.x + 42., row_y), egui::Align2::LEFT_CENTER,
+                                name, egui::FontId::monospace(12.5), palette.text_primary);
                         }
                     }
                 });
             }
             ActiveView::CreateObject => {
-                ui.strong("Create Object DDL Wizard");
+                egui::ScrollArea::vertical().id_salt("create-object").show(ui, |ui| {
+                ui.heading("Create Object");
+                let width = (ui.available_width() - 136.).clamp(140., 460.);
                 let mut changed = false;
-                egui::Grid::new("co_grid").show(ui, |ui| {
+                egui::Grid::new("co_grid").min_col_width(110.).spacing([10., 10.]).show(ui, |ui| {
                     ui.label("Object Type:");
                     egui::ComboBox::from_id_salt("co_type_cb")
                         .selected_text(&self.workspace.co_type)
+                        .width(width)
                         .show_ui(ui, |ui| {
                             for t in [
                                 "TABLE",
@@ -2064,18 +2169,15 @@ impl VoadApp {
                         });
                     ui.end_row();
                     ui.label("Schema:");
-                    changed |= ui
-                        .text_edit_singleline(&mut self.workspace.co_schema)
+                    changed |= ui.add(theme::text_field(&mut self.workspace.co_schema).desired_width(width))
                         .changed();
                     ui.end_row();
                     ui.label("Name:");
-                    changed |= ui
-                        .text_edit_singleline(&mut self.workspace.co_name)
+                    changed |= ui.add(theme::text_field(&mut self.workspace.co_name).desired_width(width))
                         .changed();
                     ui.end_row();
                     ui.label("Columns / Body:");
-                    changed |= ui
-                        .text_edit_multiline(&mut self.workspace.co_body)
+                    changed |= ui.add(egui::TextEdit::multiline(&mut self.workspace.co_body).desired_width(width).desired_rows(3))
                         .changed();
                     ui.end_row();
                 });
@@ -2086,19 +2188,21 @@ impl VoadApp {
                 ui.add(
                     egui::TextEdit::multiline(&mut self.workspace.co_ddl)
                         .code_editor()
+                        .desired_rows(3)
                         .desired_width(f32::INFINITY),
                 );
-                if ui.button("Send DDL to Editor").clicked() {
+                if ui.add(theme::primary_button(ui, "Send DDL to Editor")).clicked() {
                     self.workspace
                         .open_editor("Editor", self.workspace.co_ddl.clone());
                 }
+                });
             }
             ActiveView::Compare => {
                 ui.horizontal_wrapped(|ui| {
                     ui.label("Source Schema:");
-                    ui.text_edit_singleline(&mut self.workspace.cmp_src_schema);
+                    ui.add(theme::text_field(&mut self.workspace.cmp_src_schema).desired_width(115.));
                     ui.label("Target Schema:");
-                    ui.text_edit_singleline(&mut self.workspace.cmp_tgt_schema);
+                    ui.add(theme::text_field(&mut self.workspace.cmp_tgt_schema).desired_width(115.));
                     if toad_icons::icon_text_btn(ui, toad_icons::COMPARE, "Compare Schemas", false).clicked() {
                         if let Some(sid) = self.active_session_id.clone() {
                             let s1 = self.workspace.cmp_src_schema.clone();
@@ -2123,9 +2227,9 @@ impl VoadApp {
                 });
                 ui.horizontal_wrapped(|ui| {
                     ui.label("Source Table:");
-                    ui.text_edit_singleline(&mut self.workspace.cmp_src_table);
+                    ui.add(theme::text_field(&mut self.workspace.cmp_src_table).desired_width(115.));
                     ui.label("Target Table:");
-                    ui.text_edit_singleline(&mut self.workspace.cmp_tgt_table);
+                    ui.add(theme::text_field(&mut self.workspace.cmp_tgt_table).desired_width(115.));
                     if ui.button("Compare Data").clicked() {
                         if let Some(sid) = self.active_session_id.clone() {
                             let s1 = self.workspace.cmp_src_schema.clone();
@@ -2213,7 +2317,7 @@ impl VoadApp {
                     }
                     ui.separator();
                     ui.label("Target Table:");
-                    ui.text_edit_singleline(&mut self.workspace.import_table);
+                    ui.add(theme::text_field(&mut self.workspace.import_table).desired_width(150.));
                     if ui.button("Generate INSERTs from CSV").clicked() {
                         let mut lines = self.workspace.import_csv.lines();
                         if let Some(hdr) = lines.next() {
@@ -2346,7 +2450,7 @@ impl VoadApp {
                 render_toad_grid(ui, "ut_grid", &["Status".into(), "Test SQL".into(), "Result".into()], &rows, &mut self.workspace.grid_sorts, None);
             }
             ActiveView::Automation => {
-                ui.strong("Automation Designer (TFormToadAppDesigner)");
+                ui.heading("Automation Designer");
                 let rows = self.workspace.auto_steps.iter().enumerate().map(|(index, (name, desc))| {
                     vec![serde_json::json!(index + 1), serde_json::json!(name), serde_json::json!(desc)]
                 }).collect::<Vec<_>>();
@@ -2361,17 +2465,29 @@ impl VoadApp {
                 }
             }
             ActiveView::Options => {
-                ui.strong("Toad Options / Preferences");
-                ui.checkbox(&mut self.options.auto_commit, "Auto Commit after DML");
-                ui.checkbox(&mut self.options.spool_sql_to_file, "Spool SQL to file");
-                ui.horizontal(|ui| {
-                    ui.label("Max Rows Fetch:");
-                    ui.add(egui::DragValue::new(&mut self.options.fetch_limit).range(10..=50000));
-                });
-                if ui.button("Save Options").clicked() {
-                    let _ = self.store.save_options(&self.options);
-                    self.workspace.status_text = "Options saved.".into();
-                }
+                ui.heading("Options");
+                let palette = theme::ThemeTokens::of(ui);
+                egui::Frame::new().fill(palette.bg_sidebar).corner_radius(6)
+                    .stroke(egui::Stroke::new(1., palette.border_hairline)).inner_margin(12)
+                    .show(ui, |ui| {
+                        egui::Grid::new("query_options").min_col_width(112.).spacing([10., 10.]).show(ui, |ui| {
+                            ui.label("Transactions");
+                            ui.checkbox(&mut self.options.auto_commit, "Auto-commit after DML");
+                            ui.end_row();
+                            ui.label("SQL output");
+                            ui.checkbox(&mut self.options.spool_sql_to_file, "Spool SQL to file");
+                            ui.end_row();
+                            let label = ui.label("Fetch limit");
+                            ui.add(egui::DragValue::new(&mut self.options.fetch_limit).range(10..=50000))
+                                .labelled_by(label.id);
+                            ui.end_row();
+                        });
+                        ui.add_space(8.);
+                        if ui.add(theme::primary_button(ui, "Save Options")).clicked() {
+                            let _ = self.store.save_options(&self.options);
+                            self.workspace.status_text = "Options saved.".into();
+                        }
+                    });
             }
             ActiveView::Editor | ActiveView::SchemaBrowser | ActiveView::SessionBrowser => {}
         }
@@ -2427,7 +2543,7 @@ impl VoadApp {
                 .default_width(640.0)
                 .show(ctx, |ui| {
                     ui.add(
-                        egui::TextEdit::singleline(&mut self.workspace.recall_filter)
+                        theme::text_field(&mut self.workspace.recall_filter)
                             .hint_text("Filter SQL history..."),
                     );
                     ui.separator();
@@ -2473,12 +2589,16 @@ impl VoadApp {
 
 impl eframe::App for VoadApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.render_ui(ui);
+    }
+}
+
+impl VoadApp {
+    fn render_ui(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         self.poll_async(&ctx);
         if ui.available_size().y < 600. {
-            ui.spacing_mut().interact_size.y = 23.;
-            ui.spacing_mut().button_padding.y = 2.;
-            ui.spacing_mut().item_spacing.y = 3.;
+            ui.spacing_mut().item_spacing.y = 2.;
         }
         self.render_menu_bar(&ctx, ui);
         self.render_toolbar_and_conn_bar(&ctx, ui);
@@ -2493,20 +2613,50 @@ impl eframe::App for VoadApp {
             self.window_title=title;
         }
 
-        // Toad Classic Bottom Status Bar (CAPS | NUM | INS | Session | Mode)
-        egui::Panel::bottom("status_bar").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.weak("CAPS");
-                ui.separator();
-                ui.weak("NUM");
-                ui.separator();
-                ui.weak("INS");
-                ui.separator();
-                if self.connecting || self.workspace.busy {
-                    ui.spinner();
+        let status_frame = egui::Frame::side_top_panel(ui.style())
+            .inner_margin(egui::Margin::symmetric(8, 0));
+        egui::Panel::bottom("status_bar").exact_size(24.).frame(status_frame).show(ui, |ui| {
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                if let Some(session) = self.active_session() {
+                    let transaction = if session.read_only {
+                        "Read-only"
+                    } else if self.options.auto_commit {
+                        "Auto-commit"
+                    } else {
+                        "Manual commit"
+                    };
+                    let palette = theme::ThemeTokens::of(ui);
+                    let (dot, _) = ui.allocate_exact_size(egui::vec2(7., 16.), egui::Sense::hover());
+                    ui.painter().circle_filled(dot.center(), 3., palette.success);
+                    let connection = format!("{}@{}", session.user, session.database);
+                    ui.scope(|ui| {
+                        ui.set_max_width(145.);
+                        theme::status_label(ui, &connection);
+                    });
+                    theme::toolbar_separator(ui);
+                    theme::status_label(ui, transaction);
+                    theme::toolbar_separator(ui);
                 }
-                ui.add(egui::Label::new(&self.workspace.status_text).truncate())
-                    .on_hover_text(&self.workspace.status_text);
+                if self.workspace.view() == Some(ActiveView::Editor)
+                    && let Some(tab) = self.workspace.editor_tabs.get(self.workspace.active_editor_idx)
+                {
+                    let cursor = egui::TextEdit::load_state(&ctx, self.editor_id())
+                        .and_then(|state| state.cursor.char_range())
+                        .map_or(0, |range| range.primary.index.0);
+                    let (line, column) = tab.sql.chars().take(cursor).fold((1, 1), |(line, column), ch| {
+                        if ch == '\n' { (line + 1, 1) } else { (line, column + 1) }
+                    });
+                    theme::status_label(ui, &format!("Ln {line}, Col {column}"));
+                    theme::toolbar_separator(ui);
+                    if let Some(result) = &tab.last_query {
+                        theme::status_label(ui, &format!("{} rows · {} ms", result.rows.len(), result.elapsed_ms));
+                        theme::toolbar_separator(ui);
+                    }
+                }
+                if self.connecting || self.workspace.busy {
+                    ui.add(egui::Spinner::new().size(13.));
+                }
+                theme::status_label(ui, &self.workspace.status_text);
             });
         });
 
@@ -2514,8 +2664,7 @@ impl eframe::App for VoadApp {
             self.active_session_id.clone(),
             format!("{:?}", self.workspace.active_window),
         );
-        let frame = egui::Frame::central_panel(ui.style()).fill(theme::Palette::of(ui).content);
-        egui::CentralPanel::default().frame(frame).show(ui, |ui| {
+        egui::CentralPanel::default().frame(theme::content_frame(ui)).show(ui, |ui| {
             ui.push_id(scope, |ui| match self.workspace.view() {
                 Some(ActiveView::Editor) => self.render_editor_view(&ctx, ui),
                 Some(ActiveView::SchemaBrowser) => self.render_schema_browser(&ctx, ui),
@@ -2612,7 +2761,7 @@ fn render_export_buttons(
         ui.menu_button(format, |ui| {
             let mut enabled = true;
             if format == "INSERT" {
-                ui.add(egui::TextEdit::singleline(target).hint_text("Target table"));
+                ui.add(theme::text_field(target).hint_text("Target table"));
                 enabled = !target.trim().is_empty()
                     && target
                         .split('.')
@@ -2917,31 +3066,6 @@ fn render_toad_grid(
     editor_grid::render_table(ui, id, columns, rows, sorts, selected_row, height).row
 }
 
-fn workspace_tab(
-    ui: &mut egui::Ui,
-    icon: (&'static str, &'static [u8]),
-    text: &str,
-    active: bool,
-) -> egui::Response {
-    let palette = theme::Palette::of(ui);
-    let mut button = egui::Button::image_and_text(toad_icons::img(icon, 16.), text)
-        .frame_when_inactive(active);
-    if active {
-        button = button
-            .fill(if ui.visuals().dark_mode { palette.chrome } else { palette.content })
-            .stroke(egui::Stroke::new(1., palette.border));
-    }
-    let response = ui.add(button);
-    if active {
-        ui.painter().hline(
-            (response.rect.left() + 6.)..=(response.rect.right() - 6.),
-            response.rect.bottom() - 1.5,
-            egui::Stroke::new(1., palette.focus),
-        );
-    }
-    response
-}
-
 fn native_title(connection:Option<(&str,&str)>,window:Option<&str>)->String {
     let mut title=connection.map_or_else(||"Voad for Oracle".into(),|(user,database)|format!("{user}@{database} - Voad for Oracle"));
     if let Some(window)=window{
@@ -3003,6 +3127,251 @@ mod tests {
         let sessions = Arc::new(SessionManager::new(store.clone()));
         let app = VoadApp::with_context(&ctx, tokio::runtime::Handle::current(), store, sessions);
         (app, ctx)
+    }
+
+    fn editor_key(
+        app: &mut VoadApp,
+        ctx: &egui::Context,
+        key: egui::Key,
+        modifiers: egui::Modifiers,
+        text: Option<&str>,
+    ) {
+        let mut events = vec![egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }];
+        if let Some(text) = text {
+            events.push(egui::Event::Text(text.into()));
+        }
+        let mut frame = ctx.run_ui(
+            egui::RawInput { events, ..Default::default() },
+            |ui| app.render_editor_view(ctx, ui),
+        );
+        frame.textures_delta.clear();
+    }
+
+    #[tokio::test]
+    async fn highlight_shortcut_selects_sql_and_shift_variant_leaves_text_and_caret_intact() {
+        let (mut app, ctx) = make_app();
+        app.show_login_modal = false;
+        let sql = "SELECT 'é' FROM dual;\nSELECT 22 FROM dual;";
+        app.workspace.editor_tabs[0].sql = sql.into();
+        let id = app.editor_id();
+        let position = sql.chars().position(|ch| ch == '2').unwrap();
+        editor_tools::set_cursor(&ctx, id, position..position);
+        editor_key(&mut app, &ctx, egui::Key::H, egui::Modifiers::CTRL | egui::Modifiers::SHIFT, None);
+        assert_eq!(app.workspace.editor_tabs[0].sql, sql);
+        assert_eq!(editor_tools::cursor_range(&ctx, id), Some(position..position));
+
+        editor_key(&mut app, &ctx, egui::Key::H, egui::Modifiers::CTRL, None);
+        let chosen = editor_tools::cursor_range(&ctx, id).unwrap();
+        assert_eq!(sql.chars().skip(chosen.start).take(chosen.len()).collect::<String>(), "SELECT 22 FROM dual");
+        assert_eq!(app.workspace.editor_tabs[0].sql, sql);
+
+        app.workspace.editor_tabs[0].kind = DocumentKind::Text;
+        editor_tools::set_cursor(&ctx, id, position..position);
+        editor_key(&mut app, &ctx, egui::Key::H, egui::Modifiers::CTRL, None);
+        assert_eq!(app.workspace.editor_tabs[0].sql, sql);
+        assert_eq!(editor_tools::cursor_range(&ctx, id), Some(position..position));
+    }
+
+    #[tokio::test]
+    async fn sql_recall_arrows_restore_draft_and_do_not_cross_the_end_of_history() {
+        let (mut app, ctx) = make_app();
+        app.show_login_modal = false;
+        let id = app.editor_id();
+        app.workspace.editor_tabs[0].sql = "draft".into();
+        editor_tools::set_cursor(&ctx, id, 0..0);
+        editor_key(&mut app, &ctx, egui::Key::ArrowUp, egui::Modifiers::ALT, None);
+        assert_eq!(app.workspace.editor_tabs[0].sql, "draft");
+        app.store.add_sql_recall("SELECT 1 FROM DUAL", "test", 0, "OK", None).unwrap();
+        editor_key(&mut app, &ctx, egui::Key::ArrowUp, egui::Modifiers::ALT, None);
+        assert_eq!(app.workspace.editor_tabs[0].sql, "SELECT 1 FROM DUAL");
+        editor_key(&mut app, &ctx, egui::Key::ArrowUp, egui::Modifiers::ALT, None);
+        assert_eq!(app.workspace.editor_tabs[0].sql, "SELECT 1 FROM DUAL");
+        editor_key(&mut app, &ctx, egui::Key::ArrowDown, egui::Modifiers::ALT, None);
+        assert_eq!(app.workspace.editor_tabs[0].sql, "draft");
+    }
+
+    #[tokio::test]
+    async fn code_insight_tab_extends_common_prefix_then_period_opens_child_list() {
+        use crate::db::editor::{Scope, Suggestion, SuggestionKind};
+        let (mut app, ctx) = make_app();
+        app.show_login_modal = false;
+        let id = app.editor_id();
+        let tab = &mut app.workspace.editor_tabs[0];
+        tab.sql = "SELECT EM FROM EMPLOYEES".into();
+        let caret = "SELECT EM".len();
+        let table = |name: &str| Suggestion { name: name.into(), kind: SuggestionKind::Table, detail: "HR".into() };
+        tab.tools.completion = Some(editor_tools::Completion {
+            range: caret - 2..caret,
+            caret,
+            scope: Scope::Any,
+            entries: vec![table("EMPLOYEES"), table("EMPLOYERS")],
+            selected: 0,
+            reveal_selection: false,
+        });
+        editor_tools::set_cursor(&ctx, id, caret..caret);
+        editor_key(&mut app, &ctx, egui::Key::Tab, egui::Modifiers::NONE, None);
+        assert_eq!(app.workspace.editor_tabs[0].sql, "SELECT EMPLOYE FROM EMPLOYEES");
+        let popup = app.workspace.editor_tabs[0].tools.completion.as_ref().unwrap();
+        assert_eq!(popup.entries.len(), 2);
+        assert_eq!(editor_tools::caret_position(&ctx, id), Some(popup.caret));
+        assert!(ctx.memory(|memory| memory.has_focus(id)));
+        editor_key(&mut app, &ctx, egui::Key::Period, egui::Modifiers::NONE, Some("."));
+        let tab = &app.workspace.editor_tabs[0];
+        assert_eq!(tab.sql, "SELECT EMPLOYEES. FROM EMPLOYEES");
+        assert_eq!(tab.tools.completion.as_ref().unwrap().scope, Scope::Columns { owner: "HR".into(), table: "EMPLOYEES".into() });
+
+        let before = tab.sql.clone();
+        editor_key(&mut app, &ctx, egui::Key::Escape, egui::Modifiers::NONE, None);
+        assert!(app.workspace.editor_tabs[0].tools.completion.is_none());
+        assert_eq!(app.workspace.editor_tabs[0].sql, before);
+    }
+
+    #[tokio::test]
+    async fn sandbox_pick_list_uses_column_names_and_accepts_only_the_identifier_prefix() {
+        let (mut app, ctx) = make_app();
+        let mut request = app.login_req.clone();
+        request.method = ConnectMethod::Sandbox;
+        app.connect_request(&ctx, request);
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while app.active_session_id.is_none() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+                app.poll_async(&ctx);
+            }
+        }).await.unwrap();
+
+        let sql = "SELECT e.dep FROM employees e";
+        let caret = "SELECT e.dep".len();
+        app.workspace.editor_tabs[0].sql = sql.into();
+        let id = app.editor_id();
+        editor_tools::set_cursor(&ctx, id, caret..caret);
+        editor_key(&mut app, &ctx, egui::Key::T, egui::Modifiers::CTRL, None);
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while app.workspace.editor_tabs[0].tools.completion_loading {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+                app.poll_async(&ctx);
+            }
+        }).await.unwrap();
+        let popup = app.workspace.editor_tabs[0].tools.completion.as_ref().unwrap();
+        let names: Vec<_> = popup.entries.iter().map(|entry| entry.name.as_str()).collect();
+        assert_eq!(names, ["DEPARTMENT_ID"]);
+        editor_key(&mut app, &ctx, egui::Key::Enter, egui::Modifiers::NONE, None);
+        assert_eq!(app.workspace.editor_tabs[0].sql, "SELECT e.DEPARTMENT_ID FROM employees e");
+    }
+
+    #[tokio::test]
+    async fn bookmarks_set_jump_and_clear_without_mutating_the_worksheet() {
+        let (mut app, ctx) = make_app();
+        app.show_login_modal = false;
+        let sql = "select 1;\nselect 2;";
+        app.workspace.editor_tabs[0].sql = sql.into();
+        let id = app.editor_id();
+        editor_tools::set_cursor(&ctx, id, 12..12);
+        editor_key(&mut app, &ctx, egui::Key::Num1, egui::Modifiers::CTRL | egui::Modifiers::SHIFT, None);
+        assert_eq!(app.workspace.editor_tabs[0].tools.bookmarks[1], Some(10));
+        editor_tools::set_cursor(&ctx, id, 0..0);
+        editor_key(&mut app, &ctx, egui::Key::Num1, egui::Modifiers::CTRL, None);
+        assert_eq!(editor_tools::cursor_range(&ctx, id), Some(10..10));
+        editor_key(&mut app, &ctx, egui::Key::Num1, egui::Modifiers::CTRL | egui::Modifiers::SHIFT, None);
+        editor_tools::set_cursor(&ctx, id, 0..0);
+        editor_key(&mut app, &ctx, egui::Key::Num1, egui::Modifiers::CTRL, None);
+        assert_eq!(editor_tools::cursor_range(&ctx, id), Some(0..0));
+        assert_eq!(app.workspace.editor_tabs[0].sql, sql);
+    }
+
+    #[tokio::test]
+    async fn dismissed_or_stale_catalog_results_cannot_replace_the_current_pick_list() {
+        use crate::db::editor::{Scope, Suggestion, SuggestionKind};
+        let (mut app, ctx) = make_app();
+        app.select_connection(Some("first".into()), "HR");
+        let tab = &mut app.workspace.editor_tabs[0];
+        tab.sql = "EMP".into();
+        tab.tools.completion_token = 2;
+        tab.tools.completion_loading = true;
+        tab.tools.completion = Some(editor_tools::Completion {
+            range: 0..3, caret: 3, scope: Scope::Objects, entries: Vec::new(),
+            selected: 0, reveal_selection: false,
+        });
+        let id = tab.id;
+        let entries = vec![Suggestion { name: "EMPLOYEES".into(), kind: SuggestionKind::Table, detail: "HR".into() }];
+        app.receive_workspace_msg(&ctx, "first", WorkspaceMsg::EditorCompletion(id, "OLD".into(), 2, Ok(entries.clone())));
+        assert!(app.workspace.editor_tabs[0].tools.completion.as_ref().unwrap().entries.is_empty());
+        app.receive_workspace_msg(&ctx, "first", WorkspaceMsg::EditorCompletion(id, "EMP".into(), 2, Ok(entries.clone())));
+        assert_eq!(app.workspace.editor_tabs[0].tools.completion.as_ref().unwrap().entries, entries);
+        app.workspace.editor_tabs[0].tools.dismiss_completion();
+        app.receive_workspace_msg(&ctx, "first", WorkspaceMsg::EditorCompletion(id, "EMP".into(), 2, Ok(entries)));
+        assert!(app.workspace.editor_tabs[0].tools.completion.is_none());
+    }
+
+    #[tokio::test]
+    async fn closing_tab_preserves_other_windows_and_requests_approval_for_dirty_documents() {
+        let (mut app, ctx) = make_app();
+        app.workspace.open_editor("Editor", String::new());
+        let clean = app.workspace.editor_tabs[1].id;
+        app.workspace.editor_tabs[0].sql = "unsaved".into();
+        let dirty = app.workspace.editor_tabs[0].id;
+        app.request_editor_close(&ctx, vec![clean]);
+        assert_eq!(app.workspace.windows, [WindowId::Editor(dirty)]);
+        app.request_editor_close(&ctx, vec![dirty]);
+        assert_eq!(app.workspace.pending_editor_close, [dirty]);
+        assert_eq!(app.workspace.editor_tabs[0].sql, "unsaved");
+    }
+
+    #[tokio::test]
+    async fn primary_views_render_in_both_themes_at_desktop_and_minimum_sizes() {
+        let (mut app, ctx) = make_app();
+        let mut request = app.login_req.clone();
+        request.method = ConnectMethod::Sandbox;
+        app.connect_request(&ctx, request);
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while app.active_session_id.is_none() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+                app.poll_async(&ctx);
+            }
+        }).await.unwrap();
+
+        let views = [
+            ActiveView::Editor, ActiveView::SchemaBrowser, ActiveView::SessionBrowser,
+            ActiveView::DatabaseBrowser, ActiveView::Tablespaces, ActiveView::HealthCheck,
+            ActiveView::ObjectSearch, ActiveView::QueryBuilder, ActiveView::ErDiagram,
+            ActiveView::CreateObject, ActiveView::Compare, ActiveView::ImportExport,
+            ActiveView::Options,
+        ];
+        for dark in [true, false] {
+            theme::apply_theme(&ctx, dark);
+            app.dark_mode = dark;
+            for size in [egui::vec2(680., 480.), egui::vec2(1440., 900.)] {
+                for view in views {
+                    app.switch_view(&ctx, view);
+                    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+                    let mut output = ctx.run_ui(
+                        egui::RawInput { screen_rect: Some(screen), ..Default::default() },
+                        |ui| app.render_ui(ui),
+                    );
+                    output.textures_delta.clear();
+                    assert_eq!(app.workspace.view(), Some(view));
+                    assert!(!output.shapes.is_empty(), "{view:?} at {size:?}");
+                    assert!(output.shapes.iter().all(|shape| shape.clip_rect.is_finite()));
+                }
+                app.show_login_modal = true;
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                        ..Default::default()
+                    },
+                    |ui| app.render_ui(ui),
+                );
+                output.textures_delta.clear();
+                assert!(app.show_login_modal);
+                assert!(!output.shapes.is_empty());
+                app.show_login_modal = false;
+            }
+        }
     }
 
     #[tokio::test]

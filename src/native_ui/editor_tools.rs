@@ -23,6 +23,11 @@ pub fn cursor_range(ctx: &egui::Context, id: egui::Id) -> Option<Range<usize>> {
         })
 }
 
+pub(super) fn caret_position(ctx: &egui::Context, id: egui::Id) -> Option<usize> {
+    egui::TextEdit::load_state(ctx, id)?
+        .cursor.char_range().map(|range| range.primary.index.0)
+}
+
 pub fn set_cursor(ctx: &egui::Context, id: egui::Id, range: Range<usize>) {
     let mut state = egui::TextEdit::load_state(ctx, id).unwrap_or_default();
     state
@@ -267,6 +272,9 @@ pub(super) fn bind_values(
 
 pub(super) struct Completion {
     pub range: Range<usize>,
+    pub caret: usize,
+    pub scope: crate::db::editor::Scope,
+    pub reveal_selection: bool,
     pub entries: Vec<crate::db::editor::Suggestion>,
     pub selected: usize,
 }
@@ -275,14 +283,18 @@ pub(super) fn completion_request(
     sql: &str,
     caret: usize,
     schema: &str,
+    ignore_aliases: bool,
 ) -> Option<(Range<usize>, String, crate::db::editor::Scope)> {
     use crate::db::editor::Scope;
     let byte = char_to_byte(sql, caret);
-    if crate::sql_engine::code_tokens(sql).any(|token| {
+    if caret > sql.chars().count() || crate::sql_engine::code_tokens(sql).any(|token| {
         let text = token.as_str();
-        token.start() < byte
-            && byte < token.end()
-            && (text.starts_with("--") || text.starts_with("/*") || text.contains('\''))
+        token.start() < byte && (
+            (byte <= token.end() && text.starts_with("--"))
+            || (byte < token.end() && (text.starts_with("/*") || text.contains('\'') || text.starts_with('"')))
+            || text == "'" || text == "\""
+            || (text == "/" && sql[token.start()..].starts_with("/*"))
+        )
     }) {
         return None;
     }
@@ -306,26 +318,42 @@ pub(super) fn completion_request(
             .rsplit_once('.')
             .map(|(owner, name)| (Some(identifier(owner)), identifier(name)))
             .unwrap_or((None, identifier(expr)));
-        if owner.is_none() {
+        let before = left.strip_suffix(expr).unwrap_or_default().trim_end();
+        let relation_position = before.split_whitespace().next_back().is_some_and(|word| {
+            ["FROM", "JOIN", "INTO", "UPDATE", "TABLE"].iter().any(|keyword| word.eq_ignore_ascii_case(keyword))
+        });
+        if owner.is_none() && !ignore_aliases && !relation_position {
             static REFERENCES: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
                 Regex::new(
                 r#"(?i)\b(?:FROM|JOIN|UPDATE|INTO)\s+((?:"[^"]+"|[\w$#]+)(?:\.(?:"[^"]+"|[\w$#]+))?)(?:\s+(?:AS\s+)?([\w$#]+))?"#).unwrap()
             });
-            let statement = statement_at_cursor(sql, Some(caret..caret));
-            for entry in REFERENCES.captures_iter(&statement) {
-                let table = entry.get(1).unwrap().as_str();
-                let (table_owner, table) = table.rsplit_once('.').unwrap_or((schema, table));
-                let alias = entry.get(2).map_or(table, |m| m.as_str());
-                if name.eq_ignore_ascii_case(alias)
+            let mut statement = statement_at_cursor(sql, Some(caret..caret));
+            let ignored: Vec<_> = crate::sql_engine::code_tokens(&statement)
+                .filter(|token| {
+                    let text = token.as_str();
+                    text.starts_with("--") || text.starts_with("/*") || text.contains('\'')
+                })
+                .map(|token| token.range())
+                .collect();
+            for span in ignored {
+                let blank = " ".repeat(span.len());
+                statement.replace_range(span, &blank);
+            }
+            let mut search_at = 0;
+            while let Some(entry) = REFERENCES.captures_at(&statement, search_at) {
+                let table = entry.get(1).expect("reference contains a relation");
+                search_at = table.end();
+                let (table_owner, table) = table.as_str().rsplit_once('.').unwrap_or((schema, table.as_str()));
+                let alias = entry.get(2).map(|m| m.as_str()).filter(|alias| {
+                    !crate::sql_engine::ORACLE_KEYWORDS.contains(&alias.to_ascii_uppercase().as_str())
+                });
+                if alias.is_some_and(|alias| name.eq_ignore_ascii_case(alias))
                     || name.eq_ignore_ascii_case(table.trim_matches('"'))
                 {
                     return Some((
                         range,
                         prefix,
-                        Scope::Columns {
-                            owner: identifier(table_owner),
-                            table: identifier(table),
-                        },
+                        Scope::Columns { owner: identifier(table_owner), table: identifier(table) },
                     ));
                 }
             }
@@ -348,39 +376,80 @@ pub(super) fn completion_request(
     Some((range, prefix, scope))
 }
 
+pub(super) fn remap_bookmarks(bookmarks: &mut [Option<usize>; 10], before: &str, after: &str) {
+    let prefix = before.chars().zip(after.chars()).take_while(|(old, new)| old == new).count();
+    let old_tail = &before[char_to_byte(before, prefix)..];
+    let new_tail = &after[char_to_byte(after, prefix)..];
+    let suffix = old_tail.chars().rev().zip(new_tail.chars().rev())
+        .take_while(|(old, new)| old == new).count();
+    let old_end = prefix + old_tail.chars().count() - suffix;
+    let new_end = prefix + new_tail.chars().count() - suffix;
+    for bookmark in bookmarks.iter_mut().flatten() {
+        if *bookmark >= old_end {
+            *bookmark = new_end + (*bookmark - old_end);
+        } else if *bookmark >= prefix {
+            *bookmark = prefix;
+        }
+    }
+}
+
+pub(super) fn common_completion_prefix(entries: &[crate::db::editor::Suggestion]) -> Option<&str> {
+    let first = entries.first()?.name.as_str();
+    if entries.len() < 2 || !first.chars().all(identifier_char) {
+        return None;
+    }
+    let mut remaining = first;
+    for entry in &entries[1..] {
+        let bytes = remaining.chars().zip(entry.name.chars())
+            .take_while(|(left, right)| left.eq_ignore_ascii_case(right))
+            .map(|(ch, _)| ch.len_utf8()).sum();
+        remaining = &remaining[..bytes];
+    }
+    Some(remaining)
+}
+
 pub(super) fn snippet_at_cursor(sql: &str, cursor: Option<Range<usize>>) -> String {
-    let statement = statement_at_cursor(sql, cursor.clone());
-    let Some(cursor) = cursor.filter(|r| r.is_empty()) else {
-        return statement;
+    let range = snippet_range(sql, cursor);
+    sql[char_to_byte(sql, range.start)..char_to_byte(sql, range.end)].to_owned()
+}
+
+pub(super) fn snippet_range(sql: &str, cursor: Option<Range<usize>>) -> Range<usize> {
+    let ranges = crate::sql_engine::statement_ranges(sql);
+    let position = cursor.as_ref().map_or(0, |range| char_to_byte(sql, range.start));
+    let statement = ranges.iter().find(|range| position <= range.end)
+        .or_else(|| ranges.last()).cloned().unwrap_or(0..0);
+    let bytes = match cursor {
+        Some(range) if !range.is_empty() => char_to_byte(sql, range.start)..char_to_byte(sql, range.end),
+        Some(_) if statement.contains(&position) && crate::sql_engine::is_plsql_unit(&sql[statement.clone()]) => {
+            let mut start = None;
+            for token in crate::sql_engine::code_tokens(&sql[statement.clone()]) {
+                let start_byte = statement.start + token.start();
+                if start_byte > position || (start_byte == position && token.as_str() == ";") {
+                    break;
+                }
+                let word = token.as_str().to_ascii_uppercase();
+                if word == ";" {
+                    start = None;
+                } else if matches!(word.as_str(), "SELECT" | "INSERT" | "UPDATE" | "DELETE" | "MERGE")
+                    && start.is_none()
+                {
+                    start = Some(statement.start + token.start());
+                }
+            }
+            if let Some(start) = start {
+                let end = crate::sql_engine::code_tokens(&sql[position..statement.end])
+                    .find(|token| token.as_str() == ";")
+                    .map_or(statement.end, |token| position + token.start());
+                start..end
+            } else {
+                statement
+            }
+        }
+        _ => statement,
     };
-    if !crate::sql_engine::is_plsql_unit(&statement) {
-        return statement;
-    }
-    let pos = char_to_byte(sql, cursor.start);
-    let mut start = None;
-    for token in crate::sql_engine::code_tokens(sql) {
-        if token.start() > pos {
-            break;
-        }
-        let word = token.as_str().to_ascii_uppercase();
-        if word == ";" {
-            start = None;
-        }
-        if matches!(
-            word.as_str(),
-            "SELECT" | "INSERT" | "UPDATE" | "DELETE" | "MERGE"
-        ) && start.is_none()
-        {
-            start = Some(token.start());
-        }
-    }
-    if let Some(start) = start {
-        let end = crate::sql_engine::code_tokens(&sql[pos..])
-            .find(|token| token.as_str() == ";")
-            .map_or(sql.len(), |token| pos + token.start());
-        return sql[start..end].trim().into();
-    }
-    statement
+    let content = &sql[bytes.clone()];
+    let start = bytes.start + (content.len() - content.trim_start().len());
+    byte_to_char(sql, start)..byte_to_char(sql, start + content.trim().len())
 }
 
 pub(super) fn hex_document(bytes: &[u8]) -> String {
@@ -429,14 +498,33 @@ mod completion_tests {
     use super::*;
     use crate::db::editor::Scope;
     #[test]
+    fn alias_lookup_ignores_literals_and_can_bypass_statement_aliases() {
+        let sql = "SELECT e. FROM employees e JOIN departments d ON d.department_id = e.department_id";
+        let caret = "SELECT e.".len();
+        assert_eq!(completion_request(sql, caret, "HR", false).unwrap().2,
+            Scope::Columns { owner: "HR".into(), table: "EMPLOYEES".into() });
+        assert_eq!(completion_request(sql, caret, "HR", true).unwrap().2,
+            Scope::Qualified { name: "E".into(), owner: None });
+        let sql = "SELECT d. FROM employees JOIN departments d ON 1=1";
+        assert_eq!(completion_request(sql, caret, "HR", false).unwrap().2,
+            Scope::Columns { owner: "HR".into(), table: "DEPARTMENTS".into() });
+        let sql = "SELECT e. FROM dual -- FROM employees e";
+        assert_eq!(completion_request(sql, caret, "HR", false).unwrap().2,
+            Scope::Qualified { name: "E".into(), owner: None });
+        for sql in ["SELECT 'unfinished", "SELECT \"unfinished", "SELECT 1 -- EMP", "SELECT /* unfinished"] {
+            assert!(completion_request(sql, sql.chars().count(), "HR", false).is_none(), "{sql}");
+        }
+    }
+
+    #[test]
     fn recognizes_from_context_aliases_and_qualified_names() {
         let sql = "SELECT * FROM ";
         assert_eq!(
-            completion_request(sql, sql.len(), "HR").unwrap().2,
+            completion_request(sql, sql.len(), "HR", false).unwrap().2,
             Scope::Objects
         );
         let sql = "SELECT t.de FROM VOAD_RELEASE_TEST t";
-        let choice = completion_request(sql, 11, "VOAD_QA").unwrap();
+        let choice = completion_request(sql, 11, "VOAD_QA", false).unwrap();
         assert_eq!(choice.1, "DE");
         assert_eq!(
             choice.2,
@@ -447,14 +535,14 @@ mod completion_tests {
         );
         let sql = "SELECT VOAD_QA.VOAD_RELEASE_TEST.";
         assert_eq!(
-            completion_request(sql, sql.len(), "HR").unwrap().2,
+            completion_request(sql, sql.len(), "HR", false).unwrap().2,
             Scope::Qualified {
                 name: "VOAD_RELEASE_TEST".into(),
                 owner: Some("VOAD_QA".into())
             }
         );
         let sql = "SELECT 'do not complete' FROM dual";
-        assert!(completion_request(sql, 14, "HR").is_none());
+        assert!(completion_request(sql, 14, "HR", false).is_none());
     }
 
     #[test]

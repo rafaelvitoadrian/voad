@@ -1,69 +1,85 @@
+use eframe::egui;
 use eframe::egui::{
     Color32, Context, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin, Stroke,
     SystemTheme, Theme, Ui, ViewportCommand, Visuals, epaint::Shadow, style::ScrollStyle, vec2,
 };
 
 #[derive(Clone, Copy)]
-pub(super) struct Palette {
-    pub content: Color32,
-    pub gutter: Color32,
-    pub sidebar: Color32,
-    pub chrome: Color32,
-    pub popover: Color32,
-    pub muted_fill: Color32,
-    pub hover: Color32,
-    pub text: Color32,
-    pub muted_text: Color32,
-    pub border: Color32,
-    pub focus: Color32,
+pub(super) struct ThemeTokens {
+    pub bg_content: Color32,
+    pub bg_gutter: Color32,
+    pub bg_sidebar: Color32,
+    pub bg_editor_toolbar: Color32,
+    pub bg_chrome: Color32,
+    pub bg_popover: Color32,
+    pub bg_muted: Color32,
+    pub bg_hover: Color32,
+    pub text_primary: Color32,
+    pub text_muted: Color32,
+    pub text_muted_on_chrome: Color32,
+    pub border_hairline: Color32,
+    pub border_input: Color32,
+    pub on_info: Color32,
+    pub string_literal: Color32,
+    pub info: Color32,
     pub selection: Color32,
     pub stripe: Color32,
     pub success: Color32,
     pub warning: Color32,
-    pub error: Color32,
+    pub destructive: Color32,
 }
 
-impl Palette {
+impl ThemeTokens {
     pub(super) fn new(dark: bool) -> Self {
         let rgb = Color32::from_rgb;
         let gray = Color32::from_gray;
         if dark {
             Self {
-                content: rgb(19, 20, 22),
-                gutter: rgb(23, 23, 25),
-                sidebar: rgb(25, 25, 28),
-                chrome: rgb(27, 27, 30),
-                popover: rgb(30, 30, 32),
-                muted_fill: rgb(42, 42, 45),
-                hover: rgb(46, 47, 51),
-                text: rgb(215, 215, 219),
-                muted_text: rgb(151, 152, 157),
-                border: Color32::from_rgba_unmultiplied(110, 110, 114, 72),
-                focus: rgb(96, 165, 250),
+                bg_content: rgb(19, 20, 22),
+                bg_gutter: rgb(23, 23, 25),
+                bg_sidebar: rgb(25, 25, 28),
+                bg_editor_toolbar: rgb(25, 25, 28),
+                bg_chrome: rgb(27, 27, 30),
+                bg_popover: rgb(30, 30, 32),
+                bg_muted: rgb(42, 42, 45),
+                bg_hover: rgb(46, 47, 51),
+                text_primary: rgb(215, 215, 219),
+                text_muted: rgb(151, 152, 157),
+                text_muted_on_chrome: rgb(151, 152, 157),
+                border_hairline: Color32::from_rgba_unmultiplied(110, 110, 114, 72),
+                border_input: Color32::from_rgba_unmultiplied(110, 110, 114, 87),
+                on_info: rgb(19, 20, 22),
+                string_literal: rgb(243, 163, 160),
+                info: rgb(96, 165, 250),
                 selection: rgb(34, 49, 66),
                 stripe: rgb(23, 24, 27),
                 success: rgb(74, 222, 128),
                 warning: rgb(251, 191, 36),
-                error: rgb(243, 98, 95),
+                destructive: rgb(243, 98, 95),
             }
         } else {
             Self {
-                content: Color32::WHITE,
-                gutter: gray(243),
-                sidebar: gray(250),
-                chrome: gray(245),
-                popover: Color32::WHITE,
-                muted_fill: gray(240),
-                hover: gray(245),
-                text: gray(10),
-                muted_text: gray(115),
-                border: gray(229),
-                focus: rgb(37, 99, 235),
+                bg_content: Color32::WHITE,
+                bg_gutter: gray(243),
+                bg_sidebar: gray(250),
+                bg_editor_toolbar: gray(250),
+                bg_chrome: gray(245),
+                bg_popover: Color32::WHITE,
+                bg_muted: gray(245),
+                bg_hover: gray(245),
+                text_primary: gray(10),
+                text_muted: gray(115),
+                text_muted_on_chrome: gray(107),
+                border_hairline: gray(229),
+                border_input: gray(229),
+                on_info: Color32::WHITE,
+                string_literal: rgb(159, 18, 57),
+                info: rgb(37, 99, 235),
                 selection: rgb(223, 234, 254),
                 stripe: gray(249),
                 success: rgb(22, 163, 74),
                 warning: rgb(217, 119, 6),
-                error: rgb(231, 0, 11),
+                destructive: rgb(231, 0, 11),
             }
         }
     }
@@ -73,7 +89,7 @@ impl Palette {
     }
 
     pub(super) fn success_text(self) -> Color32 {
-        if self.content == Color32::WHITE {
+        if self.bg_content == Color32::WHITE {
             Color32::from_rgb(22, 101, 52)
         } else {
             self.success
@@ -81,12 +97,195 @@ impl Palette {
     }
 
     pub(super) fn warning_text(self) -> Color32 {
-        if self.content == Color32::WHITE {
+        if self.bg_content == Color32::WHITE {
             Color32::from_rgb(146, 64, 14)
         } else {
             self.warning
         }
     }
+}
+
+pub(super) const CONTROL_HEIGHT: f32 = 28.;
+
+pub(super) fn text_field(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
+    egui::TextEdit::singleline(text).align(egui::Align2::LEFT_CENTER)
+}
+const TAB_HEIGHT: f32 = 28.;
+
+pub(super) fn content_frame(ui: &Ui) -> egui::Frame {
+    egui::Frame::central_panel(ui.style()).fill(ThemeTokens::of(ui).bg_content)
+}
+
+pub(super) fn toolbar_separator(ui: &mut Ui) {
+    let (rect, _) = ui.allocate_exact_size(vec2(9., 16.), egui::Sense::hover());
+    let x = ui.painter().round_to_pixel_center(rect.center().x);
+    ui.painter().vline(
+        x,
+        rect.y_range(),
+        Stroke::new(1., ThemeTokens::of(ui).border_hairline),
+    );
+}
+
+pub(super) fn tab_strip<T>(
+    ui: &mut Ui,
+    state: &mut T,
+    tabs: impl FnOnce(&mut Ui, &mut T),
+    actions: impl FnOnce(&mut Ui, &mut T),
+) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.;
+        let width = (ui.available_width() - 62.).max(0.);
+        ui.allocate_ui_with_layout(
+            vec2(width, TAB_HEIGHT),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| {
+                ui.set_width(width);
+                tabs(ui, state);
+            },
+        );
+        actions(ui, state);
+    });
+}
+
+pub(super) fn tab_selection_changed<T: Copy + PartialEq + Send + Sync + 'static>(
+    ui: &Ui,
+    selection: Option<T>,
+) -> bool {
+    let id = ui.scope_id().with("selected-tab");
+    ui.data_mut(|data| {
+        let previous = data.get_temp::<T>(id);
+        if let Some(selected) = selection {
+            data.insert_temp(id, selected);
+        } else {
+            data.remove::<T>(id);
+        }
+        previous != selection
+    })
+}
+
+pub(super) fn tab_menu(ui: &mut Ui, symbol: &str, label: &str, contents: impl FnOnce(&mut Ui)) {
+    let response = ui.add_sized(
+        [28., TAB_HEIGHT],
+        egui::Button::new(symbol).frame_when_inactive(false),
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    let response = response.on_hover_text(label);
+    egui::Popup::menu(&response).show(|ui| {
+        egui::ScrollArea::vertical().max_height(320.).show(ui, contents);
+    });
+}
+
+pub(super) fn modern_tab(
+    ui: &mut Ui,
+    icon: Option<(&'static str, &'static [u8])>,
+    text: &str,
+    active: bool,
+    close_label: Option<&str>,
+) -> (egui::Response, bool) {
+    let palette = ThemeTokens::of(ui);
+    let tab = egui::Frame::new()
+        .fill(if active {
+            palette.bg_content
+        } else {
+            Color32::TRANSPARENT
+        })
+        .corner_radius(4)
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.;
+                ui.spacing_mut().button_padding.x = 10.;
+                let label = egui::RichText::new(text).color(if active {
+                    palette.text_primary
+                } else {
+                    palette.text_muted_on_chrome
+                });
+                let button = match icon {
+                    Some(icon) => {
+                        egui::Button::image_and_text(crate::toad_icons::img(icon, 16.), label)
+                    }
+                    None => egui::Button::new(label),
+                };
+                let close_width = if close_label.is_some() { 26. } else { 0. };
+                let available = (ui.clip_rect().width() - close_width).clamp(24., 196.);
+                let width = ui.fonts_mut(|fonts| {
+                    fonts
+                        .layout_no_wrap(
+                            text.to_owned(),
+                            FontId::proportional(12.5),
+                            palette.text_primary,
+                        )
+                        .size()
+                        .x
+                }) + 20.
+                    + if icon.is_some() { 20. } else { 0. };
+                let response = ui.add_sized(
+                    [width.min(available), TAB_HEIGHT],
+                    button.truncate().frame_when_inactive(false),
+                );
+                ui.spacing_mut().button_padding.x = 4.;
+                let close = close_label.is_some_and(|label| {
+                    let response = ui.add_sized(
+                        [26., TAB_HEIGHT],
+                        egui::Button::new(egui::RichText::new("×").color(palette.text_muted_on_chrome))
+                            .frame_when_inactive(false),
+                    );
+                    response
+                        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+                    response.on_hover_text(label).clicked()
+                });
+                let close = close || (close_label.is_some() && response.middle_clicked());
+                (response.on_hover_text(text), close)
+            })
+            .inner
+        });
+    if active {
+        let rect = tab.response.rect;
+        ui.painter().hline(
+            (rect.left() + 4.)..=(rect.right() - 4.),
+            rect.bottom() - 1.,
+            Stroke::new(2., palette.info),
+        );
+    }
+    tab.inner
+}
+
+pub(super) fn primary_button(ui: &Ui, label: &str) -> egui::Button<'static> {
+    let palette = ThemeTokens::of(ui);
+    egui::Button::new(egui::RichText::new(label).color(palette.on_info))
+        .fill(palette.info)
+        .stroke(Stroke::new(1., palette.info))
+}
+
+pub(super) fn destructive_button(ui: &Ui, label: &str) -> egui::Button<'static> {
+    egui::Button::new(egui::RichText::new(label).color(ThemeTokens::of(ui).destructive))
+        .frame_when_inactive(false)
+}
+
+fn error_frame(ui: &Ui) -> egui::Frame {
+    let palette = ThemeTokens::of(ui);
+    egui::Frame::new()
+        .fill(palette.destructive.gamma_multiply(0.12))
+        .stroke(Stroke::new(1., palette.destructive.gamma_multiply(0.35)))
+        .corner_radius(6)
+        .inner_margin(Margin::symmetric(10, 7))
+}
+
+pub(super) fn error_banner(ui: &mut Ui, message: impl Into<egui::WidgetText>) {
+    error_frame(ui).show(ui, |ui| {
+        ui.add(egui::Label::new(message).wrap());
+    });
+}
+
+pub(super) fn inline_error(ui: &mut Ui, message: &str) {
+    error_frame(ui).show(ui, |ui| {
+        ui.add(egui::Label::new(message).truncate())
+            .on_hover_text(message);
+    });
+}
+
+pub(super) fn status_label(ui: &mut Ui, text: &str) {
+    ui.add(egui::Label::new(egui::RichText::new(text).size(11.5).weak()).truncate())
+        .on_hover_text(text);
 }
 
 const BOLD_FONT: &str = "DejaVu Sans Bold";
@@ -114,14 +313,14 @@ pub(super) fn heading_font(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(BOLD_FONT.into()))
 }
 
-pub(super) fn apply(ctx: &Context, dark: bool) {
-    let palette = Palette::new(dark);
+pub(super) fn apply_theme(ctx: &Context, dark: bool) {
+    let palette = ThemeTokens::new(dark);
     let mut visuals = if dark {
         Visuals::dark()
     } else {
         Visuals::light()
     };
-    let border = Stroke::new(1., palette.border);
+    let border = Stroke::new(1., palette.border_hairline);
     let shadow_alpha = if dark { 105 } else { 47 };
     visuals.window_corner_radius = CornerRadius::same(6);
     visuals.menu_corner_radius = CornerRadius::same(6);
@@ -137,53 +336,76 @@ pub(super) fn apply(ctx: &Context, dark: bool) {
         spread: 0,
         color: Color32::from_black_alpha(shadow_alpha),
     };
-    visuals.window_fill = palette.popover;
+    visuals.window_fill = palette.bg_popover;
     visuals.window_stroke = border;
-    visuals.panel_fill = palette.chrome;
-    visuals.extreme_bg_color = palette.content;
-    visuals.text_edit_bg_color = Some(palette.content);
+    visuals.panel_fill = palette.bg_chrome;
+    visuals.extreme_bg_color = palette.bg_content;
+    visuals.override_text_color = Some(palette.text_primary);
+    visuals.text_edit_bg_color = Some(palette.bg_content);
     visuals.faint_bg_color = palette.stripe;
     visuals.table.stripe_fill = Some(palette.stripe);
-    visuals.table.header_fill = palette.chrome;
+    visuals.table.header_fill = palette.bg_chrome;
     visuals.table.header_stroke = border;
     visuals.table.column_stroke = border;
     visuals.table.resize_stroke = Some(border);
-    visuals.table.hovered_row_fill = Some(palette.hover);
-    visuals.code.bg_color = palette.gutter;
-    visuals.weak_text_color = Some(palette.muted_text);
-    visuals.hyperlink_color = palette.focus;
+    visuals.table.hovered_row_fill = Some(palette.bg_hover);
+    visuals.code.bg_color = palette.bg_gutter;
+    visuals.weak_text_color = Some(palette.text_muted_on_chrome);
+    visuals.hyperlink_color = palette.info;
     visuals.warn_fg_color = palette.warning_text();
-    visuals.error_fg_color = palette.error;
+    visuals.error_fg_color = palette.destructive;
     visuals.selection.bg_fill = palette.selection;
-    visuals.selection.stroke = Stroke::new(1., palette.focus);
-    visuals.text_cursor.stroke = Stroke::new(1.5, palette.text);
+    visuals.selection.stroke = Stroke::new(1., palette.info);
+    visuals.text_cursor.stroke = Stroke::new(1.5, palette.text_primary);
     for (widget, fill, outline) in [
-        (&mut visuals.widgets.noninteractive, palette.chrome, border),
-        (&mut visuals.widgets.inactive, palette.muted_fill, border),
-        (&mut visuals.widgets.hovered, palette.hover, border),
+        (
+            &mut visuals.widgets.noninteractive,
+            palette.bg_chrome,
+            border,
+        ),
+        (
+            &mut visuals.widgets.inactive,
+            palette.bg_muted,
+            Stroke::new(1., palette.border_input),
+        ),
+        (&mut visuals.widgets.hovered, palette.bg_hover, border),
         (
             &mut visuals.widgets.active,
             palette.selection,
-            Stroke::new(1., palette.focus),
+            Stroke::new(1., palette.info),
         ),
-        (&mut visuals.widgets.open, palette.hover, border),
+        (&mut visuals.widgets.open, palette.bg_hover, border),
     ] {
         widget.corner_radius = CornerRadius::same(4);
         widget.expansion = 0.;
         widget.bg_fill = fill;
         widget.weak_bg_fill = fill;
         widget.bg_stroke = outline;
-        widget.fg_stroke.color = palette.text;
+        widget.fg_stroke.color = palette.text_primary;
     }
 
     let theme = if dark { Theme::Dark } else { Theme::Light };
     ctx.set_theme(theme);
     ctx.set_visuals_of(theme, visuals);
     ctx.style_mut_of(theme, |style| {
-        style.spacing.button_padding = vec2(9., 4.);
+        style.spacing.button_padding = vec2(8., 5.);
         style.spacing.item_spacing = vec2(6., 4.);
-        style.spacing.interact_size.y = 26.;
+        style.spacing.interact_size.y = CONTROL_HEIGHT;
         style.spacing.window_margin = Margin::same(12);
+        for text_style in [egui::TextStyle::Body, egui::TextStyle::Button] {
+            style
+                .text_styles
+                .insert(text_style, FontId::proportional(12.5));
+        }
+        style
+            .text_styles
+            .insert(egui::TextStyle::Heading, heading_font(14.));
+        style
+            .text_styles
+            .insert(egui::TextStyle::Small, FontId::proportional(11.));
+        style
+            .text_styles
+            .insert(egui::TextStyle::Monospace, FontId::monospace(12.5));
         style.spacing.scroll = ScrollStyle {
             bar_width: 7.,
             floating_width: 4.,
@@ -209,19 +431,19 @@ mod tests {
     fn theme_switch_updates_surfaces_and_preserves_control_geometry() {
         let ctx = Context::default();
         for dark in [true, false, true] {
-            apply(&ctx, dark);
+            apply_theme(&ctx, dark);
             let style = ctx.style_of(ctx.theme());
-            let palette = Palette::new(dark);
+            let palette = ThemeTokens::new(dark);
             assert_eq!(style.visuals.dark_mode, dark);
-            assert_eq!(style.visuals.extreme_bg_color, palette.content);
-            assert_eq!(style.visuals.panel_fill, palette.chrome);
-            assert_ne!(style.visuals.table.stripe_fill, Some(palette.content));
+            assert_eq!(style.visuals.extreme_bg_color, palette.bg_content);
+            assert_eq!(style.visuals.panel_fill, palette.bg_chrome);
+            assert_ne!(style.visuals.table.stripe_fill, Some(palette.bg_content));
             assert_eq!(
                 style.visuals.widgets.inactive.corner_radius,
                 CornerRadius::same(4)
             );
-            assert_eq!(style.spacing.button_padding, vec2(9., 4.));
-            assert_eq!(style.spacing.interact_size.y, 26.);
+            assert_eq!(style.spacing.button_padding, vec2(8., 5.));
+            assert_eq!(style.spacing.interact_size.y, CONTROL_HEIGHT);
             assert!(style.spacing.scroll.floating);
         }
     }

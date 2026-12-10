@@ -72,7 +72,7 @@ impl VoadApp {
                     self.switch_view(ctx, view);
                 }
             }
-            ui.separator();
+            theme::toolbar_separator(ui);
             if split_button(
                 ui,
                 toad_icons::NEW_CONN,
@@ -156,7 +156,7 @@ impl VoadApp {
             {
                 self.end_toolbar_connection(ctx, id);
             }
-            ui.separator();
+            theme::toolbar_separator(ui);
             for (icon, title, view) in [
                 (
                     toad_icons::SESSION_BROWSER,
@@ -183,7 +183,7 @@ impl VoadApp {
                     self.switch_view(ctx, view);
                 }
             }
-            ui.separator();
+            theme::toolbar_separator(ui);
             for (icon, title, command) in [
                 (toad_icons::COMMIT, "Commit", "commit"),
                 (toad_icons::ROLLBACK, "Rollback", "rollback"),
@@ -192,7 +192,7 @@ impl VoadApp {
                     self.run_tx_op(ctx, command);
                 }
             }
-            ui.separator();
+            theme::toolbar_separator(ui);
             self.render_workspace_toolbar(ctx, ui);
             if split_button(ui, toad_icons::OPTIONS, "Options and Tools", true, |ui| {
                 for (icon, title, view) in [

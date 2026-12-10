@@ -64,7 +64,7 @@ impl VoadApp {
 
             if ui
                 .add(
-                    egui::TextEdit::singleline(&mut self.workspace.sb_filter)
+                    theme::text_field(&mut self.workspace.sb_filter)
                         .desired_width(150.0)
                         .hint_text("Quick Filter"),
                 )
@@ -118,13 +118,14 @@ impl VoadApp {
         });
         ui.separator();
 
-        egui::Panel::left("sb_lhs")
+        let sidebar = egui::Frame::side_top_panel(ui.style()).fill(theme::ThemeTokens::of(ui).bg_sidebar);
+        egui::Panel::left("sb_lhs").frame(sidebar)
             .resizable(true)
             .default_size((ui.available_width() * 0.23).min(250.))
             .size_range(120.0..=(ui.available_width() * 0.42).max(120.))
             .show(ui, |ui| {
-                ui.strong(format!(
-                    "{}s ({})",
+                ui.heading(format!(
+                    "{} ({})",
                     self.workspace.sb_object_type,
                     self.workspace.sb_objects.len()
                 ));
@@ -139,14 +140,14 @@ impl VoadApp {
                             let owner = favorite["schema"].as_str().unwrap_or_default();
                             let kind = favorite["object_type"].as_str().unwrap_or_default();
                             let name = favorite["object_name"].as_str().unwrap_or_default();
-                            let label = format!("★ {owner}.{name} ({kind})");
+                            let label = format!("{owner}.{name} ({kind})");
                             if !label.to_lowercase().contains(&filter) {
                                 continue;
                             }
-                            let response = ui.selectable_label(
-                                self.workspace.sb_selected_name.as_deref() == Some(name),
-                                label,
-                            );
+                            let response = ui.add(
+                                egui::Button::selectable(self.workspace.sb_selected_name.as_deref() == Some(name), &label)
+                                    .truncate()
+                            ).on_hover_text(&label);
                             if response.clicked() {
                                 clicked =
                                     Some((owner.to_string(), kind.to_string(), name.to_string()));
@@ -168,8 +169,9 @@ impl VoadApp {
                             } else {
                                 ""
                             };
-                            let response =
-                                ui.selectable_label(selected, format!("{}{suffix}", object.name));
+                            let label = format!("{}{suffix}", object.name);
+                            let response = ui.add(egui::Button::selectable(selected, &label).truncate())
+                                .on_hover_text(&label);
                             if response.clicked() {
                                 clicked = Some((
                                     object.owner.clone(),
@@ -201,7 +203,7 @@ impl VoadApp {
                 });
             });
 
-        egui::CentralPanel::default().show(ui, |ui| {
+        egui::CentralPanel::default().frame(theme::content_frame(ui)).show(ui, |ui| {
             if let Some(detail) = self.workspace.sb_detail.clone() {
                 let qualified = qualified_name(&detail.owner, &detail.name);
                 let readonly = self
@@ -235,9 +237,9 @@ impl VoadApp {
                     ));
                     if ui
                         .button(if favorite.is_some() {
-                            "★ Remove Favorite"
+                            "Remove Favorite"
                         } else {
-                            "★ Add Favorite"
+                            "Add Favorite"
                         })
                         .clicked()
                     {
@@ -280,27 +282,29 @@ impl VoadApp {
                     }
                     if let Some(drop) = drop_object_ddl(&detail.object_type, &qualified)
                         && ui
-                            .add_enabled(!readonly, egui::Button::new("Drop"))
+                            .add_enabled(!readonly, theme::destructive_button(ui, "Drop"))
                             .clicked()
                     {
                         self.workspace.sb_confirmation = Some((drop, qualified.clone()));
                     }
                     if ui
-                        .add_enabled(is_table && !readonly, egui::Button::new("Truncate"))
+                        .add_enabled(is_table && !readonly, theme::destructive_button(ui, "Truncate"))
                         .clicked()
                     {
                         self.workspace.sb_confirmation =
                             Some((format!("TRUNCATE TABLE {qualified}"), qualified.clone()));
                     }
                 });
-                ui.horizontal_wrapped(|ui| {
-                    for tab in &detail.tabs {
-                        ui.selectable_value(
-                            &mut self.workspace.sb_active_tab,
-                            tab.tab_id.clone(),
-                            &tab.label,
-                        );
-                    }
+                egui::ScrollArea::horizontal().id_salt("schema-detail-tabs").show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 2.;
+                        for tab in &detail.tabs {
+                            let selected = self.workspace.sb_active_tab == tab.tab_id;
+                            if theme::modern_tab(ui, None, &tab.label, selected, None).0.clicked() {
+                                self.workspace.sb_active_tab.clone_from(&tab.tab_id);
+                            }
+                        }
+                    });
                 });
                 ui.separator();
                 if self.workspace.sb_active_tab == "data" {
@@ -540,7 +544,7 @@ impl VoadApp {
                                             ui.checkbox(&mut field.null, "NULL");
                                             ui.add_enabled(
                                                 !field.null,
-                                                egui::TextEdit::singleline(&mut field.input),
+                                                theme::text_field(&mut field.input),
                                             );
                                         });
                                     });

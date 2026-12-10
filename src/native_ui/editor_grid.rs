@@ -1,13 +1,13 @@
-use super::{theme::Palette, *};
-use egui::{Align2, Color32, Key, Modifiers, Painter, Pos2, Rect, Sense, Stroke, Vec2};
+use super::{theme::ThemeTokens, *};
+use egui::{Align2, Key, Modifiers, Painter, Pos2, Rect, Sense, Stroke, Vec2};
 use serde_json::Value;
 use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::ops::Range;
 
-const ROW_HEIGHT: f32 = 21.;
-const HEADER_HEIGHT: f32 = 24.;
-const ROW_SELECTOR: f32 = 21.;
+const ROW_HEIGHT: f32 = 25.;
+const HEADER_HEIGHT: f32 = 28.;
+const ROW_SELECTOR: f32 = 24.;
 
 #[derive(Default)]
 pub(super) struct GridView {
@@ -221,7 +221,7 @@ pub(super) fn render_table(
             name.eq_ignore_ascii_case("PCT_USED") || name.eq_ignore_ascii_case("% USED")
         }),
     };
-    let palette = Palette::of(ui);
+    let palette = ThemeTokens::of(ui);
     let mut view = GridView {
         columns: ui
             .ctx()
@@ -445,7 +445,7 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
         return;
     }
     let tools = &mut tab.tools;
-    let palette = Palette::of(ui);
+    let palette = ThemeTokens::of(ui);
     let count = result.rows.len();
     let filter = tools.grid_filter.trim().to_lowercase();
     tools
@@ -468,7 +468,7 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
     ui.horizontal_wrapped(|ui| {
         ui.menu_button(toad_icons::img(toad_icons::SB_FILTER, 16.), |ui| {
             if ui
-                .add(egui::TextEdit::singleline(&mut tools.grid_filter).hint_text("Filter rows…"))
+                .add(theme::text_field(&mut tools.grid_filter).hint_text("Filter rows…"))
                 .changed()
             {
                 ui.ctx().request_repaint();
@@ -614,6 +614,18 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
                 .position(*row)
                 .and_then(|_| result.rows.get(*row))
                 .and_then(|values| values.get(*col));
+            let response = if let Some(pointer) = response.hover_pos()
+                && pointer.x >= body.left() + ROW_SELECTOR
+                && let Some(displayed) = row_at(pointer.y - content.top(), view.rows.count())
+                && let Some(source) = view.rows.row(displayed)
+                && let Some(column) = view.columns.at(pointer.x - content.left())
+                && let Some(value) = result.rows[source].get(column)
+                && preview_text(value).chars().count() as f32 * 7. > view.columns.widths[column] - 10.
+            {
+                response.on_hover_text(preview_text(value))
+            } else {
+                response
+            };
             let mut long_value = None;
             if hit_cell && response.double_clicked() {
                 long_value = value.map(json_cell_to_string);
@@ -701,7 +713,7 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
                 });
                 ui.menu_button("Filter Rows", |ui| {
                     ui.add(
-                        egui::TextEdit::singleline(&mut tools.grid_filter)
+                        theme::text_field(&mut tools.grid_filter)
                             .hint_text("Filter rows…"),
                     );
                     if ui.button("Clear Filter").clicked() {
@@ -793,20 +805,20 @@ fn paint_body(
     view: &GridView,
     result: GridData<'_>,
     selection: Option<(usize, Option<usize>)>,
-    palette: &Palette,
+    palette: &ThemeTokens,
 ) {
     let painter = ui.painter();
     let visible = viewport
         .translate(content.min.to_vec2())
         .intersect(ui.clip_rect());
-    painter.rect_filled(visible, 0., palette.content);
+    painter.rect_filled(visible, 0., palette.bg_content);
     let selector_x = content.left() + viewport.left();
     let cell_clip = Rect::from_min_max(
         Pos2::new(selector_x + ROW_SELECTOR, visible.top()),
         visible.max,
     );
     let cell_painter = painter.with_clip_rect(cell_clip);
-    let stroke = Stroke::new(1., palette.border);
+    let stroke = Stroke::new(1., palette.border_hairline);
     let hovered = ui
         .input(|input| input.pointer.hover_pos())
         .filter(|pointer| visible.contains(*pointer))
@@ -829,7 +841,7 @@ fn paint_body(
                 band,
                 0.,
                 if hovered == Some(index) {
-                    palette.hover
+                    palette.bg_hover
                 } else {
                     ui.visuals().faint_bg_color
                 },
@@ -839,7 +851,7 @@ fn paint_body(
             Pos2::new(selector_x, top),
             Vec2::new(ROW_SELECTOR, ROW_HEIGHT),
         );
-        painter.rect_filled(selector, 0., palette.chrome);
+        painter.rect_filled(selector, 0., palette.bg_chrome);
         borders(painter, selector, stroke);
         if selection.is_some_and(|(row, _)| row == source) {
             let point = selector.center();
@@ -849,7 +861,7 @@ fn paint_body(
                     point + Vec2::new(3., 0.),
                     point + Vec2::new(-3., 4.),
                 ],
-                palette.text,
+                palette.text_primary,
                 Stroke::NONE,
             ));
         }
@@ -863,12 +875,13 @@ fn paint_body(
                     cell_painter.rect_stroke(
                         cell.shrink(0.5),
                         0.,
-                        Stroke::new(1., palette.focus),
+                        Stroke::new(1., palette.info),
                         egui::StrokeKind::Inside,
                     );
                 }
             }
-            borders(&cell_painter, cell, stroke);
+            let x = cell_painter.round_to_pixel_center(cell.right() - 0.5);
+            cell_painter.vline(x, cell.y_range(), stroke);
             if let Some(value) = result.rows[source].get(current) {
                 if result.percent == Some(current)
                     && let Some(percent) = value.as_f64()
@@ -881,14 +894,14 @@ fn paint_body(
                             track.height(),
                         ),
                     );
-                    cell_painter.rect_filled(track, 3., palette.chrome);
+                    cell_painter.rect_filled(track, 3., palette.bg_chrome);
                     cell_painter.rect_filled(fill, 3., palette.selection);
                     draw_text(
                         &cell_painter,
                         cell,
                         format!("{percent:.1}%"),
                         true,
-                        egui::TextFormat::simple(egui::FontId::proportional(12.5), palette.text),
+                        egui::TextFormat::simple(egui::FontId::proportional(12.5), palette.text_primary),
                     );
                     continue;
                 }
@@ -897,7 +910,7 @@ fn paint_body(
                     !null && (value.is_number() || numeric_type(result.headers.data_type(current)));
                 let text_color = match (result.headers.name(current), value.as_str()) {
                     ("Severity", Some("CRITICAL")) | ("Diff Kind", Some("TARGET_ONLY")) => {
-                        palette.error
+                        palette.destructive
                     }
                     ("Severity", Some("WARNING")) | ("Diff Kind", Some("MODIFIED")) => {
                         palette.warning_text()
@@ -905,8 +918,8 @@ fn paint_body(
                     ("Severity", Some("OK" | "PASS")) | ("Diff Kind", Some("SOURCE_ONLY")) => {
                         palette.success_text()
                     }
-                    _ if null => palette.muted_text,
-                    _ => palette.text,
+                    _ if null => palette.text_muted,
+                    _ => palette.text_primary,
                 };
                 draw_text(
                     &cell_painter,
@@ -915,7 +928,10 @@ fn paint_body(
                     number,
                     egui::TextFormat {
                         italics: null,
-                        ..egui::TextFormat::simple(egui::FontId::proportional(12.5), text_color)
+                        ..egui::TextFormat::simple(
+                            if number { egui::FontId::monospace(12.5) } else { egui::FontId::proportional(12.5) },
+                            text_color,
+                        )
                     },
                 );
             }
@@ -952,10 +968,10 @@ fn paint_header(
     result: GridData<'_>,
     order: &mut Option<(usize, bool)>,
 ) {
-    let palette = Palette::of(ui);
+    let palette = ThemeTokens::of(ui);
     let painter = ui.painter_at(header);
-    let stroke = Stroke::new(1., palette.border);
-    painter.rect_filled(header, 0., palette.chrome);
+    let stroke = Stroke::new(1., palette.border_hairline);
+    painter.rect_filled(header, 0., palette.bg_chrome);
     painter.hline(header.x_range(), header.top(), stroke);
     painter.hline(header.x_range(), header.bottom(), stroke);
     let gutter = Rect::from_min_size(header.min, Vec2::new(ROW_SELECTOR, HEADER_HEIGHT));
@@ -965,7 +981,7 @@ fn paint_header(
         painter.hline(
             center.x - 4. ..=center.x + 4.,
             center.y + offset,
-            Stroke::new(1., palette.text),
+            Stroke::new(1., palette.text_primary),
         );
     }
 
@@ -989,7 +1005,7 @@ fn paint_header(
                     Pos2::new(x + 3., y - sign * 2.),
                     Pos2::new(x, y + sign * 3.),
                 ],
-                palette.text,
+                palette.text_primary,
                 Stroke::NONE,
             ));
         }
@@ -1032,7 +1048,7 @@ fn paint_header(
             label,
             result.headers.name(column).to_owned(),
             false,
-            egui::TextFormat::simple(theme::heading_font(12.), palette.text),
+            egui::TextFormat::simple(theme::heading_font(12.), palette.text_primary),
         );
     }
     let mut resized = false;
@@ -1046,6 +1062,10 @@ fn paint_header(
         let handle = ui
             .interact(resize, id.with(("resize", column)), Sense::click_and_drag())
             .on_hover_and_drag_cursor(egui::CursorIcon::ResizeHorizontal);
+        if handle.hovered() || handle.dragged() {
+            let x = painter.round_to_pixel_center(cell.right() - 0.5);
+            painter.vline(x, cell.y_range(), Stroke::new(1., palette.info));
+        }
         if handle.double_clicked() {
             layout.widths[column] = ColumnLayout::suggest_width(result, column);
             resized = true;
@@ -1107,7 +1127,7 @@ fn navigator_button(
         .on_hover_text(hint);
     let center = response.rect.center();
     let color = if enabled {
-        Color32::from_rgb(36, 113, 174)
+        ThemeTokens::of(ui).info
     } else {
         ui.visuals().weak_text_color()
     };
@@ -1130,9 +1150,9 @@ fn navigator_button(
 
 pub(super) fn sql_colors(text: &str, dark: bool) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
-    let font = egui::FontId::monospace(13.);
-    let palette = Palette::new(dark);
-    let normal = palette.text;
+    let font = egui::FontId::monospace(12.5);
+    let palette = ThemeTokens::new(dark);
+    let normal = palette.text_primary;
     let mut offset = 0;
     for token in sql_engine::code_tokens(text) {
         let raw = token.as_str();
@@ -1143,13 +1163,9 @@ pub(super) fn sql_colors(text: &str, dark: bool) -> egui::text::LayoutJob {
         let color = if comment {
             palette.success_text()
         } else if keyword {
-            palette.focus
+            palette.info
         } else if string {
-            if dark {
-                Color32::from_rgb(243, 163, 160)
-            } else {
-                Color32::from_rgb(159, 18, 57)
-            }
+            palette.string_literal
         } else {
             normal
         };
@@ -1339,7 +1355,7 @@ impl VoadApp {
                                     ui.checkbox(&mut field.selected, &field.column);
                                     ui.add_enabled(
                                         field.selected && !field.null,
-                                        egui::TextEdit::singleline(&mut field.input),
+                                        theme::text_field(&mut field.input),
                                     );
                                     ui.add_enabled(
                                         field.selected,

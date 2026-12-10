@@ -28,6 +28,7 @@ const ROLES: [ConnectAs; 7] = [
 #[derive(Default)]
 pub(super) struct LoginUi {
     pub testing: bool,
+    pub status_is_error: bool,
     initialized: bool,
     auto_queue: std::collections::VecDeque<String>,
     aliases: Vec<TnsEntry>,
@@ -199,17 +200,20 @@ fn arrow(
 fn text(ui: &mut egui::Ui, label: &str, value: &mut String, password: bool) {
     let label = ui.label(label);
     ui.add(
-        egui::TextEdit::singleline(value)
+        theme::text_field(value)
             .password(password)
             .desired_width(f32::INFINITY),
     )
     .labelled_by(label.id);
+    ui.add_space(6.);
 }
 
 fn box_frame(ui: &egui::Ui) -> egui::Frame {
+    let palette = theme::ThemeTokens::of(ui);
     egui::Frame::new()
-        .stroke(ui.visuals().widgets.inactive.bg_stroke)
-        .inner_margin(6)
+        .fill(palette.bg_chrome)
+        .stroke(egui::Stroke::new(1., palette.border_hairline))
+        .inner_margin(9)
         .corner_radius(6)
 }
 
@@ -227,13 +231,12 @@ fn login_form(ui: &mut egui::Ui, req: &mut ConnectRequest, aliases: &[TnsEntry],
         }
     });
     box_frame(ui).show(ui, |ui| {
-        ui.set_min_height(85.);
         match req.method {
             ConnectMethod::Tns => {
                 ui.label("Database:");
                 ui.horizontal(|ui| {
                     ui.add(
-                        egui::TextEdit::singleline(&mut req.database)
+                        theme::text_field(&mut req.database)
                             .desired_width((ui.available_width() - 26.).max(30.)),
                     );
                     egui::ComboBox::from_id_salt("tns-aliases")
@@ -276,12 +279,12 @@ fn login_form(ui: &mut egui::Ui, req: &mut ConnectRequest, aliases: &[TnsEntry],
                     let host_width = (ui.available_width() - 73.).max(66.);
                     ui.vertical(|ui| {
                         ui.label("Host:");
-                        ui.add(egui::TextEdit::singleline(&mut req.host).desired_width(host_width));
+                        ui.add(theme::text_field(&mut req.host).desired_width(host_width));
                     });
                     ui.vertical(|ui| {
                         ui.label("Port:");
                         ui.add_sized(
-                            [60., 21.],
+                            [60., theme::CONTROL_HEIGHT],
                             egui::DragValue::new(&mut req.port).range(1..=65535),
                         );
                     });
@@ -301,7 +304,7 @@ fn login_form(ui: &mut egui::Ui, req: &mut ConnectRequest, aliases: &[TnsEntry],
                 };
                 ui.horizontal(|ui| {
                     ui.add(
-                        egui::TextEdit::singleline(target)
+                        theme::text_field(target)
                             .desired_width((ui.available_width() - 37.).max(55.)),
                     );
                     if ui.link(if *more { "less" } else { "more" }).clicked() {
@@ -459,21 +462,21 @@ impl VoadApp {
     pub(super) fn refresh_logins(&mut self) {
         match self.store.list_connections() {
             Ok(rows) => self.saved_connections = rows,
-            Err(e) => self.login_status = e.to_string(),
+            Err(e) => self.set_login_status(e.to_string(), true),
         }
         self.login_ui.aliases = tns::load_tns_entries();
     }
 
     pub(super) fn select_login(&mut self, id: &str) {
-        self.login_status.clear();
+        self.set_login_status(String::new(), false);
         match self.store.get_connection(id) {
             Ok(Some(record)) => self.login_req = record.into(),
-            Ok(None) => self.login_status = "The login record no longer exists.".into(),
+            Ok(None) => self.set_login_status("The login record no longer exists.".into(), true),
             Err(e) => {
                 if let Some(record) = self.saved_connections.iter().find(|r| r.id == id) {
                     self.login_req = record.clone().into();
                 }
-                self.login_status = e.to_string();
+                self.set_login_status(e.to_string(), true);
             }
         }
     }
@@ -503,8 +506,13 @@ impl VoadApp {
         let saved = self.store.upsert_connection(record)?;
         self.refresh_logins();
         self.select_login(&saved.id);
-        self.login_status = "Login record saved.".into();
+        self.set_login_status("Login record saved.".into(), false);
         Ok(saved)
+    }
+
+    pub(super) fn set_login_status(&mut self, message: String, is_error: bool) {
+        self.login_status = message;
+        self.login_ui.status_is_error = is_error;
     }
 
     fn test_login(&mut self, ctx: &egui::Context, req: ConnectRequest) {
@@ -512,19 +520,18 @@ impl VoadApp {
             return;
         }
         if let Err(e) = validate(&req) {
-            self.login_status = e.to_string();
+            self.set_login_status(e.to_string(), true);
             return;
         }
         self.login_ui.testing = true;
-        self.login_status = "Testing connection…".into();
+        self.set_login_status("Testing connection…".into(), false);
         let tx = self.tx.clone();
         let sessions = self.sessions.clone();
         let ctx = ctx.clone();
         self.rt.spawn(async move {
-            let message = match sessions.test_connection(req).await {
-                Ok(info) => format!("Connection test passed for {}@{}", info.user, info.database),
-                Err(e) => format!("Connection test failed. {e}"),
-            };
+            let message = sessions.test_connection(req).await
+                .map(|info| format!("Connection test passed for {}@{}", info.user, info.database))
+                .map_err(|e| format!("Connection test failed. {e}"));
             let _ = tx.send(AsyncMsg::LoginTestDone(message));
             ctx.request_repaint();
         });
@@ -539,12 +546,12 @@ impl VoadApp {
                 Some(req.port),
             ),
             ConnectMethod::Ldap => {
-                self.login_status = "Use Test Connections for LDAP descriptors.".into();
+                self.set_login_status("Use Test Connections for LDAP descriptors.".into(), false);
                 return;
             }
             _ => (req.database.clone(), None, None),
         };
-        self.login_status = format!("Pinging {target}…");
+        self.set_login_status(format!("Pinging {target}…"), false);
         let tx = self.tx.clone();
         let ctx = ctx.clone();
         self.rt.spawn(async move {
@@ -557,7 +564,7 @@ impl VoadApp {
     fn launch_login(&mut self, ctx: &egui::Context, req: ConnectRequest) {
         match validate(&req) {
             Ok(()) => self.connect_request(ctx, req),
-            Err(e) => self.login_status = e.to_string(),
+            Err(e) => self.set_login_status(e.to_string(), true),
         }
     }
 
@@ -624,15 +631,10 @@ impl VoadApp {
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .show(ctx, |ui| {
                 ui.set_width(width);
-                ui.style_mut().spacing.item_spacing = egui::vec2(4., 3.);
-                for style in [egui::TextStyle::Body, egui::TextStyle::Button] {
-                    ui.style_mut()
-                        .text_styles
-                        .insert(style, egui::FontId::proportional(12.));
-                }
+                ui.spacing_mut().item_spacing = egui::vec2(6., 4.);
                 ui.horizontal(|ui| {
                     ui.add(toad_icons::img(toad_icons::NEW_CONN, 16.));
-                    ui.label("Toad for Oracle Database Login");
+                    ui.heading("Database Login");
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
                             .add(egui::Button::new("×").frame(false))
@@ -646,7 +648,8 @@ impl VoadApp {
                 ui.add_enabled_ui(!self.connecting && self.login_ui.dialog.is_none(), |ui| {
                     self.login_toolbar(ctx, ui);
                     ui.separator();
-                    let body_height = (ui.available_height() - 41.).max(140.);
+                    let feedback = if self.login_ui.status_is_error { 35. } else { 0. };
+                    let body_height = (ui.available_height() - 44. - feedback).max(140.);
                     if width >= 700. {
                         ui.horizontal_top(|ui| {
                             ui.allocate_ui_with_layout(
@@ -673,8 +676,11 @@ impl VoadApp {
                     }
                 });
                 ui.separator();
+                if self.login_ui.status_is_error {
+                    theme::inline_error(ui, &self.login_status);
+                }
                 ui.horizontal(|ui| {
-                    let status = if self.login_status.is_empty() {
+                    let status = if self.login_ui.status_is_error || self.login_status.is_empty() {
                         "Oracle Home: Voad Thin"
                     } else {
                         &self.login_status
@@ -694,7 +700,7 @@ impl VoadApp {
                     if ui
                         .add_enabled(
                             !self.connecting && self.login_ui.dialog.is_none(),
-                            egui::Button::new("Connect").min_size(egui::vec2(83., 23.)),
+                            theme::primary_button(ui, "Connect").min_size(egui::vec2(83., theme::CONTROL_HEIGHT)),
                         )
                         .clicked()
                         || (enter && self.login_ui.dialog.is_none())
@@ -704,7 +710,7 @@ impl VoadApp {
                     if ui
                         .add_enabled(
                             !self.connecting,
-                            egui::Button::new("Close").min_size(egui::vec2(65., 23.)),
+                            egui::Button::new("Close").min_size(egui::vec2(65., theme::CONTROL_HEIGHT)),
                         )
                         .clicked()
                     {
@@ -877,24 +883,24 @@ impl VoadApp {
                 area.context_menu(|ui| {
                     if ui.button("Clear grouping").clicked() { self.login_ui.group = None; ui.close(); }
                 });
-                ui.add(egui::TextEdit::singleline(&mut self.login_filter).desired_width(search).hint_text("Search logins…"));
+                ui.add(theme::text_field(&mut self.login_filter).desired_width(search).hint_text("Search logins…"));
                 if icon(ui, toad_icons::OBJECT_SEARCH, "Clear search").clicked() { self.login_filter.clear(); }
             });
             egui::Frame::new().fill(ui.visuals().extreme_bg_color).show(ui, |ui| {
                 egui::ScrollArea::horizontal().id_salt("login-columns")
                     .auto_shrink([false, true]).show(ui, |ui| {
-                    ui.set_min_width(735.);
+                    ui.set_min_width(785.);
                     TableBuilder::new(ui).striped(true)
                         .column(Column::exact(17.))
                         .column(Column::initial(90.).at_least(54.).resizable(true))
-                        .column(Column::initial(157.).at_least(65.).resizable(true))
-                        .column(Column::initial(138.).at_least(77.).resizable(true))
-                        .column(Column::exact(88.))
+                        .column(Column::initial(160.).at_least(115.).resizable(true))
+                        .column(Column::initial(149.).at_least(125.).resizable(true))
+                        .column(Column::exact(101.))
                         .column(Column::exact(72.))
                         .column(Column::initial(110.).resizable(true))
                         .column(Column::exact(63.))
                         .min_scrolled_height(height - 22.).max_scroll_height(height - 22.)
-                        .header(21., |mut row| {
+                        .header(28., |mut row| {
                             row.col(|ui| { ui.label("="); });
                             for (column, label) in HEADERS.iter().enumerate() {
                                 row.col(|ui| {
@@ -902,15 +908,16 @@ impl VoadApp {
                                         Some((idx, up)) if idx == column => format!("{label} {}", if up { "▵" } else { "▿" }),
                                         _ => label.to_string(),
                                     };
-                                    let text = egui::RichText::new(label).font(theme::heading_font(11.5));
-                                    let response = ui.add(egui::Label::new(text).sense(egui::Sense::click_and_drag()));
+                                    let text = egui::RichText::new(label).font(theme::heading_font(12.));
+                                    let response = ui.add(egui::Label::new(text).truncate().sense(egui::Sense::click_and_drag()))
+                                        .on_hover_text(HEADERS[column]);
                                     if response.clicked() { self.login_ui.sort = Some((column, self.login_ui.sort != Some((column, true)))); }
                                     if response.drag_stopped() && response.interact_pointer_pos().zip(drop_rect).is_some_and(|(p, r)| r.contains(p)) {
                                         self.login_ui.group = Some(column);
                                     }
                                 });
                             }
-                        }).body(|body| body.rows(20., entries.len(), |mut row| {
+                        }).body(|body| body.rows(25., entries.len(), |mut row| {
                             let (group, record) = entries[row.index()];
                             let selected = record.is_some_and(|r| Some(&r.id) == self.login_req.connection_id.as_ref());
                             row.set_selected(selected);
@@ -1000,7 +1007,7 @@ impl VoadApp {
                     }
                     .into();
                 }
-                Err(e) => self.login_status = e.to_string(),
+                Err(e) => self.set_login_status(e.to_string(), true),
             }
         }
     }
@@ -1020,16 +1027,16 @@ impl VoadApp {
                     ui.heading("Delete Login Record");
                     ui.label("Remove the selected login record and its saved password?");
                     ui.horizontal(|ui| {
-                        if ui.button("Delete").clicked() {
+                        if ui.add(theme::destructive_button(ui, "Delete")).clicked() {
                             match self.store.delete_connection(id) {
                                 Ok(()) => {
                                     self.login_req =
                                         blank_login(self.options.save_passwords_default);
                                     self.refresh_logins();
-                                    self.login_status = "Login record deleted.".into();
+                                    self.set_login_status("Login record deleted.".into(), false);
                                     keep = false;
                                 }
-                                Err(e) => self.login_status = e.to_string(),
+                                Err(e) => self.set_login_status(e.to_string(), true),
                             }
                         }
                         if ui.button("Cancel").clicked() {
@@ -1074,7 +1081,7 @@ impl VoadApp {
                                     );
                                     keep = false;
                                 }
-                                Err(e) => self.login_status = e.to_string(),
+                                Err(e) => self.set_login_status(e.to_string(), true),
                             }
                         }
                         if ui.button("Cancel").clicked() {
@@ -1116,7 +1123,7 @@ impl VoadApp {
                                     self.sort_login_connections();
                                     keep = false;
                                 }
-                                Err(e) => self.login_status = e.to_string(),
+                                Err(e) => self.set_login_status(e.to_string(), true),
                             }
                         }
                         if ui.button("Cancel").clicked() {
@@ -1126,8 +1133,10 @@ impl VoadApp {
                 }
             }
                 });
-            if !self.login_status.is_empty() {
-                ui.label(&self.login_status);
+            if self.login_ui.status_is_error {
+                theme::inline_error(ui, &self.login_status);
+            } else if !self.login_status.is_empty() {
+                theme::status_label(ui, &self.login_status);
             }
         });
         if keep && !response.should_close() {
@@ -1212,12 +1221,12 @@ impl VoadApp {
                                     {
                                         ui.horizontal(|ui| {
                                             ui.add(
-                                                egui::TextEdit::singleline(name)
+                                                theme::text_field(name)
                                                     .desired_width(field_width)
                                                     .hint_text("Name"),
                                             );
                                             ui.add(
-                                                egui::TextEdit::singleline(value)
+                                                theme::text_field(value)
                                                     .desired_width(field_width)
                                                     .hint_text("Value"),
                                             );
@@ -1261,7 +1270,7 @@ impl VoadApp {
             }
             ui.add_space((ui.available_width() - 210.).max(0.));
             ui.checkbox(&mut record.connect, "Connect");
-            let ok = ui.button("OK").clicked();
+            let ok = ui.add(theme::primary_button(ui, "Save")).clicked();
             if ui.button("Cancel").clicked() {
                 keep = false;
             }
@@ -1276,7 +1285,7 @@ impl VoadApp {
                             }
                         }
                     }
-                    Err(e) => self.login_status = e.to_string(),
+                    Err(e) => self.set_login_status(e.to_string(), true),
                 }
             }
         });
@@ -1428,10 +1437,10 @@ impl VoadApp {
             if ui.button("OK").clicked() {
                 match self.save_bulk_logins(bulk) {
                     Ok(count) => {
-                        self.login_status = format!("{count} login records added.");
+                        self.set_login_status(format!("{count} login records added."), false);
                         keep = false;
                     }
-                    Err(e) => self.login_status = e.to_string(),
+                    Err(e) => self.set_login_status(e.to_string(), true),
                 }
             }
             if ui.button("Cancel").clicked() {
