@@ -13,6 +13,7 @@ enum SavedWindow {
         desktop: SavedEditorDesktop,
     },
     Tool(ActiveView),
+    DatabaseTool(database_tools::SavedTool),
 }
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
@@ -350,7 +351,7 @@ impl VoadApp {
         self.workspace.toolbar_layout_dialog = !close && !response.should_close();
     }
 
-    fn save_toolbar_workspace(&mut self, id: String, name: String) -> anyhow::Result<()> {
+    pub(super) fn save_toolbar_workspace(&mut self, id: String, name: String) -> anyhow::Result<()> {
         let workspace = &self.workspace;
         let windows = workspace
             .windows
@@ -376,6 +377,7 @@ impl VoadApp {
                         }
                     }
                     WindowId::Tool(view) => SavedWindow::Tool(view),
+                    WindowId::DatabaseTool(id) => SavedWindow::DatabaseTool(workspace.database_tools.saved(id)?),
                 };
                 Some(serde_json::to_value(WorkspaceWindow {
                     window: entry,
@@ -394,13 +396,13 @@ impl VoadApp {
         Ok(())
     }
 
-    fn restore_toolbar_workspace(
+    pub(super) fn restore_toolbar_workspace(
         &mut self,
         ctx: &egui::Context,
         layout: crate::models::WorkspaceLayout,
     ) -> anyhow::Result<()> {
         anyhow::ensure!(
-            !self.workspace.busy
+            !self.workspace.busy && !self.workspace.database_tools.running()
                 && self
                     .workspace
                     .editor_tabs
@@ -424,6 +426,13 @@ impl VoadApp {
             !windows.is_empty(),
             "The selected workspace contains no windows."
         );
+        for entry in &windows {
+            anyhow::ensure!(!matches!(entry.window, SavedWindow::Tool(ActiveView::DatabaseTool)), "A database tool workspace entry requires a tool ID");
+            if let SavedWindow::DatabaseTool(saved) = &entry.window {
+                saved.validate()?;
+            }
+        }
+        self.workspace.database_tools = Default::default();
         self.workspace.windows.clear();
         self.workspace.editor_tabs.clear();
         self.workspace.active_editor_idx = 0;
@@ -455,9 +464,22 @@ impl VoadApp {
                     WindowId::Editor(tab.id)
                 }
                 SavedWindow::Tool(view) => {
-                    self.workspace.open_tool(view);
-                    WindowId::Tool(view)
+                    let migrated = match view {
+                        ActiveView::Diagnose=>Some("TraceOptimization1"),
+                        ActiveView::CreateObject=>Some("mTable"),
+                        ActiveView::Compare=>Some("bbCompareMultipleSchemas"),
+                        ActiveView::ImportExport=>Some("bbExportDDL"),
+                        _=>None,
+                    };
+                    if let Some(id) = migrated {
+                        self.open_database_tool(id);
+                        WindowId::DatabaseTool(id)
+                    } else {
+                        self.workspace.open_tool(view);
+                        WindowId::Tool(view)
+                    }
                 }
+                SavedWindow::DatabaseTool(saved) => self.restore_database_tool(saved)?,
             };
             if entry.active {
                 active = Some(window);

@@ -1,8 +1,8 @@
 # Detailed Feature Gap Analysis: VOAD (Rust) vs TOAD for Oracle 14.0 (2020 R2)
 
-## Current evidence — v1.4.11
+## Current evidence — v1.4.12
 
-The matrix below is a historical v0.1.0/v1.0.0 inventory. Its “Closed” labels do not establish current runtime parity with Toad. The Database menu now has 130 action routes, including 97 native workflows added in v1.4.11. See the [per-action implementation and verification limits](toad_database_menu.md) and [DFM inventory](toad_database_menu_inventory.tsv) for the current scope. Oracle XE covers selected live operations; licensed Oracle features, external Quest tools and full original dialog behavior require separate verification.
+The matrix below is a historical v0.1.0/v1.0.0 inventory. Its “Closed” labels do not establish current runtime parity with Toad. The Database menu now has 130 action routes, including 97 native workflows added in v1.4.11. In v1.4.12, 117 tools have independent MDI document tabs with their own inputs and typed results; the shared Diagnose/Run-in-Editor flow has been removed. See the [tool tab audit](toad_tool_tabs.md). See the [per-action implementation and verification limits](toad_database_menu.md) and [DFM inventory](toad_database_menu_inventory.tsv) for the current scope. Oracle XE covers selected live operations; licensed Oracle features, external Quest tools and full original dialog behavior require separate verification.
 
 ## 1. Executive Summary
 

@@ -246,9 +246,7 @@ impl VoadApp {
                                 }
                             }
                             Some(BrowserAction::CompareData) => {
-                                self.workspace.cmp_src_schema = owner;
-                                self.workspace.cmp_src_table = name;
-                                self.switch_view(ctx, ActiveView::Compare);
+                                self.open_database_tool_for_object("mDataCompare", owner, name);
                             }
                             Some(BrowserAction::TestPackage) => {
                                 self.workspace.testing.set_suite(format!("{owner}.{name}"));

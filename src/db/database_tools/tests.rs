@@ -1015,3 +1015,93 @@ async fn oracle_database_menu_data_pump_export_and_dump_inspection() -> Result<(
     println!("PASS native Data Pump import restores exported row");
     Ok(())
 }
+
+#[test]
+fn legacy_menu_forms_build_independently_and_validate_input() -> Result<()> {
+    for id in ["mTable","mView","mIndex","mSequence","mSynonym","mTrigger","mUser","mRole","mTablespace","mDataCompare","bbCompareMultipleSchemas","bbExportDDL","ImportTableData","bbGenerateData"] {
+        let tool = definition(id).unwrap();
+        let mut values = sample(&tool);
+        values.insert("csv".into(),"ID,NAME\n1,\"Jakarta, Indonesia\"".into());
+        let plan = tool.build(&values,tool.operations[0])?;
+        assert!(!plan.preview().is_empty(),"{id}");
+        assert!(tool.build(&values,"not-an-operation").is_err(),"{id}");
+        values.insert("schema".into(),"bad;schema".into());
+        assert!(tool.build(&values,tool.operations[0]).is_err(),"{id}");
+    }
+    Ok(())
+}
+
+#[test]
+fn diagnostic_pages_use_own_queries_and_preserve_detailed_filters() -> Result<()> {
+    for id in diagnostics::IDS {
+        let tool = definition(id).unwrap();
+        let mut values = tool.defaults("HR");
+        values.insert("sql_id".into(),"123456789abcd".into());
+        for operation in tool.operations {
+            let plan = tool.build(&values,operation)?;
+            assert!(!plan.mutates(),"{id}/{operation}");
+            assert!(plan.preview().contains("SELECT"),"{id}/{operation}");
+        }
+        assert!(tool.build(&values,"not-a-page").is_err());
+    }
+    let tool = definition("mAlertLogViewer").unwrap();
+    let mut values = tool.defaults("HR");
+    assert!(!tool.build(&values,"Messages")?.preview().contains("INSTR"));
+    values.insert("search".into(),"O'Reilly".into());
+    assert!(tool.build(&values,"Messages")?.preview().contains("O''Reilly"));
+    values.insert("limit".into(),"0".into());
+    assert!(tool.build(&values,"Messages").is_err());
+    let tool = definition("TraceOptimization1").unwrap();
+    assert!(tool.build(&tool.defaults("HR"),"Explain Plan").is_err());
+    let tool = definition("ASMManager1").unwrap();
+    let mut values=tool.defaults("HR");
+    values.insert("group".into(),"2".into());
+    assert!(tool.build(&values,"Disks")?.preview().contains("WHERE group_number=2"));
+    values.insert("group".into(),"1 OR 1=1".into());
+    assert!(tool.build(&values,"Disks").is_err());
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires the disposable VOAD_MENU Oracle XE fixture with proftab.sql installed"]
+async fn oracle_native_diagnostic_pages_and_object_tabs() -> Result<()> {
+    let password=std::env::var("VOAD_MENU_ORACLE_PASSWORD")?;
+    let backend=super::super::oracle_thin::OracleThinBackend::connect("127.0.0.1",11521,"XEPDB1","",false,false,"","SYSTEM",&password,crate::models::ConnectAs::Normal,false,"").await?;
+    let sql=query(&backend,"SELECT /* VOAD tool tab fixture */ 1 FROM dual").await?;
+    assert_eq!(sql.rows.len(),1);
+    let id=query(&backend,"SELECT sql_id FROM v$sql WHERE sql_text LIKE 'SELECT /* VOAD tool tab fixture */%' AND ROWNUM=1").await?.rows[0][0].as_str().unwrap().to_owned();
+    let mut failures=Vec::new();
+    for component in diagnostics::IDS {
+        let tool=definition(component).unwrap();
+        let mut values=tool.defaults("SYSTEM");
+        values.insert("sql_id".into(),id.clone());
+        for operation in tool.operations {
+            match run(&backend,tool.build(&values,operation)?,false).await {
+                Ok(output)=>{assert!(!output.grids.is_empty(),"{component}/{operation}");println!("PASS {component}/{operation}");}
+                Err(error)=>{println!("FAIL {component}/{operation}: {error:#}");failures.push(format!("{component}/{operation}"));}
+            }
+        }
+    }
+    let prefix=format!("VT{}_",&uuid::Uuid::new_v4().simple().to_string()[..8]);
+    for (component,suffix,extra) in [
+        ("mTable","BASE",vec![("definition","ID NUMBER PRIMARY KEY, NAME VARCHAR2(100)".to_owned())]),
+        ("mView","VIEW",vec![("query",format!("SELECT * FROM SYSTEM.{prefix}BASE"))]),
+        ("mIndex","IDX",vec![("target",format!("{prefix}BASE")),("columns","NAME".into())]),
+        ("mSequence","SEQ",vec![]),
+        ("mSynonym","SYN",vec![("target_schema","SYSTEM".into()),("target",format!("{prefix}BASE"))]),
+        ("mTrigger","TRG",vec![("target",format!("{prefix}BASE"))]),
+        ("mRole","ROLE",vec![]),
+    ] {
+        let tool=definition(component).unwrap();
+        let mut values=tool.defaults("SYSTEM");
+        values.insert("name".into(),format!("{prefix}{suffix}"));
+        for (key,value) in extra {values.insert(key.into(),value);}
+        run(&backend,tool.build(&values,tool.operations[0])?,false).await?;
+        println!("PASS {component}");
+    }
+    query(&backend,&format!("INSERT INTO SYSTEM.{prefix}BASE VALUES (1,'one')")).await?;
+    let compared=run(&backend,Plan::CompareTable {source:"SYSTEM".into(),table:format!("{prefix}BASE"),target:"SYSTEM".into(),target_table:format!("{prefix}VIEW")},false).await?;
+    assert!(compared.text.contains("Matching 1"));
+    assert!(failures.is_empty(),"Diagnostic page failures: {failures:?}");
+    Ok(())
+}

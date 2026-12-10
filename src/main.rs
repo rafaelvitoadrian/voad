@@ -4,6 +4,7 @@
 )]
 
 mod crypto;
+mod data_exchange;
 mod db;
 mod models;
 mod native_ui;

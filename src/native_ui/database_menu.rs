@@ -5,10 +5,6 @@ use super::*;
 pub(super) enum Action {
     Branch,
     View(ActiveView),
-    Compare(bool),
-    Create(&'static str),
-    Exchange(ExchangeMode),
-    Diagnostic(usize),
     Analyze,
     Quest,
     Explain,
@@ -132,6 +128,10 @@ fn find(entries: &'static [Entry], id: &str) -> Option<&'static Entry> {
     })
 }
 
+pub(super) fn entry(id: &str) -> Option<&'static Entry> {
+    find(DATABASE.children, id)
+}
+
 impl VoadApp {
     pub(super) fn render_database_menu(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
         let connected = self.active_session_id.is_some();
@@ -160,30 +160,6 @@ impl VoadApp {
         }
         match entry.action {
             Action::View(view) => self.switch_view(ctx, view),
-            Action::Create(kind) => {
-                self.workspace.co_type = kind.into();
-                self.workspace.co_schema = self.workspace.editor_schema.clone();
-                self.regenerate_create_ddl();
-                self.switch_view(ctx, ActiveView::CreateObject);
-            }
-            Action::Compare(schemas) => {
-                self.workspace.cmp_schemas = schemas;
-                self.switch_view(ctx, ActiveView::Compare);
-                self.workspace.status_text = if schemas {
-                    "Compare Schemas"
-                } else {
-                    "Compare Data"
-                }
-                .into();
-            }
-            Action::Exchange(mode) => {
-                self.workspace.exchange_mode = mode;
-                self.switch_view(ctx, ActiveView::ImportExport);
-            }
-            Action::Diagnostic(index) => {
-                self.workspace.diag_tab = index;
-                self.switch_view(ctx, ActiveView::Diagnose);
-            }
             Action::Analyze => {
                 let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
                 tab.last_analysis = Some(sql_engine::analyze_code(&tab.sql));
@@ -401,23 +377,6 @@ mod tests {
         app.dispatch_database_menu(&ctx, id);
         match entry.action {
             Action::View(view) => assert_eq!(app.workspace.view(), Some(view)),
-            Action::Compare(schemas) => {
-                assert_eq!(app.workspace.view(), Some(ActiveView::Compare));
-                assert_eq!(app.workspace.cmp_schemas, schemas);
-            }
-            Action::Create(kind) => {
-                assert_eq!(app.workspace.view(), Some(ActiveView::CreateObject));
-                assert_eq!(app.workspace.co_type, kind);
-                assert!(app.workspace.co_ddl.contains("CREATE"));
-            }
-            Action::Exchange(mode) => {
-                assert_eq!(app.workspace.exchange_mode, mode);
-                assert_eq!(app.workspace.view(), Some(ActiveView::ImportExport));
-            }
-            Action::Diagnostic(index) => {
-                assert_eq!(app.workspace.diag_tab, index);
-                assert_eq!(app.workspace.view(), Some(ActiveView::Diagnose));
-            }
             Action::Analyze => assert!(app.workspace.editor_tabs[0].last_analysis.is_some()),
             Action::Quest => assert!(app.quest_handoff.is_some()),
             Action::SpoolFile => assert!(app.database_menu.file_dialog),
@@ -426,7 +385,10 @@ mod tests {
                 app.options.spool_sql_to_screen
             ),
             Action::Explain => {}
-            Action::Workflow(id) => assert!(crate::db::database_tools::definition(id).is_some()),
+            Action::Workflow(id) => {
+                assert!(crate::db::database_tools::definition(id).is_some());
+                assert_eq!(app.workspace.active_window, Some(WindowId::DatabaseTool(id)));
+            },
             Action::Branch => unreachable!(),
         }
         assert_eq!(app.workspace.editor_tabs[0].sql, original_sql);

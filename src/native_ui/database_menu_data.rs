@@ -1,5 +1,5 @@
 use super::ActiveView;
-use super::database_menu::{Action, Entry, ExchangeMode};
+use super::database_menu::{Action, Entry};
 
 pub(super) static DATABASE: Entry = Entry {
     id: "Database1",
@@ -7,7 +7,7 @@ pub(super) static DATABASE: Entry = Entry {
     path: "Database",
     begin_group: false,
     action: Action::Branch,
-    coverage: "Native Oracle workflow with validated parameters and execution results",
+    coverage: "",
     children: &[
         Entry {
             id: "mProcedureEditor",
@@ -33,15 +33,15 @@ pub(super) static DATABASE: Entry = Entry {
             path: "Database/Administer",
             begin_group: true,
             action: Action::Branch,
-            coverage: "Native Oracle workflow with validated parameters and execution results",
+            coverage: "",
             children: &[
                 Entry {
                     id: "ASMManager1",
                     label: "ASM Manager",
                     path: "Database/Administer/ASM Manager",
                     begin_group: false,
-                    action: Action::Diagnostic(3),
-                    coverage: "ASM diskgroup inspection",
+                    action: Action::Workflow("ASMManager1"),
+                    coverage: "ASM Manager MDI: Disk Groups with Disks/Attributes/Templates/Operations/Files/User Groups/Usage details, Clients and sampled Space/IO History",
                     children: &[],
                 },
                 Entry {
@@ -50,7 +50,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Administer/Audit Objects",
                     begin_group: false,
                     action: Action::Workflow("AuditObjects1"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Inspect object auditing, enable/disable audited operations",
                     children: &[],
                 },
                 Entry {
@@ -59,7 +59,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Administer/Audit SQL / Sys Privs",
                     begin_group: false,
                     action: Action::Workflow("AuditSQL1"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Inspect, enable and disable statement/system privilege auditing",
                     children: &[],
                 },
                 Entry {
@@ -68,7 +68,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Administer/Multiple Object Privileges",
                     begin_group: false,
                     action: Action::Workflow("mMultipleObjectPrivs"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Inspect grants, grant/revoke privileges across selected objects and grantees",
                     children: &[],
                 },
                 Entry {
@@ -76,8 +76,8 @@ pub(super) static DATABASE: Entry = Entry {
                     label: "NLS Parameters",
                     path: "Database/Administer/NLS Parameters",
                     begin_group: false,
-                    action: Action::Diagnostic(4),
-                    coverage: "Database NLS inspection",
+                    action: Action::Workflow("NLSParameters1"),
+                    coverage: "NLS Parameters MDI: Session, Instance and Database grids",
                     children: &[],
                 },
                 Entry {
@@ -86,7 +86,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Administer/Oracle Parameters",
                     begin_group: false,
                     action: Action::Workflow("OracleParameters1"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Inspect parameters, ALTER SESSION or ALTER SYSTEM with scope selection",
                     children: &[],
                 },
                 Entry {
@@ -95,7 +95,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Administer/Redo Log Manager",
                     begin_group: false,
                     action: Action::Workflow("RedoLogManager1"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Inspect members, switch/checkpoint, add/drop log groups",
                     children: &[],
                 },
                 Entry {
@@ -115,15 +115,15 @@ pub(super) static DATABASE: Entry = Entry {
             path: "Database/Compare",
             begin_group: false,
             action: Action::Branch,
-            coverage: "Native Oracle workflow with validated parameters and execution results",
+            coverage: "",
             children: &[
                 Entry {
                     id: "mDataCompare",
                     label: "Data",
                     path: "Database/Compare/Data",
                     begin_group: false,
-                    action: Action::Compare(false),
-                    coverage: "Per-table Compare Data",
+                    action: Action::Workflow("mDataCompare"),
+                    coverage: "Compare Data MDI with independent source/target table names and typed differences",
                     children: &[],
                 },
                 Entry {
@@ -132,7 +132,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Compare/Multiple Tables",
                     begin_group: false,
                     action: Action::Workflow("mCompareMultipleTables"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Compare actual table row values and display changed/source-only/target-only rows",
                     children: &[],
                 },
                 Entry {
@@ -141,7 +141,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Compare/Databases",
                     begin_group: false,
                     action: Action::Workflow("mCompareDatabases"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Compare tablespaces, users, roles, profiles and directories across active connections",
                     children: &[],
                 },
                 Entry {
@@ -150,7 +150,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Compare/Data Duplicates",
                     begin_group: false,
                     action: Action::Workflow("TableDuplicates1"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Find duplicate values using selected GROUP BY columns and counts",
                     children: &[],
                 },
                 Entry {
@@ -158,8 +158,8 @@ pub(super) static DATABASE: Entry = Entry {
                     label: "Schemas",
                     path: "Database/Compare/Schemas",
                     begin_group: false,
-                    action: Action::Compare(true),
-                    coverage: "Compare Schemas",
+                    action: Action::Workflow("bbCompareMultipleSchemas"),
+                    coverage: "Compare Schemas MDI with typed differences and synchronization script",
                     children: &[],
                 },
                 Entry {
@@ -168,7 +168,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Compare/Single Objects",
                     begin_group: false,
                     action: Action::Workflow("mSingleObjectCompare"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Compare normalized object DDL between schemas",
                     children: &[],
                 },
             ],
@@ -179,7 +179,7 @@ pub(super) static DATABASE: Entry = Entry {
             path: "Database/Create",
             begin_group: false,
             action: Action::Branch,
-            coverage: "Native Oracle workflow with validated parameters and execution results",
+            coverage: "",
             children: &[
                 Entry {
                     id: "mConstraint",
@@ -187,7 +187,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Create/Constraint",
                     begin_group: false,
                     action: Action::Workflow("mConstraint"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                     children: &[],
                 },
                 Entry {
@@ -196,7 +196,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Create/DB Link",
                     begin_group: false,
                     action: Action::Workflow("mDBLink"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                     children: &[],
                 },
                 Entry {
@@ -204,8 +204,8 @@ pub(super) static DATABASE: Entry = Entry {
                     label: "Index",
                     path: "Database/Create/Index",
                     begin_group: false,
-                    action: Action::Create("INDEX"),
-                    coverage: "DDL review in Create Object",
+                    action: Action::Workflow("mIndex"),
+                    coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                     children: &[],
                 },
                 Entry {
@@ -213,8 +213,8 @@ pub(super) static DATABASE: Entry = Entry {
                     label: "Table",
                     path: "Database/Create/Table",
                     begin_group: false,
-                    action: Action::Create("TABLE"),
-                    coverage: "DDL review in Create Object",
+                    action: Action::Workflow("mTable"),
+                    coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                     children: &[],
                 },
                 Entry {
@@ -222,8 +222,8 @@ pub(super) static DATABASE: Entry = Entry {
                     label: "Tablespace",
                     path: "Database/Create/Tablespace",
                     begin_group: false,
-                    action: Action::Create("TABLESPACE"),
-                    coverage: "DDL review in Create Object",
+                    action: Action::Workflow("mTablespace"),
+                    coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                     children: &[],
                 },
                 Entry {
@@ -231,8 +231,8 @@ pub(super) static DATABASE: Entry = Entry {
                     label: "User",
                     path: "Database/Create/User",
                     begin_group: false,
-                    action: Action::Create("USER"),
-                    coverage: "DDL review in Create Object",
+                    action: Action::Workflow("mUser"),
+                    coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                     children: &[],
                 },
                 Entry {
@@ -240,8 +240,8 @@ pub(super) static DATABASE: Entry = Entry {
                     label: "View",
                     path: "Database/Create/View",
                     begin_group: false,
-                    action: Action::Create("VIEW"),
-                    coverage: "DDL review in Create Object",
+                    action: Action::Workflow("mView"),
+                    coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                     children: &[],
                 },
                 Entry {
@@ -250,7 +250,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Create/Scheduler",
                     begin_group: true,
                     action: Action::Branch,
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "",
                     children: &[
                         Entry {
                             id: "mSchedulerChains",
@@ -258,7 +258,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Scheduler/Chain",
                             begin_group: false,
                             action: Action::Workflow("mSchedulerChains"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -267,7 +267,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Scheduler/DBMS Job",
                             begin_group: false,
                             action: Action::Workflow("Job1"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -276,7 +276,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Scheduler/Job",
                             begin_group: false,
                             action: Action::Workflow("mSchedulerJobs"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -285,7 +285,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Scheduler/Job Class",
                             begin_group: false,
                             action: Action::Workflow("mSchedulerJobClasses"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -294,7 +294,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Scheduler/Program",
                             begin_group: false,
                             action: Action::Workflow("mSchedulerPrograms"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -303,7 +303,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Scheduler/Schedule",
                             begin_group: false,
                             action: Action::Workflow("mSchedulerSchedules"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -312,7 +312,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Scheduler/Window",
                             begin_group: false,
                             action: Action::Workflow("mSchedulerWindows"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -321,7 +321,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Scheduler/Window Group",
                             begin_group: false,
                             action: Action::Workflow("mSchedulerWindowGroups"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                     ],
@@ -332,7 +332,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Create/Schema",
                     begin_group: false,
                     action: Action::Branch,
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "",
                     children: &[
                         Entry {
                             id: "mAnalyticView",
@@ -340,7 +340,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Schema/Analytic View",
                             begin_group: false,
                             action: Action::Workflow("mAnalyticView"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -349,7 +349,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Schema/Attribute Dimension",
                             begin_group: false,
                             action: Action::Workflow("mAttributeDimension"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -358,7 +358,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Schema/Audit Policy",
                             begin_group: false,
                             action: Action::Workflow("mAuditPolicy"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -367,7 +367,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Schema/Cluster",
                             begin_group: false,
                             action: Action::Workflow("mCluster"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -376,7 +376,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Schema/Collection...",
                             begin_group: false,
                             action: Action::Workflow("Collection1"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -385,7 +385,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Schema/Context",
                             begin_group: false,
                             action: Action::Workflow("mContext"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -394,7 +394,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Schema/Dimension",
                             begin_group: false,
                             action: Action::Workflow("mDimension"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -403,7 +403,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Schema/Hierarchy",
                             begin_group: false,
                             action: Action::Workflow("mHierarchy"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -412,7 +412,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Schema/In Memory Join Group",
                             begin_group: false,
                             action: Action::Workflow("mInMemoryJoinGroup"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -421,7 +421,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Schema/Materialized View",
                             begin_group: false,
                             action: Action::Workflow("mMaterializedView"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -430,7 +430,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Schema/Materialized View Log",
                             begin_group: false,
                             action: Action::Workflow("mSnapshotLog"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -439,7 +439,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Schema/Object...",
                             begin_group: false,
                             action: Action::Workflow("Object1"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -448,7 +448,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Schema/Policy",
                             begin_group: false,
                             action: Action::Workflow("mPolicy"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -457,7 +457,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Schema/Policy Group",
                             begin_group: false,
                             action: Action::Workflow("mPolicyGroup"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -466,7 +466,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Schema/Queue",
                             begin_group: false,
                             action: Action::Workflow("mQueue"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -475,7 +475,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Schema/Queue Table",
                             begin_group: false,
                             action: Action::Workflow("mQueueTable"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -484,7 +484,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Schema/Refresh Group",
                             begin_group: false,
                             action: Action::Workflow("mRefreshGroup"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -493,7 +493,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Schema/Redaction Policy",
                             begin_group: false,
                             action: Action::Workflow("mRedactionPolicy"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -501,8 +501,8 @@ pub(super) static DATABASE: Entry = Entry {
                             label: "Sequence",
                             path: "Database/Create/Schema/Sequence",
                             begin_group: false,
-                            action: Action::Create("SEQUENCE"),
-                            coverage: "DDL review in Create Object",
+                            action: Action::Workflow("mSequence"),
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -510,8 +510,8 @@ pub(super) static DATABASE: Entry = Entry {
                             label: "Synonym...",
                             path: "Database/Create/Schema/Synonym...",
                             begin_group: false,
-                            action: Action::Create("SYNONYM"),
-                            coverage: "DDL review in Create Object",
+                            action: Action::Workflow("mSynonym"),
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -520,7 +520,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Schema/Transformation",
                             begin_group: false,
                             action: Action::Workflow("mTransformation"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -528,8 +528,8 @@ pub(super) static DATABASE: Entry = Entry {
                             label: "Trigger",
                             path: "Database/Create/Schema/Trigger",
                             begin_group: false,
-                            action: Action::Create("TRIGGER"),
-                            coverage: "DDL review in Create Object",
+                            action: Action::Workflow("mTrigger"),
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -538,7 +538,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Schema/Zone Map",
                             begin_group: false,
                             action: Action::Workflow("mZoneMaps"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                     ],
@@ -549,7 +549,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Create/Non-Schema",
                     begin_group: false,
                     action: Action::Branch,
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "",
                     children: &[
                         Entry {
                             id: "mCDBResourcePlan",
@@ -557,7 +557,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Non-Schema/CDB Resource Plan",
                             begin_group: false,
                             action: Action::Workflow("mCDBResourcePlan"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -566,7 +566,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Non-Schema/Credential",
                             begin_group: false,
                             action: Action::Workflow("mCredential"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -575,7 +575,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Non-Schema/Directory",
                             begin_group: false,
                             action: Action::Workflow("mDirectory"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -584,7 +584,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Non-Schema/Edition",
                             begin_group: false,
                             action: Action::Workflow("mEdition"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -593,7 +593,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Non-Schema/Flashback Archive",
                             begin_group: false,
                             action: Action::Workflow("mFlashbackArchive"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -602,7 +602,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Non-Schema/Library",
                             begin_group: false,
                             action: Action::Workflow("mLibrary"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -611,7 +611,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Non-Schema/Pluggable Database...",
                             begin_group: false,
                             action: Action::Workflow("bbCreatePluggableDatabase"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -620,7 +620,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Non-Schema/Profile",
                             begin_group: false,
                             action: Action::Workflow("mProfile"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -629,7 +629,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Non-Schema/Resource Consumer Group",
                             begin_group: false,
                             action: Action::Workflow("mResourceGroup"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -638,7 +638,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Non-Schema/Resource Plan",
                             begin_group: false,
                             action: Action::Workflow("mResourcePlan"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -646,8 +646,8 @@ pub(super) static DATABASE: Entry = Entry {
                             label: "Role",
                             path: "Database/Create/Non-Schema/Role",
                             begin_group: false,
-                            action: Action::Create("ROLE"),
-                            coverage: "DDL review in Create Object",
+                            action: Action::Workflow("mRole"),
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -656,7 +656,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Non-Schema/Rollback Segment",
                             begin_group: false,
                             action: Action::Workflow("mRollbackSegment"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                         Entry {
@@ -665,7 +665,7 @@ pub(super) static DATABASE: Entry = Entry {
                             path: "Database/Create/Non-Schema/Unified Audit Policy",
                             begin_group: false,
                             action: Action::Workflow("mUnifiedAuditPolicy"),
-                            coverage: "Native Oracle workflow with validated parameters and execution results",
+                            coverage: "Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution",
                             children: &[],
                         },
                     ],
@@ -678,15 +678,15 @@ pub(super) static DATABASE: Entry = Entry {
             path: "Database/Diagnose",
             begin_group: false,
             action: Action::Branch,
-            coverage: "Native Oracle workflow with validated parameters and execution results",
+            coverage: "",
             children: &[
                 Entry {
                     id: "mAlertLogViewer",
                     label: "Alert Log Viewer",
                     path: "Database/Diagnose/Alert Log Viewer",
                     begin_group: false,
-                    action: Action::Diagnostic(1),
-                    coverage: "Alert log inspection",
+                    action: Action::Workflow("mAlertLogViewer"),
+                    coverage: "Alert Log Viewer MDI: recent messages with hour, text and row-limit filters",
                     children: &[],
                 },
                 Entry {
@@ -713,7 +713,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Diagnose/LogMiner",
                     begin_group: false,
                     action: Action::Workflow("mLogMiner"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Add redo log, start by SCN, read redo/undo SQL, end mining",
                     children: &[],
                 },
                 Entry {
@@ -721,8 +721,8 @@ pub(super) static DATABASE: Entry = Entry {
                     label: "Log Switch Frequency Map",
                     path: "Database/Diagnose/Log Switch Frequency Map",
                     begin_group: false,
-                    action: Action::Diagnostic(2),
-                    coverage: "Log switch query",
+                    action: Action::Workflow("mLogSwitchFrequencyMap"),
+                    coverage: "Log Switch Frequency Map MDI: daily/hourly map and ordered log history",
                     children: &[],
                 },
                 Entry {
@@ -731,7 +731,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Diagnose/Segment Advisor (OEM)",
                     begin_group: false,
                     action: Action::Workflow("mSegmentAdvisor"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Create, execute, report and clean up a Segment Advisor task",
                     children: &[],
                 },
                 Entry {
@@ -740,7 +740,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Diagnose/Spotlight Cloud",
                     begin_group: false,
                     action: Action::Workflow("dxbbProjectLucy"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Open configured HTTPS Spotlight Cloud console",
                     children: &[],
                 },
                 Entry {
@@ -749,7 +749,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Diagnose/Tablespace Map",
                     begin_group: false,
                     action: Action::Workflow("TablespaceMap1"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Inspect physical extent allocation by file, block and segment",
                     children: &[],
                 },
                 Entry {
@@ -758,7 +758,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Diagnose/TKProf Wizard",
                     begin_group: false,
                     action: Action::Workflow("dxBarButton3"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Execute installed TKProf with trace input, output report and sort criteria",
                     children: &[],
                 },
                 Entry {
@@ -767,7 +767,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Diagnose/Trace File Browser",
                     begin_group: false,
                     action: Action::Workflow("bbTraceFileBrowser"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Inspect database diagnostic locations and open local trace files",
                     children: &[],
                 },
                 Entry {
@@ -776,7 +776,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Diagnose/Undo Advisor (OEM)",
                     begin_group: false,
                     action: Action::Workflow("mUndoAdvisor"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Read undo statistics and configure retention",
                     children: &[],
                 },
             ],
@@ -787,7 +787,7 @@ pub(super) static DATABASE: Entry = Entry {
             path: "Database/Export",
             begin_group: false,
             action: Action::Branch,
-            coverage: "Native Oracle workflow with validated parameters and execution results",
+            coverage: "",
             children: &[
                 Entry {
                     id: "dxBarButton17",
@@ -795,7 +795,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Export/Data Pump Export",
                     begin_group: false,
                     action: Action::Workflow("dxBarButton17"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Start Oracle DBMS_DATAPUMP schema export with dump/log files",
                     children: &[],
                 },
                 Entry {
@@ -804,7 +804,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Export/Data Subset Wizard",
                     begin_group: false,
                     action: Action::Workflow("mDataSubsetWizard"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Export a selected query as CSV, JSON or INSERT statements",
                     children: &[],
                 },
                 Entry {
@@ -812,8 +812,8 @@ pub(super) static DATABASE: Entry = Entry {
                     label: "Export DDL",
                     path: "Database/Export/Export DDL",
                     begin_group: false,
-                    action: Action::Exchange(ExchangeMode::Export),
-                    coverage: "Export DDL",
+                    action: Action::Workflow("bbExportDDL"),
+                    coverage: "Export DDL MDI with selected types/names and savable script",
                     children: &[],
                 },
                 Entry {
@@ -822,7 +822,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Export/Export File Browser",
                     begin_group: false,
                     action: Action::Workflow("dxExportFileBrowser"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Read Data Pump dump-file header metadata with GET_DUMPFILE_INFO",
                     children: &[],
                 },
                 Entry {
@@ -831,7 +831,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Export/Export Utility Wizard",
                     begin_group: false,
                     action: Action::Workflow("mExportWizard"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Run installed Oracle exp using an Oracle Net wallet alias",
                     children: &[],
                 },
                 Entry {
@@ -840,7 +840,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Export/Generate Database Script",
                     begin_group: false,
                     action: Action::Workflow("mGenerateDatabaseScript"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Export accessible schema definitions across database owners",
                     children: &[],
                 },
                 Entry {
@@ -849,7 +849,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Export/Generate Schema Script",
                     begin_group: false,
                     action: Action::Workflow("mGenerateSchemaScript"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Export selected schema object definitions",
                     children: &[],
                 },
                 Entry {
@@ -858,7 +858,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Export/Table as Flat File...",
                     begin_group: false,
                     action: Action::Workflow("ExportTableasFlatFile1"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Export a query as CSV, JSON or INSERT statements",
                     children: &[],
                 },
             ],
@@ -869,7 +869,7 @@ pub(super) static DATABASE: Entry = Entry {
             path: "Database/Import",
             begin_group: false,
             action: Action::Branch,
-            coverage: "Native Oracle workflow with validated parameters and execution results",
+            coverage: "",
             children: &[
                 Entry {
                     id: "dxBarButton18",
@@ -877,7 +877,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Import/Data Pump Import",
                     begin_group: false,
                     action: Action::Workflow("dxBarButton18"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Start Oracle DBMS_DATAPUMP schema import and table-exists action",
                     children: &[],
                 },
                 Entry {
@@ -885,8 +885,8 @@ pub(super) static DATABASE: Entry = Entry {
                     label: "Generate Data",
                     path: "Database/Import/Generate Data",
                     begin_group: false,
-                    action: Action::Exchange(ExchangeMode::Generate),
-                    coverage: "Synthetic INSERT generation",
+                    action: Action::Workflow("bbGenerateData"),
+                    coverage: "Generate Data MDI with validated target and row count",
                     children: &[],
                 },
                 Entry {
@@ -894,8 +894,8 @@ pub(super) static DATABASE: Entry = Entry {
                     label: "Import Table Data",
                     path: "Database/Import/Import Table Data",
                     begin_group: false,
-                    action: Action::Exchange(ExchangeMode::Csv),
-                    coverage: "CSV import SQL generation",
+                    action: Action::Workflow("ImportTableData"),
+                    coverage: "Import Table Data MDI using the shared CSV parser and INSERT generation",
                     children: &[],
                 },
                 Entry {
@@ -904,7 +904,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Import/Import Utility Wizard",
                     begin_group: false,
                     action: Action::Workflow("ImportUtilityWizard1"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Run installed Oracle imp using an Oracle Net wallet alias",
                     children: &[],
                 },
                 Entry {
@@ -913,7 +913,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Import/SQL*Loader Wizard",
                     begin_group: false,
                     action: Action::Workflow("mSQLLoaderInterface"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Run installed SQL*Loader with control/data/log/bad files",
                     children: &[],
                 },
                 Entry {
@@ -922,7 +922,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Import/Data Pump Job Manager",
                     begin_group: true,
                     action: Action::Workflow("DataPumpManager"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Inspect Data Pump jobs, attach, stop or resume a selected job",
                     children: &[],
                 },
             ],
@@ -933,7 +933,7 @@ pub(super) static DATABASE: Entry = Entry {
             path: "Database/Monitor",
             begin_group: false,
             action: Action::Branch,
-            coverage: "Native Oracle workflow with validated parameters and execution results",
+            coverage: "",
             children: &[
                 Entry {
                     id: "AddmReport1",
@@ -941,7 +941,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Monitor/ADDM/AWR Reports (OEM)",
                     begin_group: false,
                     action: Action::Workflow("AddmReport1"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Generate an AWR text report or create/report/clean up an ADDM task",
                     children: &[],
                 },
                 Entry {
@@ -950,7 +950,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Monitor/ASH Browser (OEM)",
                     begin_group: false,
                     action: Action::Workflow("bbASHBrowser"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Read recent ASH samples with a time interval",
                     children: &[],
                 },
                 Entry {
@@ -959,7 +959,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Monitor/AWR Browser (OEM)",
                     begin_group: false,
                     action: Action::Workflow("bbAWRBrowser"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Inspect snapshots and create an Oracle AWR snapshot",
                     children: &[],
                 },
                 Entry {
@@ -977,7 +977,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Monitor/Database Monitor",
                     begin_group: false,
                     action: Action::Workflow("InstanceMonitor1"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Read current database metrics and refresh",
                     children: &[],
                 },
                 Entry {
@@ -986,7 +986,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Monitor/Database Probe",
                     begin_group: false,
                     action: Action::Workflow("dxBarButton10"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Inspect current and maximum Oracle resource consumption",
                     children: &[],
                 },
                 Entry {
@@ -995,7 +995,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Monitor/Index Monitoring",
                     begin_group: false,
                     action: Action::Workflow("mIndexMonitoring"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Inspect index usage and enable/disable index monitoring",
                     children: &[],
                 },
                 Entry {
@@ -1004,7 +1004,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Monitor/Instance Manager",
                     begin_group: false,
                     action: Action::Workflow("DatabaseMonitor1"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Inspect Oracle instances across GV$INSTANCE",
                     children: &[],
                 },
                 Entry {
@@ -1021,8 +1021,8 @@ pub(super) static DATABASE: Entry = Entry {
                     label: "SGA Trace/Optimization",
                     path: "Database/Monitor/SGA Trace/Optimization",
                     begin_group: false,
-                    action: Action::Diagnostic(0),
-                    coverage: "Top SQL inspection",
+                    action: Action::Workflow("TraceOptimization1"),
+                    coverage: "SGA Trace/Optimization MDI: SQL, cached Explain Plan and Sessions",
                     children: &[],
                 },
                 Entry {
@@ -1031,7 +1031,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Monitor/StatsPack Browser",
                     begin_group: false,
                     action: Action::Workflow("dxbbStatsPackBrowser"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Inspect installed PERFSTAT snapshots",
                     children: &[],
                 },
                 Entry {
@@ -1040,7 +1040,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Monitor/SQL Tracker",
                     begin_group: false,
                     action: Action::Workflow("dxBarButton21"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Inspect current cumulative SQL execution metrics",
                     children: &[],
                 },
                 Entry {
@@ -1049,7 +1049,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Monitor/Top Session Finder",
                     begin_group: false,
                     action: Action::Workflow("mTopSessionFinder"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Rank session CPU, logical reads and physical reads",
                     children: &[],
                 },
             ],
@@ -1060,7 +1060,7 @@ pub(super) static DATABASE: Entry = Entry {
             path: "Database/Optimize",
             begin_group: false,
             action: Action::Branch,
-            coverage: "Native Oracle workflow with validated parameters and execution results",
+            coverage: "",
             children: &[
                 Entry {
                     id: "dxBarButton24",
@@ -1077,7 +1077,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Optimize/Analyze Objects",
                     begin_group: false,
                     action: Action::Workflow("bbAnalyzeObjects"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Gather schema or table statistics using DBMS_STATS",
                     children: &[],
                 },
                 Entry {
@@ -1086,7 +1086,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Optimize/Auto Optimize SQL",
                     begin_group: false,
                     action: Action::Workflow("bbSingleStatementTuner"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Run DBMS_SQLTUNE for a selected SQL ID and read its recommendations",
                     children: &[],
                 },
                 Entry {
@@ -1095,7 +1095,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Optimize/DBMS Auto Index",
                     begin_group: false,
                     action: Action::Workflow("bbAutoIndex"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Inspect automatic indexing configuration and set its mode",
                     children: &[],
                 },
                 Entry {
@@ -1104,7 +1104,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Optimize/DBMS Redefinition Wizard",
                     begin_group: false,
                     action: Action::Workflow("dxBarButton19"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Check/start/copy dependents/synchronize/finish/abort DBMS_REDEFINITION",
                     children: &[],
                 },
                 Entry {
@@ -1113,7 +1113,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Optimize/Estimate Table/Index Size",
                     begin_group: false,
                     action: Action::Workflow("EstimateTableSize1"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Estimate table/index allocation through DBMS_SPACE",
                     children: &[],
                 },
                 Entry {
@@ -1131,7 +1131,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Optimize/Oracle Tuning Advisor (OEM)",
                     begin_group: false,
                     action: Action::Workflow("bbOracleTuningAdvisor"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Run Oracle SQL Tuning Advisor after checking Management Pack access",
                     children: &[],
                 },
                 Entry {
@@ -1140,7 +1140,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Optimize/Pinned Code",
                     begin_group: false,
                     action: Action::Workflow("PinnedCode1"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Inspect object cache and keep/unkeep stored code",
                     children: &[],
                 },
                 Entry {
@@ -1148,8 +1148,8 @@ pub(super) static DATABASE: Entry = Entry {
                     label: "Profiler Analysis",
                     path: "Database/Optimize/Profiler Analysis",
                     begin_group: false,
-                    action: Action::Diagnostic(6),
-                    coverage: "Profiler run inspection",
+                    action: Action::Workflow("ProfilerAnalysis1"),
+                    coverage: "Profiler Analysis MDI: Runs, Units and Lines",
                     children: &[],
                 },
                 Entry {
@@ -1158,7 +1158,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Optimize/Rebuild Multiple Objects",
                     begin_group: false,
                     action: Action::Workflow("mRebuildMultipleIndexes"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Rebuild selected indexes with per-step error reporting",
                     children: &[],
                 },
                 Entry {
@@ -1167,7 +1167,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Optimize/Rebuild Table",
                     begin_group: false,
                     action: Action::Workflow("RebuildTable1"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Move a table to the chosen tablespace and maintain indexes",
                     children: &[],
                 },
                 Entry {
@@ -1176,7 +1176,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Optimize/Repair Chained Rows",
                     begin_group: false,
                     action: Action::Workflow("mAnalyzeChainedRows"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Inspect chained/migrated row counters and perform a table move with index maintenance",
                     children: &[],
                 },
                 Entry {
@@ -1185,7 +1185,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Optimize/Resource Plan Scheduling",
                     begin_group: false,
                     action: Action::Workflow("dxBarButton15"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Schedule resource-plan activation through DBMS_SCHEDULER",
                     children: &[],
                 },
             ],
@@ -1196,7 +1196,7 @@ pub(super) static DATABASE: Entry = Entry {
             path: "Database/Report",
             begin_group: false,
             action: Action::Branch,
-            coverage: "Native Oracle workflow with validated parameters and execution results",
+            coverage: "",
             children: &[
                 Entry {
                     id: "CodeRoadMap",
@@ -1204,7 +1204,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Report/Code Road Map",
                     begin_group: false,
                     action: Action::Workflow("CodeRoadMap"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Traverse Oracle object dependencies with cycle protection",
                     children: &[],
                 },
                 Entry {
@@ -1222,7 +1222,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Report/Code Analysis Metrics History",
                     begin_group: false,
                     action: Action::Workflow("bbCXMetricsHistory"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Analyze stored source and retain up to 1000 metric observations",
                     children: &[],
                 },
                 Entry {
@@ -1231,7 +1231,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Report/HTML Schema Doc Generator",
                     begin_group: false,
                     action: Action::Workflow("dxBarButton4"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Generate HTML schema documentation with escaped metadata and source",
                     children: &[],
                 },
                 Entry {
@@ -1240,7 +1240,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Report/HTML Database Doc Generator",
                     begin_group: false,
                     action: Action::Workflow("dxBarButton1"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Generate HTML documentation across accessible database schemas",
                     children: &[],
                 },
                 Entry {
@@ -1249,7 +1249,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Report/Master Detail Browser",
                     begin_group: false,
                     action: Action::Workflow("DataBrowser1"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Read master rows, inspect FK mappings and query selected detail rows",
                     children: &[],
                 },
                 Entry {
@@ -1267,7 +1267,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Report/Reports Manager",
                     begin_group: false,
                     action: Action::Workflow("dxBarButton20"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Generate CSV or JSON reports from a validated SELECT",
                     children: &[],
                 },
                 Entry {
@@ -1276,7 +1276,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Report/Sensitive Data Protection Search",
                     begin_group: false,
                     action: Action::Workflow("dxBarButton29"),
-                    coverage: "Native Oracle workflow with validated parameters and execution results",
+                    coverage: "Find sensitive column names/comments using an Oracle LIKE pattern",
                     children: &[],
                 },
             ],
@@ -1287,7 +1287,7 @@ pub(super) static DATABASE: Entry = Entry {
             path: "Database/Spool SQL",
             begin_group: true,
             action: Action::Branch,
-            coverage: "Native Oracle workflow with validated parameters and execution results",
+            coverage: "",
             children: &[
                 Entry {
                     id: "ToScreen",

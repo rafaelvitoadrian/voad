@@ -114,6 +114,7 @@ enum ActiveView {
     Compare,
     ImportExport,
     Diagnose,
+    DatabaseTool,
     TeamCoding,
     UnitTesting,
     Automation,
@@ -136,6 +137,7 @@ impl ActiveView {
             Self::Compare => (toad_icons::COMPARE, "Compare Schemas & Data"),
             Self::ImportExport => (toad_icons::IMPORT_GEN, "Import / Export"),
             Self::Diagnose => (toad_icons::DIAGNOSE, "Diagnose"),
+            Self::DatabaseTool => (toad_icons::DIAGNOSE, "Database Tool"),
             Self::TeamCoding => (toad_icons::TEAM_CODING, "Team Coding"),
             Self::UnitTesting => (toad_icons::UTPLSQL, "utPLSQL Unit Testing"),
             Self::Automation => (toad_icons::AUTOMATION, "Automation Designer"),
@@ -542,7 +544,6 @@ struct ConnectionWorkspace {
     export_object_types: String,
     export_object_names: String,
     datagen_rows: usize,
-    diag_tab: usize,
     team_coding: team_coding::TeamCoding,
     insight_alias_name: String,
     insight_alias_target: String,
@@ -589,6 +590,7 @@ pub struct VoadApp {
 enum WindowId {
     Editor(usize),
     Tool(ActiveView),
+    DatabaseTool(&'static str),
 }
 
 impl ConnectionWorkspace {
@@ -677,7 +679,6 @@ impl ConnectionWorkspace {
             export_object_types: String::new(),
             export_object_names: String::new(),
             datagen_rows: 10,
-            diag_tab: 0,
             team_coding: team_coding::TeamCoding::default(),
             insight_alias_name: String::new(),
             insight_alias_target: String::new(),
@@ -708,6 +709,7 @@ impl ConnectionWorkspace {
         match self.active_window? {
             WindowId::Editor(_) => Some(ActiveView::Editor),
             WindowId::Tool(view) => Some(view),
+            WindowId::DatabaseTool(_) => Some(ActiveView::DatabaseTool),
         }
     }
 
@@ -727,6 +729,7 @@ impl ConnectionWorkspace {
     }
 
     fn open_tool(&mut self, view: ActiveView) -> bool {
+        if view == ActiveView::DatabaseTool {return false;}
         let window = WindowId::Tool(view);
         let opened = !self.windows.contains(&window);
         if opened {
@@ -759,6 +762,9 @@ impl ConnectionWorkspace {
             return;
         };
         self.windows.remove(position);
+        if let WindowId::DatabaseTool(id) = window {
+            self.database_tools.close(id);
+        }
         let previous_editor = self
             .editor_tabs
             .get(self.active_editor_idx)
@@ -899,6 +905,21 @@ impl VoadApp {
     }
 
     fn switch_view(&mut self, ctx: &egui::Context, view: ActiveView) {
+        let database_tool = match view {
+            ActiveView::Diagnose => Some("TraceOptimization1"),
+            ActiveView::CreateObject => Some(match self.workspace.co_type.as_str() {
+                "VIEW"=>"mView", "INDEX"=>"mIndex", "SEQUENCE"=>"mSequence", "SYNONYM"=>"mSynonym", "TRIGGER"=>"mTrigger", "USER"=>"mUser", "ROLE"=>"mRole", "TABLESPACE"=>"mTablespace", _=>"mTable",
+            }),
+            ActiveView::Compare => Some(if self.workspace.cmp_schemas {"bbCompareMultipleSchemas"} else {"mDataCompare"}),
+            ActiveView::ImportExport => Some(match self.workspace.exchange_mode {
+                database_menu::ExchangeMode::Export=>"bbExportDDL", database_menu::ExchangeMode::Csv=>"ImportTableData", database_menu::ExchangeMode::Generate=>"bbGenerateData",
+            }),
+            _ => None,
+        };
+        if let Some(id) = database_tool {
+            self.open_database_tool(id);
+            return;
+        }
         if view == ActiveView::Editor {
             self.workspace.open_editor("Editor", String::new());
             return;
@@ -1976,7 +1997,7 @@ impl VoadApp {
                         if let Some(window) = close {
                             match window {
                                 WindowId::Editor(id) => app.request_editor_close(ctx, vec![id]),
-                                WindowId::Tool(_) => app.workspace.close(window),
+                                WindowId::Tool(_) | WindowId::DatabaseTool(_) => app.workspace.close(window),
                             }
                         }
                     });
@@ -2008,6 +2029,16 @@ impl VoadApp {
             WindowId::Tool(view) => {
                 let (icon, title) = view.window_label();
                 (icon, title.to_owned())
+            }
+            WindowId::DatabaseTool(id) => {
+                let title = crate::db::database_tools::definition(id).map_or(id, |definition| definition.title);
+                let icon = database_menu::entry(id).map_or(toad_icons::DIAGNOSE, |entry| {
+                    if entry.path.starts_with("Database/Create/") {toad_icons::CREATE_OBJ}
+                    else if entry.path.starts_with("Database/Compare/") {toad_icons::COMPARE}
+                    else if entry.path.starts_with("Database/Export/") {toad_icons::EXPORT_DDL}
+                    else {toad_icons::DIAGNOSE}
+                });
+                (icon, title.into())
             }
         }
     }
@@ -2578,28 +2609,13 @@ impl VoadApp {
                 }
             }
             ActiveView::Diagnose => {
-                ui.horizontal(|ui| {
-                    for (i, t) in ["SGA Trace / Top SQL", "Alert Log", "Log Switch Map", "ASM Diskgroups", "NLS Parameters", "AWR / ADDM", "PL/SQL Profiler"].iter().enumerate() {
-                        ui.selectable_value(&mut self.workspace.diag_tab, i, *t);
-                    }
-                });
-                ui.separator();
-                let queries = [
-                    "SELECT sql_id, executions, ROUND(elapsed_time/1000,2) AS elapsed_ms, SUBSTR(sql_text,1,120) AS sql_text FROM v$sql WHERE ROWNUM <= 25 ORDER BY elapsed_time DESC;",
-                    "SELECT originating_timestamp, message_text FROM v$diag_alert_ext WHERE ROWNUM <= 50 ORDER BY originating_timestamp DESC;",
-                    "SELECT TO_CHAR(first_time,'YYYY-MM-DD HH24') AS hour_slot, COUNT(*) AS switches FROM v$log_history WHERE first_time > SYSDATE - 7 GROUP BY TO_CHAR(first_time,'YYYY-MM-DD HH24') ORDER BY 1 DESC;",
-                    "SELECT group_number, name, state, type, total_mb, free_mb FROM v$asm_diskgroup;",
-                    "SELECT parameter, value FROM nls_database_parameters ORDER BY parameter;",
-                    "SELECT snap_id, begin_interval_time, end_interval_time FROM dba_hist_snapshot WHERE ROWNUM <= 20 ORDER BY snap_id DESC;",
-                    "SELECT runid, run_date, run_comment, run_total_time FROM plsql_profiler_runs ORDER BY runid DESC;",
-                ];
-                let q = queries[self.workspace.diag_tab.min(queries.len() - 1)];
-                ui.code(q);
-                if toad_icons::icon_text_btn(ui, toad_icons::RUN_STMT, "Run Live Diagnostic Query in Editor", false).clicked() {
-                    self.workspace.open_editor("Editor", q.into());
-                    self.run_statement(ctx);
+                ui.label("Database tools");
+                for id in ["TraceOptimization1", "mAlertLogViewer", "mLogSwitchFrequencyMap", "ASMManager1", "NLSParameters1", "bbAWRBrowser", "ProfilerAnalysis1"] {
+                    if let Some(definition) = crate::db::database_tools::definition(id)
+                        && ui.button(definition.title).clicked() {self.open_database_tool(id);}
                 }
             }
+            ActiveView::DatabaseTool => {}
             ActiveView::TeamCoding => self.render_team_coding(ctx, ui),
             ActiveView::UnitTesting => self.render_unit_testing(ctx, ui),
             ActiveView::Automation => self.render_automation(ctx, ui),
@@ -2701,7 +2717,6 @@ impl VoadApp {
 
     fn render_modals(&mut self, ctx: &egui::Context) {
         self.render_database_menu_windows(ctx);
-        self.render_database_tools(ctx);
         self.render_workspace_save_dialog(ctx);
         self.render_editor_close_dialog(ctx);
         self.render_database_login(ctx);
@@ -2805,6 +2820,7 @@ impl VoadApp {
     fn render_ui(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         self.poll_async(&ctx);
+        self.mdi_window_shortcuts(&ctx);
         if ui.available_size().y < 600. {
             ui.spacing_mut().item_spacing.y = 2.;
         }
@@ -2814,6 +2830,7 @@ impl VoadApp {
         let window=self.workspace.active_window.and_then(|window|match window {
             WindowId::Editor(id)=>self.workspace.editor_tabs.iter().find(|tab|tab.id==id).map(|tab|tab.title.as_str()),
             WindowId::Tool(view)=>Some(view.window_label().1),
+            WindowId::DatabaseTool(id)=>Some(crate::db::database_tools::definition(id).map_or(id, |definition|definition.title)),
         });
         let title=native_title(target,window);
         if title!=self.window_title {
@@ -2877,6 +2894,15 @@ impl VoadApp {
                 Some(ActiveView::Editor) => self.render_editor_view(&ctx, ui),
                 Some(ActiveView::SchemaBrowser) => self.render_schema_browser(&ctx, ui),
                 Some(ActiveView::SessionBrowser) => self.render_session_browser(&ctx, ui),
+                Some(ActiveView::DatabaseTool) => {
+                    if let Some(WindowId::DatabaseTool(id)) = self.workspace.active_window {
+                        let height = ui.available_height();
+                        egui::ScrollArea::vertical().id_salt("database-tool-content").auto_shrink([false,false]).show(ui, |ui| {
+                            ui.set_max_height(height);
+                            self.render_database_tool(&ctx, ui, id);
+                        });
+                    }
+                }
                 Some(_) => self.render_secondary_views(&ctx, ui),
                 None => {
                     ui.label("Open a window from the toolbar.");
@@ -3618,7 +3644,7 @@ mod tests {
             ActiveView::DatabaseBrowser, ActiveView::Tablespaces, ActiveView::HealthCheck,
             ActiveView::ObjectSearch, ActiveView::QueryBuilder, ActiveView::ErDiagram,
             ActiveView::CreateObject, ActiveView::Compare, ActiveView::ImportExport,
-            ActiveView::Options,
+            ActiveView::Options, ActiveView::Diagnose,
         ];
         for dark in [true, false] {
             theme::apply_theme(&ctx, dark);
@@ -3632,7 +3658,13 @@ mod tests {
                         |ui| app.render_ui(ui),
                     );
                     output.textures_delta.clear();
-                    assert_eq!(app.workspace.view(), Some(view));
+                    match view {
+                        ActiveView::CreateObject => assert_eq!(app.workspace.active_window, Some(WindowId::DatabaseTool("mTable"))),
+                        ActiveView::Compare => assert_eq!(app.workspace.active_window, Some(WindowId::DatabaseTool("bbCompareMultipleSchemas"))),
+                        ActiveView::ImportExport => assert_eq!(app.workspace.active_window, Some(WindowId::DatabaseTool("bbExportDDL"))),
+                        ActiveView::Diagnose => assert_eq!(app.workspace.active_window, Some(WindowId::DatabaseTool("TraceOptimization1"))),
+                        _ => assert_eq!(app.workspace.view(), Some(view)),
+                    }
                     assert!(!output.shapes.is_empty(), "{view:?} at {size:?}");
                     assert!(output.shapes.iter().all(|shape| shape.clip_rect.is_finite()));
                 }

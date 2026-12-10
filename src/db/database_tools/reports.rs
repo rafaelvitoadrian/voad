@@ -363,7 +363,7 @@ pub(super) fn redefinition_plan(v: &Values, op: &str) -> Result<Plan> {
     Ok(Plan::write(format!("BEGIN {call} END;")))
 }
 
-fn grid(columns: &[String], rows: Vec<Vec<Value>>) -> QueryResult {
+pub(super) fn grid(columns: &[String], rows: Vec<Vec<Value>>) -> QueryResult {
     QueryResult {
         columns: columns
             .iter()

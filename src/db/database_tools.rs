@@ -1,4 +1,6 @@
 mod create;
+mod diagnostics;
+mod legacy;
 mod external;
 mod operations;
 mod reports;
@@ -9,7 +11,13 @@ use anyhow::{Result, bail, ensure};
 use std::collections::BTreeMap;
 
 pub(crate) use external::save_new;
-pub(crate) use operations::definition;
+pub(crate) fn definition(id: &str) -> Option<Definition> {
+    diagnostics::definition(id).or_else(|| legacy::definition(id)).or_else(|| operations::definition(id))
+}
+
+pub(crate) fn is_diagnostic(id: &str) -> bool {
+    diagnostics::IDS.contains(&id)
+}
 #[cfg(test)]
 pub(crate) use operations::definitions;
 pub(crate) type Values = BTreeMap<String, String>;
@@ -101,6 +109,8 @@ impl Definition {
         if self.id.starts_with("create:") {
             return create::build(&self.id[7..], values).map(Plan::write);
         }
+        if is_diagnostic(self.id) {return diagnostics::build(self.id, values, operation);}
+        if legacy::definition(self.id).is_some() {return legacy::build(self.id, values);}
         operations::build(self.id, values, operation)
     }
 }
@@ -120,6 +130,9 @@ pub(crate) enum Plan {
         object: Option<(String, String)>,
     },
     CompareDatabases(Vec<String>),
+    CompareSchemas {source: String, target: String},
+    CompareTable {source: String, table: String, target: String, target_table: String},
+    Document(String),
     Metrics {
         schema: String,
         name: String,
@@ -357,6 +370,37 @@ pub(crate) async fn run(
                 &mut output,
             )
             .await?;
+        }
+        Plan::Document(text) => {output.text = text.clone();output.document = Some(text);}
+        Plan::CompareSchemas {source, target} => {
+            let comparison = backend.compare_schemas(&source, &target).await?;
+            output.text = format!("{} objects compared", comparison.items.len());
+            let rows = comparison.items.into_iter().map(|item| vec![serde_json::json!(item.object_type), serde_json::json!(item.object_name), serde_json::json!(item.diff_kind), serde_json::json!(item.detail)]).collect();
+            output.grids.push(("Schema differences".into(), reports::grid(&["Type".into(),"Object".into(),"Comparison".into(),"Detail".into()], rows)));
+            output.document = Some(comparison.sync_script);
+        }
+        Plan::CompareTable {source, table, target, target_table} => {
+            let comparison = backend.compare_data(&source, &table, &target, &target_table).await?;
+            output.text = format!("Source {} · Target {} · Matching {}", comparison.source_count, comparison.target_count, comparison.matches_count);
+            for (caption, data) in [("Source only", comparison.source_only), ("Target only", comparison.target_only)] {
+                if let Some(first) = data.first().and_then(serde_json::Value::as_object) {
+                    let columns = first.keys().cloned().collect::<Vec<_>>();
+                    let rows = data.iter().map(|row|columns.iter().map(|column|row[column].clone()).collect()).collect();
+                    output.grids.push((caption.into(), reports::grid(&columns, rows)));
+                }
+            }
+            let mut rows = Vec::new();
+            for (index, difference) in comparison.differences.iter().enumerate() {
+                if let Some(source) = difference["source"].as_object() {
+                    for (column, value) in source {
+                        if value != &difference["target"][column] {
+                            rows.push(vec![serde_json::json!(index+1),serde_json::json!(column),value.clone(),difference["target"][column].clone()]);
+                        }
+                    }
+                }
+            }
+            if !rows.is_empty() {output.grids.push(("Changed rows".into(),reports::grid(&["Row".into(),"Column".into(),"Source".into(),"Target".into()],rows)));}
+            output.document = Some(comparison.sync_script);
         }
         Plan::CompareDatabases(_) => bail!("Database comparison requires two connection handles"),
         Plan::Metrics { schema, name } => {
