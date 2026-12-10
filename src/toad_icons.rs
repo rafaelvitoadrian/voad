@@ -1,4 +1,7 @@
 use eframe::egui;
+pub type Icon = (&'static str, &'static [u8]);
+pub mod database;
+pub mod windows;
 
 pub const LOGO: (&str, &[u8]) = ("bytes://toad_logo.png", include_bytes!("../assets/toad/toad_logo.png"));
 pub const EDITOR: (&str, &[u8]) = ("bytes://ico_editor.png", include_bytes!("../assets/toad/icons/editor.png"));

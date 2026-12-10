@@ -62,13 +62,17 @@ fn draw(
     screen: bool,
     file: bool,
 ) -> Option<&'static str> {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let text_color = ui.visuals().text_color();
+    let width = entries.iter().map(|entry| ui.fonts_mut(|fonts| fonts.layout_no_wrap(entry.label.into(), font.clone(), text_color).size().x + 68.)).fold(160., f32::max);
+    ui.set_min_width(width.min((ui.ctx().content_rect().width() - 40.).clamp(160., 620.)));
     let mut picked = None;
     for entry in entries {
         if entry.begin_group {
             ui.separator();
         }
         if entry.action == Action::Branch {
-            ui.menu_button(entry.label, |ui| {
+            egui::containers::menu::SubMenuButton::new((menu_gutter(), entry.label)).ui(ui, |ui| {
                 egui::ScrollArea::vertical()
                     .id_salt(entry.id)
                     .max_height((ui.ctx().content_rect().height() - 80.).clamp(120., 500.))
@@ -86,6 +90,10 @@ fn draw(
     picked
 }
 
+fn menu_gutter() -> egui::Atom<'static> {
+    egui::Atom::paint(egui::vec2(16., 16.), |_, _| {})
+}
+
 fn leaf_button(
     ui: &mut egui::Ui,
     entry: &Entry,
@@ -99,15 +107,11 @@ fn leaf_button(
         _ => false,
     };
     let label = egui::RichText::new(entry.label);
-    let button = match entry.action {
-        Action::View(ActiveView::Editor) => {
-            egui::Button::image_and_text(toad_icons::img(toad_icons::EDITOR, 16.), label)
-        }
-        Action::View(ActiveView::SchemaBrowser) => {
-            egui::Button::image_and_text(toad_icons::img(toad_icons::SCHEMA_BROWSER, 16.), label)
-        }
-        _ => egui::Button::new(label),
+    let button = match toad_icons::database::menu_icon(entry.id) {
+        Some(icon) => egui::Button::image_and_text(toad_icons::img(icon, 16.), label),
+        None => egui::Button::new((menu_gutter(), label)),
     }
+    .wrap_mode(egui::TextWrapMode::Truncate)
     .selected(checked);
     let reason = if !entry.enabled(connected) {
         "Connect to a database first."

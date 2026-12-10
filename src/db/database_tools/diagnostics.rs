@@ -93,7 +93,7 @@ pub(super) fn build(id: &str, v: &Values, operation: &str) -> Result<Plan> {
             "IO History" => format!("SELECT SYSTIMESTAMP AS sampled_at,group_number,instname,dbname,reads,writes,read_errs,write_errs,bytes_read,bytes_written FROM v$asm_disk_iostat{group}"),
             _ => bail!("Unknown ASM page"),
         },
-        "NLSParameters1" => format!("SELECT parameter,value FROM {} ORDER BY parameter", match operation {"Session"=>"nls_session_parameters", "Instance"=>"nls_instance_parameters", "Database"=>"nls_database_parameters", _=>bail!("Unknown NLS page")}),
+        "NLSParameters1" => return super::parameters::read_plan(true, operation, false),
         "mAlertLogViewer" => {
             let search = value(v,"search");
             let filter = if search.is_empty() {String::new()} else {format!(" AND INSTR(UPPER(message_text),UPPER({}))>0",literal(search))};

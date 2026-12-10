@@ -120,3 +120,7 @@ The Editor streams Oracle cursor batches to a virtualized native grid. The Query
 ## 8. Voad v1.4.1
 
 The statement pane retains its default split height. Grid navigation draws its controls directly, and a new execution dismisses Code Insight.
+
+## Serah terima audit Database 2026-12-10
+
+Baca SKILL.md dari GitHub pada setiap tugas. Audit lengkap terbaru: docs/toad_database_skill_audit.md, TSV per 130 aksi dan 9511 deklarasi kontrol. Banyak wizard/alur tetap belum setara; jangan mengklaim seluruh menu selesai. Perubahan snapshot menambah 69 ikon menu asli, 42 ikon form asli, Edit parameter NLS/Oracle, keyboard grid, isolasi halaman dan perbaikan framing server-side piggyback Thin. Baseline v1.4.12 benar-benar gagal ALTER SESSION nls_date_format dengan invalid length indicator:8; diperbaiki sesudah reproduksi pada XE baru. 344 tes aplikasi, 311 tes driver, 2 uji Oracle parameter dan replay 4/4 lulus; lihat audit untuk batas Desktop. Snapshot ini dipush untuk pindah sesi, tanpa rilis binary baru karena verifikasi Desktop belum selesai. Fixture password/SQLite tidak disertakan paket. Buat fixture baru.

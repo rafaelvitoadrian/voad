@@ -77,7 +77,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Administer/NLS Parameters",
                     begin_group: false,
                     action: Action::Workflow("NLSParameters1"),
-                    coverage: "NLS Parameters MDI: Session, Instance and Database grids",
+                    coverage: "Session, Instance and Database grids; select or double-click a modifiable setting to Edit, Save or Cancel",
                     children: &[],
                 },
                 Entry {
@@ -86,7 +86,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Administer/Oracle Parameters",
                     begin_group: false,
                     action: Action::Workflow("OracleParameters1"),
-                    coverage: "Inspect parameters, ALTER SESSION or ALTER SYSTEM with scope selection",
+                    coverage: "Filter parameters; Change Setting with Session/System, Memory/SP File/Both, instance, comment, reset and refresh",
                     children: &[],
                 },
                 Entry {

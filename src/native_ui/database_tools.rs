@@ -1,6 +1,7 @@
 use super::*;
 use crate::db::database_tools::{self as tools, FieldKind, Output, Plan, Values};
 use std::collections::BTreeMap;
+mod parameters;
 
 #[derive(Default)]
 pub(super) struct State {
@@ -45,6 +46,7 @@ struct Form {
     selected_row: Option<usize>,
     history: BTreeMap<String, QueryResult>,
     collapse_parameters: bool,
+    parameters: parameters::State,
 }
 
 impl Form {
@@ -59,11 +61,12 @@ impl Form {
             result: None,
             save_path: String::new(),
             save_status: None,
-            refresh: tools::is_diagnostic(definition.id),
+            refresh: tools::is_diagnostic(definition.id) || parameters::is_tool(definition.id),
             grid: 0,
             selected_row: None,
             history: BTreeMap::new(),
             collapse_parameters: false,
+            parameters: parameters::State::default(),
         }
     }
 }
@@ -79,6 +82,10 @@ impl State {
 
     pub(super) fn running(&self) -> bool {
         self.forms.values().any(|form| form.running)
+    }
+
+    pub(super) fn has_modal(&self) -> bool {
+        self.forms.values().any(|form| form.parameters.edit.is_some())
     }
 
     pub(super) fn saved(&self, id: &str) -> Option<SavedTool> {
@@ -101,6 +108,11 @@ impl State {
         if let Some(form) = self.forms.get_mut(id)
             && form.request == request
         {
+            if id == "AuditSQL1" && let Ok(output) = &mut result {
+                for ((caption, _), label) in output.grids.iter_mut().zip(["SQL Statement Auditing", "System Privilege Auditing"]) {
+                    *caption = label.into();
+                }
+            }
             if id == "ASMManager1"
                 && matches!(form.operation.as_str(), "Space History" | "IO History")
                 && let Ok(output) = &mut result
@@ -117,6 +129,13 @@ impl State {
             }
             form.running = false;
             form.cancel = None;
+            if parameters::is_tool(id) {
+                form.parameters.receive(&result);
+                if form.parameters.refresh_after_save {
+                    form.refresh = true;
+                    form.parameters.refresh_after_save = false;
+                }
+            }
             form.grid = 0;
             if id != "ASMManager1" {
                 form.selected_row = None;
@@ -128,7 +147,7 @@ impl State {
 
 impl VoadApp {
     pub(super) fn mdi_window_shortcuts(&mut self, ctx: &egui::Context) {
-        if self.show_login_modal {return;}
+        if self.show_login_modal || self.workspace.database_tools.has_modal() {return;}
         let Some(window) = self.workspace.active_window else {
             return;
         };
@@ -228,6 +247,13 @@ impl VoadApp {
         if let Some(target) = saved.values.get("target_session") {
             form.values.insert("target_session".into(), target.clone());
         }
+        if parameters::is_tool(entry.id) {
+            for key in ["filter", "instance", "hidden"] {
+                if let Some(value) = saved.values.get(key) {
+                    form.values.insert(key.into(), value.clone());
+                }
+            }
+        }
         form.operation = saved.operation;
         Ok(WindowId::DatabaseTool(entry.id))
     }
@@ -238,6 +264,10 @@ impl VoadApp {
         ui: &mut egui::Ui,
         id: &'static str,
     ) {
+        if parameters::is_tool(id) {
+            self.render_parameter_tool(ctx, ui, id);
+            return;
+        }
         let Some(definition) = tools::definition(id) else {
             return;
         };
@@ -251,7 +281,6 @@ impl VoadApp {
         };
         let diagnostic = tools::is_diagnostic(id);
         let mut start = None;
-        let mut run = None;
         let mut edited = false;
         ui.horizontal_wrapped(|ui| {
             ui.strong(definition.title);
@@ -528,24 +557,32 @@ impl VoadApp {
             theme::status_label(ui, "Choose parameters and an operation from the toolbar.");
         }
         if let Some(plan) = start {
+            self.start_database_tool(ctx, id, plan);
+        }
+    }
+
+    fn start_database_tool(&mut self, ctx: &egui::Context, id: &str, plan: Plan) {
+        let connected = self.active_session_id.clone();
+        if connected.is_none() {return;}
+        let Some(form) = self.workspace.database_tools.forms.get_mut(id) else {return;};
+        let (id, request, target, plan, cancel) = {
             static REQUEST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
             form.request = REQUEST.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             form.running = true;
+            form.parameters.saving = parameters::is_tool(id) && plan.mutates();
             form.collapse_parameters = true;
             form.result = None;
             let (sender, cancel) = tokio::sync::watch::channel(false);
             form.cancel = Some(sender);
-            run = Some((
+            (
                 id.to_owned(),
                 form.request,
                 form.values.get("target_session").cloned(),
                 plan,
                 cancel,
-            ));
-        }
-        if let Some((id, request, target, plan, cancel)) = run
-            && let Some(sid) = connected
-        {
+            )
+        };
+        if let Some(sid) = connected {
             let (sessions, tx, ctx) = (self.sessions.clone(), self.tx.clone(), ctx.clone());
             let store = self.store.clone();
             self.rt.spawn(async move {

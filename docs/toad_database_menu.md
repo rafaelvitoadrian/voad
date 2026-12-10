@@ -6,6 +6,8 @@ Resource TFRMMAIN.dfm memiliki SHA-256 `b4c2994ab48237497c9a7392f1ce05cb66fc53e3
 
 [Inventaris TSV](toad_database_menu_inventory.tsv) mencatat handler eksekusi/update, shortcut, indeks ikon serta kondisi enabled/checked/visible yang dideklarasikan. Kolom baseline_status menyimpan kondisi sebelum pekerjaan ini.
 
+Audit terbaru terhadap aturan skill ada pada [audit kepatuhan Database](toad_database_skill_audit.md), dengan 130 aksi dan inventaris kontrol per form. Jalur yang berfungsi dan tab terpisah belum berarti seluruh kontrol, ikon, wizard dan alurnya setara dengan Toad.
+
 ## Jalur eksekusi
 
 Semua 130 aksi memiliki dispatch. Sebanyak 117 alat memakai tab dokumen MDI sendiri: 97 workflow v1.4.11, enam alat diagnosis dan empat belas aksi Create/Compare/Import/Export yang sebelumnya berbagi halaman. Hasil dan parameter berada di tab asal, per koneksi. Tidak ada renderer floating untuk alat-alat ini atau alur Run Live Diagnostic Query in Editor. Lihat [audit tab alat](toad_tool_tabs.md). Pilihan yang memerlukan koneksi mengikuti status koneksi.
@@ -28,8 +30,8 @@ File laporan dibuat dengan create_new agar file yang sudah ada tetap tersedia. D
 | Database/Administer/Audit Objects | Inspect object auditing, enable/disable audited operations |
 | Database/Administer/Audit SQL / Sys Privs | Inspect, enable and disable statement/system privilege auditing |
 | Database/Administer/Multiple Object Privileges | Inspect grants, grant/revoke privileges across selected objects and grantees |
-| Database/Administer/NLS Parameters | NLS Parameters MDI: Session, Instance and Database grids |
-| Database/Administer/Oracle Parameters | Inspect parameters, ALTER SESSION or ALTER SYSTEM with scope selection |
+| Database/Administer/NLS Parameters | Session, Instance and Database grids; Edit/OK/Cancel dan refresh setelah perubahan parameter yang dapat diubah |
+| Database/Administer/Oracle Parameters | Grid/filter/instance; Change Setting dengan SESSION/SYSTEM, Memory/SP File/Both, Comment dan Reset |
 | Database/Administer/Redo Log Manager | Inspect members, switch/checkpoint, add/drop log groups |
 | Database/Administer/Tablespaces | Tablespaces |
 | Database/Compare/Data | Compare Data MDI with independent source/target table names and typed differences |

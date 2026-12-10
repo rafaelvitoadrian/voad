@@ -2778,6 +2778,10 @@ impl Connection {
                     self.parse_return_parameters(&mut buf)?;
                 }
 
+                x if x == MessageType::ServerSidePiggyback as u8 => {
+                    Self::skip_server_piggyback(&mut buf)?;
+                }
+
                 // Status (9) - call status
                 x if x == MessageType::Status as u8 => {
                     // Read call status and end-to-end seq number
@@ -2854,6 +2858,9 @@ impl Connection {
             let msg_type = buf.read_u8()?;
 
             match msg_type {
+                x if x == MessageType::ServerSidePiggyback as u8 => {
+                    Self::skip_server_piggyback(&mut buf)?;
+                }
                 // IoVector (11) - bind directions from server
                 x if x == MessageType::IoVector as u8 => {
                     let (indices, cols) = self.parse_io_vector(&mut buf, params)?;
@@ -3084,6 +3091,48 @@ impl Connection {
         self.parse_return_parameters_internal(buf, false).map(|_| ())
     }
 
+    // A session-setting change can prepend a TTC synchronization message to the status.
+    fn skip_server_piggyback(buf: &mut ReadBuffer) -> Result<()> {
+        let opcode = buf.read_u8()?;
+        match opcode {
+            1 | 3 => {},
+            2 => {buf.skip_ub2()?;buf.read_bytes_with_length()?;},
+            5 => {
+                buf.skip_ub2()?;
+                buf.skip_ub1()?;
+                let count=buf.read_ub2()?;
+                buf.skip_ub1()?;
+                Self::skip_keyword_value_pairs(buf,count)?;
+                buf.skip_ub4()?;
+            },
+            9 => {buf.skip_ub2()?;buf.skip_ub1()?;},
+            7 => {if buf.read_ub4()? > 0 {buf.read_bytes_with_length()?;}},
+            8 => {
+                buf.skip_ub2()?;buf.skip_ub1()?;
+                buf.skip_ub4()?;buf.skip_ub4()?;buf.skip_ub1()?;
+                if buf.read_ub4()? > 0 {buf.read_bytes_with_length()?;}
+            },
+            4 => {
+                buf.skip_ub2()?;buf.skip_ub1()?;
+                let count=buf.read_ub2()?;
+                if count > 0 {buf.skip_ub1()?;Self::skip_keyword_value_pairs(buf,count)?;}
+                buf.skip_ub4()?;buf.skip_ub4()?;buf.skip_ub2()?;
+            },
+            10 => {buf.skip_ub2()?;buf.skip_ub1()?;buf.skip_ub8()?;buf.skip_ub8()?;buf.skip_ub8()?;},
+            _ => return Err(Error::Protocol(format!("Unknown server-side piggyback opcode {opcode}"))),
+        }
+        Ok(())
+    }
+
+    fn skip_keyword_value_pairs(buf: &mut ReadBuffer, count: u16) -> Result<()> {
+        for _ in 0..count {
+            if buf.read_ub2()? > 0 {buf.read_bytes_with_length()?;}
+            if buf.read_ub2()? > 0 {buf.read_bytes_with_length()?;}
+            buf.skip_ub2()?;
+        }
+        Ok(())
+    }
+
     /// Parse return parameters with optional row counts extraction
     /// When `want_row_counts` is true, attempts to read arraydmlrowcounts from the response.
     fn parse_return_parameters_internal(
@@ -3104,11 +3153,7 @@ impl Connection {
 
         // num key/value pairs - skip for now
         let num_pairs = buf.read_ub2()?;
-        for _ in 0..num_pairs {
-            buf.read_bytes_with_length()?;  // text value
-            buf.read_bytes_with_length()?;  // binary value
-            buf.skip_ub2()?;  // keyword num
-        }
+        Self::skip_keyword_value_pairs(buf, num_pairs)?;
 
         // registration
         let num_bytes = buf.read_ub2()?;
@@ -3660,6 +3705,10 @@ impl Connection {
                     let _end_to_end_seq = buf.read_ub2()?;
                 }
 
+                x if x == MessageType::ServerSidePiggyback as u8 => {
+                    Self::skip_server_piggyback(&mut buf)?;
+                }
+
                 // BitVector (21)
                 21 => {
                     let _num_columns_sent = buf.read_ub2()?;
@@ -3674,9 +3723,7 @@ impl Connection {
                     end_of_response = true;
                 }
 
-                _ => {
-                    // Unknown message type - continue processing
-                }
+                _ => return Err(Error::Protocol(format!("Unexpected DML response message {msg_type}"))),
             }
         }
 
@@ -5294,6 +5341,42 @@ fn oracle_type_from_name(type_name: &str) -> crate::constants::OracleType {
 mod tests {
     use super::*;
     use crate::row::Value;
+
+    #[test]
+    fn session_sync_consumes_pairs_without_eating_the_following_status() {
+        let mut message=WriteBuffer::new();
+        message.write_u8(5).unwrap();
+        message.write_ub2(0).unwrap();message.write_u8(0).unwrap();
+        message.write_ub2(2).unwrap();message.write_u8(0).unwrap();
+        for (value,keyword) in [("YYYY-MM-DD",1),("AMERICAN",2)] {
+            message.write_ub2(value.len() as u16).unwrap();
+            message.write_string_with_length(Some(value)).unwrap();
+            message.write_ub2(0).unwrap();message.write_ub2(keyword).unwrap();
+        }
+        message.write_ub4(0).unwrap();
+        let encoded=message.as_slice().to_vec();
+        message.write_u8(29).unwrap();
+        let mut buffer=ReadBuffer::from_slice(message.as_slice());
+        Connection::skip_server_piggyback(&mut buffer).unwrap();
+        assert_eq!(buffer.read_u8().unwrap(),29);
+        assert_eq!(buffer.remaining(),0);
+        for length in 0..encoded.len() {
+            assert!(Connection::skip_server_piggyback(&mut ReadBuffer::from_slice(&encoded[..length])).is_err(),"Truncated synchronization at {length}");
+        }
+        assert!(matches!(Connection::skip_server_piggyback(&mut ReadBuffer::from_slice(&[255])),Err(Error::Protocol(_))));
+    }
+
+    #[test]
+    fn session_keyword_pairs_read_outer_lengths_and_binary_values() {
+        let mut message=WriteBuffer::new();
+        message.write_ub2(0).unwrap();
+        message.write_ub2(3).unwrap();message.write_bytes_with_length(Some(&[9,8,7])).unwrap();
+        message.write_ub2(3).unwrap();
+        message.write_u8(29).unwrap();
+        let mut buffer=ReadBuffer::from_slice(message.as_slice());
+        Connection::skip_keyword_value_pairs(&mut buffer,1).unwrap();
+        assert_eq!(buffer.read_u8().unwrap(),29);
+    }
 
     #[test]
     fn marker_error_reads_legacy_and_modern_oracle_message_layouts() {

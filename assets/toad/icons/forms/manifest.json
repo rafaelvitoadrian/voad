@@ -1,0 +1,506 @@
+[
+  {
+    "component": "AuditObjects1",
+    "dfm": "dfms/TAUDITFORM.dfm",
+    "dfm_sha256": "9fe8ea50961a6515155719835a4553e2b9ef236e2242ca4575f6c16ab2b5401b",
+    "ico_sha256": "923d2a256a28277b728968a285171b3d46e3ca8716d4ee9df267c3ff89f2787b",
+    "png_sha256": "cff41bd0477241153066e668e2c7e8897a8c4e3c1ab5f0d70d83efc135bc04e9",
+    "file": "AuditObjects1.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "AuditSQL1",
+    "dfm": "dfms/TAUDITSQLFORM.dfm",
+    "dfm_sha256": "75b09dae8bb33a0ea38f3c496c18d5dd1917ed29ddba855e184f91c316f2eb56",
+    "ico_sha256": "cb54f727c2878c1b62b017f07cca1fe16df94aca8c3657c9837e1b5688e6d3c5",
+    "png_sha256": "fb8c2b06a16912abac2e3a6616884a2627c19bbbab92c20f41f207e798d885cf",
+    "file": "AuditSQL1.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "mMultipleObjectPrivs",
+    "dfm": "dfms/TMULTIOBJECTPRIVFORM.dfm",
+    "dfm_sha256": "6fac2c1b21a6042c5fccbe3fa6186fd0cd076d42787d4677b62aa55b1e45be00",
+    "ico_sha256": "d9f10bc85b6c4957d81b10720ddca53968d94bc11151c141d7b9a2461f480b5e",
+    "png_sha256": "aaae03a9808993a1ba9cf8a2b6234c67d14db9e5fac164215157b8b70a218f8e",
+    "file": "mMultipleObjectPrivs.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "NLSParameters1",
+    "dfm": "dfms/TFRMNLSPARAMS.dfm",
+    "dfm_sha256": "c495d41ebb02a77feb7ea1a0b5fff99c4313e427ff48d36f59d3eb108b0a22f0",
+    "ico_sha256": "79feed050de2284b188d0f18e56245ea185790a547ab6fc7086f72e6d081ddb6",
+    "png_sha256": "f1d746a5057c111f7983a700e54c788a660af110e795e88cf3649067fb577d3d",
+    "file": "NLSParameters1.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "OracleParameters1",
+    "dfm": "dfms/TFRMORAINIT.dfm",
+    "dfm_sha256": "32f4df40a1ee5e6dc3d80f358c2b1b420f83d40757995f366eaa9e06cf8234f3",
+    "ico_sha256": "86ce735320a50e95de3308f84b83c2c63e59b3f1516a6b81f7cab25e24eb4f6b",
+    "png_sha256": "a7c3cbdce6551a124b80b90f984e7fedca072db5bb30d2d050d45deb3ea11d9f",
+    "file": "OracleParameters1.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "RedoLogManager1",
+    "dfm": "dfms/TREDOLOGMANAGERFORM.dfm",
+    "dfm_sha256": "3c4b1052affb15023d969139435f6fcbb75cbc0138c1fc54b14248d210c97d22",
+    "ico_sha256": "60d7e70823d717af15f04a6094544271f539faa143a580c8d7ba78f13d794012",
+    "png_sha256": "ea8784302bc908e190fe95ab488a3b1dd52ad8c842665d7f3f0c6d0edfeba709",
+    "file": "RedoLogManager1.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "mDataCompare",
+    "dfm": "dfms/TDATACOMPAREFORM.dfm",
+    "dfm_sha256": "883e72602767cdca8e76b9672142bdad713a3f642366cd96c9cbad0372a22351",
+    "ico_sha256": "e3a817b974f42eaf637e2e99636042365958afd6940716da4128d215f3f30cfe",
+    "png_sha256": "1cd22781b30629bd3fd49c7dbf4b9086ea18e7df9b0ac1879d23d16eb150a866",
+    "file": "mDataCompare.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "mCompareMultipleTables",
+    "dfm": "dfms/TCOMPAREMULTIPLETABLESFORM.dfm",
+    "dfm_sha256": "7c70d0cc0749180b4219cd352fd84b65be99627dcd869880c5030be280777554",
+    "ico_sha256": "675dcc8a2828c4acc2e1f214ec95df15daf9189b5a1dc546bedd2949148745de",
+    "png_sha256": "9cf529439d632aa9ec6ed39d1b5d247d6db87b3e60ee678329dc58b7beb7e8ee",
+    "file": "mCompareMultipleTables.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "mCompareDatabases",
+    "dfm": "dfms/TCOMPAREDATABASESFORM.dfm",
+    "dfm_sha256": "5bae3733d742b82d78e5756b0e5da1384cf60bf9e86c76b11210a26ae8413252",
+    "ico_sha256": "b4479e0733e81db132d3fb783d1c1fea63159d55fd91017df7b605dbeace10b2",
+    "png_sha256": "7710864c06b8bd90de7310ecc51b9f5829e4f859b840e0524fe975f489915b95",
+    "file": "mCompareDatabases.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "bbCompareMultipleSchemas",
+    "dfm": "dfms/TCOMPARESCHEMASFORM.dfm",
+    "dfm_sha256": "ee46d4c9299764bc2a0325493e982d3e4d7a9cf2c82bc848014f483be0e1085d",
+    "ico_sha256": "4ef3f3fb2acee62a0379128b3e79299a990b0d1ec4f8266d9278af3d600a5542",
+    "png_sha256": "efdd8695dda32b21ac8b1b856e224aa7a8f9cb01ccee14eed62a9d5d9757a637",
+    "file": "bbCompareMultipleSchemas.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "mSingleObjectCompare",
+    "dfm": "dfms/TFRMCOMP1OBJ.dfm",
+    "dfm_sha256": "42bf2f3a0e1083018ce543b850c81511c11a9d6af1066fba433ccb797cf31864",
+    "ico_sha256": "c93b41dc4510c4e5d64397b816d150af5e43bc696296bba6a25289d91fd5af6d",
+    "png_sha256": "949dabe4785fcd5d90356e7edc05af7214a20985a5b477b4ba7e72d138c896e2",
+    "file": "mSingleObjectCompare.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "mLogSwitchFrequencyMap",
+    "dfm": "dfms/TFRMLOGSWITCH.dfm",
+    "dfm_sha256": "fdf327993d13a42c31bc12b049b3692faf45268fac2cd4e091d6fb093ba69a53",
+    "ico_sha256": "59517998543009d9dd65016067cd807d6ab7102a6e8bfa33fe7cfc7b934d03ee",
+    "png_sha256": "f374607ab5b09b339654a4edd1c7cad9c5c923aeddcd212100b465f29c408726",
+    "file": "mLogSwitchFrequencyMap.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "dxbbProjectLucy",
+    "dfm": "dfms/TPROJECTLUCYFORM.dfm",
+    "dfm_sha256": "098c2add2be0e8032d0170cd11d5597619eca562dc2956df4e7efd2011292700",
+    "ico_sha256": "01f120dfc2e1838c62d840323ddb4646af9af3e0821c26c7d71af4795e955f7a",
+    "png_sha256": "92e7b5c31a71f2b33c2553250688733f9ead6360e30934d8c8c1d00188b581e9",
+    "file": "dxbbProjectLucy.png",
+    "size": [
+      32,
+      32
+    ]
+  },
+  {
+    "component": "TablespaceMap1",
+    "dfm": "dfms/TTABLESPACEMAPFORM.dfm",
+    "dfm_sha256": "f9b1fc42ce7b0e3b60f833de8a3854700a967fab38b2a31d110d02cff1e5c91d",
+    "ico_sha256": "3c0064c879eac5e2c47781f7ed0847f68274d9f779b61a6dd3c48de788420097",
+    "png_sha256": "d962e5e108c4567ae1fa5b2cd8ab53ef5e7c3ec4958ee3b0d68598981a03b9fb",
+    "file": "TablespaceMap1.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "dxBarButton17",
+    "dfm": "dfms/TDATAPUMPEXPORTFORM.dfm",
+    "dfm_sha256": "0eb9f1cda8463b67c031bfc1f0b44afb8d8c5df94e85f8df6edf8bd09ac0f0a4",
+    "ico_sha256": "e39608f97cfa29c68ce5fac57be9007a28c3e4ff289e50d3b37fb9b193038bd7",
+    "png_sha256": "387095e6e887a62e2580ee75a4ea3838e0b3fa957d70eeafc76f51b75caf209e",
+    "file": "dxBarButton17.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "bbExportDDL",
+    "dfm": "dfms/TFORMEXPORTDDL.dfm",
+    "dfm_sha256": "720fb001b6dbea7982d79ecbf9e5e88abae0bc46fa7533c2c5e3ad941ef9019c",
+    "ico_sha256": "f789c23df71fd38a7ae69d677c9c336e107ebc815cbed39eaa5c5775680d5ec3",
+    "png_sha256": "55a561b4d03b641843d3549e2df4af97160d17a49b7fa2c056e5135e781b3f17",
+    "file": "bbExportDDL.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "dxExportFileBrowser",
+    "dfm": "dfms/TEXPORTBROWSERFORM.dfm",
+    "dfm_sha256": "39d9860c49dadf19b42f4ac77c0f78b925808de8756250273b1b7b408768b777",
+    "ico_sha256": "450f768d855032e5cba0427c947c9150d0be6a89cacd33d89d220d33e8f571c9",
+    "png_sha256": "2af0ee223526c56a7d762342a956a12d18c8d1f842eb9069b1a8b0d50b8a35a5",
+    "file": "dxExportFileBrowser.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "mExportWizard",
+    "dfm": "dfms/TEXPORTWIZARDFORM.dfm",
+    "dfm_sha256": "f15792a5a7b57e75b0a42e40423611ef1261e2828dd540b4a95b2da7d831c906",
+    "ico_sha256": "b6fd91be03de2b9d93b9ec6e789b3c0b255677b5447e0cb128de17a1f87f518a",
+    "png_sha256": "02fadf2425ee2e9899e419b9ca6e5cf4ddbd46f4fe62e08c774b18b8bd006192",
+    "file": "mExportWizard.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "mGenerateDatabaseScript",
+    "dfm": "dfms/TDATABASESCRIPTFORM.dfm",
+    "dfm_sha256": "c13e88a4252512604ea7bfe9435927ab2552d2521d15c8c6b9a146687ac49251",
+    "ico_sha256": "4b2d47480db0507dd7211bc204c03f5a597c181c1fef7d9bcf885f8f99d80e06",
+    "png_sha256": "1e6f8782cf65bb150a912d61d073c4cf3cf84a610ec4da0b808d9d8ab29e58f0",
+    "file": "mGenerateDatabaseScript.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "dxBarButton18",
+    "dfm": "dfms/TDATAPUMPIMPORTFORM.dfm",
+    "dfm_sha256": "a50456d7c67b6534f25df74540d23ed80fc22d3f3a292d363b49520552ec3d29",
+    "ico_sha256": "53e36f775a0255523447081b0ef0ebec98130202b98b20f5d91fa4aad0eccc7e",
+    "png_sha256": "87d717aee3281947f830faeff0f2548c56a1f7f616542679148f23b8f7bb5d10",
+    "file": "dxBarButton18.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "bbGenerateData",
+    "dfm": "dfms/TCREATEDATAFORM.dfm",
+    "dfm_sha256": "b6c6c917ed9af701fa0d4f4d46000d6efd77cc9e25bdb3f916456a0ff1bfaed4",
+    "ico_sha256": "6f890ed66f2bec21138637f68c3576f5ea1b43751afebd1b182f8b7a41d860d9",
+    "png_sha256": "745501690191972f2478ba5434c75f8fd063d146e3f237935854d68cc68b4ce4",
+    "file": "bbGenerateData.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "ImportTableData",
+    "dfm": "dfms/TDATAIMPORTFORM.dfm",
+    "dfm_sha256": "427c1a35fdacdd23cc3f2bb67f9ce59cdae4c3668a284450c43af9bea9de2f08",
+    "ico_sha256": "2fb2aa6b53cf782532d32889018b667315ee07a8dac28176605013d8f234ab8d",
+    "png_sha256": "cd006094db0e6bbeb6c998c94ac452a083917cd2e89e8993964f13b15b69f775",
+    "file": "ImportTableData.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "ImportUtilityWizard1",
+    "dfm": "dfms/TIMPORTWIZARDFORM.dfm",
+    "dfm_sha256": "7a417fb7673f5de5222a01e0a6d015b556ea4a6ef7b9441975105121729eb96a",
+    "ico_sha256": "9349fe8fc9e7250b4817094e60f652a2ace04ca3a9bb3843747904095b003c2a",
+    "png_sha256": "21f433e6ffbfc21a666b9d1f0f0c74f3f6a2b1e84bf2c17b2e64721999e26c76",
+    "file": "ImportUtilityWizard1.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "InstanceMonitor1",
+    "dfm": "dfms/TIMONITOR.dfm",
+    "dfm_sha256": "c6d2ebc89ccf175b8d314486f05aca1832435a314722b2fc60ca3acb7373a0c2",
+    "ico_sha256": "e7f980ec89ed9e605cfdab7cdc9de4d328eefda25a3b5c84366d12d517fa11f5",
+    "png_sha256": "4f128f8abe3d9847869205a757365c688cd2a3bf486348d33f0dde34006c9dba",
+    "file": "InstanceMonitor1.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "dxBarButton10",
+    "dfm": "dfms/TDBPROBEFORM.dfm",
+    "dfm_sha256": "efa273860a694d2e57c224d71eb7a513d610e640f55e133e8fc2f677fb32aefe",
+    "ico_sha256": "8fe1a140eaf6458958ce8f58f33590c0b172a7dc3ff7ac765e1b345ad2d0f83e",
+    "png_sha256": "46953f09d1a8a03df7ebf097da1179cbf246a836f6d9249992f1ebb97806841c",
+    "file": "dxBarButton10.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "mIndexMonitoring",
+    "dfm": "dfms/TINDEXMONITORINGFORM.dfm",
+    "dfm_sha256": "d5e228d423c08c4de76956a5f7ae74b251ba34eb9aecbe96d6c5775783112d65",
+    "ico_sha256": "c723c42c7c30e323654e16d0ccc53884b5408d2e7f9d7762366b353a9cceb744",
+    "png_sha256": "04b42f543dcb714e8f9a6e3cfa09ba5609411b508c4605b1ae5fe800b5bed51d",
+    "file": "mIndexMonitoring.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "DatabaseMonitor1",
+    "dfm": "dfms/TINSTANCEMANAGERFORM.dfm",
+    "dfm_sha256": "47c9a77bc477b2fe05568c05aa4ec67a8059ee0cd6808f7e4f89120e1c38e434",
+    "ico_sha256": "851d8bf70ba88ae7cfda879af80e0e589b9fc511b5e01adad02f999ac553910e",
+    "png_sha256": "f0ce5e9c084346f7f43e05815ff80b8311806bc894f50b13a03dfc12cf55830f",
+    "file": "DatabaseMonitor1.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "TraceOptimization1",
+    "dfm": "dfms/TFRMTRACE.dfm",
+    "dfm_sha256": "e2305b858b92f791bae6c4b2245c3b16145506cf72e3a95c82c97b8083c30ec7",
+    "ico_sha256": "10dee5fc5e9cbad101a6d6b35d2e8acac80e665259021f2fce99461ae3c4dc30",
+    "png_sha256": "8aceb6a934e17199eead255a1c57f7d92d95682b63c40207035411dcb779bbf2",
+    "file": "TraceOptimization1.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "mTopSessionFinder",
+    "dfm": "dfms/TFRMTOPSESS.dfm",
+    "dfm_sha256": "983eccf6927e87cfa0b54ba9265a98d433746865f58bb89d174cb7db1aed1654",
+    "ico_sha256": "be97af755dbdc4dcee614668a5b48270d5c1885b5edfaa68b96267da8f0a7b1b",
+    "png_sha256": "5f9547f235bd57575fb19f65dfd0c4d3675b0947c50cfb1821ca71d91ef1d5a0",
+    "file": "mTopSessionFinder.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "bbAnalyzeObjects",
+    "dfm": "dfms/TANALYZEOBJECTSFORM.dfm",
+    "dfm_sha256": "f37bd4b085acbad48a6862d5db8723ec8923da31e6a82545c5692796fbe43433",
+    "ico_sha256": "675dcc8a2828c4acc2e1f214ec95df15daf9189b5a1dc546bedd2949148745de",
+    "png_sha256": "9cf529439d632aa9ec6ed39d1b5d247d6db87b3e60ee678329dc58b7beb7e8ee",
+    "file": "bbAnalyzeObjects.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "bbSingleStatementTuner",
+    "dfm": "dfms/TFORMSQLOPTIMIZER.dfm",
+    "dfm_sha256": "e1bec7b4a358dc6edbfbe1cc2e99693fbaed5e8fd50de36f4c9c2c8e84cce9ae",
+    "ico_sha256": "5bd38d621c0a018463a1a0c3ade4becbd290f1ee895ae9fe9a58c22d2c0ef27e",
+    "png_sha256": "061f993b4bc90b578279a84728576c59d377a4d5a50c10d0f774b0a553513722",
+    "file": "bbSingleStatementTuner.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "dxBarButton19",
+    "dfm": "dfms/TDBMSREDEFFORM.dfm",
+    "dfm_sha256": "7da54b56d0762f1c0e49cd9724bbdfd01d8654ecc43b34153d865883c6e51756",
+    "ico_sha256": "f21aeeff4b08352ecd5d784eb7bb9d5cb0ada7fb01a201c08c5693d1bd6a5fc8",
+    "png_sha256": "92f9e9d7121f658653b2fb424df27b0ff88159f771e976faa54c53e13487d8b7",
+    "file": "dxBarButton19.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "bbOracleTuningAdvisor",
+    "dfm": "dfms/TDBMS_SQLTUNEFORM.dfm",
+    "dfm_sha256": "05d3cc5cc5c797f169af3f808155f61785f2834cf0b620c7dc2d749aa672b4f8",
+    "ico_sha256": "b016ce4363023a362e235063715e80ed05bae54d5f744e24f29b7d4842881f69",
+    "png_sha256": "5fb6c4e8de3c5a85476513427ce0b4f2a70ff3032f489dcfe5a565be75775c7d",
+    "file": "bbOracleTuningAdvisor.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "ProfilerAnalysis1",
+    "dfm": "dfms/TTDPROFILEANALYSISFORM.dfm",
+    "dfm_sha256": "ee965501da62232c5eaffea95c1733d7fcee3f03df22e74dce8585259c3e3791",
+    "ico_sha256": "829958013a46ead09d4e595acf9f6a4952a12121a88c012d1212bd8a7929dd2c",
+    "png_sha256": "c3ca068aa936c21733f65bc9d6bad94c1ed3b3132dc726480f8de8d8c877700d",
+    "file": "ProfilerAnalysis1.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "mRebuildMultipleIndexes",
+    "dfm": "dfms/TFRMINDRBLD.dfm",
+    "dfm_sha256": "557a95703e07b663be31dfe91b42d6fa3022be751031c33a6069d5af24d46871",
+    "ico_sha256": "3cdc417430d57ff853b7dd21e031aa522dd24fe2ce2d5d5629237a01a3452642",
+    "png_sha256": "0636acf5ab97ab8a35d4b3b43126f64bc2d5475da708198201c6c93c8fabf414",
+    "file": "mRebuildMultipleIndexes.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "mAnalyzeChainedRows",
+    "dfm": "dfms/TFRMCHAINEDROWS.dfm",
+    "dfm_sha256": "6d19d7b1988e1a1fbfffc7f6b5c783ce438a7e70f01b261270ff15ebd83b77dd",
+    "ico_sha256": "dd043b733dd01f617ffa5fb8b99a1c93bda27b92ea21756513b39d9719d13ddc",
+    "png_sha256": "f7b8dadf2ae442ad1d11012aa70e460262c4d131b5ba9a78c2f7b91b36251cb8",
+    "file": "mAnalyzeChainedRows.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "dxBarButton15",
+    "dfm": "dfms/TFORMRPLANSCHEDULE.dfm",
+    "dfm_sha256": "3e8569fb58ea7ed0b90b201cd7f2e9bfaa9f5ff0f063b929c973fa5852bbe11a",
+    "ico_sha256": "ffb431a05dc0fbe68d99605b1019fab93ee9c5231009352a85cb88c9a985fe77",
+    "png_sha256": "0299891b6b6dc4f7453af6f33608edda86d8114e9d4bd5e557dae7f38ca90a95",
+    "file": "dxBarButton15.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "CodeRoadMap",
+    "dfm": "dfms/TFORMCRM.dfm",
+    "dfm_sha256": "f4bec743a41ed5f857abaac4bfe9ed2214dcbc4d2c76f184b95f44e450e71a1d",
+    "ico_sha256": "9b34083ebb802e89754be2edea7500bf87b6320d89a24ce9b2a05c211cdf1980",
+    "png_sha256": "fc2406db995d23565fac4b1c9091e92f524e6c2763684e7ecc236805f227cc78",
+    "file": "CodeRoadMap.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "dxBarButton4",
+    "dfm": "dfms/TFRMSCHEMADOC.dfm",
+    "dfm_sha256": "d964e24e26e522e3b8d810959b5a043e0be6ba263d747d6d55c40d88a127386c",
+    "ico_sha256": "c3c29b4b554517183a345baa21dda32dfb28560c32de62b5dd402f86423e5d26",
+    "png_sha256": "a3d90b434cfae8bd5a28892ebfe727877a9e7fb5d6fe2d4d9f97b538bcc457e9",
+    "file": "dxBarButton4.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "dxBarButton1",
+    "dfm": "dfms/TDBDOCFORM.dfm",
+    "dfm_sha256": "93a5958f44268b54a80402504da093caf238ab45ab30799f07cf1412b4ae0906",
+    "ico_sha256": "e43f1336819c5e19a98a2d6371164abfe067e08e1a5cdb51d0ea9d86f6e8c275",
+    "png_sha256": "486da51078106332b961f24d562e9ebbf8b07d7cbbfb5dbbed0ff741b38197b0",
+    "file": "dxBarButton1.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "DataBrowser1",
+    "dfm": "dfms/TMASTERDETAILFORM.dfm",
+    "dfm_sha256": "a80b4f3dad1161076212403b002f04aa2149ccbee995ad630adc142271fd1845",
+    "ico_sha256": "d0028a69421c5d69491e936439e412312f14a6bbc8b05fec179a10342b820ddb",
+    "png_sha256": "8212755001fe19ec79b761c531504e30241262b52e97670ab7edbf9fc94df3c2",
+    "file": "DataBrowser1.png",
+    "size": [
+      16,
+      16
+    ]
+  },
+  {
+    "component": "dxBarButton20",
+    "dfm": "dfms/TREPORTSFORM.dfm",
+    "dfm_sha256": "86c14df7b3be6097dc9080be6e543a4261d558e1596a47f4f41798723454d5a0",
+    "ico_sha256": "e27c0eb41c06794215cc06c17d7d63f949bfde0d33feea0b558e797903dbfcf4",
+    "png_sha256": "6305505a39c0400e07ebf03fd0f01c4d57906d7814f946b8b8d01c7a52b310df",
+    "file": "dxBarButton20.png",
+    "size": [
+      16,
+      16
+    ]
+  }
+]

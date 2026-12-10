@@ -147,7 +147,7 @@ pub(crate) fn definitions() -> impl Iterator<Item = Definition> {
 pub(crate) fn definition(id: &str) -> Option<Definition> {
     let (canonical, title) = match id {
         "AuditObjects1" => ("AuditObjects1", "Audit Objects"),
-        "AuditSQL1" => ("AuditSQL1", " Sys Privs"),
+        "AuditSQL1" => ("AuditSQL1", "Audit SQL / Sys Privs"),
         "mMultipleObjectPrivs" => ("mMultipleObjectPrivs", "Multiple Object Privileges"),
         "OracleParameters1" => ("OracleParameters1", "Oracle Parameters"),
         "RedoLogManager1" => ("RedoLogManager1", "Redo Log Manager"),
@@ -671,7 +671,7 @@ pub(super) fn build(id: &str, v: &Values, op: &str) -> Result<Plan> {
             _ => write(format!("{} {} ON {}{}",if op=="Enable" {"AUDIT"} else {"NOAUDIT"},value(v,"privilege"),q()?,if op=="Enable" {" BY ACCESS"}else{""})),
         },
         "AuditSQL1" => match op {
-            "Inspect" => read("SELECT * FROM dba_stmt_audit_opts UNION ALL SELECT * FROM dba_priv_audit_opts".into()),
+            "Inspect" => Plan::Sql {statements:vec!["SELECT * FROM dba_stmt_audit_opts".into(),"SELECT * FROM dba_priv_audit_opts".into()],write:false,pack:None},
             _ => write(format!("{} {}",if op=="Enable" {"AUDIT"} else {"NOAUDIT"},value(v,"privilege"))),
         },
         "mMultipleObjectPrivs" => {
@@ -686,7 +686,7 @@ pub(super) fn build(id: &str, v: &Values, op: &str) -> Result<Plan> {
             Plan::Sql{statements,write:true,pack:None}
         }
         "OracleParameters1" => match op {
-            "Inspect" => read(format!("SELECT name,value,isdefault,isses_modifiable,issys_modifiable FROM v$parameter WHERE name LIKE {} ORDER BY name",literal(&format!("%{}%",value(v,"parameter"))))),
+            "Inspect" => super::parameters::read_plan(false, "", false)?,
             "Set session" => write(format!("ALTER SESSION SET {}={}",identifier(value(v,"parameter"))?,text("value"))),
             _ => write(format!("ALTER SYSTEM SET {}={} SCOPE={}",identifier(value(v,"parameter"))?,text("value"),value(v,"scope"))),
         },

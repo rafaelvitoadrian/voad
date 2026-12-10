@@ -1826,7 +1826,7 @@ impl VoadApp {
                 let jump_width = (ui.available_width() - 59.).clamp(48., 180.);
                 let jump_resp = ui.add(theme::text_field(&mut self.jump_query)
                     .desired_width(jump_width).hint_text("Jump Search...(Ctrl+J)"));
-                if ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::J)) {
+                if !self.workspace.database_tools.has_modal() && ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::J)) {
                     jump_resp.request_focus();
                 }
 
@@ -1976,7 +1976,7 @@ impl VoadApp {
                             let (icon, title) = app.window_caption(window);
                             ui.push_id(format!("{window:?}"), |ui| {
                                 let selected = current == Some(window);
-                                let (tab, closed) = theme::modern_tab(ui, Some(icon), &title, selected, Some("Close window"));
+                                let (tab, closed) = theme::modern_tab(ui, icon, &title, selected, Some("Close window"));
                                 if selected && reveal {
                                     tab.scroll_to_me(None);
                                 }
@@ -2007,7 +2007,11 @@ impl VoadApp {
                 theme::tab_menu(ui, "⌄", "Open windows", |ui| {
                     let picked = app.workspace.windows.iter().find(|&&window| {
                         let (icon, title) = app.window_caption(window);
-                        toad_icons::icon_text_btn(ui, icon, &title, app.workspace.active_window == Some(window)).clicked()
+                        let button = match icon {
+                            Some(icon) => egui::Button::image_and_text(toad_icons::img(icon, 16.), title),
+                            None => egui::Button::new(title),
+                        };
+                        ui.add(button.selected(app.workspace.active_window == Some(window))).clicked()
                     }).copied();
                     if let Some(window) = picked {
                         app.workspace.activate(window);
@@ -2018,26 +2022,21 @@ impl VoadApp {
         });
     }
 
-    fn window_caption(&self, window: WindowId) -> ((&'static str, &'static [u8]), String) {
+    fn window_caption(&self, window: WindowId) -> (Option<toad_icons::Icon>, String) {
         match window {
             WindowId::Editor(id) => {
                 let tab = self.workspace.editor_tabs.iter().find(|tab| tab.id == id)
                     .expect("editor window has a document");
                 let title = if tab.sql != tab.tools.saved_sql { format!("{} *", tab.title) } else { tab.title.clone() };
-                (tab.kind.icon(), title)
+                (Some(tab.kind.icon()), title)
             }
             WindowId::Tool(view) => {
                 let (icon, title) = view.window_label();
-                (icon, title.to_owned())
+                (Some(icon), title.to_owned())
             }
             WindowId::DatabaseTool(id) => {
                 let title = crate::db::database_tools::definition(id).map_or(id, |definition| definition.title);
-                let icon = database_menu::entry(id).map_or(toad_icons::DIAGNOSE, |entry| {
-                    if entry.path.starts_with("Database/Create/") {toad_icons::CREATE_OBJ}
-                    else if entry.path.starts_with("Database/Compare/") {toad_icons::COMPARE}
-                    else if entry.path.starts_with("Database/Export/") {toad_icons::EXPORT_DDL}
-                    else {toad_icons::DIAGNOSE}
-                });
+                let icon = toad_icons::windows::icon(id).or_else(|| toad_icons::database::menu_icon(id));
                 (icon, title.into())
             }
         }

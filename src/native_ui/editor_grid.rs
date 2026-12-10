@@ -200,6 +200,29 @@ pub(super) struct TableInteraction {
     pub additive: bool,
 }
 
+pub(super) fn prepare_table(
+    ui: &egui::Ui,
+    name: &str,
+    columns: &[String],
+    rows: &[Vec<Value>],
+    widths: &[Option<f32>],
+    clear_selection: bool,
+) {
+    let id = ui.scope_id().with(("toad-table", name, columns));
+    ui.ctx().data_mut(|store| {
+        if store.get_temp::<ColumnLayout>(id).is_none() {
+            let mut layout=ColumnLayout::default();
+            layout.sync(GridData {headers:Headers::Names(columns),rows,percent:None});
+            for (width, initial) in layout.widths.iter_mut().zip(widths) {
+                if let Some(initial)=initial { *width=initial.clamp(39.,600.); }
+            }
+            layout.update_edges();
+            store.insert_temp(id,layout);
+        }
+        if clear_selection {store.remove::<usize>(id.with("selected-row"));}
+    });
+}
+
 pub(super) fn render_table(
     ui: &mut egui::Ui,
     name: &str,
@@ -268,6 +291,7 @@ pub(super) fn render_table(
                 click.row = hit(point);
                 click.double_click = response.double_clicked();
                 click.additive = ui.input(|input| input.modifiers.ctrl || input.modifiers.command);
+                response.request_focus();
             } else if let Some(point) = response.hover_pos()
                 && point.x >= visible.left() + ROW_SELECTOR
                 && let Some(row) = hit(point)
@@ -278,6 +302,19 @@ pub(super) fn render_table(
                 response = response.on_hover_text(json_cell_to_string(value));
             }
             let selection_id = id.with("selected-row");
+            let previous = selected.or_else(|| ui.ctx().data(|data|data.get_temp::<usize>(selection_id)));
+            if response.gained_focus() && previous.is_none() && click.row.is_none() {
+                click.row = view.rows.row(0);
+            }
+            if response.has_focus() && view.rows.count() > 0 {
+                let page=(viewport.height()/ROW_HEIGHT).floor().max(1.) as isize;
+                if let Some((position,column))=move_selection(ui,&view.rows,previous.unwrap_or(0),0,columns.len(),page)
+                    && let Some(row)=view.rows.row(position) {
+                    click.row=Some(row);
+                    let top=content.min+Vec2::new(0.,position as f32*ROW_HEIGHT);
+                    ui.scroll_to_rect(view.columns.cell(column,top,ROW_HEIGHT),None);
+                }
+            }
             if let Some(row) = click.row {
                 ui.ctx()
                     .data_mut(|data| data.insert_temp(selection_id, row));
@@ -1424,6 +1461,58 @@ impl VoadApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_table_keyboard_uses_sorted_row_identity_and_respects_focus() {
+        let ctx=egui::Context::default();
+        let columns=vec!["VALUE".into()];
+        let rows=vec![vec![serde_json::json!(90)],vec![serde_json::json!(9)],vec![serde_json::json!(24)]];
+        let mut sorts=HashMap::from([("keyboard-table".into(),(0,true))]);
+        let mut grid_id=egui::Id::NULL;
+        let mut other_id=egui::Id::NULL;
+        let mut draw=|events:Vec<egui::Event>, selected:Option<usize>, empty:bool| {
+            let mut picked=None;
+            let mut output=ctx.run_ui(egui::RawInput {events,..Default::default()},|ui| {
+                other_id=ui.button("Other control").id;
+                grid_id=ui.scope_id().with(("toad-table","keyboard-table",columns.as_slice())).with("cells");
+                picked=render_table(ui,"keyboard-table",&columns,if empty {&[]} else {&rows},&mut sorts,selected,150.).row;
+            });
+            output.textures_delta.clear();
+            (picked,grid_id,other_id)
+        };
+        let (_,grid,other)=draw(vec![],Some(1),false);
+        let key=|key|vec![egui::Event::Key {key,physical_key:None,pressed:true,repeat:false,modifiers:egui::Modifiers::NONE}];
+        ctx.memory_mut(|memory|memory.request_focus(grid));
+        assert_eq!(draw(key(Key::ArrowDown),Some(1),false).0,Some(2));
+        assert_eq!(draw(key(Key::ArrowDown),Some(0),false).0,Some(0));
+        ctx.memory_mut(|memory|memory.request_focus(other));
+        assert_eq!(draw(key(Key::ArrowDown),Some(1),false).0,None);
+        ctx.memory_mut(|memory|memory.request_focus(grid));
+        assert_eq!(draw(key(Key::ArrowDown),None,true).0,None);
+    }
+
+    #[test]
+    fn reference_table_widths_do_not_reset_user_resize_or_cross_page_selection() {
+        let ctx=egui::Context::default();
+        let columns=vec!["Parameter".into(),"Value".into()];
+        let mut output=ctx.run_ui(egui::RawInput::default(),|ui| {
+            prepare_table(ui,"Session",&columns,&[],&[Some(200.),Some(300.)],false);
+            let session=ui.scope_id().with(("toad-table","Session",columns.as_slice()));
+            let mut layout=ctx.data(|data|data.get_temp::<ColumnLayout>(session)).unwrap();
+            assert_eq!(layout.widths,vec![200.,300.]);
+            layout.widths[0]=333.;layout.update_edges();
+            ctx.data_mut(|data| {data.insert_temp(session,layout);data.insert_temp(session.with("selected-row"),4usize);});
+            prepare_table(ui,"Session",&columns,&[],&[Some(200.),Some(300.)],false);
+            assert_eq!(ctx.data(|data|data.get_temp::<ColumnLayout>(session)).unwrap().widths[0],333.);
+            prepare_table(ui,"Database",&columns,&[],&[Some(200.),Some(300.)],true);
+            let database=ui.scope_id().with(("toad-table","Database",columns.as_slice()));
+            assert!(ctx.data(|data|data.get_temp::<usize>(database.with("selected-row"))).is_none());
+            assert_eq!(ctx.data(|data|data.get_temp::<usize>(session.with("selected-row"))),Some(4));
+            prepare_table(ui,"Session",&columns,&[],&[Some(200.),Some(300.)],true);
+            assert!(ctx.data(|data|data.get_temp::<usize>(session.with("selected-row"))).is_none());
+        });
+        output.textures_delta.clear();
+    }
 
     #[test]
     fn grid_preview_distinguishes_null_from_empty_text() {

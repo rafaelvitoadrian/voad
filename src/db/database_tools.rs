@@ -4,6 +4,7 @@ mod legacy;
 mod external;
 mod operations;
 mod reports;
+pub(crate) mod parameters;
 
 use super::OracleBackend;
 use crate::models::QueryResult;
