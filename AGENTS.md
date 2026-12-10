@@ -1,5 +1,11 @@
 # AGENTS.md — Voad (Rust Oracle IDE, target: 100% parity with Toad for Oracle 14.0)
 
+## Required skill — read on every VOAD request
+
+- Read and apply [SKILL.md](SKILL.md) at the start of every VOAD request and before implementation, including a resumed session. Do not substitute conversation memory for reading the file.
+- When GitHub is available, check the latest skill on the requested repository's `main` without overwriting local work. The skill explains reference discovery, DFM/runtime evidence, tool-owned MDI results, dialogs, state, tests and release verification.
+- The discoverable skill entrypoint is [.agents/skills/voad-toad-dfm/SKILL.md](.agents/skills/voad-toad-dfm/SKILL.md). Root SKILL.md is the single source of truth. Update it when the user establishes a new implementation rule.
+
 ## Project
 - Repo: https://github.com/rafaelvitoadrian/voad (branch `main`, release `v1.4.12`)
 - Goal: every Toad for Oracle 2020 R2 (14.0.75.662 x64) feature exists and works in Voad, incl. active tabs per object type and login flow.
@@ -33,7 +39,7 @@
 - Features must hit real Oracle through `OracleBackend`; the sandbox may mirror it but mock-only data is NOT "done".
 - Every completed module must include positive AND negative unit tests.
 - Database tools must own MDI tabs, parameters and typed results per connection. Do not substitute a floating form, a shared Diagnose page, or a SQL template requiring execution in Editor. Follow the DFM tool/page structure where established; confirmation and login dialogs remain dialogs.
-- Default release workflow: once tests & Windows check pass, bump version (`Cargo.toml`, `assets/windows/voad.rc`, `assets/windows/voad.manifest`), commit, tag `vX.Y.Z`, and push `main` + tag to trigger GitHub Release.
+- Default application release workflow: once tests & Windows check pass for runtime changes, bump version (`Cargo.toml`, `assets/windows/voad.rc`, `assets/windows/voad.manifest`), commit, tag `vX.Y.Z`, and push `main` + tag to trigger GitHub Release. Skill/documentation-only changes are committed and pushed without an application version bump or binary release unless requested by the user.
 - Reply in Indonesian, concise.
 
 ## Gap backlog (tick when closed)
