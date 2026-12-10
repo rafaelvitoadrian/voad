@@ -528,6 +528,7 @@ impl VoadApp {
             self.store.clone(),
             ctx.clone(),
         );
+        let spool_enabled = self.options.spool_sql_to_screen || self.options.spool_sql_to_file;
         self.rt.spawn(async move {
             let send=|event| {
                 let _=tx.send(AsyncMsg::Workspace(sid.clone(),WorkspaceMsg::QueryJob(id,event)));
@@ -560,7 +561,21 @@ impl VoadApp {
             };
             if success {let _=store.add_sql_recall(&sql,&label,start.elapsed().as_millis() as u64,"OK",None);}
             tracing::info!(target:"voad::editor",job=id,kind,success,elapsed_ms=start.elapsed().as_millis() as u64,"Editor execution ended");
+            let spool_status = match &event {
+                Event::Done(Ok(result)) if result.cancelled => "CANCELLED",
+                Event::Script(_, true) => "CANCELLED",
+                _ if success => "OK",
+                _ => "ERROR",
+            };
+            let spool_error = if spool_enabled {
+                store.add_spool(&label, &sql, start.elapsed().as_millis() as u64, spool_status, "")
+                    .err()
+            } else { None };
             send(event);
+            if let Some(error) = spool_error {
+                let _ = tx.send(AsyncMsg::Workspace(sid, WorkspaceMsg::SpoolError(editor, error.to_string())));
+                ctx.request_repaint();
+            }
         });
     }
 }

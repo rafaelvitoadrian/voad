@@ -1,5 +1,8 @@
 mod completion_scope;
 mod data_exchange;
+mod database_menu;
+mod database_menu_data;
+mod database_tools;
 mod editor;
 mod editor_tools;
 mod editor_grid;
@@ -418,6 +421,8 @@ enum WorkspaceMsg {
     SchemasLoaded(Vec<String>),
     StatementDone(usize, Result<QueryResult, String>),
     QueryJob(u64, query_jobs::Event),
+    SpoolError(usize, String),
+    DatabaseTool(String,u64,Result<crate::db::database_tools::Output,String>),
     RmanDone(usize, Result<String, String>),
     DebuggerEvent(usize, crate::db::debugger::Event),
     DebuggerDone(usize, Result<(), String>),
@@ -453,6 +458,7 @@ enum WorkspaceMsg {
 }
 
 struct ConnectionWorkspace {
+    database_tools: database_tools::State,
     windows: Vec<WindowId>,
     active_window: Option<WindowId>,
     next_editor_id: usize,
@@ -519,6 +525,8 @@ struct ConnectionWorkspace {
     co_name: String,
     co_body: String,
     co_ddl: String,
+    cmp_schemas: bool,
+    exchange_mode: database_menu::ExchangeMode,
     cmp_src_schema: String,
     cmp_tgt_schema: String,
     cmp_src_table: String,
@@ -571,6 +579,7 @@ pub struct VoadApp {
     favorites: Vec<serde_json::Value>,
     options: ToadOptions,
     show_about: bool,
+    database_menu: database_menu::State,
     workspace: ConnectionWorkspace,
     inactive_workspaces: HashMap<String, ConnectionWorkspace>,
     connecting: bool,
@@ -585,6 +594,7 @@ enum WindowId {
 impl ConnectionWorkspace {
     fn new(schema: &str) -> Self {
         let mut workspace = Self {
+            database_tools: Default::default(),
             windows: Vec::new(),
             active_window: None,
             next_editor_id: 1,
@@ -650,6 +660,8 @@ impl ConnectionWorkspace {
             co_name: "NEW_TABLE".into(),
             co_body: "ID NUMBER PRIMARY KEY,\n  NAME VARCHAR2(100) NOT NULL,\n  CREATED_AT DATE DEFAULT SYSDATE".into(),
             co_ddl: String::new(),
+            cmp_schemas: true,
+            exchange_mode: database_menu::ExchangeMode::Export,
             cmp_src_schema: schema.into(),
             cmp_tgt_schema: "SCOTT".into(),
             cmp_src_table: "EMPLOYEES".into(),
@@ -853,6 +865,7 @@ impl VoadApp {
             favorites: store.list_favorites().unwrap_or_default(),
             options,
             show_about: false,
+            database_menu: Default::default(),
             workspace: ConnectionWorkspace::new("HR"),
             inactive_workspaces: HashMap::new(),
             connecting: false,
@@ -1014,6 +1027,16 @@ impl VoadApp {
                             workspace.status_text = format!("SQL Error: {e}");
                         }
                     }
+                }
+            }
+            WorkspaceMsg::DatabaseTool(id,request,result) => {
+                workspace.database_tools.receive(&id,request,result);
+            }
+            WorkspaceMsg::SpoolError(editor, error) => {
+                workspace.status_text = format!("SQL spool failed. {error}");
+                if let Some(tab) = workspace.editor_tabs.iter_mut().find(|tab| tab.id == editor) {
+                    tab.messages.push(format!("ERROR · SQL spool\n{error}"));
+                    tab.bottom_tab = EditorBottomTab::Messages;
                 }
             }
             WorkspaceMsg::QueryJob(id, event) => {
@@ -1734,34 +1757,7 @@ impl VoadApp {
                     }
                 });
 
-                ui.menu_button("Database", |ui| {
-                    let mut item=|ui:&mut egui::Ui, label:&str, view:ActiveView|{
-                        if toad_icons::icon_text_btn(ui,view.window_label().0,label,false).clicked(){
-                            self.switch_view(ctx,view);
-                            ui.close();
-                        }
-                    };
-                    item(ui,"Editor",ActiveView::Editor);
-                    item(ui,"Schema Browser",ActiveView::SchemaBrowser);
-                    ui.separator();
-                    ui.menu_button("Administer",|ui|{item(ui,"Tablespaces",ActiveView::Tablespaces);});
-                    ui.menu_button("Compare",|ui|{item(ui,"Compare Schemas / Data",ActiveView::Compare);});
-                    ui.menu_button("Create",|ui|{item(ui,"Create Object Wizard",ActiveView::CreateObject);});
-                    ui.menu_button("Diagnose",|ui|{
-                        item(ui,"DB Health Check",ActiveView::HealthCheck);
-                        item(ui,"Diagnose / SGA / AWR / ASM / NLS",ActiveView::Diagnose);
-                    });
-                    ui.menu_button("Export",|ui|{item(ui,"Export DDL",ActiveView::ImportExport);});
-                    ui.menu_button("Import",|ui|{item(ui,"Import CSV / Data Generator",ActiveView::ImportExport);});
-                    ui.menu_button("Monitor",|ui|{
-                        item(ui,"Database Browser",ActiveView::DatabaseBrowser);
-                        item(ui,"Session Browser",ActiveView::SessionBrowser);
-                    });
-                    ui.menu_button("Optimize",|ui|{item(ui,"SGA / Top SQL",ActiveView::Diagnose);});
-                    ui.menu_button("Report",|ui|{item(ui,"ER Diagram",ActiveView::ErDiagram);});
-                    ui.separator();
-                    item(ui,"Visual Query Builder",ActiveView::QueryBuilder);
-                });
+                self.render_database_menu(ctx, ui);
 
                 ui.menu_button("Team Coding", |ui| {
                     if ui.button("Team Coding Manager").clicked() {
@@ -2247,12 +2243,28 @@ impl VoadApp {
                 });
             }
             ActiveView::Compare => {
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut self.workspace.cmp_schemas, true, "Schemas");
+                    ui.selectable_value(&mut self.workspace.cmp_schemas, false, "Data");
+                });
                 ui.horizontal_wrapped(|ui| {
                     ui.label("Source Schema:");
-                    ui.add(theme::text_field(&mut self.workspace.cmp_src_schema).desired_width(115.));
+                    ui.add(
+                        theme::text_field(&mut self.workspace.cmp_src_schema).desired_width(115.),
+                    );
                     ui.label("Target Schema:");
-                    ui.add(theme::text_field(&mut self.workspace.cmp_tgt_schema).desired_width(115.));
-                    if toad_icons::icon_text_btn(ui, toad_icons::COMPARE, "Compare Schemas", false).clicked() {
+                    ui.add(
+                        theme::text_field(&mut self.workspace.cmp_tgt_schema).desired_width(115.),
+                    );
+                    if self.workspace.cmp_schemas
+                        && toad_icons::icon_text_btn(
+                            ui,
+                            toad_icons::COMPARE,
+                            "Compare Schemas",
+                            false,
+                        )
+                        .clicked()
+                    {
                         if let Some(sid) = self.active_session_id.clone() {
                             let s1 = self.workspace.cmp_src_schema.clone();
                             let s2 = self.workspace.cmp_tgt_schema.clone();
@@ -2263,7 +2275,11 @@ impl VoadApp {
                             self.workspace.busy = true;
                             self.rt.spawn(async move {
                                 let res = match sessions.get(&sid).await {
-                                    Ok(live) => live.backend.compare_schemas(&s1, &s2).await.map_err(|e| e.to_string()),
+                                    Ok(live) => live
+                                        .backend
+                                        .compare_schemas(&s1, &s2)
+                                        .await
+                                        .map_err(|e| e.to_string()),
                                     Err(e) => Err(e.to_string()),
                                 };
                                 let _ = tx.send(AsyncMsg::Workspace(
@@ -2275,67 +2291,114 @@ impl VoadApp {
                         }
                     }
                 });
-                ui.horizontal_wrapped(|ui| {
-                    ui.label("Source Table:");
-                    ui.add(theme::text_field(&mut self.workspace.cmp_src_table).desired_width(115.));
-                    ui.label("Target Table:");
-                    ui.add(theme::text_field(&mut self.workspace.cmp_tgt_table).desired_width(115.));
-                    if ui.button("Compare Data").clicked() {
-                        if let Some(sid) = self.active_session_id.clone() {
-                            let s1 = self.workspace.cmp_src_schema.clone();
-                            let t1 = self.workspace.cmp_src_table.clone();
-                            let s2 = self.workspace.cmp_tgt_schema.clone();
-                            let t2 = self.workspace.cmp_tgt_table.clone();
-                            self.workspace.cmp_data_res = None;
-                            let sessions = self.sessions.clone();
-                            let tx = self.tx.clone();
-                            let ctx = ctx.clone();
-                            self.workspace.busy = true;
-                            self.rt.spawn(async move {
-                                let res = match sessions.get(&sid).await {
-                                    Ok(live) => live.backend.compare_data(&s1, &t1, &s2, &t2).await.map_err(|e| e.to_string()),
-                                    Err(e) => Err(e.to_string()),
-                                };
-                                let _ = tx.send(AsyncMsg::Workspace(
-                                    sid,
-                                    WorkspaceMsg::CompareDataDone(res),
-                                ));
-                                ctx.request_repaint();
-                            });
+                if !self.workspace.cmp_schemas {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label("Source Table:");
+                        ui.add(
+                            theme::text_field(&mut self.workspace.cmp_src_table)
+                                .desired_width(115.),
+                        );
+                        ui.label("Target Table:");
+                        ui.add(
+                            theme::text_field(&mut self.workspace.cmp_tgt_table)
+                                .desired_width(115.),
+                        );
+                        if ui.button("Compare Data").clicked() {
+                            if let Some(sid) = self.active_session_id.clone() {
+                                let s1 = self.workspace.cmp_src_schema.clone();
+                                let t1 = self.workspace.cmp_src_table.clone();
+                                let s2 = self.workspace.cmp_tgt_schema.clone();
+                                let t2 = self.workspace.cmp_tgt_table.clone();
+                                self.workspace.cmp_data_res = None;
+                                let sessions = self.sessions.clone();
+                                let tx = self.tx.clone();
+                                let ctx = ctx.clone();
+                                self.workspace.busy = true;
+                                self.rt.spawn(async move {
+                                    let res = match sessions.get(&sid).await {
+                                        Ok(live) => live
+                                            .backend
+                                            .compare_data(&s1, &t1, &s2, &t2)
+                                            .await
+                                            .map_err(|e| e.to_string()),
+                                        Err(e) => Err(e.to_string()),
+                                    };
+                                    let _ = tx.send(AsyncMsg::Workspace(
+                                        sid,
+                                        WorkspaceMsg::CompareDataDone(res),
+                                    ));
+                                    ctx.request_repaint();
+                                });
+                            }
                         }
-                    }
-                    let has_script = self.workspace.cmp_schema_res.as_ref().is_some_and(|r| !r.sync_script.is_empty())
-                        || self.workspace.cmp_data_res.as_ref().is_some_and(|r| !r.sync_script.is_empty());
-                    if has_script {
-                        ui.checkbox(&mut self.workspace.cmp_show_sync, "Show Sync Script");
-                    }
-                });
+                    });
+                }
+                let has_script = self
+                    .workspace
+                    .cmp_schema_res
+                    .as_ref()
+                    .is_some_and(|r| !r.sync_script.is_empty())
+                    || self
+                        .workspace
+                        .cmp_data_res
+                        .as_ref()
+                        .is_some_and(|r| !r.sync_script.is_empty());
+                if has_script {
+                    ui.checkbox(&mut self.workspace.cmp_show_sync, "Show Sync Script");
+                }
                 ui.separator();
                 egui::ScrollArea::both().show(ui, |ui| {
-                    if let Some(res) = &self.workspace.cmp_schema_res {
+                    if self.workspace.cmp_schemas
+                        && let Some(res) = &self.workspace.cmp_schema_res
+                    {
                         ui.strong(format!(
                             "Schema Compare ({} vs {}): {} item(s)",
                             res.source_schema,
                             res.target_schema,
                             res.items.len()
                         ));
-                        let columns = ["Diff Kind", "Object Type", "Object Name", "Detail"].map(String::from);
-                        let rows = res.items.iter().map(|item| {
-                            [&item.diff_kind, &item.object_type, &item.object_name, &item.detail]
-                                .into_iter().map(|value| serde_json::Value::from(value.as_str())).collect()
-                        }).collect::<Vec<_>>();
-                        render_toad_grid(ui, "cmp_schema_grid", &columns, &rows, &mut self.workspace.grid_sorts, None);
+                        let columns =
+                            ["Diff Kind", "Object Type", "Object Name", "Detail"].map(String::from);
+                        let rows = res
+                            .items
+                            .iter()
+                            .map(|item| {
+                                [
+                                    &item.diff_kind,
+                                    &item.object_type,
+                                    &item.object_name,
+                                    &item.detail,
+                                ]
+                                .into_iter()
+                                .map(|value| serde_json::Value::from(value.as_str()))
+                                .collect()
+                            })
+                            .collect::<Vec<_>>();
+                        render_toad_grid(
+                            ui,
+                            "cmp_schema_grid",
+                            &columns,
+                            &rows,
+                            &mut self.workspace.grid_sorts,
+                            None,
+                        );
                         if self.workspace.cmp_show_sync && !res.sync_script.is_empty() {
                             ui.separator();
                             ui.strong("Sync Script:");
                             ui.code(&res.sync_script);
                         }
                     }
-                    if let Some(res) = &self.workspace.cmp_data_res {
+                    if !self.workspace.cmp_schemas
+                        && let Some(res) = &self.workspace.cmp_data_res
+                    {
                         ui.separator();
                         ui.strong(format!(
                             "{} ({} rows) / {} ({} rows) · {} matching",
-                            res.source_table, res.source_count, res.target_table, res.target_count, res.matches_count
+                            res.source_table,
+                            res.source_count,
+                            res.target_table,
+                            res.target_count,
+                            res.matches_count
                         ));
                         data_exchange::compare_data_grid(ui, res, &mut self.workspace.grid_sorts);
                         if self.workspace.cmp_show_sync && !res.sync_script.is_empty() {
@@ -2345,49 +2408,101 @@ impl VoadApp {
                 });
             }
             ActiveView::ImportExport => {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label("Object types");
-                    ui.add(theme::text_field(&mut self.workspace.export_object_types).desired_width(180.).hint_text("All supported types"));
-                    ui.label("Object names");
-                    ui.add(theme::text_field(&mut self.workspace.export_object_names).desired_width(160.).hint_text("All objects"));
-                    if toad_icons::icon_text_btn(ui, toad_icons::EXPORT_DDL, "Export Schema DDL", false).clicked() {
-                        if let Some(sid) = self.active_session_id.clone() {
-                            let schema = self.workspace.sb_schema.clone();
-                            let kinds = self.workspace.export_object_types.split(',').map(str::trim)
-                                .filter(|item| !item.is_empty()).map(str::to_owned).collect::<Vec<_>>();
-                            let names = self.workspace.export_object_names.split(',').map(str::trim)
-                                .filter(|item| !item.is_empty()).map(str::to_owned).collect::<Vec<_>>();
-                            self.workspace.export_ddl_text.clear();
-                            let sessions = self.sessions.clone();
-                            let tx = self.tx.clone();
-                            let ctx = ctx.clone();
-                            self.workspace.busy = true;
-                            self.rt.spawn(async move {
-                                let res = match sessions.get(&sid).await {
-                                    Ok(live) => live.backend.export_ddl(&schema, &kinds, &names).await.map_err(|e| e.to_string()),
-                                    Err(e) => Err(e.to_string()),
-                                };
-                                let _ = tx.send(AsyncMsg::Workspace(
-                                    sid,
-                                    WorkspaceMsg::ExportDdlDone(res),
-                                ));
-                                ctx.request_repaint();
-                            });
-                        }
-                    }
+                use database_menu::ExchangeMode;
+                ui.horizontal(|ui| {
+                    ui.selectable_value(
+                        &mut self.workspace.exchange_mode,
+                        ExchangeMode::Export,
+                        "Export DDL",
+                    );
+                    ui.selectable_value(
+                        &mut self.workspace.exchange_mode,
+                        ExchangeMode::Csv,
+                        "Import Table Data",
+                    );
+                    ui.selectable_value(
+                        &mut self.workspace.exchange_mode,
+                        ExchangeMode::Generate,
+                        "Generate Data",
+                    );
                 });
+                if self.workspace.exchange_mode == ExchangeMode::Export {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label("Object types");
+                        ui.add(
+                            theme::text_field(&mut self.workspace.export_object_types)
+                                .desired_width(180.)
+                                .hint_text("All supported types"),
+                        );
+                        ui.label("Object names");
+                        ui.add(
+                            theme::text_field(&mut self.workspace.export_object_names)
+                                .desired_width(160.)
+                                .hint_text("All objects"),
+                        );
+                        if toad_icons::icon_text_btn(
+                            ui,
+                            toad_icons::EXPORT_DDL,
+                            "Export Schema DDL",
+                            false,
+                        )
+                        .clicked()
+                        {
+                            if let Some(sid) = self.active_session_id.clone() {
+                                let schema = self.workspace.sb_schema.clone();
+                                let kinds = self
+                                    .workspace
+                                    .export_object_types
+                                    .split(',')
+                                    .map(str::trim)
+                                    .filter(|item| !item.is_empty())
+                                    .map(str::to_owned)
+                                    .collect::<Vec<_>>();
+                                let names = self
+                                    .workspace
+                                    .export_object_names
+                                    .split(',')
+                                    .map(str::trim)
+                                    .filter(|item| !item.is_empty())
+                                    .map(str::to_owned)
+                                    .collect::<Vec<_>>();
+                                self.workspace.export_ddl_text.clear();
+                                let sessions = self.sessions.clone();
+                                let tx = self.tx.clone();
+                                let ctx = ctx.clone();
+                                self.workspace.busy = true;
+                                self.rt.spawn(async move {
+                                    let res = match sessions.get(&sid).await {
+                                        Ok(live) => live
+                                            .backend
+                                            .export_ddl(&schema, &kinds, &names)
+                                            .await
+                                            .map_err(|e| e.to_string()),
+                                        Err(e) => Err(e.to_string()),
+                                    };
+                                    let _ = tx.send(AsyncMsg::Workspace(
+                                        sid,
+                                        WorkspaceMsg::ExportDdlDone(res),
+                                    ));
+                                    ctx.request_repaint();
+                                });
+                            }
+                        }
+                    });
+                }
                 ui.separator();
-                ui.horizontal_wrapped(|ui| {
+                if self.workspace.exchange_mode != ExchangeMode::Export {
+                    ui.horizontal_wrapped(|ui| {
                     ui.label("Target table");
                     ui.add(theme::text_field(&mut self.workspace.import_table).desired_width(150.));
-                    egui::ComboBox::from_id_salt("csv-delimiter")
+                    if self.workspace.exchange_mode == ExchangeMode::Csv { egui::ComboBox::from_id_salt("csv-delimiter")
                         .selected_text(match self.workspace.import_delimiter { b';' => "Semicolon", b'\t' => "Tab", _ => "Comma" })
                         .show_ui(ui, |ui| {
                             for (separator, label) in [(b',', "Comma"), (b';', "Semicolon"), (b'\t', "Tab")] {
                                 ui.selectable_value(&mut self.workspace.import_delimiter, separator, label);
                             }
-                        });
-                    if ui.button("Generate INSERTs from CSV").clicked() {
+                        }); }
+                    if self.workspace.exchange_mode == ExchangeMode::Csv && ui.button("Generate INSERTs from CSV").clicked() {
                         self.workspace.export_ddl_text.clear();
                         self.workspace.import_generated_sql.clear();
                         match data_exchange::csv_insert_sql(&self.workspace.sb_schema,
@@ -2399,7 +2514,11 @@ impl VoadApp {
                             Err(error) => self.workspace.status_text = format!("CSV import error: {error:#}"),
                         }
                     }
-                    if ui.button("Generate Synthetic Data").clicked() {
+                    if self.workspace.exchange_mode == ExchangeMode::Generate {
+                        ui.label("Rows");
+                        ui.add(egui::DragValue::new(&mut self.workspace.datagen_rows).range(1..=100_000));
+                    }
+                    if self.workspace.exchange_mode == ExchangeMode::Generate && ui.button("Generate Synthetic Data").clicked() {
                         match data_exchange::destination(&self.workspace.sb_schema, &self.workspace.import_table) {
                             Ok(table) => {
                                 let mut out = String::new();
@@ -2414,15 +2533,18 @@ impl VoadApp {
                         }
                     }
                 });
+                }
                 ui.separator();
-                ui.label("CSV Input:");
-                ui.add(
-                    egui::TextEdit::multiline(&mut self.workspace.import_csv)
-                        .code_editor()
-                        .desired_rows(4)
-                        .desired_width(f32::INFINITY),
-                );
-                let display = if !self.workspace.export_ddl_text.is_empty() {
+                if self.workspace.exchange_mode == ExchangeMode::Csv {
+                    ui.label("CSV Input:");
+                    ui.add(
+                        egui::TextEdit::multiline(&mut self.workspace.import_csv)
+                            .code_editor()
+                            .desired_rows(4)
+                            .desired_width(f32::INFINITY),
+                    );
+                }
+                let display = if self.workspace.exchange_mode == ExchangeMode::Export {
                     &mut self.workspace.export_ddl_text
                 } else {
                     &mut self.workspace.import_generated_sql
@@ -2430,14 +2552,26 @@ impl VoadApp {
                 let mut open_editor = false;
                 ui.horizontal_wrapped(|ui| {
                     ui.strong("SQL output");
-                    open_editor = ui.add_enabled(!display.is_empty(), egui::Button::new("Open in Editor")).clicked();
-                    if ui.add_enabled(!display.is_empty(), egui::Button::new("Copy SQL")).clicked() {
+                    open_editor = ui
+                        .add_enabled(!display.is_empty(), egui::Button::new("Open in Editor"))
+                        .clicked();
+                    if ui
+                        .add_enabled(!display.is_empty(), egui::Button::new("Copy SQL"))
+                        .clicked()
+                    {
                         ui.ctx().copy_text(display.clone());
                     }
                 });
-                egui::ScrollArea::vertical().id_salt("import-export-output").show(ui, |ui| {
-                    ui.add(egui::TextEdit::multiline(display).code_editor().desired_rows(10).desired_width(f32::INFINITY));
-                });
+                egui::ScrollArea::vertical()
+                    .id_salt("import-export-output")
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::TextEdit::multiline(display)
+                                .code_editor()
+                                .desired_rows(10)
+                                .desired_width(f32::INFINITY),
+                        );
+                    });
                 if open_editor {
                     let sql = display.clone();
                     self.workspace.open_editor("Editor", sql);
@@ -2481,7 +2615,9 @@ impl VoadApp {
                             ui.checkbox(&mut self.options.auto_commit, "Auto-commit after DML");
                             ui.end_row();
                             ui.label("SQL output");
-                            ui.checkbox(&mut self.options.spool_sql_to_file, "Spool SQL to file");
+                            if ui.selectable_label(self.options.spool_sql_to_file, "Spool SQL to file…").clicked() {
+                                self.dispatch_database_menu(ctx, "ToFile");
+                            }
                             ui.end_row();
                             let label = ui.label("Fetch limit");
                             ui.add(egui::DragValue::new(&mut self.options.fetch_limit).range(10..=50000))
@@ -2564,6 +2700,8 @@ impl VoadApp {
     }
 
     fn render_modals(&mut self, ctx: &egui::Context) {
+        self.render_database_menu_windows(ctx);
+        self.render_database_tools(ctx);
         self.render_workspace_save_dialog(ctx);
         self.render_editor_close_dialog(ctx);
         self.render_database_login(ctx);
@@ -3193,7 +3331,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn make_app() -> (VoadApp, egui::Context) {
+    pub(super) fn make_app() -> (VoadApp, egui::Context) {
         let ctx = egui::Context::default();
         let store = Arc::new(
             UserStore::from_connection(rusqlite::Connection::open_in_memory().unwrap()).unwrap(),

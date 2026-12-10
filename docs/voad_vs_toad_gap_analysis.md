@@ -1,5 +1,9 @@
 # Detailed Feature Gap Analysis: VOAD (Rust) vs TOAD for Oracle 14.0 (2020 R2)
 
+## Current evidence — v1.4.11
+
+The matrix below is a historical v0.1.0/v1.0.0 inventory. Its “Closed” labels do not establish current runtime parity with Toad. The Database menu now has 130 action routes, including 97 native workflows added in v1.4.11. See the [per-action implementation and verification limits](toad_database_menu.md) and [DFM inventory](toad_database_menu_inventory.tsv) for the current scope. Oracle XE covers selected live operations; licensed Oracle features, external Quest tools and full original dialog behavior require separate verification.
+
 ## 1. Executive Summary
 
 We audited all **15 top-level menus**, **12 `Database` submenus**, **55 Schema Browser object RHS forms**, **Editor SQL/PLSQL dock layouts**, and **4 bundled PDF manuals** extracted from `Toad_for_Oracle_2020R2_x64_Full.exe` (`Toad.exe` v14.0.75.662) against **VOAD**.

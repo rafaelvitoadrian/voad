@@ -60,7 +60,7 @@ fn ddl_type(input: &str) -> String {
     .to_owned()
 }
 
-fn normalized_ddl(ddl: &str, owner: &str) -> String {
+pub(crate) fn normalized_ddl(ddl: &str, owner: &str) -> String {
     static TOKENS: LazyLock<regex::Regex> = LazyLock::new(|| {
         regex::Regex::new(r#"(?s)/\*.*?\*/|--[^\r\n]*|'(?:''|[^'])*'|"(?:[^"]|"")*"|\s+|[^\s]"#)
             .unwrap()

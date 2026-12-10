@@ -1,4 +1,4 @@
-mod compare;
+pub(super) mod compare;
 mod debugger;
 mod editor;
 mod session_browser;

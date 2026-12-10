@@ -500,27 +500,19 @@ impl UserStore {
                 entry.rows_info
             ],
         )?;
-        // Also append to spool file if enabled in options
-        if let Ok(opts) = self.get_options_locked(&conn) {
-            if opts.spool_sql_to_file {
-                let p = opts.spool_file_path.replace(
-                    "~",
-                    &dirs::home_dir()
-                        .unwrap_or_else(|| PathBuf::from("."))
-                        .to_string_lossy(),
-                );
-                if let Some(parent) = PathBuf::from(&p).parent() {
-                    let _ = std::fs::create_dir_all(parent);
-                }
-                use std::io::Write;
-                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&p) {
-                    let _ = writeln!(
-                        f,
-                        "-- [{}] {} ({} ms) [{}]\n{};\n",
-                        entry.timestamp, entry.session_label, entry.elapsed_ms, entry.status, entry.sql
-                    );
-                }
-            }
+        let opts = self.get_options_locked(&conn)?;
+        if opts.spool_sql_to_file {
+            let path = opts.spool_file_path.trim();
+            anyhow::ensure!(!path.is_empty(), "Spool file path is empty");
+            let path = if let Some(rest) = path.strip_prefix("~/").or_else(|| path.strip_prefix("~\\")) {
+                dirs::home_dir().ok_or_else(|| anyhow::anyhow!("Home directory unavailable"))?.join(rest)
+            } else {
+                PathBuf::from(path)
+            };
+            use std::io::Write;
+            let mut file = std::fs::OpenOptions::new().create(true).append(true).open(&path)?;
+            writeln!(file, "-- [{}] {} ({} ms) [{}]\n{}\n",
+                entry.timestamp, entry.session_label, entry.elapsed_ms, entry.status, entry.sql)?;
         }
         Ok(entry)
     }
@@ -541,7 +533,7 @@ impl UserStore {
                 rows_info: r.get(6)?,
             })
         })?;
-        Ok(rows.filter_map(|r| r.ok()).collect())
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
     pub fn clear_spool(&self) -> Result<()> {

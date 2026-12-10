@@ -1,6 +1,7 @@
 pub(crate) mod catalog;
 mod compare;
 pub(crate) mod debugger;
+pub(crate) mod database_tools;
 pub mod editor;
 pub mod oracle_thin;
 pub mod sandbox;
