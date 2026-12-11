@@ -23,7 +23,9 @@ Ikuti [SKILL.md](../SKILL.md). Bedakan struktur DFM/bantuan, kode yang diterapka
 - [x] Find/Replace: cakupan selected text, perlindungan scope usang, replacement literal dan undo/redo. Dialog dan kontrol dasar telah diperiksa di Desktop.
 - [ ] Find/Replace: regex/whole words/direction/origin/prompt/template, macro dan seluruh opsi dialog Toad.
 - [ ] Editor: smart tabs, folding, wrap, autosave/recovery, pengaturan lexer dan whitespace.
-- [ ] Formatter: opsi/profil dan PL/SQL kompleks setara QPS; mesin QPS 5.439 belum direplikasi.
+- [x] Formatter native: profil bernama, New/Rename/Delete, Apply/OK/Cancel, preview, Load/Save/Save As file VOAD, kapitalisasi keyword, indentasi spasi/tab, THEN, blank lines dan lebar proyeksi SQL.
+- [x] Formatter PL/SQL: blok/routine bersarang, IF/ELSIF/ELSE, LOOP, CASE, EXCEPTION dan SQL di dalam blok; token, literal, komentar, seleksi dan undo diperiksa pada fixture yang dicatat dalam [audit formatter](toad_formatter_qps_audit.md).
+- [ ] Kesetaraan penuh QPS 5.439: seluruh grammar/opsi, file profil QPS dan keluaran identik belum direplikasi atau dibuktikan. Checklist ini sengaja tetap terbuka; pengguna mengonfirmasi tidak tersedia runtime/profil/output pembanding QPS.
 - [ ] Refactor lengkap, waypoint, SQL Recall import/export dan Action Console.
 - [ ] Load/Reload Object, MRU, wizard New PL/SQL, template dan Code Insight Toad lengkap.
 - [ ] Debugger attach/auto-debug, metadata, profiler, Code Tester dan integrasi VCS lengkap.

@@ -6,6 +6,7 @@ mod database_tools;
 mod editor;
 mod editor_tools;
 mod editor_grid;
+mod formatter_options;
 mod grid_analysis;
 mod insight_options;
 mod login;
@@ -584,6 +585,7 @@ pub struct VoadApp {
     snippets: Vec<crate::models::CodeSnippet>,
     favorites: Vec<serde_json::Value>,
     options: ToadOptions,
+    formatter_options: formatter_options::State,
     show_about: bool,
     database_menu: database_menu::State,
     workspace: ConnectionWorkspace,
@@ -880,6 +882,7 @@ impl VoadApp {
             snippets,
             favorites: store.list_favorites().unwrap_or_default(),
             options,
+            formatter_options: formatter_options::State::load(&store),
             show_about: false,
             database_menu: Default::default(),
             workspace: ConnectionWorkspace::new("HR"),
@@ -2636,6 +2639,20 @@ impl VoadApp {
             ActiveView::Options => {
                 egui::ScrollArea::vertical().id_salt("full-options").show(ui, |ui| {
                 ui.heading("Options");
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut self.formatter_options.open, false, "General");
+                    ui.selectable_value(&mut self.formatter_options.open, true, "Formatter");
+                });
+                if self.formatter_options.open {
+                    if self.formatter_options.render(ui, &self.store, &mut self.workspace.status_text) {
+                        if let Some(tab) = self.workspace.editor_tabs.get(self.workspace.active_editor_idx) {
+                            self.workspace.activate(WindowId::Editor(tab.id));
+                        } else {
+                            self.switch_view(ctx, ActiveView::Editor);
+                        }
+                    }
+                    return;
+                }
                 let palette = theme::ThemeTokens::of(ui);
                 egui::Frame::new().fill(palette.bg_sidebar).corner_radius(6)
                     .stroke(egui::Stroke::new(1., palette.border_hairline)).inner_margin(12)

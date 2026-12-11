@@ -134,7 +134,9 @@ static SQL_TOKEN: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
 });
 
 mod formatter;
+#[cfg(test)]
 pub use formatter::format_sql;
+pub(crate) use formatter::{format_with_options, FormatterOptions, FormatterProfiles, KeywordCase};
 pub(crate) use formatter::map_formatted_offsets;
 
 /// Converts text case (`upper`, `lower`, `initcap`).
@@ -531,7 +533,7 @@ mod formatter_tests {
             "a.id@remote",
             "WHERE ;",
             "DESC dual\nSELECT *\nFROM DUAL\n/\n",
-            "BEGIN\n   dbms_output.put_line('a;b');\nEND;\n/\n",
+            "BEGIN\n    dbms_output.put_line('a;b');\nEND;\n/\n",
             "ALTER TABLE t ADD (x VARCHAR2(120 CHAR\n);",
             "FROM t;ORDER BY 1 DESC;",
         ] {

@@ -208,6 +208,7 @@ pub(super) struct State {
     cursor_full_grid: bool,
     sql: Option<Result<SqlInspection, String>>,
     formatted_statement: Option<String>,
+    formatted_options: Option<sql_engine::FormatterOptions>,
     sql_tab: SqlTab,
     estimated_plan: Option<Result<String, String>>,
     pending: Option<PendingAction>,
@@ -281,6 +282,7 @@ impl Default for State {
             cursor_full_grid: false,
             sql: None,
             formatted_statement: None,
+            formatted_options: None,
             sql_tab: SqlTab::default(),
             estimated_plan: None,
             pending: None,
@@ -1843,7 +1845,12 @@ impl VoadApp {
 
     fn render_sql_inspection(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, cursor: bool) {
         let can_tune = self.active_session().is_some_and(|session| !session.read_only && !session.is_sandbox);
+        let formatter = self.formatter_options.options().clone();
         let state = &mut self.workspace.session_browser;
+        if state.formatted_options.as_ref() != Some(&formatter) {
+            state.formatted_statement = None;
+            state.formatted_options = Some(formatter.clone());
+        }
         ui.horizontal_wrapped(|ui| {
             ui.selectable_value(
                 &mut state.sql_tab,
@@ -1912,7 +1919,7 @@ impl VoadApp {
         });
         let text = &inspection.text;
         let shown = if state.prefs.format_sql && (copy || state.sql_tab == SqlTab::Statement) {
-            state.formatted_statement.get_or_insert_with(|| sql_engine::format_sql(text, true, false))
+            state.formatted_statement.get_or_insert_with(|| sql_engine::format_with_options(text, &formatter, false).unwrap_or_else(|_| text.clone()))
         } else {
             text
         };

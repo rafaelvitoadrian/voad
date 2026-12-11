@@ -1,0 +1,26 @@
+{
+  "source": "Toad 14.0.75.662 TFRMOPTIONS.BarManager ImageOptions.Images=frmBitmaps.img20x20; IL header count 945, 16x16",
+  "bitmap_dfm_sha256": "35c5ca31aa12d31d8b613300c4eb25913b8dd146590a26819d8a8d40a8f2b3f3",
+  "actions": {
+    "bbFmtOptLoad": 15,
+    "bbFmtOptSave": 27,
+    "bbFmtOptSaveAs": 16
+  },
+  "icons": [
+    {
+      "index": 15,
+      "file": "formatter_load.png",
+      "sha256": "1e00b54ff5f142b94e3458874cf4c98f84ab93caf3fe35f70eaa465f5693f814"
+    },
+    {
+      "index": 27,
+      "file": "formatter_save.png",
+      "sha256": "5893dd688508a857b6e984eb447af7ea89d2bb58cfb9ba09f22db0bceeed4f71"
+    },
+    {
+      "index": 16,
+      "file": "formatter_save_as.png",
+      "sha256": "ab41f630207f26c1be9a8805616eb49c37452f4e43a6c703bb80d96867c80f0a"
+    }
+  ]
+}

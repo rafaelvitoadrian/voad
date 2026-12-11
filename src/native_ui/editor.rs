@@ -15,7 +15,7 @@ fn replace_find_text(tab: &mut EditorTab, ctx: &egui::Context, editor: egui::Id,
     end
 }
 
-fn format_document(tab: &mut EditorTab, ctx: &egui::Context, editor: egui::Id, case_only: bool) {
+fn format_document(tab: &mut EditorTab, ctx: &egui::Context, editor: egui::Id, case_only: bool, options: &sql_engine::FormatterOptions) {
     if !tab.kind.executable() {
         return;
     }
@@ -30,7 +30,7 @@ fn format_document(tab: &mut EditorTab, ctx: &egui::Context, editor: egui::Id, c
         0..tab.sql.len()
     };
     let original = &tab.sql[bytes.clone()];
-    let formatted = sql_engine::format_sql(original, true, case_only);
+    let Ok(formatted) = sql_engine::format_with_options(original, options, case_only) else { return; };
     if original == formatted {
         return;
     }
@@ -155,6 +155,7 @@ fn editor_context_menu(
     response: &egui::Response,
     tab: &mut EditorTab,
     editor: egui::Id,
+    options: &sql_engine::FormatterOptions,
 ) -> Option<SqlMenuAction> {
     let mut request = None;
     let menu_id = editor.with("sql-context");
@@ -213,7 +214,7 @@ fn editor_context_menu(
         if tab.kind.executable() {
             ui.separator();
             if ui.button("Format Code").clicked() {
-                format_document(tab, ui.ctx(), editor, false);
+                format_document(tab, ui.ctx(), editor, false, options);
                 ui.close();
             }
             ui.menu_button("Refactor", |ui| {
@@ -455,7 +456,7 @@ impl VoadApp {
     pub(super) fn format_active_document(&mut self, ctx: &egui::Context, case_only: bool) {
         let editor = self.editor_id();
         if let Some(tab) = self.workspace.editor_tabs.get_mut(self.workspace.active_editor_idx) {
-            format_document(tab, ctx, editor, case_only);
+            format_document(tab, ctx, editor, case_only, self.formatter_options.options());
         }
     }
 
@@ -938,7 +939,7 @@ impl VoadApp {
         }
 
         if key(Modifiers::CTRL | Modifiers::SHIFT, Key::F) {
-            format_document(tab, ctx, editor_id, false);
+            format_document(tab, ctx, editor_id, false, self.formatter_options.options());
         } else if key(Modifiers::CTRL, Key::F) || key(Modifiers::CTRL, Key::R) {
             tab.tools.find_selection.capture(&tab.sql, editor_tools::cursor_range(ctx, editor_id));
             tab.tools.find_open = true;
@@ -1262,6 +1263,11 @@ impl VoadApp {
             if toad_icons::split_button(ui, toad_icons::FORMAT, "Format SQL (Ctrl+Shift+F)", has_sql, |ui| {
                 if ui.button("Format Case Only").clicked() {
                     self.format_active_document(ctx, true);
+                    ui.close();
+                }
+                if ui.button("Formatter Options…").clicked() {
+                    self.formatter_options.open = true;
+                    self.switch_view(ctx, ActiveView::Options);
                     ui.close();
                 }
             }).clicked() {
@@ -1685,7 +1691,7 @@ impl VoadApp {
                         }
                     }
                     if edit.response.has_focus() || edit.response.secondary_clicked() {
-                        action = editor_context_menu(ui, &edit.response, tab, editor_id).or(action.take());
+                        action = editor_context_menu(ui, &edit.response, tab, editor_id, self.formatter_options.options()).or(action.take());
                     }
                     tab.tools.completion_due.is_some_and(|due|Instant::now()>=due)&&edit.response.has_focus()
                 }).inner

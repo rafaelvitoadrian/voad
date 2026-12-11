@@ -3,6 +3,10 @@ use regex::{Match, Regex};
 use std::ops::Range;
 use std::sync::LazyLock;
 
+mod profile;
+mod plsql;
+pub use profile::{FormatterOptions, FormatterProfiles, KeywordCase};
+
 static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
         r#"--[^\r\n]*|/\*[\s\S]*?\*/|(?i:n?q)'|(?:[nN])?'(?:''|[^'])*'|"(?:""|[^"])*"|"#,
@@ -112,9 +116,16 @@ fn line_command(token: &Token<'_>) -> bool {
 }
 
 /// Formats a worksheet without rewriting literals, SQL*Plus directives or statement boundaries.
+#[cfg(test)]
 pub fn format_sql(sql: &str, uppercase_keywords: bool, case_only: bool) -> String {
+    let options = FormatterOptions { keyword_case: if uppercase_keywords { KeywordCase::Upper } else { KeywordCase::Lower }, ..Default::default() };
+    format_with_options(sql, &options, case_only).unwrap_or_else(|_| sql.to_owned())
+}
+
+pub fn format_with_options(sql: &str, options: &FormatterOptions, case_only: bool) -> Result<String, String> {
+    options.validate()?;
     let Some(tokens) = lex(sql) else {
-        return sql.to_owned();
+        return Ok(sql.to_owned());
     };
     let tokens = &tokens[..];
     let mut result = String::with_capacity(sql.len());
@@ -140,8 +151,9 @@ pub fn format_sql(sql: &str, uppercase_keywords: bool, case_only: bool) -> Strin
             continue;
         }
 
-        let plsql = matches!(first_token.word.as_str(), "CREATE" | "BEGIN" | "DECLARE")
-            && is_plsql_unit(&sql[first_token.start..]);
+        let plsql = (matches!(first_token.word.as_str(), "CREATE" | "BEGIN" | "DECLARE")
+            && is_plsql_unit(&sql[first_token.start..]))
+            || matches!(first_token.word.as_str(), "PROCEDURE" | "FUNCTION" | "PACKAGE");
         let slash = |token: &Token<'_>| {
             token.text == "/"
                 && starts_line(sql, token.start)
@@ -166,20 +178,26 @@ pub fn format_sql(sql: &str, uppercase_keywords: bool, case_only: bool) -> Strin
                 "SELECT" | "WITH" | "INSERT" | "UPDATE" | "DELETE" | "MERGE"
             );
         if structured && !case_only && balanced_parentheses(segment) {
-            let formatted = layout(sql, segment, uppercase_keywords);
+            let formatted = layout(sql, segment, options);
             if same_tokens(segment, &formatted) {
                 result.push_str(&formatted);
             } else {
                 result.push_str(statement);
             }
+        } else if plsql && !case_only && !balanced_parentheses(segment) {
+            result.push_str(statement);
+        } else if plsql && !case_only {
+            let formatted = plsql::layout(sql, segment, options);
+            if same_tokens(segment, &formatted) { result.push_str(&formatted); }
+            else { result.push_str(statement); }
         } else if !segment.is_empty() {
-            write_case(sql, segment, uppercase_keywords, &mut result);
+            write_case(sql, segment, options, &mut result);
         }
         result.push_str(&sql[body_end_byte..cursor]);
         start = end;
     }
     result.push_str(&sql[cursor..]);
-    result
+    Ok(result)
 }
 
 fn balanced_parentheses(tokens: &[Token<'_>]) -> bool {
@@ -201,31 +219,32 @@ fn same_tokens(original: &[Token<'_>], formatted: &str) -> bool {
             && original
                 .iter()
                 .zip(tokens)
-                .all(|(old, new)| old.text.eq_ignore_ascii_case(new.text))
+                .all(|(old, new)| old.text == new.text
+                    || (ORACLE_KEYWORDS.contains(&old.word.as_str()) && old.text.eq_ignore_ascii_case(new.text)))
     })
 }
 
-fn keyword_case(out: &mut String, tokens: &[Token<'_>], index: usize, uppercase: bool) {
+fn keyword_case(out: &mut String, tokens: &[Token<'_>], index: usize, options: &FormatterOptions) {
     let token = &tokens[index];
     let previous = index.checked_sub(1).map(|i| tokens[i].text);
     let next = tokens.get(index + 1).map(|token| token.text);
     if previous != Some(".") && next != Some(".") && ORACLE_KEYWORDS.contains(&token.word.as_str())
     {
-        if uppercase {
-            out.push_str(&token.word);
-        } else {
-            out.push_str(&token.text.to_ascii_lowercase());
+        match options.keyword_case {
+            KeywordCase::Upper => out.push_str(&token.word),
+            KeywordCase::Lower => out.push_str(&token.text.to_ascii_lowercase()),
+            KeywordCase::Preserve => out.push_str(token.text),
         }
     } else {
         out.push_str(token.text);
     }
 }
 
-fn write_case(sql: &str, tokens: &[Token<'_>], uppercase: bool, out: &mut String) {
+fn write_case(sql: &str, tokens: &[Token<'_>], options: &FormatterOptions, out: &mut String) {
     let mut end = tokens[0].start;
     for (index, token) in tokens.iter().enumerate() {
         out.push_str(&sql[end..token.start]);
-        keyword_case(out, tokens, index, uppercase);
+        keyword_case(out, tokens, index, options);
         end = token.end;
     }
 }
@@ -246,7 +265,7 @@ impl Level {
     }
 }
 
-fn multiline_projection(tokens: &[Token<'_>]) -> bool {
+fn multiline_projection(tokens: &[Token<'_>], width_limit: usize) -> bool {
     let mut depth = 0usize;
     let mut width = 0usize;
     for token in tokens {
@@ -258,14 +277,14 @@ fn multiline_projection(tokens: &[Token<'_>]) -> bool {
             _ => {}
         }
         width += token.text.len() + 1;
-        if width > 88 {
+        if width > width_limit {
             return true;
         }
     }
     false
 }
 
-fn layout(sql: &str, tokens: &[Token<'_>], uppercase: bool) -> String {
+fn layout(sql: &str, tokens: &[Token<'_>], options: &FormatterOptions) -> String {
     let mut out = String::new();
     let eol = if sql.contains("\r\n") { "\r\n" } else { "\n" };
     let mut levels = vec![Level {
@@ -304,7 +323,7 @@ fn layout(sql: &str, tokens: &[Token<'_>], uppercase: bool) -> String {
                 "SELECT" => {
                     new_line = prior != "(" || level.query;
                     indent = level.indent;
-                    level.list = multiline_projection(&tokens[index + 1..]);
+                    level.list = multiline_projection(&tokens[index + 1..], options.projection_width);
                     level.on = false;
                     break_after = level.list;
                 }
@@ -353,10 +372,10 @@ fn layout(sql: &str, tokens: &[Token<'_>], uppercase: bool) -> String {
                 || ((previous.comment() || token.comment()) && gap.contains('\n'))
             {
                 out.push_str(eol);
-                if gap.bytes().filter(|&ch| ch == b'\n').count() > 1 {
+                if options.preserve_blank_lines && gap.bytes().filter(|&ch| ch == b'\n').count() > 1 {
                     out.push_str(eol);
                 }
-                out.push_str(&"    ".repeat(indent));
+                out.push_str(&options.indentation(indent));
             } else if needs_space(previous.text, token.text, gap) {
                 out.push(' ');
             }
@@ -364,7 +383,7 @@ fn layout(sql: &str, tokens: &[Token<'_>], uppercase: bool) -> String {
                 break_after |= level.list && prior == "SELECT";
             }
         }
-        keyword_case(&mut out, tokens, index, uppercase);
+        keyword_case(&mut out, tokens, index, options);
         if word == "(" {
             let query = tokens[index + 1..]
                 .iter()
@@ -438,4 +457,34 @@ pub(crate) fn map_formatted_offsets<const N: usize>(
                 .saturating_sub(before.len().saturating_sub(offset)),
         }
     })
+}
+
+#[cfg(test)]
+mod corpus_tests {
+    use super::*;
+
+    #[test]
+    fn original_toad_examples_preserve_tokens_and_reach_a_stable_layout() {
+        macro_rules! examples { ($($name:literal),*) => { [$(($name, include_bytes!(concat!("../../tests/fixtures/formatter/toad/", $name)).as_slice())),*] }; }
+        for (name, bytes) in examples!("Commas.sql", "ParamDecls.sql", "Parens.sql", "Linefeeds.sql", "Tabs.sql", "AndOr.sql", "DML.sql", "AddMul.sql", "Variables.sql", "VarDecls.sql", "Assign.sql", "Params.sql", "Styles.sql", "Indenting.sql", "Keywords.sql", "Comments.sql", "Margin.sql", "OtherLists.sql") {
+            let original = String::from_utf8_lossy(bytes);
+            let formatted = format_sql(&original, true, false);
+            assert!(same_tokens(&lex(&original).unwrap(), &formatted), "{name}");
+            assert_eq!(format_sql(&formatted, true, false), formatted, "{name}");
+        }
+    }
+
+    #[test]
+    fn profile_options_control_case_indentation_tabs_and_then_without_modifying_literals() {
+        let sql = "DECLARE v VARCHAR2(20) := 'MiXeD'; BEGIN IF v IS NOT NULL THEN NULL; END IF; END;";
+        let options = FormatterOptions { keyword_case: KeywordCase::Lower, indent_spaces: 2, then_on_new_line: true, ..Default::default() };
+        let formatted = format_with_options(sql, &options, false).unwrap();
+        assert!(formatted.contains("declare\n  v varchar2(20) := 'MiXeD';\nbegin\n  if v is not null\n  then\n    null;"), "{formatted}");
+        let tabbed = FormatterOptions { use_tabs: true, keyword_case: KeywordCase::Preserve, ..options.clone() };
+        assert!(format_with_options(sql, &tabbed, false).unwrap().contains("\n\tv VARCHAR2(20) := 'MiXeD';"));
+        let case_only = format_with_options(sql, &options, true).unwrap();
+        assert_eq!(case_only, "declare v varchar2(20) := 'MiXeD'; begin if v is not null then null; end if; end;");
+        assert_eq!(format_with_options(sql, &FormatterOptions { keyword_case: KeywordCase::Preserve, ..options }, true).unwrap(), sql);
+        assert!(format_with_options(sql, &FormatterOptions { indent_spaces: 0, ..Default::default() }, false).is_err());
+    }
 }

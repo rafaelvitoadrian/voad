@@ -5,7 +5,7 @@
 ---
 
 ## 1. Project Identity & User Preferences
-- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.14`)
+- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.15`)
 - **Goal**: 100% feature & visual parity with **Toad for Oracle 2020 R2 (14.0.75.662 x64)** in **100% Pure Native Rust Desktop** (`eframe` / `egui` / `glow`).
 - **User Rights**: User explicitly stated they have full rights & authorization to replicate Toad including its visual theme and icon assets.
 - **Hard Architecture Requirements**:
@@ -130,3 +130,11 @@ Baca SKILL.md dari GitHub pada setiap tugas. Audit lengkap terbaru: docs/toad_da
 Daftar gap pengguna disimpan di `docs/toad_remaining_gaps.md`, termasuk bukti DFM/CHM, pekerjaan dan sisa batas. Native Find/Replace sekarang dialog dengan scope Global/Selected text, invalidasi scope saat dokumen diubah, replacement literal, undo/redo dan pemulihan fokus. Jangan mengklaim seluruh opsi/macros dialog Toad sudah sama. Inspect katalog membaca grid di RHS Schema Browser dengan Refresh/Close dan isolasi workspace/request; bukan worksheet. Columns memakai proyeksi scalar tanpa DATA_DEFAULT LONG. Klik objek biasa masih dapat gagal `buffer underflow` pada get_object_detail lama; daftar objek dan katalog LONG belum terbukti lengkap. Jalur Inspect tidak memanggil detail lama secara tidak perlu.
 
 Verifikasi: 350 tes aplikasi, 18 opt-in diabaikan oleh suite biasa; satu tes Oracle XE inspeksi dijalankan terpisah dan lulus. Check/Clippy/Windows GNU tanpa warning baru, replay DFM 4/4. Desktop menguji Replace All seleksi, Undo, scope usang, F9 pada input dialog, Escape, refresh/close inspeksi dan draft Editor tetap utuh; Light/Dark normal dan 680×478. Runtime Toad Windows dan seluruh 55 tipe objek belum diuji. Tidak ada perubahan pada src/db, vendor, store atau sql_engine untuk pekerjaan ini.
+
+## Formatter native v1.4.15 — QPS penuh tetap terbuka
+
+Tugas pengguna mengotorisasi perubahan formatter di `src/sql_engine/`, bukan backend Oracle/driver/store. Baca `docs/toad_formatter_qps_audit.md` dan checkbox terpisah di `docs/toad_remaining_gaps.md`. Formatter native menambah profil bernama tersimpan, New/Rename/Delete, draft preview, Apply/OK/Cancel dan file Load/Save/Save As VOAD. Opsi: keyword Upper/Lower/Preserve, indent 1–16 spasi/tab, THEN terpisah, blank lines dan SQL projection width. Editor dan Session Browser memakai profil aktif sama; SQL asli untuk eksekusi/handoff tetap utuh. PL/SQL menata blok/routine, IF/ELSIF/ELSE, LOOP, CASE, EXCEPTION dan query/DML di dalam blok. 18 contoh asli Toad disertakan sebagai input pelestarian token/idempotensi dengan checksum, bukan output golden QPS.
+
+Pengguna menjawab tidak tersedia runtime, profil asli atau pasangan input/output tambahan QPS 5.439. Jangan mengubah checklist kesetaraan penuh QPS menjadi selesai. Seluruh aturan, grammar, alignment/wrapping, profil QPS, MRU, batch Format Files dan UI formatter eksternal Toad belum direplikasi. Profil JSON VOAD bukan format QPS; versi/field/nilai tidak dikenal ditolak. Audit membedakan implementasi native, uji Oracle, Desktop dan kesetaraan yang belum dibuktikan.
+
+Verifikasi formatter: 358 tes aplikasi, 1 tes Oracle formatter opt-in terpisah, replay 4/4 dan check/Clippy/Windows tanpa warning baru. Desktop: profil/create/apply/format-selection/undo/file save/invalid load/restart/rename/delete/cancel; Light/Dark normal dan680×478, modal file/Escape, footer scroll dan kembali ke Editor tanpa worksheet baru. Session Browser profile cache disambungkan pada kode, belum diuji pergantian profil secara manual pada tugas ini. Backend/driver/store tidak berubah.
