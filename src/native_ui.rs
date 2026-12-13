@@ -5,6 +5,7 @@ mod database_menu_data;
 mod database_tools;
 mod design;
 mod desktop_io;
+mod diagnostics;
 mod editor;
 mod editor_grid;
 mod editor_prefs;
@@ -107,7 +108,7 @@ pub const ALL_55_OBJECT_TYPES: &[&str] = &[
     "HIERARCHY",
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 enum ActiveView {
     Editor,
     SchemaBrowser,
@@ -154,7 +155,7 @@ impl ActiveView {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 enum EditorBottomTab {
     DataGrid,
     Messages,
@@ -277,15 +278,16 @@ impl EditorTab {
             last_script: None,
             last_plan: None,
             last_analysis: None,
-            messages: vec![
-                "Editor initialized. Press F9 / Ctrl+Enter (Run Statement), F5 (Run Script), Ctrl+E (Explain Plan).".into(),
-            ],
+            messages: Vec::new(),
         }
     }
 }
 
 #[derive(Default)]
 struct EditorControls {
+    diagnostics: Vec<diagnostics::Diagnostic>,
+    errors_closed: bool,
+    query_id: u64,
     outline: worksheet::Outline,
     file_job: Option<desktop_io::Pending>,
     find_open: bool,
@@ -301,6 +303,7 @@ struct EditorControls {
     fullscreen_grid: bool,
     results_pane: ResultsPane,
     results_dock: ResultsDock,
+    panel_docks: HashMap<EditorBottomTab, ResultsDock>,
     pin_results: bool,
     focus_results: bool,
     open_context_menu: bool,
@@ -436,7 +439,7 @@ enum WorkspaceMsg {
     SchemasLoaded(Vec<String>),
     StatementDone(usize, Result<QueryResult, String>),
     QueryJob(u64, query_jobs::Event),
-    SpoolError(usize, String),
+    SpoolError(usize, u64, String),
     DatabaseTool(String,u64,Result<crate::db::database_tools::Output,String>),
     RmanDone(usize, Result<String, String>),
     DebuggerEvent(usize, crate::db::debugger::Event),
@@ -480,6 +483,7 @@ struct ConnectionWorkspace {
     next_editor_id: usize,
     editor_schema: String,
     status_text: String,
+    inactive_status: HashMap<WindowId, String>,
     busy: bool,
     grid_sorts: HashMap<String, (usize, bool)>,
     insight_cache: Arc<insight_options::Cache>,
@@ -624,7 +628,7 @@ pub struct VoadApp {
     connecting: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum WindowId {
     Editor(usize),
     Tool(ActiveView),
@@ -640,6 +644,7 @@ impl ConnectionWorkspace {
             next_editor_id: 1,
             editor_schema: schema.into(),
             status_text: "Ready".into(),
+            inactive_status: HashMap::new(),
             busy: false,
             grid_sorts: HashMap::new(),
             insight_cache: Arc::default(),
@@ -798,7 +803,21 @@ impl ConnectionWorkspace {
                 .position(|tab| tab.id == id)
                 .unwrap();
         }
-        self.active_window = Some(window);
+        if self.active_window != Some(window) {
+            if let Some(old) = self.active_window {
+                self.inactive_status.insert(old, std::mem::take(&mut self.status_text));
+            }
+            self.status_text = self.inactive_status.remove(&window).unwrap_or_else(|| "Ready".into());
+            self.active_window = Some(window);
+        }
+    }
+
+    fn window_status(&mut self, owner: WindowId, message: String) {
+        if self.active_window == Some(owner) {
+            self.status_text = message;
+        } else if self.windows.contains(&owner) {
+            self.inactive_status.insert(owner, message);
+        }
     }
 
     fn close(&mut self, window: WindowId) {
@@ -810,6 +829,10 @@ impl ConnectionWorkspace {
             return;
         };
         self.windows.remove(position);
+        self.inactive_status.remove(&window);
+        if window == WindowId::Tool(ActiveView::SessionBrowser) {
+            self.session_browser.cancel_read();
+        }
         if window == WindowId::Tool(ActiveView::SchemaBrowser) {
             self.sb_inspection.clear();
         }
@@ -831,6 +854,7 @@ impl ConnectionWorkspace {
         }
         if self.active_window == Some(window) {
             self.active_window = None;
+            self.status_text = "Ready".into();
             if let Some(&next) = self.windows.get(position).or_else(|| self.windows.last()) {
                 self.activate(next);
             }
@@ -1007,6 +1031,7 @@ impl VoadApp {
     }
 
     fn poll_async(&mut self, ctx: &egui::Context) {
+        let started = Instant::now();
         while let Ok(msg) = self.rx.try_recv() {
             match msg {
                 AsyncMsg::Connected(Ok(info)) => {
@@ -1062,6 +1087,9 @@ impl VoadApp {
                 }
             }
             ctx.request_repaint();
+            if started.elapsed() >= Duration::from_millis(4) {
+                break;
+            }
         }
     }
 
@@ -1077,7 +1105,7 @@ impl VoadApp {
         } else {
             return;
         };
-        if !matches!(&msg, WorkspaceMsg::SchemasLoaded(_) | WorkspaceMsg::TestsDone(_) | WorkspaceMsg::PipelineDone(_) | WorkspaceMsg::TeamCodingDone(_) | WorkspaceMsg::SchemaDesignDone(..) | WorkspaceMsg::VerifyDone(..) | WorkspaceMsg::EditorParameters(..) | WorkspaceMsg::RmanDone(..) | WorkspaceMsg::SessionTuningDone(..) | WorkspaceMsg::DebuggerEvent(..) | WorkspaceMsg::DebuggerDone(..)) {
+        if !matches!(&msg, WorkspaceMsg::SessionBrowser(_) | WorkspaceMsg::QueryJob(..) | WorkspaceMsg::SpoolError(..) | WorkspaceMsg::SchemasLoaded(_) | WorkspaceMsg::TestsDone(_) | WorkspaceMsg::PipelineDone(_) | WorkspaceMsg::TeamCodingDone(_) | WorkspaceMsg::SchemaDesignDone(..) | WorkspaceMsg::VerifyDone(..) | WorkspaceMsg::EditorParameters(..) | WorkspaceMsg::RmanDone(..) | WorkspaceMsg::SessionTuningDone(..) | WorkspaceMsg::DebuggerEvent(..) | WorkspaceMsg::DebuggerDone(..)) {
             workspace.busy = false;
         }
         match msg {
@@ -1116,7 +1144,7 @@ impl VoadApp {
                         }
                         Err(e) => {
                             tab.messages.push(format!("[{ts}] ERROR: {e}"));
-                            tab.bottom_tab = EditorBottomTab::Messages;
+                            tab.reveal(EditorBottomTab::Messages);
                             workspace.status_text = format!("SQL Error: {e}");
                         }
                     }
@@ -1125,16 +1153,26 @@ impl VoadApp {
             WorkspaceMsg::DatabaseTool(id,request,result) => {
                 workspace.database_tools.receive(&id,request,result);
             }
-            WorkspaceMsg::SpoolError(editor, error) => {
-                workspace.status_text = format!("SQL spool failed. {error}");
-                if let Some(tab) = workspace.editor_tabs.iter_mut().find(|tab| tab.id == editor) {
-                    tab.messages.push(format!("ERROR · SQL spool\n{error}"));
-                    tab.bottom_tab = EditorBottomTab::Messages;
+            WorkspaceMsg::SpoolError(editor, job, error) => {
+                if let Some(tab) = workspace.editor_tabs.iter_mut().find(|tab| tab.id == editor && tab.tools.query_id == job) {
+                    tab.diagnostic("SQL spool", error.clone(), None);
+                    workspace.window_status(WindowId::Editor(editor), format!("SQL spool failed. {error}"));
                 }
             }
             WorkspaceMsg::QueryJob(id, event) => {
-                let editor = workspace.editor_tabs.get(workspace.active_editor_idx).map(|tab|tab.id);
-                let reload=workspace.query_viewer.receive(&mut workspace.editor_tabs,&mut workspace.status_text,id,event,editor);
+                let editor = match workspace.active_window {
+                    Some(WindowId::Editor(id)) => Some(id),
+                    _ => None,
+                };
+                let mut status = String::new();
+                let reload = workspace.query_viewer.receive(
+                    &mut workspace.editor_tabs, &mut status, id, event, editor,
+                );
+                if !status.is_empty()
+                    && let Some(tab) = workspace.editor_tabs.iter().find(|tab| tab.tools.query_id == id)
+                {
+                    workspace.window_status(WindowId::Editor(tab.id), status);
+                }
                 if active && let Some(sql)=reload {
                     self.launch_editor_job(ctx,sql,vec![],false,Default::default());
                 }
@@ -1147,7 +1185,7 @@ impl VoadApp {
                         Err(error) => ("RMAN ERROR", error),
                     };
                     tab.messages.push(format!("{caption}\n{output}"));
-                    tab.bottom_tab = EditorBottomTab::Messages;
+                    tab.reveal(EditorBottomTab::Messages);
                     tab.tools.results_pane = ResultsPane::Docked;
                     tab.tools.fullscreen = false;
                     workspace.status_text = caption.into();
@@ -1163,7 +1201,7 @@ impl VoadApp {
                         Err(error) => format!("Verify ERROR: {error}"),
                     };
                     tab.messages.push(message.clone());
-                    tab.bottom_tab = EditorBottomTab::Messages;
+                    tab.reveal(EditorBottomTab::Messages);
                     tab.tools.results_pane = ResultsPane::Docked;
                     tab.tools.fullscreen = false;
                     workspace.status_text = message;
@@ -1180,11 +1218,11 @@ impl VoadApp {
                                 ep.elapsed_ms
                             ));
                             tab.last_plan = Some(ep);
-                            tab.bottom_tab = EditorBottomTab::ExplainPlan;
+                            tab.reveal(EditorBottomTab::ExplainPlan);
                         }
                         Err(e) => {
                             tab.messages.push(format!("[{ts}] Explain Plan ERROR: {e}"));
-                            tab.bottom_tab = EditorBottomTab::Messages;
+                            tab.reveal(EditorBottomTab::Messages);
                         }
                     }
                 }
@@ -1226,11 +1264,7 @@ impl VoadApp {
                 }
             }
             WorkspaceMsg::TxMessage(m) => {
-                workspace.status_text = m.clone();
-                if let Some(tab) = workspace.editor_tabs.get_mut(workspace.active_editor_idx) {
-                    let ts = chrono::Local::now().format("%H:%M:%S");
-                    tab.messages.push(format!("[{ts}] {m}"));
-                }
+                workspace.status_text = m;
             }
             WorkspaceMsg::ObjectsLoaded(request, result) => {
                 if request == workspace.sb_list_request {
@@ -1313,7 +1347,11 @@ impl VoadApp {
             }
             WorkspaceMsg::SessionTuningDone(id, result) => workspace.session_browser.receive_tuning(id, result),
             WorkspaceMsg::SessionBrowser(message) => {
-                let outcome = workspace.session_browser.receive(message, &mut workspace.status_text);
+                let mut status = String::new();
+                let outcome = workspace.session_browser.receive(message, &mut status);
+                if !status.is_empty() {
+                    workspace.window_status(WindowId::Tool(ActiveView::SessionBrowser), status);
+                }
                 refresh_sessions = outcome == session_browser::Refresh::Snapshot;
                 refresh_detail = outcome == session_browser::Refresh::Details;
             }
@@ -1418,10 +1456,10 @@ impl VoadApp {
                 self.load_schema_data(ctx);
             }
         }
-        if refresh_sessions && active {
+        if refresh_sessions && active && self.workspace.view()==Some(ActiveView::SessionBrowser) {
             self.load_sessions(ctx);
         }
-        if refresh_detail && active {
+        if refresh_detail && active && self.workspace.view()==Some(ActiveView::SessionBrowser) {
             self.load_session_detail(ctx);
         }
     }
@@ -1566,6 +1604,10 @@ impl VoadApp {
     }
 
     fn run_tx_op(&mut self, ctx: &egui::Context, op: &'static str) {
+        if self.workspace.query_viewer.foreground().is_some() {
+            self.workspace.status_text = "Wait for the current statement to finish.".into();
+            return;
+        }
         let Some(sid) = self.active_session_id.clone() else {
             return;
         };
@@ -1754,6 +1796,7 @@ impl VoadApp {
                         self.options.theme = choice.into();
                         self.dark_mode = d::is_dark(choice, ui.ctx().system_theme());
                         theme::apply_preference(ui.ctx(), choice, self.dark_mode);
+                        ui.ctx().request_discard("redraw current frame with new theme");
                         if let Err(e) = self.store.save_options(&self.options) {
                             self.workspace.status_text = format!("Unable to save theme. {e}");
                             self.set_login_status(self.workspace.status_text.clone(), true);
@@ -1850,6 +1893,15 @@ impl VoadApp {
                         self.show_login_modal = true;
                         ui.close();
                     }
+                    if ui.button("Connect Sandbox (HR)").clicked() {
+                        let mut req = login::blank_login(false);
+                        req.method = ConnectMethod::Sandbox;
+                        req.user = "HR".into();
+                        req.password = "hr".into();
+                        req.database = "ORCL_SANDBOX".into();
+                        self.connect_request(ctx, req);
+                        ui.close();
+                    }
                     if ui.button("Commit").clicked() {
                         self.run_tx_op(ctx, "commit");
                         ui.close();
@@ -1866,6 +1918,15 @@ impl VoadApp {
 
                 ui.menu_button("Editor", |ui| {
                     ui.checkbox(&mut self.workspace.query_viewer.threaded,"Execute read queries in threads");
+                    ui.menu_button("Escape during threaded query", |ui| {
+                        use editor_prefs::EscapePolicy::*;
+                        for (mode,label) in [(Prompt,"Prompt"),(Always,"Always cancel"),(Never,"Never cancel")] {
+                            if ui.radio_value(&mut self.editor_prefs.query_escape,mode,label).changed() {
+                                self.save_editor_prefs();
+                                ui.close();
+                            }
+                        }
+                    });
 
                     if ui.button("Execute Statement (F9)").clicked() {
                         self.run_statement(ctx);
@@ -1883,7 +1944,7 @@ impl VoadApp {
                         && let Some(tab) = self.workspace.editor_tabs.get_mut(self.workspace.active_editor_idx)
                     {
                         tab.last_analysis = Some(sql_engine::analyze_code(&tab.sql));
-                        tab.bottom_tab = EditorBottomTab::CodeAnalysis;
+                        tab.reveal(EditorBottomTab::CodeAnalysis);
                         tab.tools.results_pane = ResultsPane::Docked;
                         ui.close();
                     }
@@ -2012,7 +2073,7 @@ impl VoadApp {
         let panel = theme::sheet(root_ui,compact).fill(theme::ThemeTokens::of(root_ui).bg_sidebar)
             .inner_margin(egui::Margin::symmetric(if compact { 6 } else { 12 }, if compact { 2 } else { 5 }));
         egui::Panel::top("main_toolbar").frame(panel).show(root_ui, |ui| {
-            if !compact {
+            if self.editor_prefs.standard_toolbar && !compact {
             let toolbar_frame = egui::Frame::new()
                 .fill(theme::ThemeTokens::of(ui).bg_sidebar)
                 .inner_margin(egui::Margin::symmetric(1, 1));
@@ -2025,26 +2086,35 @@ impl VoadApp {
             }
             // Row 2: Connection Bar (like Toad's `VITO@192.168.100.106:1521/TOBA` bar)
             ui.horizontal(|ui| {
-                if compact {
-                    ui.menu_button("Toolbar", |ui| {
-                        ui.set_width(420.);
-                        self.render_standard_toolbar(ctx,ui);
-                    });
-                }
+                ui.menu_button("Toolbars", |ui| {
+                    let mut changed = ui.checkbox(&mut self.editor_prefs.standard_toolbar, "Standard").changed();
+                    changed |= ui.checkbox(&mut self.editor_prefs.file_toolbar, "Editor files").changed();
+                    if ui.button("Reset toolbars").clicked() {
+                        self.editor_prefs.standard_toolbar = false;
+                        self.editor_prefs.file_toolbar = false;
+                        changed = true;
+                    }
+                    if changed { self.save_editor_prefs(); }
+                    ui.separator();
+                    ui.set_max_width(410.);
+                    self.render_standard_toolbar(ctx, ui);
+                });
                 if self.active_sessions.is_empty() {
                     let palette = theme::ThemeTokens::of(ui);
                     let (dot, _) = ui.allocate_exact_size(egui::vec2(8., 16.), egui::Sense::hover());
                     ui.painter().circle_filled(dot.center(), 3., palette.destructive);
                     theme::status_label(ui, "Disconnected");
                 } else {
-                    let tabs_width = (ui.available_width() - 238.).max(100.);
+                    let mut to_select = None;
+                    let mut to_disconnect = None;
+                    let multiple = self.active_sessions.len() > 1;
+                    let tabs_width = (ui.available_width() - if multiple { 38. } else { 0. }).max(80.);
                     egui::ScrollArea::horizontal()
-                        .id_salt("connections")
+                        .id_salt("connections").scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
                         .max_width(tabs_width)
                         .show(ui, |ui| ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.;
-                    let mut to_select = None;
-                    let mut to_disconnect = None;
+                    let reveal = theme::tab_selection_changed(ui, self.active_sessions.iter().position(|s| self.active_session_id.as_ref()==Some(&s.session_id)));
                     for s in &self.active_sessions {
                         let is_cur = self.active_session_id.as_deref() == Some(s.session_id.as_str());
                         let label = format!("{}@{}", s.user, s.database);
@@ -2054,11 +2124,28 @@ impl VoadApp {
                                 ui.painter().circle_filled(dot.center(), 3., theme::ThemeTokens::of(ui).success);
                             }
                             let (tab, close) = theme::modern_tab(ui, None, &label, is_cur, Some("Disconnect"));
+                            if reveal && is_cur { tab.scroll_to_me(None); }
                             if tab.clicked() {
                                 to_select = Some(s.session_id.clone());
                             }
                             if close {
                                 to_disconnect = Some(s.session_id.clone());
+                            }
+                        });
+                    }
+                        }));
+                    if multiple {
+                        theme::tab_menu(ui, "⌄", "Switch connection", |ui| {
+                            let filter = theme::tab_filter(ui);
+                            for session in &self.active_sessions {
+                                let label = format!("{}@{}", session.user, session.database);
+                                let active = self.active_session_id.as_ref() == Some(&session.session_id);
+                                if label.to_lowercase().contains(&filter)
+                                    && ui.selectable_label(active, label).clicked()
+                                {
+                                    to_select = Some(session.session_id.clone());
+                                    ui.close();
+                                }
                             }
                         });
                     }
@@ -2079,38 +2166,36 @@ impl VoadApp {
                     if let Some(sid) = to_disconnect {
                         self.end_toolbar_connection(ctx, sid);
                     }
-                        }));
                 }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button("Connect Sandbox (HR)").clicked() {
-                        let mut req = login::blank_login(false);
-                        req.method = ConnectMethod::Sandbox;
-                        req.user = "HR".into();
-                        req.password = "hr".into();
-                        req.database = "ORCL_SANDBOX".into();
-                        self.connect_request(ctx, req);
-                    }
-                    if ui.add(theme::primary_button(ui,"+ New connection")).clicked() {
-                        self.show_login_modal = true;
-                    }
-                });
             });
 
             ui.add(egui::Separator::default().spacing(1.));
 
+            if self.workspace.windows.iter().all(|window| matches!(window, WindowId::Editor(_))) &&
+                !self.workspace.windows.is_empty() {
+                return;
+            }
             theme::tab_strip(ui, self, |ui, app| {
-                egui::ScrollArea::horizontal().id_salt("window_bar").show(ui, |ui| {
+                egui::ScrollArea::horizontal().id_salt("window_bar").scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 2.;
                         let current = app.workspace.active_window;
                         let reveal = theme::tab_selection_changed(ui, current);
                         let mut activate = None;
                         let mut close = None;
-                        for window in app.workspace.windows.clone() {
-                            let (icon, title) = app.window_caption(window);
+                        let mut shown_editor = false;
+                        for mut window in app.workspace.windows.clone() {
+                            let (icon, title) = if matches!(window, WindowId::Editor(_)) {
+                                if shown_editor { continue; }
+                                shown_editor = true;
+                                if let Some(tab) = app.workspace.editor_tabs.get(app.workspace.active_editor_idx) {
+                                    window = WindowId::Editor(tab.id);
+                                }
+                                (Some(toad_icons::EDITOR), "Editor".to_owned())
+                            } else { app.window_caption(window) };
                             ui.push_id(format!("{window:?}"), |ui| {
                                 let selected = current == Some(window);
-                                let (tab, closed) = theme::modern_tab(ui, icon, &title, selected, Some("Close window"));
+                                let (tab, closed) = theme::modern_tab(ui, icon, &title, selected, (!matches!(window, WindowId::Editor(_))).then_some("Close window"));
                                 if selected && reveal {
                                     tab.scroll_to_me(None);
                                 }
@@ -2139,8 +2224,10 @@ impl VoadApp {
             }, |ui, app| {
                 theme::tab_menu(ui, "+", "New worksheet", |ui| app.editor_new_tab_menu(ui));
                 theme::tab_menu(ui, "⌄", "Open windows", |ui| {
+                    let filter = theme::tab_filter(ui);
                     let picked = app.workspace.windows.iter().find(|&&window| {
                         let (icon, title) = app.window_caption(window);
+                        if !title.to_lowercase().contains(&filter) { return false; }
                         let button = match icon {
                             Some(icon) => egui::Button::image_and_text(toad_icons::img(icon, 16.), title),
                             None => egui::Button::new(title),
@@ -2991,7 +3078,12 @@ impl eframe::App for VoadApp {
 impl VoadApp {
     fn render_ui(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        let was_busy = self.workspace.query_viewer.foreground().is_some();
         self.poll_async(&ctx);
+        if was_busy && self.workspace.query_viewer.foreground().is_none()
+            && self.workspace.view()==Some(ActiveView::Editor) {
+            ctx.memory_mut(|m|m.request_focus(self.editor_id()));
+        }
         self.files.poll(&mut self.workspace);
         let dark = design::is_dark(&self.options.theme, ctx.system_theme());
         if dark != self.dark_mode {
@@ -3004,7 +3096,16 @@ impl VoadApp {
             self.render_network_editor(&ctx);
             return;
         }
-        self.mdi_window_shortcuts(&ctx);
+        let blocked = self.workspace.query_viewer.blocking();
+        if blocked {
+            self.workspace.query_viewer.progress(&ctx);
+            ui.disable();
+            // The keyboard shortcuts read raw events even on a disabled Ui.
+            ctx.input_mut(|input| input.events.retain(|event| !matches!(event,
+                egui::Event::Key {..} | egui::Event::Text(_) | egui::Event::Paste(_) | egui::Event::Cut)));
+        } else {
+            self.mdi_window_shortcuts(&ctx);
+        }
         if ui.available_size().y < 600. {
             ui.spacing_mut().item_spacing.y = 2.;
         }
@@ -3094,6 +3195,7 @@ impl VoadApp {
             });
         });
 
+        if blocked { return; }
         self.render_floating_results(&ctx);
         self.render_debugger_window(&ctx);
         self.render_rman_confirmation(&ctx);
@@ -3266,11 +3368,8 @@ fn render_description(
         .open(&mut open)
         .default_width(680.0)
         .show(ctx, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                for tab in &detail.tabs {
-                    ui.selectable_value(selected, tab.tab_id.clone(), &tab.label);
-                }
-            });
+            let entries=detail.tabs.iter().map(|tab|(tab.tab_id.as_str(),tab.label.as_str())).collect::<Vec<_>>();
+            theme::object_tabs(ui,&entries,selected);
             if let Some(tab) = detail.tabs.iter().find(|tab| &tab.tab_id == selected) {
                 egui::ScrollArea::both()
                     .max_height(450.0)
@@ -3285,7 +3384,9 @@ fn render_object_detail(
     tab: &crate::models::ObjectDetailTab,
     sorts: &mut HashMap<String, (usize, bool)>,
 ) {
-    if let Some(text) = &tab.text {
+    if tab.kind=="error" {
+        theme::error_banner(ui,tab.text.as_deref().unwrap_or("Unable to load object details."));
+    } else if let Some(text) = &tab.text {
         ui.add(
             egui::TextEdit::multiline(&mut text.as_str())
                 .code_editor()
@@ -3874,6 +3975,26 @@ mod tests {
                 app.show_login_modal = false;
             }
         }
+    }
+
+    #[test]
+    fn inactive_status_returns_only_to_the_original_window() {
+        let mut ws = ConnectionWorkspace::new("HR");
+        let editor = WindowId::Editor(1);
+        let browser = WindowId::Tool(ActiveView::SessionBrowser);
+        ws.status_text = "Executing".into();
+        ws.open_tool(ActiveView::SessionBrowser);
+        ws.window_status(browser, "5 sessions".into());
+        ws.window_status(editor, "3 rows".into());
+        assert_eq!(ws.status_text, "5 sessions");
+        ws.activate(editor);
+        assert_eq!(ws.status_text, "3 rows");
+        ws.close(browser);
+        ws.window_status(browser, "Late refresh".into());
+        ws.open_tool(ActiveView::SessionBrowser);
+        assert_eq!(ws.status_text, "Ready");
+        ws.close(browser);
+        assert_eq!(ws.status_text, "3 rows");
     }
 
     #[tokio::test]

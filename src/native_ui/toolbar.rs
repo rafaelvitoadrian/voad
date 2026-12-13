@@ -21,6 +21,7 @@ enum SavedWindow {
 struct SavedEditorDesktop {
     pane: ResultsPane,
     dock: ResultsDock,
+    panel_docks: HashMap<EditorBottomTab, ResultsDock>,
     pinned: bool,
     split: bool,
     navigator: bool,
@@ -42,6 +43,9 @@ mod tests {
             VoadApp::with_context(&ctx, tokio::runtime::Handle::current(), store, sessions);
         app.workspace
             .open_editor("Worksheet", "SELECT 17 FROM DUAL".into());
+        let panels=&mut app.workspace.editor_tabs[1].tools.panel_docks;
+        panels.insert(EditorBottomTab::Messages,ResultsDock::Bottom);
+        panels.insert(EditorBottomTab::DataGrid,ResultsDock::Right);
         app.workspace.open_tool(ActiveView::Tablespaces);
         app.save_toolbar_workspace(String::new(), "Oracle tools".into())?;
         let saved = app.store.list_workspaces()?.into_iter().next().unwrap();
@@ -52,6 +56,11 @@ mod tests {
         app.restore_toolbar_workspace(&ctx, saved)?;
         assert_eq!(app.workspace.view(), Some(ActiveView::Tablespaces));
         assert_eq!(app.workspace.editor_tabs[1].sql, "SELECT 17 FROM DUAL");
+        let tab=&mut app.workspace.editor_tabs[1];
+        tab.reveal(EditorBottomTab::DataGrid);
+        assert_eq!(tab.tools.results_dock,ResultsDock::Right);
+        tab.reveal(EditorBottomTab::Messages);
+        assert_eq!(tab.tools.results_dock,ResultsDock::Bottom);
         let invalid = crate::models::WorkspaceLayout {
             id: "invalid".into(),
             name: "Broken".into(),
@@ -369,6 +378,7 @@ impl VoadApp {
                             desktop: SavedEditorDesktop {
                                 pane: tab.tools.results_pane,
                                 dock: tab.tools.results_dock,
+                                panel_docks: tab.tools.panel_docks.clone(),
                                 pinned: tab.tools.pin_results,
                                 split: tab.tools.split_editor,
                                 navigator: tab.tools.navigator_open,
@@ -434,6 +444,8 @@ impl VoadApp {
         }
         self.workspace.database_tools = Default::default();
         self.workspace.windows.clear();
+        self.workspace.inactive_status.clear();
+        self.workspace.session_browser.cancel_read();
         self.workspace.editor_tabs.clear();
         self.workspace.active_editor_idx = 0;
         self.workspace.active_window = None;
@@ -456,6 +468,7 @@ impl VoadApp {
                     tab.tools.file_path = file;
                     tab.tools.results_pane = desktop.pane;
                     tab.tools.results_dock = desktop.dock;
+                    tab.tools.panel_docks=desktop.panel_docks;
                     tab.tools.pin_results = desktop.pinned;
                     tab.tools.split_editor = desktop.split;
                     tab.tools.navigator_open = desktop.navigator;

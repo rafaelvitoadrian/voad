@@ -758,7 +758,7 @@ impl OracleBackend for OracleThinBackend {
                 String::new()
             };
             format!("SELECT DISTINCT {owner} AS object_owner, {name} AS object_name, {object_type} AS object_type,
-                    {status} AS status, NULL AS created, NULL AS last_ddl, NULL AS extra FROM {view}{condition}")
+                    {status} AS status, CAST(NULL AS VARCHAR2(10)) AS created, CAST(NULL AS VARCHAR2(10)) AS last_ddl, CAST(NULL AS VARCHAR2(1)) AS extra FROM {view}{condition}")
         } else {
             let condition = if ora_type == "INVALID OBJECTS" {
                 "status <> 'VALID'".to_string()
@@ -767,7 +767,7 @@ impl OracleBackend for OracleThinBackend {
             };
             format!("SELECT owner AS object_owner, object_name, object_type, status,
                     TO_CHAR(created,'YYYY-MM-DD') AS created, TO_CHAR(last_ddl_time,'YYYY-MM-DD') AS last_ddl,
-                    NULL AS extra FROM all_objects WHERE owner = {schema} AND {condition}")
+                    CAST(NULL AS VARCHAR2(1)) AS extra FROM all_objects WHERE owner = {schema} AND {condition}")
         };
         let filter = super::sql_literal(&serde_json::json!(
             filter.unwrap_or_default().trim().to_uppercase()
@@ -817,7 +817,14 @@ impl OracleBackend for OracleThinBackend {
         let mut tabs = Vec::new();
 
         let make_grid = |id: &str, label: &str, res: Result<(Vec<ColumnMeta>, Vec<Vec<serde_json::Value>>)>| {
-            let (columns, rows) = res.unwrap_or_default();
+            let (columns, rows) = match res {
+                Ok(grid) => grid,
+                Err(error) => return ObjectDetailTab {
+                    tab_id: id.into(), label: label.into(), kind: "error".into(),
+                    columns: vec![], rows: vec![],
+                    text: Some(format!("{label} · {error:#}")), kv: vec![],
+                },
+            };
             ObjectDetailTab {
                 tab_id: id.into(),
                 label: label.into(),
@@ -852,6 +859,16 @@ impl OracleBackend for OracleThinBackend {
             Err(e) => format!("-- DBMS_METADATA.GET_DDL error: {e}"),
         };
 
+        if matches!(ot.as_str(), "INDEX" | "INDEXES") {
+            for (id,label,query) in [
+                ("columns","Columns",format!("SELECT column_position, column_name, descend, column_length, table_owner, table_name FROM all_ind_columns WHERE index_owner='{s}' AND index_name='{n}' ORDER BY column_position")),
+                ("constraints","Constraints",format!("SELECT owner, table_name, constraint_name, constraint_type, status FROM all_constraints WHERE index_owner='{s}' AND index_name='{n}' ORDER BY owner, constraint_name")),
+                ("partitioning","Partitioning",format!("SELECT partition_position, partition_name, status, tablespace_name, num_rows, last_analyzed FROM all_ind_partitions WHERE index_owner='{s}' AND index_name='{n}' ORDER BY partition_position")),
+                ("usage","Usage",format!("SELECT owner, index_name, table_name, monitoring, used, start_monitoring, end_monitoring FROM dba_object_usage WHERE owner='{s}' AND index_name='{n}'")),
+            ] {
+                tabs.push(make_grid(id,label,self.query_raw(&query, 500).await));
+            }
+        }
         if matches!(
             ot.as_str(),
             "TABLE" | "TABLES" | "VIEW" | "VIEWS" | "MATERIALIZED VIEW"
@@ -885,7 +902,15 @@ impl OracleBackend for OracleThinBackend {
             });
             tabs.push(make_grid("grants", "Grants", self.query_raw(&format!("SELECT grantee, grantor, privilege, grantable FROM all_tab_privs WHERE table_schema='{}' AND table_name='{}'", s, n), 200).await));
             tabs.push(make_grid("used_by", "Used By", self.query_raw(&format!("SELECT owner, name, type, dependency_type FROM all_dependencies WHERE referenced_owner='{}' AND referenced_name='{}'", s, n), 200).await));
+            tabs.push(make_grid("synonyms","Synonyms",self.query_raw(&format!(
+                "SELECT owner, synonym_name, db_link FROM all_synonyms WHERE table_owner='{s}' AND table_name='{n}' ORDER BY owner,synonym_name"),500).await));
+            if matches!(ot.as_str(), "TABLE" | "TABLES" | "MATERIALIZED VIEW") {
+                tabs.push(make_grid("partitioning","Partitioning",self.query_raw(&format!(
+                    "SELECT partition_position, partition_name, tablespace_name, num_rows, last_analyzed FROM all_tab_partitions WHERE table_owner='{s}' AND table_name='{n}' ORDER BY partition_position"),500).await));
+            }
             if matches!(ot.as_str(), "TABLE" | "TABLES") {
+                tabs.push(make_grid("referential","Referential",self.query_raw(&format!(
+                    "SELECT fk.owner, fk.table_name, fk.constraint_name, fk.delete_rule, fk.status FROM all_constraints fk JOIN all_constraints pk ON pk.owner=fk.r_owner AND pk.constraint_name=fk.r_constraint_name WHERE pk.owner='{s}' AND pk.table_name='{n}' AND fk.constraint_type='R' ORDER BY fk.owner, fk.table_name"),500).await));
                 if let Ok((columns, rows)) = self.query_raw(&format!(
                     "SELECT num_rows, blocks, avg_row_len, last_analyzed, tablespace_name FROM all_tables
                      WHERE owner='{s}' AND table_name='{n}'"), 1).await
@@ -899,11 +924,17 @@ impl OracleBackend for OracleThinBackend {
                     });
                 }
             }
+            let order: &[&str] = match ot.as_str() {
+                "VIEW" | "VIEWS" => &["columns","script","data","grants","synonyms","used_by","triggers","constraints"],
+                "MATERIALIZED VIEW" => &["columns","indexes","data","grants","partitioning","script","synonyms","used_by"],
+                _ => &["columns","indexes","constraints","triggers","data","script","partitioning","grants","synonyms","stats_size","referential","used_by"],
+            };
+            tabs.sort_by_key(|t|order.iter().position(|&key|key==t.tab_id).unwrap_or(order.len()));
             return Ok(ObjectDetailResponse {
                 owner: object.owner,
                 name: object.name,
                 object_type: object.object_type,
-                active_tab: "columns".into(),
+                active_tab: if ot=="MATERIALIZED VIEW" {"indexes"} else {"columns"}.into(),
                 tabs,
             });
         }
@@ -971,11 +1002,16 @@ impl OracleBackend for OracleThinBackend {
             text: Some(ddl_text),
             kv: vec![],
         });
+        if matches!(ot.as_str(),"INDEX"|"INDEXES") {
+            // Keep the pre-existing Info page after the native index tabs.
+            let last=tabs.len()-1;
+            tabs.swap(last-1,last);
+        }
         Ok(ObjectDetailResponse {
             owner: object.owner,
             name: object.name,
             object_type: object.object_type,
-            active_tab: "info".into(),
+            active_tab: if matches!(ot.as_str(),"INDEX"|"INDEXES") {"columns"} else {"info"}.into(),
             tabs,
         })
     }

@@ -37,6 +37,9 @@ impl Status {
 pub(super) struct Job {
     id: u64,
     editor: usize,
+    source: Option<diagnostics::Source>,
+    independent: bool,
+    trace: bool,
     database: String,
     sql: String,
     kind: &'static str,
@@ -83,6 +86,7 @@ pub(super) struct Viewer {
     errors: bool,
     filter: String,
     active_only: bool,
+    confirm_stop: Option<u64>,
 }
 
 impl Default for Viewer {
@@ -96,11 +100,93 @@ impl Default for Viewer {
             errors: false,
             filter: String::new(),
             active_only: false,
+            confirm_stop: None,
         }
     }
 }
 
 impl Viewer {
+    pub(super) fn foreground(&self) -> Option<&Job> {
+        self.jobs
+            .iter()
+            .find(|j| !j.independent && j.status.active())
+    }
+
+    pub(super) fn blocking(&self) -> bool {
+        self.foreground().is_some() || self.confirm_stop.is_some()
+    }
+
+    pub(super) fn escape(&mut self, editor: usize, policy: editor_prefs::EscapePolicy) {
+        let Some(job) = self
+            .jobs
+            .iter_mut()
+            .find(|job| job.editor == editor && job.status.active())
+        else {
+            return;
+        };
+        match policy {
+            editor_prefs::EscapePolicy::Never => (),
+            editor_prefs::EscapePolicy::Always => job.cancel(),
+            editor_prefs::EscapePolicy::Prompt => self.confirm_stop = Some(job.id),
+        }
+    }
+
+    pub(super) fn progress(&mut self, ctx: &egui::Context) {
+        if let Some(id) = self.confirm_stop {
+            self.confirm_stop = None;
+            let Some(job) = self
+                .jobs
+                .iter_mut()
+                .find(|job| job.id == id && job.status.active())
+            else {
+                return;
+            };
+            let escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+            egui::Modal::new(egui::Id::unique("confirm-query-stop")).show(ctx, |ui| {
+                ui.strong(format!("Stop query #{id}?"));
+                ui.horizontal(|ui| {
+                    if ui.button("Stop query").clicked() {
+                        job.cancel();
+                    } else if !ui.button("Keep running").clicked() && !escape {
+                        self.confirm_stop = Some(id);
+                    }
+                });
+            });
+            return;
+        }
+        let Some(job) = self
+            .jobs
+            .iter_mut()
+            .find(|j| !j.independent && j.status.active())
+        else {
+            return;
+        };
+        let escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+        egui::Modal::new(egui::Id::unique("foreground-query")).show(ctx, |ui| {
+            ui.set_min_width(250.);
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.strong(format!("{} · {}", job.kind, job.status.label()));
+            });
+            ui.label(format!(
+                "{} rows   ·   {:.1} s",
+                job.rows,
+                job.elapsed() as f64 / 1000.
+            ));
+            if ui
+                .add_enabled(
+                    job.status != Status::CancelPending,
+                    egui::Button::new("Stop"),
+                )
+                .clicked()
+                || escape
+            {
+                job.cancel();
+            }
+        });
+        ctx.request_repaint_after(Duration::from_millis(100));
+    }
+
     pub(super) fn is_running(&self, editor: usize) -> bool {
         self.jobs
             .iter()
@@ -143,6 +229,9 @@ impl Viewer {
         };
         let tab = tabs.iter_mut().find(|tab| tab.id == job.editor);
         let mut reload = None;
+        if matches!(event, Event::Done(_) | Event::Script(..)) && self.confirm_stop == Some(id) {
+            self.confirm_stop = None;
+        }
         match event {
             Event::Running => {
                 if job.status == Status::Queued {
@@ -171,7 +260,9 @@ impl Viewer {
                             warnings: vec![],
                             editable_table: job.editable_table.clone(),
                         });
-                        tab.bottom_tab = EditorBottomTab::DataGrid;
+                        if job.status != Status::CancelPending {
+                            tab.reveal_query(true, job.trace);
+                        }
                     }
                     tab.tools.grid_more = page.more;
                 }
@@ -190,11 +281,14 @@ impl Viewer {
                         if let Some(tab) = tab {
                             tab.tools.grid_more = false;
                             if let Some(result) = &mut tab.last_query {
+                                result.elapsed_ms = outcome.elapsed_ms;
                                 result.message = outcome.message.clone();
                                 result.dbms_output = outcome.dbms_output;
                                 result.auto_trace = outcome.trace;
                             } else {
-                                tab.bottom_tab = EditorBottomTab::Messages;
+                                if !outcome.cancelled {
+                                    tab.reveal_query(false, job.trace);
+                                }
                                 tab.last_query = Some(QueryResult {
                                     columns: vec![],
                                     rows: vec![],
@@ -208,7 +302,6 @@ impl Viewer {
                                     editable_table: None,
                                 });
                             }
-                            tab.messages.push(outcome.message.clone());
                             if let Some(sql) = tab.tools.grid_reload.take()
                                 && visible == Some(job.editor)
                                 && !outcome.cancelled
@@ -224,15 +317,14 @@ impl Viewer {
                         if let Some(tab) = tab {
                             tab.tools.grid_more = false;
                             tab.tools.grid_reload = None;
-                            tab.messages.push(format!("ERROR · Query #{} ({})\n{error}", job.id, job.kind));
-                            tab.bottom_tab = EditorBottomTab::Messages;
+                            let source =
+                                job.source.filter(|at| at.still_matches(&tab.sql, &job.sql));
+                            tab.diagnostic("Execution", error.clone(), source);
                         }
                         error
                     }
                 };
-                if visible == Some(job.editor) {
-                    *status_text = message;
-                }
+                *status_text = message;
             }
             Event::Script(result, cancelled) => {
                 job.stopped = Some(Local::now());
@@ -256,20 +348,18 @@ impl Viewer {
                             .join("\n");
                         if let Some(tab) = tab {
                             tab.last_script = Some(report);
-                            tab.bottom_tab = EditorBottomTab::ScriptOutput;
+                            tab.reveal(EditorBottomTab::ScriptOutput);
                         }
                     }
                     Err(error) => {
                         job.status = Status::Error;
                         job.error = error.clone();
                         if let Some(tab) = tab {
-                            tab.messages.push(error);
+                            tab.diagnostic("Script", error, None);
                         }
                     }
                 }
-                if visible == Some(job.editor) {
-                    *status_text = job.status.label().into();
-                }
+                *status_text = job.status.label().into();
             }
         }
         reload
@@ -331,12 +421,17 @@ impl Viewer {
                         row.set_selected(self.selected == Some(job.id));
                         for column in 0..cols.len() {
                             row.col(|ui| {
-                                if !ui.is_rect_visible(ui.max_rect()) { return; }
+                                if !ui.is_rect_visible(ui.max_rect()) {
+                                    return;
+                                }
                                 let value = match column {
                                     0 => job.database.clone(),
                                     1 => job.status.label().into(),
                                     2 => job.started.format("%H:%M:%S").to_string(),
-                                    3 => job.stopped.map(|t| t.format("%H:%M:%S").to_string()).unwrap_or_default(),
+                                    3 => job
+                                        .stopped
+                                        .map(|t| t.format("%H:%M:%S").to_string())
+                                        .unwrap_or_default(),
                                     4 => format!("{} msecs", job.elapsed()),
                                     5 => job.kind.into(),
                                     6 => job.rows.to_string(),
@@ -348,12 +443,18 @@ impl Viewer {
                                     label = label.color(match job.status {
                                         Status::Finished => palette.success_text(),
                                         Status::Error => palette.destructive,
-                                        Status::CancelPending | Status::Cancelled => palette.warning_text(),
+                                        Status::CancelPending | Status::Cancelled => {
+                                            palette.warning_text()
+                                        }
                                         Status::Running | Status::Fetching => palette.info,
                                         Status::Queued => palette.text_muted,
                                     });
                                 }
-                                let response = ui.add(egui::Label::new(label).truncate().sense(egui::Sense::click()));
+                                let response = ui.add(
+                                    egui::Label::new(label)
+                                        .truncate()
+                                        .sense(egui::Sense::click()),
+                                );
                                 if response.clicked() || response.secondary_clicked() {
                                     self.selected = Some(job.id);
                                 }
@@ -436,10 +537,12 @@ impl VoadApp {
         } else {
             editor_grid::editable_sql(&sql, &self.workspace.editor_schema)
         };
+        let caret = editor_tools::cursor_range(ctx, self.editor_id()).map_or(0, |r| r.start);
         let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
         let editor = tab.id;
         let viewer = &mut self.workspace.query_viewer;
-        if viewer.is_running(editor) {
+        if viewer.is_running(editor) || viewer.foreground().is_some() {
+            self.workspace.status_text = "Statement already running.".into();
             return;
         }
         let (sender, mut cancel) = watch::channel(false);
@@ -466,7 +569,19 @@ impl VoadApp {
                 _ => "Statement",
             }
         };
+        let independent = viewer.threaded
+            && !script
+            && editable_table.is_none()
+            && kind == "Select"
+            && crate::db::editor::independent_read(&statement);
         viewer.jobs.push(Job {
+            source: if script {
+                None
+            } else {
+                diagnostics::Source::locate(&tab.sql, &sql, caret)
+            },
+            independent,
+            trace: tab.tools.trace_enabled,
             id,
             editor,
             database: label.clone(),
@@ -488,6 +603,9 @@ impl VoadApp {
             None
         };
         viewer.selected = Some(id);
+        tab.tools.query_id = id;
+        tab.tools.diagnostics.clear();
+        tab.messages.clear();
         tab.last_query = None;
         tab.tools.dismiss_completion();
 
@@ -501,16 +619,11 @@ impl VoadApp {
         tab.tools.grid_print = None;
         tab.tools.grid_order = None;
         if script {
-            tab.bottom_tab = EditorBottomTab::ScriptOutput;
+            tab.reveal(EditorBottomTab::ScriptOutput);
             tab.last_script = None;
         }
         self.workspace.status_text = "Statement processing…".into();
         let schema = self.workspace.editor_schema.clone();
-        let independent = viewer.threaded
-            && !script
-            && editable_table.is_none()
-            && kind == "Select"
-            && !statement.to_ascii_uppercase().contains("FOR UPDATE");
         let queue = viewer.transaction_queue.clone();
         let settings = Settings {
             worker_schema: independent.then_some(schema),
@@ -572,7 +685,7 @@ impl VoadApp {
             } else { None };
             send(event);
             if let Some(error) = spool_error {
-                let _ = tx.send(AsyncMsg::Workspace(sid, WorkspaceMsg::SpoolError(editor, error.to_string())));
+                let _ = tx.send(AsyncMsg::Workspace(sid, WorkspaceMsg::SpoolError(editor, id, error.to_string())));
                 ctx.request_repaint();
             }
         });
@@ -584,11 +697,101 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    async fn finish_job(app: &mut VoadApp, ctx: &egui::Context, editor: usize) {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while app.workspace.query_viewer.is_running(editor) {
+                tokio::time::sleep(Duration::from_millis(8)).await;
+                app.poll_async(ctx);
+            }
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the disposable VOAD_TEST_ORACLE fixture"]
+    async fn oracle_editor_owner_errors_empty_rows_and_recovery() -> anyhow::Result<()> {
+        let (mut app, ctx) = super::super::tests::make_app();
+        let mut req = login::blank_login(false);
+        req.method = ConnectMethod::Direct;
+        req.host = std::env::var("VOAD_TEST_ORACLE_HOST")?;
+        req.port = std::env::var("VOAD_TEST_ORACLE_PORT")?.parse()?;
+        req.service_name = std::env::var("VOAD_TEST_ORACLE_SERVICE")?;
+        req.user = std::env::var("VOAD_TEST_ORACLE_USER")?;
+        req.password = std::env::var("VOAD_TEST_ORACLE_PASSWORD")?;
+        let info = app.sessions.connect(req).await?;
+        let sid = info.session_id.clone();
+        app.active_sessions.push(info);
+        app.select_connection(Some(sid.clone()), "VOAD_QA");
+        app.show_login_modal = false;
+        for (sql, failed) in [
+            ("/* format */\nSELECT * FROM", true),
+            ("select 7 as N from dual where 1=0", false),
+            ("/* header */\nSELECT * FROM", true),
+        ] {
+            let tab = &mut app.workspace.editor_tabs[0];
+            tab.sql = sql.into();
+            tab.tools.fullscreen = true;
+            tab.tools.results_dock = ResultsDock::Right;
+            tab.tools.results_pane = ResultsPane::Hidden;
+            app.run_statement(&ctx);
+            assert!(app.workspace.query_viewer.foreground().is_some());
+            let serial = app.workspace.query_viewer.serial;
+            app.run_statement(&ctx);
+            assert_eq!(app.workspace.query_viewer.serial, serial);
+            finish_job(&mut app, &ctx, 1).await;
+            let tab = &app.workspace.editor_tabs[0];
+            assert_eq!(tab.tools.results_dock, ResultsDock::Right);
+            assert!(!tab.tools.fullscreen && tab.tools.results_pane == ResultsPane::Docked);
+            assert!(tab.messages.is_empty());
+            if failed {
+                assert_eq!(tab.bottom_tab, EditorBottomTab::Messages);
+                assert_eq!(tab.tools.diagnostics.len(), 1);
+                let entry = &tab.tools.diagnostics[0];
+                assert_eq!(entry.code, Some(903));
+                assert!(entry.message.contains("ORA-00903"), "{}", entry.message);
+                assert_eq!(entry.source.unwrap().line, 1);
+            } else {
+                assert_eq!(tab.bottom_tab, EditorBottomTab::DataGrid);
+                assert!(tab.tools.diagnostics.is_empty());
+                let grid = tab.last_query.as_ref().unwrap();
+                assert!(grid.rows.is_empty());
+                assert_eq!(grid.columns[0].name, "N");
+            }
+        }
+        app.workspace.query_viewer.threaded = true;
+        app.workspace.editor_tabs[0].sql = "select 7 from dual".into();
+        app.run_statement(&ctx);
+        assert!(app.workspace.query_viewer.foreground().is_none());
+        app.workspace
+            .open_editor("Other", "select 8 from dual".into());
+        app.workspace.status_text = "Other".into();
+        finish_job(&mut app, &ctx, 1).await;
+        assert_eq!(app.workspace.active_window, Some(WindowId::Editor(2)));
+        assert_eq!(app.workspace.status_text, "Other");
+        assert!(app.workspace.editor_tabs[1].last_query.is_none());
+        assert_eq!(
+            app.workspace.editor_tabs[0]
+                .last_query
+                .as_ref()
+                .unwrap()
+                .rows
+                .len(),
+            1
+        );
+        app.receive_workspace_msg(&ctx, &sid, WorkspaceMsg::SpoolError(1, 1, "stale".into()));
+        assert!(app.workspace.editor_tabs[0].tools.diagnostics.is_empty());
+        Ok(())
+    }
+
     #[test]
     fn tracks_batches_cancel_and_rejects_late_or_unknown_operations() {
         let mut viewer = Viewer::default();
         let (cancel, watch) = watch::channel(false);
         viewer.jobs.push(Job {
+            independent: false,
+            trace: false,
+            source: None,
             id: 7,
             editor: 1,
             database: "XE".into(),
@@ -625,7 +828,12 @@ mod tests {
             }),
             Some(1),
         );
-        viewer.cancel_editor(1);
+        viewer.escape(1, editor_prefs::EscapePolicy::Never);
+        assert!(!*watch.borrow());
+        viewer.escape(1, editor_prefs::EscapePolicy::Prompt);
+        assert_eq!(viewer.confirm_stop, Some(7));
+        assert!(!*watch.borrow());
+        viewer.escape(1, editor_prefs::EscapePolicy::Always);
         assert!(*watch.borrow());
         assert_eq!(viewer.jobs[0].status, Status::CancelPending);
         viewer.receive(
@@ -647,6 +855,7 @@ mod tests {
             }),
             Some(1),
         );
+        assert_eq!(viewer.confirm_stop, None);
         assert_eq!(viewer.jobs[0].status, Status::Cancelled);
         assert_eq!(
             tabs[0].last_query.as_ref().unwrap().rows,

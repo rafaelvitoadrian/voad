@@ -497,19 +497,19 @@ mod tests {
         app.receive_workspace_msg(
             &ctx,
             &session,
-            WorkspaceMsg::SpoolError(id, "Access denied".into()),
+            WorkspaceMsg::SpoolError(id, 1, "Access denied".into()),
         );
         assert!(
             app.workspace.editor_tabs[0]
-                .messages
+                .tools.diagnostics
                 .iter()
-                .any(|message| message.contains("Access denied"))
+                .any(|entry| entry.operation=="SQL spool" && entry.message.contains("Access denied"))
         );
         assert!(
             !app.workspace.editor_tabs[1]
-                .messages
+                .tools.diagnostics
                 .iter()
-                .any(|message| message.contains("Access denied"))
+                .any(|entry| entry.operation=="SQL spool" && entry.message.contains("Access denied"))
         );
     }
 

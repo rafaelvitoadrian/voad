@@ -97,16 +97,31 @@ fn desktop_menu(ui: &mut egui::Ui, tab: &mut EditorTab) {
                 tab.tools.results_pane == ResultsPane::Docked && tab.bottom_tab == pane,
                 pane.label(),
             ).clicked() {
-                tab.bottom_tab = pane;
+                tab.reveal(pane);
                 tab.tools.results_pane = ResultsPane::Docked;
                 tab.tools.fullscreen = false;
                 ui.close();
             }
         }
         ui.separator();
+        ui.menu_button(format!("Dock {} tab",tab.bottom_tab.label()), |ui| {
+            for dock in ResultsDock::ALL {
+                if ui.selectable_label(tab.tools.results_dock==dock,dock.label()).clicked(){
+                    let previous=tab.tools.results_dock;
+                    for key in EditorBottomTab::ALL {
+                        tab.tools.panel_docks.entry(key).or_insert(previous);
+                    }
+                    tab.tools.panel_docks.insert(tab.bottom_tab,dock);
+                    tab.tools.fullscreen_grid=false;
+                    tab.reveal(tab.bottom_tab);
+                    ui.close();
+                }
+            }
+        });
         ui.menu_button("Dock Results", |ui| {
             for dock in ResultsDock::ALL {
                 if ui.selectable_value(&mut tab.tools.results_dock, dock, dock.label()).clicked() {
+                    tab.tools.panel_docks.clear();
                     tab.tools.results_pane = ResultsPane::Docked;
                     tab.tools.fullscreen = false;
                     tab.tools.fullscreen_grid = false;
@@ -133,6 +148,7 @@ fn desktop_menu(ui: &mut egui::Ui, tab: &mut EditorTab) {
             tab.tools.navigator_open = false;
             tab.tools.reset_split = true;
             tab.tools.results_dock = ResultsDock::Bottom;
+            tab.tools.panel_docks.clear();
             tab.tools.pin_results = false;
             tab.tools.split_editor = false;
             tab.tools.secondary_focused = false;
@@ -407,16 +423,16 @@ impl VoadApp {
     }
 
     fn render_results_tabs(ui: &mut egui::Ui, tab: &mut EditorTab) {
-        egui::ScrollArea::horizontal().id_salt("editor-results-tabs").show(ui, |ui| {
-            ui.horizontal(|ui| {
+        ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.;
-                for item in EditorBottomTab::ALL {
+                let labels=EditorBottomTab::ALL.map(|item| if item==EditorBottomTab::DbmsOutput && !tab.tools.dbms_output_enabled {
+                    "DBMS Output (disabled)"
+                } else {item.label()});
+                let current=EditorBottomTab::ALL.iter().position(|&item|item==tab.bottom_tab).unwrap_or_default();
+                for index in theme::fitting_tabs(ui,&labels,current,true) {
+                    let item = EditorBottomTab::ALL[index];
                     let active = tab.bottom_tab == item;
-                    let label = if item == EditorBottomTab::DbmsOutput && !tab.tools.dbms_output_enabled {
-                        "DBMS Output (disabled)"
-                    } else {
-                        item.label()
-                    };
+                    let label = labels[index];
                     let (response, _) = theme::modern_tab(ui, Some(item.icon()), label, active, None);
                     if active {
                         response.context_menu(|ui| desktop_menu(ui, tab));
@@ -426,10 +442,9 @@ impl VoadApp {
                         }
                     }
                     if response.clicked() {
-                        tab.bottom_tab = item;
+                        tab.reveal(item);
                     }
                 }
-            });
         });
     }
 
@@ -441,12 +456,24 @@ impl VoadApp {
             .inner_margin(egui::Margin::symmetric(5, 0))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    let tabs_width = (ui.available_width() - 59.).max(20.);
+                    let tabs_width = (ui.available_width() - 96.).max(20.);
                     ui.allocate_ui(egui::vec2(tabs_width, theme::CONTROL_HEIGHT), |ui| {
                         ui.set_max_width(tabs_width);
                         Self::render_results_tabs(ui, tab);
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        theme::tab_menu(ui, "⌄", "All result tabs", |ui| {
+                            let filter = theme::tab_filter(ui);
+                            for item in EditorBottomTab::ALL {
+                                if !item.label().to_lowercase().contains(&filter) { continue; }
+                                if ui.selectable_label(item == tab.bottom_tab, item.label()).clicked() {
+                                    tab.reveal(item);
+                                    ui.close();
+                                }
+                            }
+                            ui.separator();
+                            desktop_menu(ui, tab);
+                        });
                         if ui.small_button("×").on_hover_text("Close Results").clicked() {
                             tab.tools.results_pane = ResultsPane::Hidden;
                             tab.tools.fullscreen_grid = false;
@@ -938,8 +965,8 @@ impl VoadApp {
             let tab = &mut self.workspace.editor_tabs[index];
             if tab.tools.completion.is_some() || tab.tools.completion_due.is_some() {
                 tab.tools.dismiss_completion();
-            } else if self.workspace.query_viewer.is_running(tab.id) {
-                self.cancel_active_editor();
+            } else if self.workspace.query_viewer.is_running(tab.id) && !egui::Popup::is_any_open(ctx) {
+                self.workspace.query_viewer.escape(tab.id, self.editor_prefs.query_escape);
             }
         }
         if key(Modifiers::CTRL, Key::S) {
@@ -1068,7 +1095,7 @@ impl VoadApp {
             let choices = EditorBottomTab::ALL;
             let index = choices.iter().position(|&pane| pane == tab.bottom_tab).unwrap_or_default();
             let offset = if previous_result { choices.len() - 1 } else { 1 };
-            tab.bottom_tab = choices[(index + offset) % choices.len()];
+            tab.reveal(choices[(index + offset) % choices.len()]);
             tab.tools.results_pane = ResultsPane::Docked;
         }
         for (shortcut, case) in [(Key::U, "upper"), (Key::L, "lower")] {
@@ -1721,7 +1748,7 @@ impl VoadApp {
             if toad_icons::split_button_with_label(ui, toad_icons::ED_STOP, "Stop", running, |ui| {
                 if ui.button("Cancel Query").clicked() { self.cancel_active_editor(); ui.close(); }
                 if ui.button("Query Viewer").clicked() {
-                    self.workspace.editor_tabs[self.workspace.active_editor_idx].bottom_tab = EditorBottomTab::QueryViewer;
+                    self.workspace.editor_tabs[self.workspace.active_editor_idx].reveal(EditorBottomTab::QueryViewer);
                     self.workspace.editor_tabs[self.workspace.active_editor_idx].tools.results_pane = ResultsPane::Docked;
                     ui.close();
                 }
@@ -1730,7 +1757,7 @@ impl VoadApp {
             if toad_icons::split_button_with_label(ui, toad_icons::RUN_SCRIPT, "Run Script", ready, |ui| {
                 if ui.button("Execute Script (F5)").clicked() { self.run_script(ctx); ui.close(); }
                 if ui.button("Script Output").clicked() {
-                    self.workspace.editor_tabs[self.workspace.active_editor_idx].bottom_tab = EditorBottomTab::ScriptOutput;
+                    self.workspace.editor_tabs[self.workspace.active_editor_idx].reveal(EditorBottomTab::ScriptOutput);
                     self.workspace.editor_tabs[self.workspace.active_editor_idx].tools.results_pane = ResultsPane::Docked;
                     ui.close();
                 }
@@ -1744,7 +1771,7 @@ impl VoadApp {
             theme::toolbar_separator(ui);
             if toad_icons::icon_btn(ui, toad_icons::ED_QUERY_VIEWER, "Query Viewer").clicked() {
                 let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
-                tab.bottom_tab = EditorBottomTab::QueryViewer;
+                tab.reveal(EditorBottomTab::QueryViewer);
                 tab.tools.results_pane = ResultsPane::Docked;
                 tab.tools.fullscreen = false;
             }
@@ -1979,6 +2006,7 @@ impl VoadApp {
         let mut close_tab = None;
         let mut next_connection = None;
         let compact = ui.available_width() < 740.;
+        if self.editor_prefs.file_toolbar {
         egui::ScrollArea::horizontal().id_salt("editor-file-actions").show(ui, |ui| ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.;
             if toad_icons::split_button(ui, toad_icons::ED_CONNECTION, "Connection", true, |ui| {
@@ -2083,7 +2111,7 @@ impl VoadApp {
             if toad_icons::icon_btn(ui, toad_icons::ANALYZE, "Analyze Code").clicked() {
                 let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
                 tab.last_analysis = Some(sql_engine::analyze_code(&tab.sql));
-                tab.bottom_tab = EditorBottomTab::CodeAnalysis;
+                tab.reveal(EditorBottomTab::CodeAnalysis);
                 tab.tools.results_pane = ResultsPane::Docked;
                 tab.tools.fullscreen = false;
             }
@@ -2151,6 +2179,7 @@ impl VoadApp {
                 }
             }
         }));
+        }
         if let Some((id, schema)) = next_connection {
             self.select_connection(Some(id), &schema);
             ctx.request_repaint();
@@ -2171,10 +2200,9 @@ impl VoadApp {
             });
             ctx.request_repaint_after(Duration::from_millis(150));
         }
-        ui.separator();
         if !fullscreen {
             theme::tab_strip(ui, self, |ui, app| {
-                egui::ScrollArea::horizontal().id_salt("worksheet-tabs").show(ui, |ui| ui.horizontal(|ui| {
+                egui::ScrollArea::horizontal().id_salt("worksheet-tabs").scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.;
                 let active = app.workspace.editor_tabs[app.workspace.active_editor_idx].id;
                 let reveal = theme::tab_selection_changed(ui, Some(active));
@@ -2210,7 +2238,9 @@ impl VoadApp {
                 theme::tab_menu(ui, "+", "New worksheet", |ui| app.editor_new_tab_menu(ui));
                 theme::tab_menu(ui, "⌄", "Open worksheets", |ui| {
                     let mut activate = None;
+                    let filter = theme::tab_filter(ui);
                     for tab in &app.workspace.editor_tabs {
+                        if !tab.title.to_lowercase().contains(&filter) { continue; }
                         let active = tab.id == app.workspace.editor_tabs[app.workspace.active_editor_idx].id;
                         if ui.selectable_label(active, &tab.title).clicked() {
                             activate = Some(tab.id);
@@ -2539,6 +2569,9 @@ impl VoadApp {
                                     palette.info,
                                 );
                             }
+                            if tab.tools.diagnostics.iter().any(|d| d.source.is_some_and(|at| at.line == src_line)) {
+                                painter.circle_filled(egui::pos2(gutter.left() + 12., rect.center().y), 5., palette.destructive);
+                            }
                             if ed_prefs.show_line_numbers {
                                 painter.text(
                                     egui::pos2(gutter.left() + num_col_w - 4., rect.center().y),
@@ -2699,6 +2732,7 @@ impl VoadApp {
                     }
 
                     if edit.response.changed() {
+                        for entry in &mut tab.tools.diagnostics { entry.source = None; }
                         tab.tools.recall_preview = None;
                     }
                     let moved = edit.response.has_focus()
@@ -2926,13 +2960,7 @@ impl VoadApp {
         egui::ScrollArea::both().id_salt("editor_bottom_scroll").show(ui,|ui|match active_bottom {
                 EditorBottomTab::DataGrid|EditorBottomTab::QueryViewer=>{},
                 EditorBottomTab::Messages => {
-                    for m in &self.workspace.editor_tabs[tab_idx].messages {
-                        if m.contains("ERROR") {
-                            theme::error_banner(ui, egui::RichText::new(m).monospace());
-                        } else {
-                            ui.monospace(m);
-                        }
-                    }
+                    diagnostics::render(ui, &mut self.workspace.editor_tabs[tab_idx], editor_id);
                 }
                 EditorBottomTab::ExplainPlan => {
                     if let Some(ep) = &self.workspace.editor_tabs[tab_idx].last_plan {
@@ -3491,7 +3519,7 @@ impl VoadApp {
         self.render_recovery_modal(ctx);
     }
 
-    fn save_editor_prefs(&mut self) {
+    pub(super) fn save_editor_prefs(&mut self) {
         self.editor_prefs = self.editor_prefs.clone().normalized();
         if let Some(path) = &self.editor_prefs_path
             && let Err(err) = editor_prefs::save_prefs_to(path, &self.editor_prefs)

@@ -4,6 +4,31 @@ use tokio::sync::watch;
 
 pub type Rows = Vec<Vec<Value>>;
 
+/// A locking read has to use the transaction of the original worksheet.
+pub(crate) fn independent_read(sql:&str) -> bool {
+    let mut tokens=crate::sql_engine::code_tokens(sql)
+        .map(|token|token.as_str())
+        .filter(|token| !token.starts_with("--") && !token.starts_with("/*"));
+    if !tokens.next().is_some_and(|first| first.eq_ignore_ascii_case("SELECT") || first.eq_ignore_ascii_case("WITH")) {
+        return false;
+    }
+    let mut after_for=false;
+    for token in tokens {
+        if after_for && token.eq_ignore_ascii_case("UPDATE") { return false; }
+        after_for=token.eq_ignore_ascii_case("FOR");
+    }
+    true
+}
+
+#[test]
+fn threaded_read_uses_sql_tokens() {
+    assert!(independent_read("/* h */ select 'FOR UPDATE' from dual"));
+    assert!(independent_read("with x as (select 1 from dual) select * from x"));
+    assert!(!independent_read("select * from t for /* comment */\n update nowait"));
+    assert!(!independent_read("select * from t for -- lock\nupdate"));
+    assert!(!independent_read("begin null; end;"));
+}
+
 #[derive(Clone, Default)]
 pub struct Settings {
     pub bindings: Vec<oracle_rs::Value>,

@@ -1239,3 +1239,28 @@ async fn oracle_tuning_advisor_checks_pack_before_creating_task() -> Result<()> 
     }
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "requires VOAD_TEST_ORACLE and the disposable VOAD_RELEASE_TEST table"]
+async fn oracle_schema_browser_index_and_table_tabs() -> Result<()> {
+    let db=oracle_from_env("VOAD_TEST_ORACLE",false).await?;
+    let owner=std::env::var("VOAD_TEST_ORACLE_USER")?;
+    let table=db.get_object_detail(&owner,"TABLE","VOAD_RELEASE_TEST").await.context("loading table")?;
+    assert_eq!(table.active_tab,"columns");
+    for key in ["synonyms","referential","partitioning","columns"] {
+        let page=table.tabs.iter().find(|p|p.tab_id==key).unwrap();
+        assert!(!page.columns.is_empty(),"{:?}",page.text);
+    }
+    let indexes=table.tabs.iter().find(|p|p.tab_id=="indexes").unwrap();
+    let index=indexes.rows[0][0].as_str().unwrap();
+    let detail=db.get_object_detail(&owner,"INDEX",index).await.context("loading index")?;
+    assert_eq!(detail.active_tab,"columns");
+    assert_eq!(detail.tabs[0].rows[0][1],"ID");
+    assert_eq!(detail.tabs[0].rows[1][1],"SEQ");
+    assert_eq!(detail.tabs[1].rows[0][3],"P");
+    assert!(!detail.tabs[2].columns.is_empty());
+    assert!(detail.tabs[2].rows.is_empty());
+    assert_eq!(detail.tabs[3].kind,"grid","{:?}",detail.tabs[3].text);
+    assert!(db.get_object_detail(&owner,"INDEX","VOAD_NONEXISTENT_INDEX").await.is_err());
+    Ok(())
+}

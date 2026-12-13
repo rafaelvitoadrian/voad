@@ -1,10 +1,23 @@
-# VOAD · pekerjaan berikutnya setelah v1.4.18
+# VOAD · progres v1.4.19 dan pekerjaan berikutnya
 
-Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Semua kotak di sini masih terbuka. Rilis v1.4.18 sudah selesai.
+Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
 Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 1d8aba8](https://github.com/rafaelvitoadrian/voad/tree/1d8aba8b4edc8be7b63ef13a5d72c54c28f277af) memetakan jalur kode mesin. Pakai [indeks event](docs/toad_rea_handlers.tsv) untuk mencari handler spesifik. Perilaku runtime di Windows masih perlu diuji.
 
-**Mulai dari Q1 → Q2 → Q3.** Reproduksi dengan dua worksheet, satu koneksi kedua dan Session Browser terbuka. Kerjakan jalur bersama dulu agar tombol, menu dan pintasan konsisten. Untuk rincian audit, baca bagian [audit arsitektur](docs/toad_architecture.md) yang ditautkan untuk tugas itu. ID dipertahankan ketika urutan berubah.
+## Implementasi v1.4.19
+
+| ID | Sudah diimplementasikan | Berikutnya |
+| --- | --- | --- |
+| Q1–Q3 | Reproduksi panel tertutup, buka grid saat halaman pertama termasuk nol baris, Errors → Execution, penanda dan klik ganda ke awal pernyataan | Ulangi matriks di Windows dan uji posisi di dalam pernyataan saat driver memberikan offset |
+| Q4–Q6 | Dialog foreground dengan Stop, SELECT independen opsional, Esc bertingkat, status per jendela, pemeriksaan ID untuk spool dan refresh | Uji putus koneksi saat pembatalan dan dua sesi dengan transaksi aktif. Periksa setiap produsen status lama |
+| L1–L3 | Toolbar opsional, satu grup Editor, akses koneksi lewat Session, tab aktif dan menu pencarian | Periksa banyak koneksi, nama panjang, DPI 125–200%, keyboard dan dialog lama |
+| S1–S3 | Details kiri/kanan/bawah, splitter dua arah dan reset, nama, urutan serta visibilitas dengan OK atau Cancel | Verifikasi persistensi di Windows, resize sambil refresh dan semua kombinasi keyboard |
+| E1–E3 | Dock per panel dan penyimpanan workspace, pengaman jalur threaded | Lanjutkan profil SQL/PLSQL, grup simultan, bind, script dan Query Viewer |
+| S4, SB1 | Uji sesi blocker/waiter, perbaikan metadata tabel dan indeks, error terpisah dari grid kosong | Uji RAC, SID berulang, LONG dan kedua jalur detail untuk masing-masing tipe |
+| Perf1 | Batasi waktu polling hasil, ukur respons desktop Linux | Profil fetch panjang, resize dan persentil latency per operasi di Windows |
+| Audit1–3 | Bukti sebelumnya tetap tersedia | Alat, dialog dan kesetaraan penuh QPS 5.439 masih terbuka |
+
+**Mulai berikutnya dengan uji Windows Q1–Q6** pada dua worksheet, koneksi kedua dan Session Browser. Cocokkan dengan rekaman Linux dan tes XE. ID dipertahankan ketika urutan berubah.
 
 ## P0 · Hasil query, error dan operasi yang boleh berjalan
 
@@ -45,4 +58,4 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 - [ ] **Audit2** Uji login, workspace, Options, pemulihan, dialog, context menu, toolbar, alat eksternal dan seluruh jenis tab terhadap [indeks DFM](docs/toad_forms.tsv). Catat temuan per komponen dan tandai yang belum bisa diuji.
 - [ ] **Audit3** Kesetaraan penuh [QPS 5.439](docs/toad_formatter_qps_audit.md) tetap terbuka. Indikator error di baris SQL dan komentar timestamp saja tidak membuktikan formatter setara.
 
-**Syarat menutup tugas** — catat commit, langkah positif dan negatif, hasil aktual, bukti Windows dan Oracle XE disposable sesuai fitur, gambar terang/gelap, pengukuran, serta batas verifikasi. Jangan centang dari nama kontrol atau tes parser saja. Jangan membuat rilis untuk audit ini.
+**Syarat menutup tugas** — catat commit, langkah positif dan negatif, hasil aktual, bukti Windows dan Oracle XE disposable sesuai fitur, gambar terang/gelap, pengukuran, serta batas verifikasi. Jangan centang dari nama kontrol atau tes parser saja. Audit dokumentasi saja tidak memerlukan rilis aplikasi.

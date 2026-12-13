@@ -281,9 +281,20 @@ impl LexerSettings {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EscapePolicy {
+    #[default]
+    Prompt,
+    Always,
+    Never,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EditorPrefs {
+    pub query_escape: EscapePolicy,
+    pub standard_toolbar: bool,
+    pub file_toolbar: bool,
     // Tabs & Indentation (TFRMOPTIONS GroupBox35)
     pub tab_mode: TabMode,
     pub tab_stops: usize,
@@ -324,6 +335,9 @@ impl Default for EditorPrefs {
             show_word_wrap_indicator: true,
             folding_enabled: true,
             folding_style: FoldingStyle::BoxTree,
+            query_escape: EscapePolicy::default(),
+            standard_toolbar: false,
+            file_toolbar: false,
             show_line_numbers: true,
             show_whitespace: false,
             show_eol: false,

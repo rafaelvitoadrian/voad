@@ -159,6 +159,10 @@ fn render_filtered_object_detail(
     filter: &str,
     sorts: &mut HashMap<String, (usize, bool)>,
 ) {
+    if tab.kind=="error" {
+        theme::error_banner(ui,tab.text.as_deref().unwrap_or("Unable to load object details."));
+        return;
+    }
     let needle = filter.trim().to_lowercase();
     if let Some(text) = &tab.text {
         if needle.is_empty() {
@@ -1344,35 +1348,9 @@ impl VoadApp {
                 self.workspace.sb_active_tab = first.tab_id.clone();
             }
 
-            egui::ScrollArea::horizontal()
-                .id_salt("schema-detail-tabs")
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 2.;
-                        for tab in &visible_tabs {
-                            let selected = self.workspace.sb_active_tab == tab.tab_id;
-                            if theme::modern_tab(ui, None, &tab.label, selected, None)
-                                .0
-                                .clicked()
-                            {
-                                self.workspace.sb_active_tab.clone_from(&tab.tab_id);
-                            }
-                        }
-                        if let Some(label) = self.workspace.sb_inspection.label
-                            && theme::modern_tab(
-                                ui,
-                                None,
-                                label,
-                                self.workspace.sb_active_tab == "inspection",
-                                None,
-                            )
-                            .0
-                            .clicked()
-                        {
-                            self.workspace.sb_active_tab = "inspection".into();
-                        }
-                    });
-                });
+            let mut entries=visible_tabs.iter().map(|tab|(tab.tab_id.as_str(),tab.label.as_str())).collect::<Vec<_>>();
+            if let Some(label)=self.workspace.sb_inspection.label {entries.push(("inspection",label));}
+            theme::object_tabs(ui,&entries,&mut self.workspace.sb_active_tab);
             ui.separator();
 
             if self.workspace.sb_active_tab == "inspection" {

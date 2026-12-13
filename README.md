@@ -4,7 +4,7 @@ Voad is a native Rust desktop client for Oracle Database with a SQL and PL/SQL e
 
 **[Download the latest release](https://github.com/rafaelvitoadrian/voad/releases/latest)**
 
-![Voad SQL Editor showing department salary aggregates in the Data Grid](docs/screenshots/editor.png)
+![Voad SQL Editor showing employees and salaries in the Data Grid](docs/screenshots/editor.png)
 
 *SQL Editor and Data Grid with sample records from the built-in sandbox.*
 
@@ -20,7 +20,7 @@ Voad connects directly to Oracle through its bundled Thin driver, with no Oracle
 
 ## Quick start
 
-1. Launch Voad. If **Database Login** opens, click **Close**, then click **Connect Sandbox (HR)** in the connection bar.
+1. Launch Voad. If **Database Login** opens, click **Close**, then choose **Session → Connect Sandbox (HR)**.
 2. Paste this query into the SQL Editor and press **F9**.
 
    ```sql
@@ -37,10 +37,10 @@ The sandbox runs locally with sample data. To connect to a real Oracle instance,
 
 | Tool | Workflows |
 | --- | --- |
-| **SQL and PL/SQL Editor** | Run statements and scripts, use bind variables and autocomplete, inspect execution plans and DBMS Output, and track or cancel queries in Query Viewer. |
+| **SQL and PL/SQL Editor** | Run statements and scripts, jump from an execution error to its statement, use bind variables and autocomplete, inspect execution plans and DBMS Output, and track or cancel queries in Query Viewer. |
 | **Data Grid** | Browse results as Oracle rows arrive, sort and filter rows, resize columns, inspect long values, and export CSV, JSON, or SQL INSERTs. Minimize Results to the right-side tab and restore it without losing fetched rows. |
 | **Schema Browser** | Inspect objects, columns, indexes, constraints, and DDL. Filter and edit table rows where your connection permits it. |
-| **Session Browser and Tablespaces** | Inspect sessions, locks, waits, and storage usage. Session cancellation, tracing, and other administrative actions depend on Oracle grants. |
+| **Session Browser and Tablespaces** | Use **Details** to place session details on the left, right, or below the list. Drag the divider to resize or double-click to reset. Inspect sessions, locks, waits, and storage usage. Session cancellation, tracing, and other administrative actions depend on Oracle grants. |
 | **Workspaces** | Switch between connections with separate worksheet and tool tabs. Save and restore named workspaces. |
 
 ### Editor shortcuts
@@ -58,7 +58,9 @@ The sandbox runs locally with sample data. To connect to a real Oracle instance,
 
 ## Screenshots
 
-Captured during development of Voad v1.4.18 on Linux using the built-in sandbox and example connection settings.
+Images use the built-in sandbox on Linux. The Editor and Session Browser show the v1.4.19 layout. Login and Schema Browser show v1.4.18.
+
+[Dark Editor](docs/screenshots/editor-dark.png) · [Dark Session Browser](docs/screenshots/session-browser-dark.png) · [Compact Session Browser](docs/screenshots/session-browser-compact.png)
 
 ### Schema Browser
 

@@ -31,8 +31,7 @@ impl OracleThinBackend {
         let upper = cleaned.to_ascii_uppercase();
         if let Some(schema) = settings.worker_schema.as_deref() {
             anyhow::ensure!(
-                (upper.starts_with("SELECT") || upper.starts_with("WITH"))
-                    && !upper.contains("FOR UPDATE"),
+                crate::db::editor::independent_read(sql),
                 "Only read queries can run in a separate Editor session"
             );
             let setup = async {

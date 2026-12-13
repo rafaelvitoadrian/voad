@@ -151,6 +151,104 @@ pub(super) fn tab_selection_changed<T: Copy + PartialEq + Send + Sync + 'static>
     })
 }
 
+// Reserve controls before choosing a contiguous set of whole tabs.
+// The menu still contains every tab, including those outside this range.
+fn visible_range(widths: &[f32], selected: usize, budget: f32) -> std::ops::Range<usize> {
+    if widths.is_empty() {
+        return 0..0;
+    }
+    let mut start = selected.min(widths.len() - 1);
+    let mut end = start + 1;
+    let mut left = budget - widths[start];
+    while start > 0 && widths[start - 1] <= left {
+        start -= 1;
+        left -= widths[start];
+    }
+    while end < widths.len() && widths[end] <= left {
+        left -= widths[end];
+        end += 1;
+    }
+    start..end
+}
+
+pub(super) fn fitting_tabs(
+    ui: &mut Ui,
+    labels: &[&str],
+    selected: usize,
+    icons: bool,
+) -> std::ops::Range<usize> {
+    let widths = ui.fonts_mut(|fonts| {
+        labels
+            .iter()
+            .map(|label| {
+                let text = fonts.layout_no_wrap(
+                    (*label).into(),
+                    FontId::proportional(12.5),
+                    Color32::WHITE,
+                );
+                (text.size().x + if icons { 40. } else { 20. })
+                    .min(196.)
+                    .ceil()
+                    + 3.
+            })
+            .collect::<Vec<_>>()
+    });
+    visible_range(&widths, selected, ui.available_width())
+}
+
+pub(super) fn object_tabs(ui: &mut Ui, entries: &[(&str, &str)], current: &mut String) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.;
+        let width = (ui.available_width() - 34.).max(0.);
+        let selected = entries
+            .iter()
+            .position(|(k, _)| *k == current)
+            .unwrap_or_default();
+        let labels = entries.iter().map(|(_, name)| *name).collect::<Vec<_>>();
+        ui.allocate_ui_with_layout(
+            vec2(width, TAB_HEIGHT),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_width(width);
+                for i in fitting_tabs(ui, &labels, selected, false) {
+                    let (key, label) = entries[i];
+                    if modern_tab(ui, None, label, key == current, None)
+                        .0
+                        .clicked()
+                    {
+                        *current = key.into();
+                    }
+                }
+            },
+        );
+        tab_menu(ui, "⌄", "All tabs", |ui| {
+            let needle = tab_filter(ui);
+            for &(key, label) in entries {
+                if label.to_lowercase().contains(&needle)
+                    && ui.selectable_label(key == current, label).clicked()
+                {
+                    *current = key.into();
+                    ui.close();
+                }
+            }
+        });
+    });
+}
+
+pub(super) fn tab_filter(ui: &mut Ui) -> String {
+    let id = ui.scope_id().with("tab-search");
+    let mut text = ui
+        .data_mut(|d| d.get_temp::<String>(id))
+        .unwrap_or_default();
+    ui.add(
+        text_field(&mut text)
+            .desired_width(178.)
+            .hint_text("Find tab…"),
+    );
+    ui.data_mut(|d| d.insert_temp(id, text.clone()));
+    text.to_lowercase()
+}
+
 pub(super) fn tab_menu(ui: &mut Ui, symbol: &str, label: &str, contents: impl FnOnce(&mut Ui)) {
     let response = ui.add_sized(
         [28., TAB_HEIGHT],
@@ -443,6 +541,14 @@ pub(super) fn apply_theme(ctx: &Context, dark: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tab_range_never_loses_selection_or_leaves_a_partial_neighbor() {
+        assert_eq!(visible_range(&[], 0, 90.), 0..0);
+        assert_eq!(visible_range(&[65., 78., 144., 60.], 2, 222.), 1..3);
+        assert_eq!(visible_range(&[65., 78., 144., 60.], 2, 48.), 2..3);
+        assert_eq!(visible_range(&[65., 78., 144., 60.], 0, 222.), 0..2);
+    }
 
     #[test]
     fn theme_switch_updates_surfaces_and_preserves_control_geometry() {

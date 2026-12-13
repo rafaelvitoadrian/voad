@@ -1,13 +1,13 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
-> **Lanjut setelah v1.4.18** — Buka [todo.md](todo.md) untuk urutan Q1–Q3. [Analisis Toad.exe dengan REA](docs/toad_rea_flow.md) membedakan dialog modal dan worker latar, aktivasi hasil pada Finished, error dan refresh Session Browser. [Indeks event](docs/toad_rea_handlers.tsv) menghubungkan DFM dengan alamat metode. Verifikasi runtime Windows masih terbuka. [Audit arsitektur](docs/toad_architecture.md) menghubungkan DFM, LAY, bantuan, laporan pengguna dan kode Rust. Pilih indeks hanya untuk form terkait. Periksa pemunculan panel hasil, diagnostik, mode blocking, toolbar ganda serta resize dan dock Session Browser. Audit 13 Desember 2026 ini belum mengubah aplikasi. QPS 5.439 tetap terbuka.
+> **v1.4.19** — Mulai dari [todo.md](todo.md). Uji perilaku di Windows untuk Q1–Q6, L1–L3 dan S1–S3. Editor kini membuka panel pemilik dan memisahkan diagnostik F9. Status dipisah per jendela. Session Browser memiliki pengaturan sisi, rasio dan nama tab. Bandingkan dengan [analisis Toad.exe](docs/toad_rea_flow.md), [indeks event](docs/toad_rea_handlers.tsv) dan [audit arsitektur](docs/toad_architecture.md). QPS 5.439 tetap terbuka.
 
 > **Purpose**: Single source of truth containing everything done so far, every bug found & fixed, user preferences, real Oracle testing evidence, extracted Toad 14.0 assets/references (also uploaded to Google Drive folder `Toad`), and the exact next task to execute.
 
 ---
 
 ## 1. Project Identity & User Preferences
-- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.18`)
+- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.19`)
 - **Goal**: 100% feature & visual parity with **Toad for Oracle 2020 R2 (14.0.75.662 x64)** in **100% Pure Native Rust Desktop** (`eframe` / `egui` / `glow`).
 - **User Rights**: User explicitly stated they have full rights & authorization to replicate Toad including its visual theme and icon assets.
 - **Hard Architecture Requirements**:

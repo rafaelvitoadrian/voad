@@ -10,10 +10,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Serialize, Deserialize)]
+mod layout;
+
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 struct Preferences {
     vertical: bool,
+    details_left: bool,
+    split: [f32;2],
+    detail_labels: BTreeMap<String,String>,
     group: String,
     hidden_columns: BTreeSet<String>,
     enabled_columns: BTreeSet<String>,
@@ -31,7 +36,10 @@ struct Preferences {
 impl Default for Preferences {
     fn default() -> Self {
         Self {
-            vertical: true,
+            vertical: false,
+            details_left: false,
+            split: [0.5;2],
+            detail_labels: BTreeMap::new(),
             group: "PROGRAM".into(),
             hidden_columns: BTreeSet::new(),
             enabled_columns: [
@@ -187,6 +195,7 @@ pub(super) struct State {
     filter_lookup: Option<String>,
     show_columns: bool,
     show_details: bool,
+    detail_draft: Option<Preferences>,
     collapsed: BTreeSet<String>,
     multi: bool,
     include_statistics: bool,
@@ -206,6 +215,7 @@ pub(super) struct State {
     cursor: Option<String>,
     cursor_session: Option<SessionKey>,
     cursor_full_grid: bool,
+    sql_running: bool,
     sql: Option<Result<SqlInspection, String>>,
     formatted_statement: Option<String>,
     formatted_options: Option<sql_engine::FormatterOptions>,
@@ -261,6 +271,7 @@ impl Default for State {
             filter_lookup: None,
             show_columns: false,
             show_details: false,
+            detail_draft: None,
             collapsed: BTreeSet::new(),
             multi: true,
             include_statistics: false,
@@ -281,6 +292,7 @@ impl Default for State {
             cursor_session: None,
             cursor_full_grid: false,
             sql: None,
+            sql_running: false,
             formatted_statement: None,
             formatted_options: None,
             sql_tab: SqlTab::default(),
@@ -335,6 +347,7 @@ impl State {
     fn clear_sql(&mut self) {
         self.sql_id += 1;
         self.sql = None;
+        self.sql_running = false;
         self.formatted_statement = None;
         self.estimated_plan = None;
     }
@@ -355,7 +368,7 @@ impl State {
         self.reset_details();
     }
 
-    fn cancel_read(&mut self) {
+    pub(super) fn cancel_read(&mut self) {
         // Let Oracle finish the in-flight read. Ignore its result so the
         // shared socket stays synchronized for the next command.
         self.snapshot_id += 1;
@@ -414,6 +427,7 @@ impl State {
             }
             Message::Sql(id, result) if id == self.sql_id && self.prefs.fetch_details => {
                 self.formatted_statement = None;
+                self.sql_running=false;
                 self.sql = Some(result)
             }
             Message::Estimate(id, result) if id == self.sql_id && self.prefs.fetch_details => {
@@ -489,9 +503,14 @@ impl VoadApp {
             |row| row.get::<_, String>(0),
         );
         if let Ok(raw) = raw
-            && let Ok(prefs) = serde_json::from_str::<Preferences>(&raw)
+            && let Ok(mut prefs) = serde_json::from_str::<Preferences>(&raw)
         {
-            self.workspace.session_browser.prefs = prefs;
+            prefs.normalize();
+            let state=&mut self.workspace.session_browser;
+            if prefs.hidden_details.contains(&state.detail) {
+                state.detail=prefs.detail_order.iter().find(|id|!prefs.hidden_details.contains(*id)).unwrap().clone();
+            }
+            state.prefs=prefs;
             self.workspace.session_browser.saved_prefs = raw;
         }
     }
@@ -624,6 +643,7 @@ impl VoadApp {
         state.cursor = cursor.as_ref().map(|(_, id)| id.clone());
         state.cursor_session = cursor.as_ref().map(|(key, _)| *key);
         state.clear_sql();
+        state.sql_running = true;
         let generation = state.sql_id;
         let rac = state.rac;
         let (manager, tx, ctx) = (self.sessions.clone(), self.tx.clone(), ctx.clone());
@@ -775,16 +795,22 @@ impl VoadApp {
             let state = &mut self.workspace.session_browser;
             if ui
                 .add_enabled(
-                    state.snapshot_running || state.detail_running,
+                    state.snapshot_running || state.detail_running || state.sql_running,
                     egui::Button::image(toad_icons::img(toad_icons::SB_CANCEL, 16.0)),
                 )
                 .on_hover_text("Cancel refresh")
                 .clicked()
             {
                 state.cancel_read();
-                self.workspace.status_text = "Session Browser refresh cancelled.".into();
+                self.workspace.status_text = "Refresh stopped. In-flight reads may still finish.".into();
             }
             ui.separator();
+            if state.top == "sessions" {
+                if toad_icons::icon_btn(ui, toad_icons::SB_LAYOUT, "Flip form layout").clicked() {
+                    state.prefs.vertical = !state.prefs.vertical;
+                }
+                state.prefs.dock_menu(ui);
+            }
             ui.checkbox(&mut state.prefs.auto_refresh, "Auto Refresh");
             ui.add(
                 egui::DragValue::new(&mut state.prefs.seconds)
@@ -837,23 +863,7 @@ impl VoadApp {
         }
         let top = self.workspace.session_browser.top.clone();
         if top == "sessions" {
-            let state = &self.workspace.session_browser;
-            let vertical = state.prefs.vertical;
-            let height = (ui.available_height() * 0.52).max(140.0);
-            if vertical {
-                egui::Panel::top("session_list_split")
-                    .resizable(true)
-                    .default_size(height)
-                    .size_range(130.0..=ui.available_height().max(130.0))
-                    .show(ui, |ui| self.render_sessions(ctx, ui));
-            } else {
-                egui::Panel::left("session_list_side")
-                    .resizable(true)
-                    .default_size((ui.available_width() * 0.55).max(400.0))
-                    .size_range(300.0..=ui.available_width().max(300.0))
-                    .show(ui, |ui| self.render_sessions(ctx, ui));
-            }
-            egui::CentralPanel::default().frame(theme::content_frame(ui)).show(ui, |ui| self.render_details(ctx, ui));
+            self.session_split(ctx,ui);
         } else {
             match top.as_str() {
                 "locks" => self.render_lock_view(ctx, ui, false),
@@ -866,7 +876,9 @@ impl VoadApp {
         self.render_session_tuning(ctx);
         super::grid_analysis::PrintPreview::show(ctx, egui::Id::unique(("session-print", self.active_session_id.clone())),
             &mut self.workspace.session_browser.print_preview);
-        self.save_session_browser_settings();
+        if !ctx.input(|i|i.pointer.any_down()) {
+            self.save_session_browser_settings();
+        }
     }
 
     fn render_sessions(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
@@ -876,7 +888,9 @@ impl VoadApp {
         let mut change_filter = false;
         let mut refresh_detail = false;
         let state = &mut self.workspace.session_browser;
-        ui.horizontal_wrapped(|ui| {
+        let compact=ui.available_width()<590. || ui.available_height()<290.;
+        let controls=|ui:&mut egui::Ui| {
+        let actions=|ui:&mut egui::Ui| {
             let trace = SessionAction::TraceOn {
                 waits: true,
                 binds: false,
@@ -942,16 +956,18 @@ impl VoadApp {
             if toad_icons::icon_btn(ui, toad_icons::SB_COLUMNS, "Visible columns").clicked() {
                 state.show_columns = true;
             }
-            if toad_icons::icon_btn(ui, toad_icons::SB_LAYOUT, "Flip form layout").clicked() {
-                state.prefs.vertical = !state.prefs.vertical;
-            }
             if toad_icons::icon_btn(ui, toad_icons::SB_DETAIL, "Refresh detail panel (F6)")
                 .clicked()
             {
                 refresh_detail = true;
             }
-        });
-        ui.horizontal_wrapped(|ui| {
+        };
+        if compact {
+            ui.menu_button("Actions", |ui| {ui.set_width(320.);ui.horizontal_wrapped(actions);});
+        } else {
+            ui.horizontal_wrapped(actions);
+        }
+        let filters=|ui:&mut egui::Ui| {
             let label = state
                 .custom
                 .and_then(|i| state.prefs.filters.get(i))
@@ -1030,7 +1046,14 @@ impl VoadApp {
                 state.quick.clear();
                 change_filter = true;
             }
-        });
+        };
+        if compact {
+            ui.menu_button("Filter and search",|ui|{ui.set_width(330.);ui.horizontal_wrapped(filters);});
+        } else {
+            ui.horizontal_wrapped(filters);
+        }
+        };
+        if compact {ui.horizontal(controls);} else {ui.vertical(controls);}
         if let Some(due) = state.quick_due {
             let delay = due.saturating_duration_since(Instant::now());
             if delay.is_zero() {
@@ -1064,7 +1087,16 @@ impl VoadApp {
         {
             let count = rows.len();
             let last_refresh = state.last_refresh.as_deref().unwrap_or("—");
-            ui.horizontal(|ui| {
+            let visible: Vec<usize> = cols
+                .iter()
+                .enumerate()
+                .filter_map(|(i, col)| {
+                    (state.prefs.enabled_columns.contains(col)
+                        && !state.prefs.hidden_columns.contains(col))
+                    .then_some(i)
+                })
+                .collect();
+            let export=|ui:&mut egui::Ui| {
                 ui.label(format!(
                     "{count} session(s)  ·  {} selected  ·  Last refresh {last_refresh}",
                     state.selection.len()
@@ -1088,16 +1120,6 @@ impl VoadApp {
                 if ui.small_button("Save to File…").clicked() {
                     state.export = Some(("sessions.csv".into(), rows_to_csv(&cols, &rows)));
                 }
-            });
-            let visible: Vec<usize> = cols
-                .iter()
-                .enumerate()
-                .filter_map(|(i, col)| {
-                    (state.prefs.enabled_columns.contains(col)
-                        && !state.prefs.hidden_columns.contains(col))
-                    .then_some(i)
-                })
-                .collect();
             if ui.small_button("Print Preview").clicked() {
                 let headers = visible.iter().map(|&index| cols[index].clone()).collect::<Vec<_>>();
                 let projected = rows.iter().map(|row| visible.iter().map(|&index| row[index].clone()).collect::<Vec<_>>())
@@ -1105,6 +1127,8 @@ impl VoadApp {
                 state.print_preview = Some(super::grid_analysis::PrintPreview::new("Session Browser", &headers,
                     projected.iter().map(Vec::as_slice)));
             }
+            };
+            if compact {ui.menu_button(format!("{count} sessions · Export"),export);}else{ui.horizontal_wrapped(export);}
             let items = session_lines(&cols, &rows, &state.prefs.group, &state.collapsed);
             let monitor = state
                 .snapshot
@@ -1621,39 +1645,46 @@ impl VoadApp {
 
     fn render_details(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
         let state = &mut self.workspace.session_browser;
-        let mut changed = false;
-        let visible = state.prefs.detail_order.clone();
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.;
-            for id in visible {
-                if state.prefs.hidden_details.contains(&id) {
-                    continue;
-                }
-                if let Some(&(id, label)) = SESSION_DETAIL_TABS.iter().find(|&&(key, _)| key == id)
-                {
-                    let response = theme::modern_tab(ui, None, label, state.detail == id, None).0;
-                    if response.clicked() && state.detail != id {
-                        state.detail = id.into();
-                        changed = true;
+        let previous=state.detail.clone();
+        let choices: Vec<_> = state.prefs.detail_order.iter()
+            .filter(|id|!state.prefs.hidden_details.contains(*id))
+            .map(|id|(id.as_str(), state.prefs.caption(id))).collect();
+        let mut configure=false;
+        theme::tab_strip(ui, &mut state.detail, |ui, current| {
+            ui.horizontal(|ui|{
+                ui.spacing_mut().item_spacing.x=2.;
+                let labels=choices.iter().map(|(_,label)|*label).collect::<Vec<_>>();
+                let index=choices.iter().position(|(key,_)|*key==current).unwrap_or_default();
+                for i in theme::fitting_tabs(ui,&labels,index,false) {
+                    let (id,label)=choices[i];
+                    let selected = current==id;
+                    let tab=theme::modern_tab(ui,None,label,selected,None).0;
+                    if tab.clicked() && !selected {
+                        *current=id.into();
                     }
-                    response.context_menu(|ui| {
+                    tab.context_menu(|ui| {
                         if ui.button("Configure…").clicked() {
-                            state.show_details = true;
+                            configure=true;
                             ui.close();
                         }
                     });
                 }
-            }
-            if ui
-                .small_button("⋯")
-                .on_hover_text("Configure detail tabs")
-                .clicked()
-            {
-                state.show_details = true;
-            }
+            });
+        }, |ui,current| {
+            theme::tab_menu(ui,"⌄","All detail tabs",|ui|{
+                let filter=theme::tab_filter(ui);
+                for &(key,label) in &choices {
+                    if label.to_lowercase().contains(&filter) && ui.selectable_label(current==key,label).clicked() {
+                        *current=key.into();
+                        ui.close();
+                    }
+                }
+            });
+            if ui.small_button("⋯").on_hover_text("Configure detail tabs").clicked(){state.show_details=true;}
         });
         ui.separator();
-        if changed {
+        state.show_details |= configure;
+        if previous != state.detail {
             state.reset_details();
             state.sql_tab = SqlTab::Statement;
             self.load_session_detail(ctx);
@@ -1870,7 +1901,7 @@ impl VoadApp {
                 return;
             }
             None => {
-                ui.label(if cursor {
+                ui.label(if !state.sql_running && !cursor { "Refresh with F6 to load the current statement." } else if cursor {
                     "Select an open cursor."
                 } else {
                     "Loading statement…"
@@ -1886,7 +1917,8 @@ impl VoadApp {
         let mut estimate = false;
         let mut quest = false;
         let mut copy = false;
-        ui.horizontal_wrapped(|ui| {
+        let compact=ui.available_width()<920. || ui.available_height()<165.;
+        let more=|ui:&mut egui::Ui| {
             if !inspection.sql_id.is_empty() {
                 ui.label(format!(
                     "SQL {}  Child {}",
@@ -1915,7 +1947,9 @@ impl VoadApp {
                     )
                     .clicked();
             }
-        });
+        };
+        if compact {ui.menu_button("SQL actions",|ui|{ui.set_width(310.);ui.horizontal_wrapped(more);});}
+        else {ui.horizontal_wrapped(more);}
         let text = &inspection.text;
         let shown = if state.prefs.format_sql && (copy || state.sql_tab == SqlTab::Statement) {
             state.formatted_statement.get_or_insert_with(|| sql_engine::format_with_options(text, &formatter, false).unwrap_or_else(|_| text.clone()))
@@ -2128,50 +2162,7 @@ impl VoadApp {
                         });
                 });
         }
-        if state.show_details {
-            crate::native_ui::design::window("Configure Detail Tabs")
-                .open(&mut state.show_details)
-                .show(ctx, |ui| {
-                    let mut move_tab = None;
-                    for (i, id) in state.prefs.detail_order.iter().enumerate() {
-                        let label = SESSION_DETAIL_TABS
-                            .iter()
-                            .find(|(key, _)| *key == id)
-                            .map_or(id.as_str(), |(_, label)| *label);
-                        ui.horizontal(|ui| {
-                            let mut visible = !state.prefs.hidden_details.contains(id);
-                            if ui
-                                .add_enabled(
-                                    state.detail != *id,
-                                    egui::Checkbox::new(&mut visible, label),
-                                )
-                                .changed()
-                            {
-                                if visible {
-                                    state.prefs.hidden_details.remove(id);
-                                } else {
-                                    state.prefs.hidden_details.insert(id.clone());
-                                }
-                            }
-                            if ui.add_enabled(i > 0, egui::Button::new("↑")).clicked() {
-                                move_tab = Some((i, i - 1));
-                            }
-                            if ui
-                                .add_enabled(
-                                    i + 1 < state.prefs.detail_order.len(),
-                                    egui::Button::new("↓"),
-                                )
-                                .clicked()
-                            {
-                                move_tab = Some((i, i + 1));
-                            }
-                        });
-                    }
-                    if let Some((a, b)) = move_tab {
-                        state.prefs.detail_order.swap(a, b);
-                    }
-                });
-        }
+        let reload_tabs = state.configure_tabs(ctx);
         if state.filter_window {
             let mut open = true;
             crate::native_ui::design::window("Session Browser Filters")
@@ -2407,6 +2398,7 @@ impl VoadApp {
             &mut state.export,
             &mut self.workspace.status_text,
         );
+        if reload_tabs { self.load_session_detail(ctx); }
         if let Some(pending) = run {
             self.execute_session_batch(ctx, pending);
         }
