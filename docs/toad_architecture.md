@@ -18,7 +18,7 @@ Audit 13 Desember 2026. Pembanding Toad for Oracle 2020 R2 14.0.75.662 x64 dan V
 
 ### Penelusuran langsung hasil reverse engineering
 
-Arsip `toad_1085_dfms.tar.gz` dari `Voad_Extracted_References` berisi resource TPF0 hasil ekstraksi Toad.exe. SHA-256 arsip `712563dfffeec4c36d07edd5de6834b5e6dae056dec7836521dc7f7153f70522`. Identitas executable tercatat di [spesifikasi](toad_reverse_engineering_spec.md). Parser `dfm_parser.py` membaca setiap root dari offset 4 hingga akhir file. Semua 1.085 pohon terbaca tanpa byte tersisa. REA yang dipulihkan tidak menyertakan rekaman interaksi Windows untuk membuktikan perilaku ini. Paket tidak memuat unit implementasi Pascal atau dekompilasi badan handler. Installer asli terpisah melebihi batas unduhan konektor. Tidak ada klaim disassembly baru.
+Arsip `toad_1085_dfms.tar.gz` dari `Voad_Extracted_References` berisi resource TPF0 hasil ekstraksi Toad.exe. SHA-256 arsip `712563dfffeec4c36d07edd5de6834b5e6dae056dec7836521dc7f7153f70522`. Identitas executable tercatat di [spesifikasi](toad_reverse_engineering_spec.md). Parser `dfm_parser.py` membaca setiap root dari offset 4 hingga akhir file. Semua 1.085 pohon terbaca tanpa byte tersisa. REA yang dipulihkan tidak menyertakan rekaman interaksi Windows untuk membuktikan perilaku ini. Paket tidak memuat unit implementasi Pascal atau dekompilasi badan handler. Installer asli kemudian diperoleh lewat tautan berbagi. [Analisis REA atas Toad.exe](toad_rea_flow.md) mengonfirmasi seluruh DFM dan menelusuri cabang kode mesin. Cari handler berdasarkan form dan node di [indeks event](toad_rea_handlers.tsv).
 
 | Indeks | Isi dan cara pakai |
 |---|---|
@@ -102,6 +102,8 @@ Sumber lanjutan untuk opsi pemisah statement dan shortcut adalah `Options/Execut
 
 ## Blocking
 
+[Lihat keputusan engine dan dialog modal](toad_rea_flow.md#blocking) untuk melengkapi opsi DFM di bawah.
+
 **Apa yang dikunci saat query berjalan?** Perlu membedakan penguncian perintah selama job aktif, antrean pemakaian satu koneksi, tunggu row lock di Oracle, dan jendela yang gagal menggambar ulang. Keluhan pengguna menjadi kasus uji untuk mode foreground maupun threaded. CHM `Editors/About_Executing_Scripts.htm` menyebut skrip lama dapat menyibukkan Editor. Itu belum menetapkan apakah semua jendela dikunci untuk setiap F9. Jangan meniru hang UI.
 
 ### Opsi yang benar-benar ada di TFRMOPTIONS
@@ -128,6 +130,8 @@ Sumber lanjutan untuk opsi pemisah statement dan shortcut adalah `Options/Execut
 
 ## Hasil
 
+[Callback hasil dan error](toad_rea_flow.md#hasil) menunjukkan kondisi aktivasi yang harus dibandingkan dengan Page pertama VOAD.
+
 **Rekonstruksi gambar error.** Komentar formatter ada pada baris 1. `SELECT * FROM` pada baris 2 bertanda merah di gutter. Panel bawah memilih Messages, subtab Errors berisi kolom Type dan Message. Kelompok yang bisa dilipat bertuliskan Error (1 item) dengan anak Execution dan `ORA-00903: invalid table name`. Kode tersebut berasal dari gambar. Untuk SQL uji lain gunakan kode aktual Oracle.
 
 `TMESSAGESFRAME` menghubungkan `TabControlChange` dan template tersembunyi `vstMessageTemplate` bertipe TVirtualStringTree ke `VSTDblClick` dan `VSTKeyDown`. DFM punya Group Messages, Close Tab/Others/All, Copy, Save, Select All, Restore Tree Defaults serta opsi Ignore. Kapan tab dibuat dan kapan marker hilang masih harus diperiksa saat runtime.
@@ -149,6 +153,8 @@ Sumber lanjutan untuk opsi pemisah statement dan shortcut adalah `Options/Execut
 Uji opsi Lock results tab secara eksplisit bersama dock, collapsed, hidden, floating, fullscreen, pin dan pemulihan workspace. Pisahkan **reveal** panel dari fokus keyboard dan perubahan dokumen aktif.
 
 ## Sesi
+
+[Peta Session Browser](toad_rea_flow.md#sesi) menghubungkan F5, F6, Cancel, Flip dan sebelas tujuan detail ke alamat kode.
 
 Buka Database → Monitor → Session Browser. Sumber utama `TSESSIONBROWSERFORM` memiliki 943 node, 38 halaman termasuk subtab, 6 splitter dan 163 deklarasi event. Akar memiliki `FormActivate`, `FormCloseQuery`, `FormCreate`, `FormDestroy`, `FormResize` dan `FormShow`. `Timer1.Enabled=False` dan `OnTimer=Timer1Timer` hanya menyatakan kondisi desain. Gunakan [indeks halaman](toad_pages.tsv), CHM `Session_Browser/Session_Browser_Overview.htm`, `Flip_the_Session_Browser_Layout.htm` dan halaman `*_Details.htm` bersama [implementasi VOAD](session_browser.md).
 

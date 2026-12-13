@@ -1,6 +1,6 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
-> **Lanjut setelah v1.4.18** — Buka [todo.md](todo.md) untuk urutan Q1–Q3. [Audit arsitektur](docs/toad_architecture.md) menghubungkan DFM, LAY, bantuan, laporan pengguna dan kode Rust. Pilih indeks hanya untuk form terkait. Periksa pemunculan panel hasil, diagnostik, mode blocking, toolbar ganda serta resize dan dock Session Browser. Audit 13 Desember 2026 ini belum mengubah aplikasi. QPS 5.439 tetap terbuka.
+> **Lanjut setelah v1.4.18** — Buka [todo.md](todo.md) untuk urutan Q1–Q3. [Analisis Toad.exe dengan REA](docs/toad_rea_flow.md) membedakan dialog modal dan worker latar, aktivasi hasil pada Finished, error dan refresh Session Browser. [Indeks event](docs/toad_rea_handlers.tsv) menghubungkan DFM dengan alamat metode. Verifikasi runtime Windows masih terbuka. [Audit arsitektur](docs/toad_architecture.md) menghubungkan DFM, LAY, bantuan, laporan pengguna dan kode Rust. Pilih indeks hanya untuk form terkait. Periksa pemunculan panel hasil, diagnostik, mode blocking, toolbar ganda serta resize dan dock Session Browser. Audit 13 Desember 2026 ini belum mengubah aplikasi. QPS 5.439 tetap terbuka.
 
 > **Purpose**: Single source of truth containing everything done so far, every bug found & fixed, user preferences, real Oracle testing evidence, extracted Toad 14.0 assets/references (also uploaded to Google Drive folder `Toad`), and the exact next task to execute.
 
