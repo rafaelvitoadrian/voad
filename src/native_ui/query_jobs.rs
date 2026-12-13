@@ -708,6 +708,125 @@ mod tests {
         .unwrap();
     }
 
+    fn frame(app: &mut VoadApp, ctx: &egui::Context, key: Option<egui::Key>) -> egui::FullOutput {
+        let events = key
+            .into_iter()
+            .flat_map(|key| {
+                [true, false].map(|pressed| egui::Event::Key {
+                    key,
+                    physical_key: Some(key),
+                    pressed,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                })
+            })
+            .collect();
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                events,
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1440., 900.),
+                )),
+                ..Default::default()
+            },
+            |ui| app.render_ui(ui),
+        );
+        output.textures_delta.clear();
+        output
+    }
+
+    async fn sandbox() -> (VoadApp, egui::Context) {
+        let (mut app, ctx) = super::super::tests::make_app();
+        let mut req = app.login_req.clone();
+        req.method = ConnectMethod::Sandbox;
+        let info = app.sessions.connect(req).await.unwrap();
+        app.select_connection(Some(info.session_id.clone()), "HR");
+        app.active_sessions.push(info);
+        app.show_login_modal = false;
+        frame(&mut app, &ctx, None);
+        (app, ctx)
+    }
+
+    #[tokio::test]
+    async fn native_f9_renders_owner_after_hidden_collapsed_floating_and_fullscreen() {
+        let (mut app, ctx) = sandbox().await;
+        for threaded in [false, true] {
+            app.workspace.query_viewer.threaded = threaded;
+            for (dock, pane, full) in [
+                (ResultsDock::Bottom, ResultsPane::Docked, false),
+                (ResultsDock::Right, ResultsPane::Hidden, false),
+                (ResultsDock::Bottom, ResultsPane::Collapsed, false),
+                (ResultsDock::Floating, ResultsPane::Hidden, false),
+                (ResultsDock::Bottom, ResultsPane::Docked, true),
+            ] {
+                let tab = &mut app.workspace.editor_tabs[0];
+                tab.sql = "SELECT 73419 AS PROBE FROM DUAL".into();
+                tab.bottom_tab = EditorBottomTab::Messages;
+                tab.tools.results_dock = dock;
+                tab.tools.results_pane = pane;
+                tab.tools.fullscreen = full;
+                frame(&mut app, &ctx, None);
+                let serial = app.workspace.query_viewer.serial;
+                frame(&mut app, &ctx, Some(egui::Key::F9));
+                assert_eq!(app.workspace.query_viewer.serial, serial + 1);
+                assert_eq!(app.workspace.query_viewer.foreground().is_none(), threaded);
+                finish_job(&mut app, &ctx, 1).await;
+                for _ in 0..2 {
+                    frame(&mut app, &ctx, None);
+                }
+                let out = frame(&mut app, &ctx, None);
+                let tab = &app.workspace.editor_tabs[0];
+                assert_eq!(tab.bottom_tab, EditorBottomTab::DataGrid);
+                assert_eq!(tab.tools.results_dock, dock);
+                assert!(out.shapes.iter().any(|item| matches!(&item.shape, egui::Shape::Text(label)
+                    if label.galley.text()=="73419" && item.clip_rect.contains(label.visual_bounding_rect().center()))),
+                    "grid value invisible for {dock:?}, fullscreen {full}, threaded {threaded}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn native_busy_job_blocks_shortcuts_without_moving_worksheet_then_esc_recovers() {
+        let (mut app, ctx) = sandbox().await;
+        let y = |out: egui::FullOutput| {
+            out.shapes
+                .iter()
+                .find_map(|item| match &item.shape {
+                    egui::Shape::Text(label) if label.galley.text().starts_with("Editor 1") => {
+                        Some(label.pos.y)
+                    }
+                    _ => None,
+                })
+                .expect("active worksheet")
+        };
+        app.workspace.editor_tabs[0].sql="SELECT sum(a.employee_id) FROM employees a, employees b, employees c, employees d, employees e, employees f, employees g".into();
+        let before = y(frame(&mut app, &ctx, None));
+        frame(&mut app, &ctx, Some(egui::Key::F9));
+        let serial = app.workspace.query_viewer.serial;
+        let busy = y(frame(&mut app, &ctx, Some(egui::Key::F9)));
+        assert_eq!(app.workspace.query_viewer.serial, serial);
+        assert_eq!(busy, before);
+        frame(&mut app, &ctx, Some(egui::Key::Escape));
+        finish_job(&mut app, &ctx, 1).await;
+        assert_eq!(
+            app.workspace.query_viewer.jobs.last().unwrap().status,
+            Status::Cancelled
+        );
+        assert!(app.workspace.editor_tabs[0].tools.diagnostics.is_empty());
+        app.workspace.editor_tabs[0].sql = "SELECT 5 FROM DUAL".into();
+        frame(&mut app, &ctx, Some(egui::Key::F9));
+        finish_job(&mut app, &ctx, 1).await;
+        assert_eq!(
+            app.workspace.editor_tabs[0]
+                .last_query
+                .as_ref()
+                .unwrap()
+                .rows[0][0],
+            5
+        );
+    }
+
     #[tokio::test]
     #[ignore = "requires the disposable VOAD_TEST_ORACLE fixture"]
     async fn oracle_editor_owner_errors_empty_rows_and_recovery() -> anyhow::Result<()> {

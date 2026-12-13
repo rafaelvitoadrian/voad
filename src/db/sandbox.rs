@@ -1,4 +1,6 @@
-use crate::db::OracleBackend;
+mod read;
+
+use crate::db::{editor, OracleBackend};
 use crate::models::{
     AutoTraceStat, ColumnMeta, DataCompareResult, ExplainPlanNode, ExplainPlanResult,
     HealthCheckItem, HealthCheckRun, ObjectDetailResponse, ObjectDetailTab, QueryResult,
@@ -12,7 +14,7 @@ use chrono::Utc;
 use regex::Regex;
 use rusqlite::{types::ValueRef, Connection};
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use uuid::Uuid;
 
@@ -35,7 +37,8 @@ struct SandboxSessionRow {
 }
 
 pub struct OracleSandbox {
-    conn: Mutex<Connection>,
+    conn: Arc<Mutex<Connection>>,
+    database_path: Option<std::path::PathBuf>,
     current_schema: Mutex<String>,
     read_only: bool,
     sessions: Mutex<Vec<SandboxSessionRow>>,
@@ -184,7 +187,8 @@ impl OracleSandbox {
         ];
 
         Ok(Self {
-            conn: Mutex::new(conn),
+            database_path: conn.path().filter(|p| !p.is_empty()).map(Into::into),
+            conn: Arc::new(Mutex::new(conn)),
             current_schema: Mutex::new(schema),
             read_only,
             sessions: Mutex::new(sessions),
@@ -513,6 +517,43 @@ impl OracleSandbox {
         })
     }
 
+    fn select_trace(cnt: usize) -> Vec<AutoTraceStat> {
+        vec![
+            AutoTraceStat {
+                name: "recursive calls".into(),
+                value: 0,
+            },
+            AutoTraceStat {
+                name: "db block gets".into(),
+                value: 0,
+            },
+            AutoTraceStat {
+                name: "consistent gets".into(),
+                value: (cnt as i64 / 4).max(2),
+            },
+            AutoTraceStat {
+                name: "physical reads".into(),
+                value: 0,
+            },
+            AutoTraceStat {
+                name: "redo size".into(),
+                value: 0,
+            },
+            AutoTraceStat {
+                name: "bytes sent via SQL*Net to client".into(),
+                value: (cnt as i64 * 148).max(256),
+            },
+            AutoTraceStat {
+                name: "SQL*Net roundtrips to/from client".into(),
+                value: 2,
+            },
+            AutoTraceStat {
+                name: "rows processed".into(),
+                value: cnt as i64,
+            },
+        ]
+    }
+
     fn run_sqlite_select(conn: &Connection, sql: &str, max_rows: usize) -> Result<(Vec<ColumnMeta>, Vec<Vec<serde_json::Value>>)> {
         let mut stmt = conn.prepare(sql)?;
         let col_count = stmt.column_count();
@@ -690,6 +731,54 @@ impl OracleSandbox {
 
 #[async_trait]
 impl OracleBackend for OracleSandbox {
+    async fn execute_editor(
+        &self,
+        sql: &str,
+        settings: &editor::Settings,
+        cancel: editor::Cancel,
+        emit: editor::Emit<'_>,
+    ) -> Result<editor::Outcome> {
+        if *cancel.borrow() {
+            return Ok(editor::Outcome::cancelled());
+        }
+        anyhow::ensure!(
+            settings.bindings.is_empty(),
+            "Bind values require a live Oracle connection"
+        );
+        let effective = crate::sql_engine::strip_leading_comments(sql.trim());
+        let upper = effective.to_ascii_uppercase();
+        if (upper.starts_with("SELECT") || upper.starts_with("WITH"))
+            && !["V$SESSION", "DBA_TABLESPACE", "V$VERSION"]
+                .iter()
+                .any(|key| upper.contains(key))
+        {
+            return self
+                .stream_read(effective, settings.worker_schema.is_some(), cancel, emit)
+                .await;
+        }
+        // Keep virtual Oracle views, DESCRIBE, PL/SQL and writes on their original paths.
+        let result = self.execute_statement(sql, usize::MAX).await?;
+        if !result.columns.is_empty() {
+            if *cancel.borrow() {
+                return Ok(editor::Outcome::cancelled());
+            }
+            emit(editor::Page {
+                columns: result.columns,
+                rows: result.rows,
+                first_ms: result.elapsed_ms,
+                more: false,
+            });
+        }
+        Ok(editor::Outcome {
+            rows_affected: result.rows_affected,
+            elapsed_ms: result.elapsed_ms,
+            message: result.message,
+            dbms_output: result.dbms_output,
+            trace: result.auto_trace,
+            cancelled: false,
+        })
+    }
+
     async fn execute_statement(&self, sql: &str, max_rows: usize) -> Result<QueryResult> {
         let trimmed = sql.trim();
         if trimmed.is_empty() {
@@ -855,16 +944,7 @@ impl OracleBackend for OracleSandbox {
                 statement_type: "SELECT".into(),
                 message: format!("{} row(s) fetched in {} ms", cnt, elapsed),
                 dbms_output: Vec::new(),
-                auto_trace: vec![
-                    AutoTraceStat { name: "recursive calls".into(), value: 0 },
-                    AutoTraceStat { name: "db block gets".into(), value: 0 },
-                    AutoTraceStat { name: "consistent gets".into(), value: (cnt as i64 / 4).max(2) },
-                    AutoTraceStat { name: "physical reads".into(), value: 0 },
-                    AutoTraceStat { name: "redo size".into(), value: 0 },
-                    AutoTraceStat { name: "bytes sent via SQL*Net to client".into(), value: (cnt as i64 * 148).max(256) },
-                    AutoTraceStat { name: "SQL*Net roundtrips to/from client".into(), value: 2 },
-                    AutoTraceStat { name: "rows processed".into(), value: cnt as i64 },
-                ],
+                auto_trace: Self::select_trace(cnt),
                 warnings: Vec::new(),
                 editable_table,
             })

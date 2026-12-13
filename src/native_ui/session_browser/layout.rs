@@ -63,7 +63,14 @@ impl Preferences {
 
 // The stored fraction always belongs to the list, including when it is on the right.
 fn extent(length: f32, fraction: f32, stacked: bool) -> f32 {
-    let min = if stacked { 172.0_f32 } else { 280.0_f32 }.min(length * 0.5);
+    let min = if stacked {
+        // At the minimum window size, keep a group and its first session visible
+        // while leaving enough room for the SQL actions and three text lines.
+        (length * 0.4).clamp(130., 172.)
+    } else {
+        280.0_f32
+    }
+    .min(length * 0.5);
     (length * fraction).clamp(min, length - min)
 }
 
@@ -312,6 +319,9 @@ mod tests {
         assert_eq!(extent(1000., 0., false), 280.);
         assert_eq!(extent(1000., 1., false), 720.);
         assert_eq!(extent(170., 0.9, true), 85.);
+        assert_eq!(extent(310., 0., true), 130.);
+        assert_eq!(extent(310., 1., true), 180.);
+        assert_eq!(extent(310., 0.5, true), 155.);
     }
     #[test]
     fn draft_does_not_change_live_state_and_commit_rehomes_hidden_selection() {

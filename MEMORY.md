@@ -1,5 +1,7 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
+> **v1.4.20** — [Pekerjaan berikutnya](todo.md). Uji Windows interaktif untuk F9, Esc dan dock 680 × 480. SELECT sandbox kini membaca per halaman dan dapat dibatalkan saat agregasi. Status berjalan tidak menggeser worksheet. Session Browser menghemat ruang, menyimpan tabel per snapshot dan diuji terhadap SID yang digunakan ulang. Uji lebih lanjut untuk reconnect, RAC, DPI dan QPS 5.439 masih diperlukan.
+
 > **v1.4.19** — Mulai dari [todo.md](todo.md). Uji perilaku di Windows untuk Q1–Q6, L1–L3 dan S1–S3. Editor kini membuka panel pemilik dan memisahkan diagnostik F9. Status dipisah per jendela. Session Browser memiliki pengaturan sisi, rasio dan nama tab. Bandingkan dengan [analisis Toad.exe](docs/toad_rea_flow.md), [indeks event](docs/toad_rea_handlers.tsv) dan [audit arsitektur](docs/toad_architecture.md). QPS 5.439 tetap terbuka.
 
 > [Laporan dan sampel v1.4.19](docs/voad_1_4_19.md) · [d90d86e](https://github.com/rafaelvitoadrian/voad/commit/d90d86e2a6b34c474cc7859289b611630e6449f4). CI dan Release berhasil. Lima checksum, tanda tangan self-signed, timestamp dan impor sistem terverifikasi. 391 tes reguler dan 12 opt-in XE lulus selama pengembangan. Maksimum 67,48 ms pada 29 sampel paket Linux. Prioritas lanjutan meliputi dock bawah 680 × 480, pembatalan agregat sandbox, status saat reconnect dan uji Windows. Jangan ulangi rilis ini.
@@ -9,7 +11,7 @@
 ---
 
 ## 1. Project Identity & User Preferences
-- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.19`)
+- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.20`)
 - **Goal**: 100% feature & visual parity with **Toad for Oracle 2020 R2 (14.0.75.662 x64)** in **100% Pure Native Rust Desktop** (`eframe` / `egui` / `glow`).
 - **User Rights**: User explicitly stated they have full rights & authorization to replicate Toad including its visual theme and icon assets.
 - **Hard Architecture Requirements**:

@@ -166,6 +166,7 @@ pub(super) struct State {
     prefs: Preferences,
     saved_prefs: String,
     pub(super) snapshot: Option<Value>,
+    session_table: Option<Arc<(Vec<String>, db::Rows)>>,
     snapshot_id: u64,
     details_id: u64,
     sql_id: u64,
@@ -242,6 +243,7 @@ impl Default for State {
             prefs: Preferences::default(),
             saved_prefs: String::new(),
             snapshot: None,
+            session_table: None,
             snapshot_id: 0,
             details_id: 0,
             sql_id: 0,
@@ -326,13 +328,10 @@ impl State {
     }
 
     fn valid_selection(&self, key: SessionKey) -> bool {
-        self.snapshot
-            .as_ref()
-            .and_then(|s| db::read_table(&s["sessions"]))
-            .is_some_and(|(cols, rows)| {
-                rows.iter()
-                    .any(|row| SessionKey::read(&cols, row) == Some(key))
-            })
+        self.session_table.as_deref().is_some_and(|(cols, rows)| {
+            rows.iter()
+                .any(|row| SessionKey::read(cols, row) == Some(key))
+        })
     }
 
     fn reset_details(&mut self) {
@@ -390,10 +389,11 @@ impl State {
                         {
                             self.wait_window.record(Instant::now(), system);
                         }
-                        let keys = db::read_table(&value["sessions"])
+                        self.session_table = db::read_table(&value["sessions"]).map(Arc::new);
+                        let keys = self.session_table.as_deref()
                             .map(|(cols, rows)| {
                                 rows.iter()
-                                    .filter_map(|row| SessionKey::read(&cols, row))
+                                    .filter_map(|row| SessionKey::read(cols, row))
                                     .collect::<BTreeSet<_>>()
                             })
                             .unwrap_or_default();
@@ -456,17 +456,17 @@ impl State {
         let Some(data) = &self.snapshot else {
             return vec![];
         };
-        let Some((cols, rows)) = db::read_table(&data["sessions"]) else {
+        let Some((cols, rows)) = self.session_table.as_deref() else {
             return vec![];
         };
         rows.iter()
             .filter_map(|row| {
-                let key = SessionKey::read(&cols, row)?;
+                let key = SessionKey::read(cols, row)?;
                 if !self.selection.contains(&key) {
                     return None;
                 }
-                if db::cell(&cols, row, "QC_SID").is_some_and(|v| !v.is_null())
-                    || db::cell(&cols, row, "TYPE").is_some_and(|v| v == "BACKGROUND")
+                if db::cell(cols, row, "QC_SID").is_some_and(|v| !v.is_null())
+                    || db::cell(cols, row, "TYPE").is_some_and(|v| v == "BACKGROUND")
                 {
                     return None;
                 }
@@ -482,7 +482,7 @@ impl State {
                 {
                     return None;
                 }
-                let sql_id = db::cell(&cols, row, "SQL_ID")
+                let sql_id = db::cell(cols, row, "SQL_ID")
                     .and_then(Value::as_str)
                     .map(str::to_owned);
                 if action == SessionAction::CancelSql && sql_id.is_none() {
@@ -755,10 +755,25 @@ impl VoadApp {
         });
     }
 
+    fn session_pages(ui: &mut egui::Ui, state: &mut State, refresh: &mut bool) {
+        ui.spacing_mut().item_spacing.x = 2.;
+        for &(id, label) in SESSION_TOP_TABS {
+            if theme::modern_tab(ui, None, label, state.top == id, None)
+                .0
+                .clicked()
+                && state.top != id
+            {
+                state.top = id.into();
+                *refresh = true;
+            }
+        }
+    }
+
     pub(super) fn render_session_browser(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
         let mut refresh = ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::F5));
         let details = ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::F6));
         let mut change_fetch = false;
+        let short = ui.available_height() < 390.;
         let connection = self
             .active_session()
             .map(|session| format!("{}@{}", session.user, session.database));
@@ -802,7 +817,8 @@ impl VoadApp {
                 .clicked()
             {
                 state.cancel_read();
-                self.workspace.status_text = "Refresh stopped. In-flight reads may still finish.".into();
+                self.workspace.status_text =
+                    "Refresh stopped. In-flight reads may still finish.".into();
             }
             ui.separator();
             if state.top == "sessions" {
@@ -811,35 +827,40 @@ impl VoadApp {
                 }
                 state.prefs.dock_menu(ui);
             }
-            ui.checkbox(&mut state.prefs.auto_refresh, "Auto Refresh");
-            ui.add(
-                egui::DragValue::new(&mut state.prefs.seconds)
-                    .range(1..=3600)
-                    .suffix(" s"),
-            )
-            .on_hover_text("Refresh interval");
-            change_fetch = ui
-                .checkbox(&mut state.prefs.fetch_details, "Fetch details")
-                .changed();
-            if ui.checkbox(&mut state.rac, "Use RAC views").changed() {
-                state.select([], false);
-                state.wait_window = db::WaitWindow::default();
-                refresh = true;
+            let options = |ui: &mut egui::Ui| {
+                ui.checkbox(&mut state.prefs.auto_refresh, "Auto Refresh");
+                ui.add(
+                    egui::DragValue::new(&mut state.prefs.seconds)
+                        .range(1..=3600)
+                        .suffix(" s"),
+                )
+                .on_hover_text("Refresh interval");
+                change_fetch = ui
+                    .checkbox(&mut state.prefs.fetch_details, "Fetch details")
+                    .changed();
+                if ui.checkbox(&mut state.rac, "Use RAC views").changed() {
+                    state.select([], false);
+                    state.wait_window = db::WaitWindow::default();
+                    refresh = true;
+                }
+            };
+            if short {
+                ui.menu_button("Options", options);
+            } else {
+                ui.horizontal_wrapped(options);
+            }
+            if short {
+                ui.separator();
+                Self::session_pages(ui, state, &mut refresh);
             }
         });
         if change_fetch {
             self.workspace.session_browser.reset_details();
         }
         let state = &mut self.workspace.session_browser;
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.;
-            for &(id, label) in SESSION_TOP_TABS {
-                if theme::modern_tab(ui, None, label, state.top == id, None).0.clicked() && state.top != id {
-                    state.top = id.into();
-                    refresh = true;
-                }
-            }
-        });
+        if !short {
+            ui.horizontal_wrapped(|ui| Self::session_pages(ui, state, &mut refresh));
+        }
         ui.separator();
         let recent = state.top == "waits" && state.wait_mode == WaitSummary::Recent;
         if (state.prefs.auto_refresh || recent)
@@ -863,7 +884,7 @@ impl VoadApp {
         }
         let top = self.workspace.session_browser.top.clone();
         if top == "sessions" {
-            self.session_split(ctx,ui);
+            self.session_split(ctx, ui);
         } else {
             match top.as_str() {
                 "locks" => self.render_lock_view(ctx, ui, false),
@@ -874,9 +895,12 @@ impl VoadApp {
         }
         self.render_session_browser_dialogs(ctx);
         self.render_session_tuning(ctx);
-        super::grid_analysis::PrintPreview::show(ctx, egui::Id::unique(("session-print", self.active_session_id.clone())),
-            &mut self.workspace.session_browser.print_preview);
-        if !ctx.input(|i|i.pointer.any_down()) {
+        super::grid_analysis::PrintPreview::show(
+            ctx,
+            egui::Id::unique(("session-print", self.active_session_id.clone())),
+            &mut self.workspace.session_browser.print_preview,
+        );
+        if !ctx.input(|i| i.pointer.any_down()) {
             self.save_session_browser_settings();
         }
     }
@@ -888,172 +912,248 @@ impl VoadApp {
         let mut change_filter = false;
         let mut refresh_detail = false;
         let state = &mut self.workspace.session_browser;
-        let compact=ui.available_width()<590. || ui.available_height()<290.;
-        let controls=|ui:&mut egui::Ui| {
-        let actions=|ui:&mut egui::Ui| {
-            let trace = SessionAction::TraceOn {
-                waits: true,
-                binds: false,
-                plan_stats: TraceStats::First,
-            };
-            for (icon, action) in [
-                (
-                    toad_icons::SB_DISCONNECT,
-                    SessionAction::Disconnect { immediate: true },
-                ),
-                (toad_icons::SB_KILL, SessionAction::Kill),
-                (toad_icons::SB_CANCEL_SQL, SessionAction::CancelSql),
-                (toad_icons::SB_TRACE_ON, trace),
-                (toad_icons::SB_TRACE_OFF, SessionAction::TraceOff),
-            ] {
-                let targets = state.action_targets(action);
-                if ui
-                    .add_enabled(
-                        !read_only && !targets.is_empty(),
-                        egui::Button::image(toad_icons::img(icon, 16.0)),
-                    )
-                    .on_hover_text(action.label())
-                    .clicked()
-                {
-                    state.pending = Some(PendingAction { action, targets });
-                }
-            }
-            ui.separator();
-            if toad_icons::icon_btn(ui, toad_icons::SB_FILTER, "Session Browser Filters").clicked()
-            {
-                state.filter_window = true;
-            }
-            ui.menu_button(toad_icons::img(toad_icons::SB_GROUP, 16.0), |ui| {
-                for &(field, label) in db::GROUP_FIELDS {
+        let low = ui.available_height() < 198.;
+        let compact = ui.available_width() < 590. || ui.available_height() < 290.;
+        let table = state.session_table.clone();
+        let visible: Vec<usize> = table
+            .as_deref()
+            .map(|(cols, _)| {
+                cols.iter()
+                    .enumerate()
+                    .filter_map(|(i, col)| {
+                        (state.prefs.enabled_columns.contains(col)
+                            && !state.prefs.hidden_columns.contains(col))
+                        .then_some(i)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let controls = |ui: &mut egui::Ui| {
+            let actions = |ui: &mut egui::Ui| {
+                let trace = SessionAction::TraceOn {
+                    waits: true,
+                    binds: false,
+                    plan_stats: TraceStats::First,
+                };
+                for (icon, action) in [
+                    (
+                        toad_icons::SB_DISCONNECT,
+                        SessionAction::Disconnect { immediate: true },
+                    ),
+                    (toad_icons::SB_KILL, SessionAction::Kill),
+                    (toad_icons::SB_CANCEL_SQL, SessionAction::CancelSql),
+                    (toad_icons::SB_TRACE_ON, trace),
+                    (toad_icons::SB_TRACE_OFF, SessionAction::TraceOff),
+                ] {
+                    let targets = state.action_targets(action);
                     if ui
-                        .selectable_value(&mut state.prefs.group, field.into(), label)
+                        .add_enabled(
+                            !read_only && !targets.is_empty(),
+                            egui::Button::image(toad_icons::img(icon, 16.0)),
+                        )
+                        .on_hover_text(action.label())
                         .clicked()
                     {
+                        state.pending = Some(PendingAction { action, targets });
+                    }
+                }
+                ui.separator();
+                if toad_icons::icon_btn(ui, toad_icons::SB_FILTER, "Session Browser Filters")
+                    .clicked()
+                {
+                    state.filter_window = true;
+                }
+                ui.menu_button(toad_icons::img(toad_icons::SB_GROUP, 16.0), |ui| {
+                    for &(field, label) in db::GROUP_FIELDS {
+                        if ui
+                            .selectable_value(&mut state.prefs.group, field.into(), label)
+                            .clicked()
+                        {
+                            state.collapsed.clear();
+                            ui.close();
+                        }
+                    }
+                    if ui.button("Expand All").clicked() {
                         state.collapsed.clear();
                         ui.close();
                     }
+                    if ui.button("Collapse All").clicked() {
+                        if let Some((cols, rows)) = table.as_deref() {
+                            state.collapsed = rows
+                                .iter()
+                                .map(|row| group_value(cols, row, &state.prefs.group))
+                                .collect();
+                        }
+                        ui.close();
+                    }
+                })
+                .response
+                .on_hover_text("Group by");
+                if toad_icons::icon_btn(ui, toad_icons::SB_COLUMNS, "Visible columns").clicked() {
+                    state.show_columns = true;
                 }
-                if ui.button("Expand All").clicked() {
-                    state.collapsed.clear();
-                    ui.close();
+                if toad_icons::icon_btn(ui, toad_icons::SB_DETAIL, "Refresh detail panel (F6)")
+                    .clicked()
+                {
+                    refresh_detail = true;
                 }
-                if ui.button("Collapse All").clicked() {
-                    if let Some((cols, rows)) = state
+            };
+            if compact {
+                ui.menu_button("Actions", |ui| {
+                    ui.set_width(320.);
+                    ui.horizontal_wrapped(actions);
+                });
+            } else {
+                ui.horizontal_wrapped(actions);
+            }
+            let filters = |ui: &mut egui::Ui| {
+                let label = state
+                    .custom
+                    .and_then(|i| state.prefs.filters.get(i))
+                    .map_or(state.preset.label(), |filter| filter.name.as_str())
+                    .to_owned();
+                egui::ComboBox::from_id_salt("session_preset")
+                    .selected_text(label)
+                    .show_ui(ui, |ui| {
+                        for preset in Preset::ALL {
+                            if ui
+                                .selectable_label(
+                                    state.custom.is_none() && state.preset == preset,
+                                    preset.label(),
+                                )
+                                .clicked()
+                            {
+                                state.preset = preset;
+                                state.custom = None;
+                                change_filter = true;
+                                ui.close();
+                            }
+                        }
+                        for (i, filter) in state.prefs.filters.iter().enumerate() {
+                            if ui
+                                .selectable_label(state.custom == Some(i), &filter.name)
+                                .clicked()
+                            {
+                                state.preset = Preset::All;
+                                state.custom = Some(i);
+                                change_filter = true;
+                                ui.close();
+                            }
+                        }
+                    });
+                ui.menu_button("Exclude", |ui| {
+                    change_filter |= ui
+                        .checkbox(
+                            &mut state.prefs.exclude_background,
+                            "NULL and SYSTEM OS users",
+                        )
+                        .changed();
+                    change_filter |= ui
+                        .checkbox(&mut state.prefs.exclude_workers, "Parallel workers")
+                        .changed();
+                    change_filter |= ui
+                        .checkbox(&mut state.prefs.exclude_toad, "Background Toad sessions")
+                        .changed();
+                });
+                let label = db::FILTER_FIELDS
+                    .iter()
+                    .find(|(field, _)| *field == state.quick_field)
+                    .map_or("Any column", |(_, label)| *label);
+                egui::ComboBox::from_id_salt("quick_field")
+                    .selected_text(label)
+                    .show_ui(ui, |ui| {
+                        for &(field, label) in db::FILTER_FIELDS {
+                            change_filter |= ui
+                                .selectable_value(&mut state.quick_field, field.into(), label)
+                                .changed()
+                                && !state.quick.is_empty();
+                        }
+                    });
+                let response = ui.add(
+                    theme::text_field(&mut state.quick)
+                        .desired_width(190.0)
+                        .hint_text("Enter text to search..."),
+                );
+                if response.changed() {
+                    state.snapshot_stale = true;
+                    state.select([], false);
+                    state.quick_due = Some(Instant::now() + Duration::from_millis(300));
+                }
+                change_filter |= response.lost_focus() && ctx.input(|i| i.key_pressed(Key::Enter));
+                change_filter |= ui.button("Search").clicked();
+                if ui.small_button("Clear").clicked() {
+                    state.quick.clear();
+                    change_filter = true;
+                }
+            };
+            if compact {
+                ui.menu_button("Filter and search", |ui| {
+                    ui.set_width(330.);
+                    ui.horizontal_wrapped(filters);
+                });
+            } else {
+                ui.horizontal_wrapped(filters);
+            }
+            if let Some((cols, rows)) = table.as_deref() {
+                let count = rows.len();
+                let last_refresh = state.last_refresh.as_deref().unwrap_or("—");
+                let export = |ui: &mut egui::Ui| {
+                    ui.label(format!(
+                        "{count} session(s)  ·  {} selected  ·  Last refresh {last_refresh}",
+                        state.selection.len()
+                    ));
+                    if state.navigation_target.is_some()
+                        && ui.small_button("Clear linked session").clicked()
+                    {
+                        change_filter = true;
+                        state.navigation_target = None;
+                    }
+                    if state
                         .snapshot
                         .as_ref()
-                        .and_then(|data| db::read_table(&data["sessions"]))
+                        .is_some_and(|s| s["truncated"] == true)
                     {
-                        state.collapsed = rows
+                        ui.label("First 2,000 matching sessions");
+                    }
+                    if ui.small_button("Copy CSV").clicked() {
+                        ctx.copy_text(rows_to_csv(cols, rows));
+                    }
+                    if ui.small_button("Save to File…").clicked() {
+                        state.export = Some(("sessions.csv".into(), rows_to_csv(cols, rows)));
+                    }
+                    if ui.small_button("Print Preview").clicked() {
+                        let headers = visible
                             .iter()
-                            .map(|row| group_value(&cols, row, &state.prefs.group))
-                            .collect();
+                            .map(|&index| cols[index].clone())
+                            .collect::<Vec<_>>();
+                        let projected = rows
+                            .iter()
+                            .map(|row| {
+                                visible
+                                    .iter()
+                                    .map(|&index| row[index].clone())
+                                    .collect::<Vec<_>>()
+                            })
+                            .collect::<Vec<_>>();
+                        state.print_preview = Some(super::grid_analysis::PrintPreview::new(
+                            "Session Browser",
+                            &headers,
+                            projected.iter().map(Vec::as_slice),
+                        ));
                     }
-                    ui.close();
+                };
+                if compact {
+                    ui.menu_button(format!("{count} sessions · Export"), export);
+                } else {
+                    ui.horizontal_wrapped(export);
                 }
-            })
-            .response
-            .on_hover_text("Group by");
-            if toad_icons::icon_btn(ui, toad_icons::SB_COLUMNS, "Visible columns").clicked() {
-                state.show_columns = true;
-            }
-            if toad_icons::icon_btn(ui, toad_icons::SB_DETAIL, "Refresh detail panel (F6)")
-                .clicked()
-            {
-                refresh_detail = true;
             }
         };
         if compact {
-            ui.menu_button("Actions", |ui| {ui.set_width(320.);ui.horizontal_wrapped(actions);});
+            ui.horizontal_wrapped(controls);
         } else {
-            ui.horizontal_wrapped(actions);
+            ui.vertical(controls);
         }
-        let filters=|ui:&mut egui::Ui| {
-            let label = state
-                .custom
-                .and_then(|i| state.prefs.filters.get(i))
-                .map_or(state.preset.label(), |filter| filter.name.as_str())
-                .to_owned();
-            egui::ComboBox::from_id_salt("session_preset")
-                .selected_text(label)
-                .show_ui(ui, |ui| {
-                    for preset in Preset::ALL {
-                        if ui
-                            .selectable_label(
-                                state.custom.is_none() && state.preset == preset,
-                                preset.label(),
-                            )
-                            .clicked()
-                        {
-                            state.preset = preset;
-                            state.custom = None;
-                            change_filter = true;
-                            ui.close();
-                        }
-                    }
-                    for (i, filter) in state.prefs.filters.iter().enumerate() {
-                        if ui
-                            .selectable_label(state.custom == Some(i), &filter.name)
-                            .clicked()
-                        {
-                            state.preset = Preset::All;
-                            state.custom = Some(i);
-                            change_filter = true;
-                            ui.close();
-                        }
-                    }
-                });
-            ui.menu_button("Exclude", |ui| {
-                change_filter |= ui
-                    .checkbox(
-                        &mut state.prefs.exclude_background,
-                        "NULL and SYSTEM OS users",
-                    )
-                    .changed();
-                change_filter |= ui
-                    .checkbox(&mut state.prefs.exclude_workers, "Parallel workers")
-                    .changed();
-                change_filter |= ui
-                    .checkbox(&mut state.prefs.exclude_toad, "Background Toad sessions")
-                    .changed();
-            });
-            let label = db::FILTER_FIELDS
-                .iter()
-                .find(|(field, _)| *field == state.quick_field)
-                .map_or("Any column", |(_, label)| *label);
-            egui::ComboBox::from_id_salt("quick_field")
-                .selected_text(label)
-                .show_ui(ui, |ui| {
-                    for &(field, label) in db::FILTER_FIELDS {
-                        change_filter |= ui
-                            .selectable_value(&mut state.quick_field, field.into(), label)
-                            .changed()
-                            && !state.quick.is_empty();
-                    }
-                });
-            let response = ui.add(
-                theme::text_field(&mut state.quick)
-                    .desired_width(190.0)
-                    .hint_text("Enter text to search..."),
-            );
-            if response.changed() {
-                state.snapshot_stale = true;
-                state.select([], false);
-                state.quick_due = Some(Instant::now() + Duration::from_millis(300));
-            }
-            change_filter |= response.lost_focus() && ctx.input(|i| i.key_pressed(Key::Enter));
-            change_filter |= ui.button("Search").clicked();
-            if ui.small_button("Clear").clicked() {
-                state.quick.clear();
-                change_filter = true;
-            }
-        };
-        if compact {
-            ui.menu_button("Filter and search",|ui|{ui.set_width(330.);ui.horizontal_wrapped(filters);});
-        } else {
-            ui.horizontal_wrapped(filters);
-        }
-        };
-        if compact {ui.horizontal(controls);} else {ui.vertical(controls);}
         if let Some(due) = state.quick_due {
             let delay = due.saturating_duration_since(Instant::now());
             if delay.is_zero() {
@@ -1067,69 +1167,15 @@ impl VoadApp {
             state.navigation_target = None;
             state.select([], false);
         }
-        let status = state
-            .refresh_error
-            .as_deref()
-            .or(if state.snapshot_running {
-                Some("Refreshing Sessions…")
-            } else {
-                None
-            });
-        if let Some(status) = status {
-            ui.label(status);
+        if let Some(error) = state.refresh_error.as_deref() {
+            theme::error_banner(ui, error);
+        } else if state.snapshot_running && table.is_none() {
+            ui.label("Refreshing Sessions…");
         }
         let mut select = None;
         let mut context_action = None;
-        if let Some((cols, rows)) = state
-            .snapshot
-            .as_ref()
-            .and_then(|s| db::read_table(&s["sessions"]))
-        {
-            let count = rows.len();
-            let last_refresh = state.last_refresh.as_deref().unwrap_or("—");
-            let visible: Vec<usize> = cols
-                .iter()
-                .enumerate()
-                .filter_map(|(i, col)| {
-                    (state.prefs.enabled_columns.contains(col)
-                        && !state.prefs.hidden_columns.contains(col))
-                    .then_some(i)
-                })
-                .collect();
-            let export=|ui:&mut egui::Ui| {
-                ui.label(format!(
-                    "{count} session(s)  ·  {} selected  ·  Last refresh {last_refresh}",
-                    state.selection.len()
-                ));
-                if state.navigation_target.is_some()
-                    && ui.small_button("Clear linked session").clicked()
-                {
-                    change_filter = true;
-                    state.navigation_target = None;
-                }
-                if state
-                    .snapshot
-                    .as_ref()
-                    .is_some_and(|s| s["truncated"] == true)
-                {
-                    ui.label("First 2,000 matching sessions");
-                }
-                if ui.small_button("Copy CSV").clicked() {
-                    ctx.copy_text(rows_to_csv(&cols, &rows));
-                }
-                if ui.small_button("Save to File…").clicked() {
-                    state.export = Some(("sessions.csv".into(), rows_to_csv(&cols, &rows)));
-                }
-            if ui.small_button("Print Preview").clicked() {
-                let headers = visible.iter().map(|&index| cols[index].clone()).collect::<Vec<_>>();
-                let projected = rows.iter().map(|row| visible.iter().map(|&index| row[index].clone()).collect::<Vec<_>>())
-                    .collect::<Vec<_>>();
-                state.print_preview = Some(super::grid_analysis::PrintPreview::new("Session Browser", &headers,
-                    projected.iter().map(Vec::as_slice)));
-            }
-            };
-            if compact {ui.menu_button(format!("{count} sessions · Export"),export);}else{ui.horizontal_wrapped(export);}
-            let items = session_lines(&cols, &rows, &state.prefs.group, &state.collapsed);
+        if let Some((cols, rows)) = table.as_deref() {
+            let items = session_lines(cols, rows, &state.prefs.group, &state.collapsed);
             let monitor = state
                 .snapshot
                 .as_ref()
@@ -1176,6 +1222,13 @@ impl VoadApp {
                 }
             }
             egui::ScrollArea::horizontal().show(ui, |ui| {
+                if low {
+                    let margin = &mut ui.visuals_mut().table.cell_margin;
+                    margin.top = 1;
+                    margin.bottom = 1;
+                    ui.spacing_mut().interact_size.y = 20.;
+                    ui.spacing_mut().button_padding.y = 2.;
+                }
                 let mut table = design::table(ui)
                     .resizable(true)
                     .cell_layout(egui::Layout::left_to_right(Align::Center))
@@ -1191,7 +1244,7 @@ impl VoadApp {
                     table = table.column(Column::initial(width).at_least(55.0));
                 }
                 table
-                    .header(28., |mut header| {
+                    .header(if low { 23. } else { 28. }, |mut header| {
                         header.col(|ui| {
                             ui.strong("Program / UserName");
                         });
@@ -1207,139 +1260,157 @@ impl VoadApp {
                         }
                     })
                     .body(|body| {
-                        body.rows(25., items.len(), |mut row| match &items[row.index()] {
-                            Line::Group(name, keys, open) => {
-                                row.col(|ui| {
-                                    ui.horizontal(|ui| {
-                                        if ui
-                                            .small_button(if *open { "−" } else { "+" })
-                                            .on_hover_text("Expand or collapse group")
-                                            .clicked()
-                                        {
-                                            toggle = Some(name.clone());
-                                        }
-                                        if ui
-                                            .selectable_label(
-                                                keys.iter()
-                                                    .all(|key| state.selection.contains(key)),
-                                                format!("{name} ({})", keys.len()),
-                                            )
-                                            .clicked()
-                                        {
-                                            select = Some((
-                                                keys.clone(),
-                                                ctx.input(|i| {
-                                                    i.modifiers.ctrl || i.modifiers.command
-                                                }),
-                                            ));
-                                        }
+                        body.rows(
+                            if low { 20. } else { 25. },
+                            items.len(),
+                            |mut row| match &items[row.index()] {
+                                Line::Group(name, keys, open) => {
+                                    row.col(|ui| {
+                                        ui.horizontal(|ui| {
+                                            if ui
+                                                .small_button(if *open { "−" } else { "+" })
+                                                .on_hover_text("Expand or collapse group")
+                                                .clicked()
+                                            {
+                                                toggle = Some(name.clone());
+                                            }
+                                            if ui
+                                                .selectable_label(
+                                                    keys.iter()
+                                                        .all(|key| state.selection.contains(key)),
+                                                    format!("{name} ({})", keys.len()),
+                                                )
+                                                .clicked()
+                                            {
+                                                select = Some((
+                                                    keys.clone(),
+                                                    ctx.input(|i| {
+                                                        i.modifiers.ctrl || i.modifiers.command
+                                                    }),
+                                                ));
+                                            }
+                                        });
                                     });
-                                });
-                                for _ in &visible {
-                                    row.col(|_| {});
+                                    for _ in &visible {
+                                        row.col(|_| {});
+                                    }
                                 }
-                            }
-                            Line::Row(index, worker) => {
-                                let values = &rows[*index];
-                                let Some(key) = SessionKey::read(&cols, values) else {
-                                    return;
-                                };
-                                let selected = state.selection.contains(&key);
-                                row.set_selected(selected);
-                                let own = monitor == Some(key.sid) && local == Some(key.instance);
-                                let background = db::cell(&cols, values, "TYPE")
-                                    .is_some_and(|v| v == "BACKGROUND");
-                                let label = db::cell(&cols, values, "USERNAME")
-                                    .map(db::text)
-                                    .filter(|s| !s.is_empty())
-                                    .unwrap_or_else(|| {
-                                        db::cell(&cols, values, "PROGRAM")
-                                            .map(db::text)
-                                            .unwrap_or_default()
-                                    });
-                                row.col(|ui| {
-                                    ui.horizontal(|ui| {
-                                        ui.add_space(if *worker { 30.0 } else { 16.0 });
-                                        ui.add(toad_icons::img(toad_icons::SB_USER, 16.0));
-                                        let response = ui.selectable_label(
-                                            selected,
-                                            egui::RichText::new(label).color(if own {
-                                                ui.visuals().error_fg_color
-                                            } else {
-                                                ui.visuals().text_color()
-                                            }),
-                                        );
-                                        if response.clicked() {
-                                            select = Some((
-                                                vec![key],
-                                                ctx.input(|i| {
-                                                    i.modifiers.ctrl || i.modifiers.command
+                                Line::Row(index, worker) => {
+                                    let values = &rows[*index];
+                                    let Some(key) = SessionKey::read(cols, values) else {
+                                        return;
+                                    };
+                                    let selected = state.selection.contains(&key);
+                                    row.set_selected(selected);
+                                    let own =
+                                        monitor == Some(key.sid) && local == Some(key.instance);
+                                    let background = db::cell(cols, values, "TYPE")
+                                        .is_some_and(|v| v == "BACKGROUND");
+                                    let label = db::cell(cols, values, "USERNAME")
+                                        .map(db::text)
+                                        .filter(|s| !s.is_empty())
+                                        .unwrap_or_else(|| {
+                                            db::cell(cols, values, "PROGRAM")
+                                                .map(db::text)
+                                                .unwrap_or_default()
+                                        });
+                                    row.col(|ui| {
+                                        ui.horizontal(|ui| {
+                                            ui.add_space(if *worker { 30.0 } else { 16.0 });
+                                            ui.add(toad_icons::img(toad_icons::SB_USER, 16.0));
+                                            let response = ui.selectable_label(
+                                                selected,
+                                                egui::RichText::new(label).color(if own {
+                                                    ui.visuals().error_fg_color
+                                                } else {
+                                                    ui.visuals().text_color()
                                                 }),
-                                            ));
-                                        }
-                                        response.context_menu(|ui| {
-                                            for action in [
-                                                SessionAction::Kill,
-                                                SessionAction::Disconnect { immediate: true },
-                                                SessionAction::TraceOn {
-                                                    waits: true,
-                                                    binds: false,
-                                                    plan_stats: TraceStats::First,
-                                                },
-                                                SessionAction::TraceOff,
-                                            ] {
-                                                if ui
-                                                    .add_enabled(
-                                                        !read_only
-                                                            && !state.snapshot_stale
-                                                            && !background
-                                                            && !*worker
-                                                            && (!own
-                                                                || matches!(
+                                            );
+                                            if response.clicked() {
+                                                select = Some((
+                                                    vec![key],
+                                                    ctx.input(|i| {
+                                                        i.modifiers.ctrl || i.modifiers.command
+                                                    }),
+                                                ));
+                                            }
+                                            response.context_menu(|ui| {
+                                                for action in [
+                                                    SessionAction::Kill,
+                                                    SessionAction::Disconnect { immediate: true },
+                                                    SessionAction::TraceOn {
+                                                        waits: true,
+                                                        binds: false,
+                                                        plan_stats: TraceStats::First,
+                                                    },
+                                                    SessionAction::TraceOff,
+                                                ] {
+                                                    if ui
+                                                        .add_enabled(
+                                                            !read_only
+                                                                && !state.snapshot_stale
+                                                                && !background
+                                                                && !*worker
+                                                                && (!own
+                                                                    || matches!(
                                                                     action,
                                                                     SessionAction::TraceOn { .. }
                                                                         | SessionAction::TraceOff
                                                                 )),
-                                                        egui::Button::new(action.label()),
-                                                    )
-                                                    .clicked()
-                                                {
-                                                    context_action = Some((key, action));
-                                                    ui.close();
+                                                            egui::Button::new(action.label()),
+                                                        )
+                                                        .clicked()
+                                                    {
+                                                        context_action = Some((key, action));
+                                                        ui.close();
+                                                    }
                                                 }
-                                            }
+                                            });
                                         });
                                     });
-                                });
-                                for &source in &visible {
-                                    row.col(|ui| {
-                                        if !ui.is_rect_visible(ui.max_rect()) {
-                                            return;
-                                        }
-                                        let label =
-                                            values.get(source).map(db::text).unwrap_or_default();
-                                        let palette = theme::ThemeTokens::of(ui);
-                                        let mut label = egui::RichText::new(&label);
-                                        if cols[source].eq_ignore_ascii_case("STATUS") {
-                                            let status = values.get(source).and_then(serde_json::Value::as_str);
-                                            label = label.color(match status {
-                                                Some("ACTIVE") => palette.success_text(),
-                                                Some("KILLED" | "SNIPED") => palette.warning_text(),
-                                                _ => palette.text_muted,
-                                            });
-                                        }
-                                        if ui.add(egui::Label::new(label).truncate().sense(egui::Sense::click())).clicked() {
-                                            select = Some((
-                                                vec![key],
-                                                ctx.input(|i| {
-                                                    i.modifiers.ctrl || i.modifiers.command
-                                                }),
-                                            ));
-                                        }
-                                    });
+                                    for &source in &visible {
+                                        row.col(|ui| {
+                                            if !ui.is_rect_visible(ui.max_rect()) {
+                                                return;
+                                            }
+                                            let label = values
+                                                .get(source)
+                                                .map(db::text)
+                                                .unwrap_or_default();
+                                            let palette = theme::ThemeTokens::of(ui);
+                                            let mut label = egui::RichText::new(&label);
+                                            if cols[source].eq_ignore_ascii_case("STATUS") {
+                                                let status = values
+                                                    .get(source)
+                                                    .and_then(serde_json::Value::as_str);
+                                                label = label.color(match status {
+                                                    Some("ACTIVE") => palette.success_text(),
+                                                    Some("KILLED" | "SNIPED") => {
+                                                        palette.warning_text()
+                                                    }
+                                                    _ => palette.text_muted,
+                                                });
+                                            }
+                                            if ui
+                                                .add(
+                                                    egui::Label::new(label)
+                                                        .truncate()
+                                                        .sense(egui::Sense::click()),
+                                                )
+                                                .clicked()
+                                            {
+                                                select = Some((
+                                                    vec![key],
+                                                    ctx.input(|i| {
+                                                        i.modifiers.ctrl || i.modifiers.command
+                                                    }),
+                                                ));
+                                            }
+                                        });
+                                    }
                                 }
-                            }
-                        })
+                            },
+                        )
                     });
             });
             self.workspace.grid_sorts = sorts;
@@ -1874,16 +1945,18 @@ impl VoadApp {
     }
 
     fn render_sql_inspection(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, cursor: bool) {
-        let can_tune = self.active_session().is_some_and(|session| !session.read_only && !session.is_sandbox);
+        let can_tune = self
+            .active_session()
+            .is_some_and(|session| !session.read_only && !session.is_sandbox);
         let formatter = self.formatter_options.options().clone();
         let state = &mut self.workspace.session_browser;
         if state.formatted_options.as_ref() != Some(&formatter) {
             state.formatted_statement = None;
             state.formatted_options = Some(formatter.clone());
         }
-        ui.horizontal_wrapped(|ui| {
+        let pages = |ui: &mut egui::Ui, tab: &mut SqlTab| {
             ui.selectable_value(
-                &mut state.sql_tab,
+                &mut *tab,
                 SqlTab::Statement,
                 if cursor {
                     "Full Statement"
@@ -1891,9 +1964,16 @@ impl VoadApp {
                     "Statement"
                 },
             );
-            ui.selectable_value(&mut state.sql_tab, SqlTab::Plan, "Explain Plan");
-            ui.selectable_value(&mut state.sql_tab, SqlTab::Information, "Information");
-        });
+            ui.selectable_value(&mut *tab, SqlTab::Plan, "Explain Plan");
+            ui.selectable_value(tab, SqlTab::Information, "Information");
+        };
+        let has_sql = matches!(&state.sql, Some(Ok(data)) if !data.text.is_empty());
+        let inline = has_sql
+            && ui.available_width() >= 420.
+            && (ui.available_width() < 920. || ui.available_height() < 205.);
+        if !inline {
+            ui.horizontal_wrapped(|ui| pages(ui, &mut state.sql_tab));
+        }
         let inspection = match state.sql.as_ref() {
             Some(Ok(data)) => data,
             Some(Err(error)) => {
@@ -1901,7 +1981,9 @@ impl VoadApp {
                 return;
             }
             None => {
-                ui.label(if !state.sql_running && !cursor { "Refresh with F6 to load the current statement." } else if cursor {
+                ui.label(if !state.sql_running && !cursor {
+                    "Refresh with F6 to load the current statement."
+                } else if cursor {
                     "Select an open cursor."
                 } else {
                     "Loading statement…"
@@ -1917,8 +1999,8 @@ impl VoadApp {
         let mut estimate = false;
         let mut quest = false;
         let mut copy = false;
-        let compact=ui.available_width()<920. || ui.available_height()<165.;
-        let more=|ui:&mut egui::Ui| {
+        let compact = inline || ui.available_width() < 920. || ui.available_height() < 165.;
+        let mut more = |ui: &mut egui::Ui, tab: &mut SqlTab| {
             if !inspection.sql_id.is_empty() {
                 ui.label(format!(
                     "SQL {}  Child {}",
@@ -1926,20 +2008,30 @@ impl VoadApp {
                     inspection.child.map_or("—".into(), |c| c.to_string())
                 ));
             }
-            copy = toad_icons::icon_btn(ui, toad_icons::SB_COPY_SQL, "Copy text to clipboard").clicked();
+            copy = toad_icons::icon_btn(ui, toad_icons::SB_COPY_SQL, "Copy text to clipboard")
+                .clicked();
             edit = toad_icons::icon_btn(ui, toad_icons::SB_EDITOR, "Load in Editor").clicked();
             if toad_icons::icon_btn(ui, toad_icons::SB_SGA, "Show SQL statistics in SGA").clicked()
             {
-                state.sql_tab = SqlTab::Information;
+                *tab = SqlTab::Information;
             }
             quest = ui.button("Quest SQL Optimizer…").clicked();
             ui.checkbox(&mut state.prefs.format_sql, "Format Statement");
-            if ui.add_enabled(can_tune && !inspection.sql_id.is_empty() &&
-                state.tuning.as_ref().is_none_or(|(_, result)| result.is_some()), egui::Button::new("SQL Tuning Advisor")).clicked()
+            if ui
+                .add_enabled(
+                    can_tune
+                        && !inspection.sql_id.is_empty()
+                        && state
+                            .tuning
+                            .as_ref()
+                            .is_none_or(|(_, result)| result.is_some()),
+                    egui::Button::new("SQL Tuning Advisor"),
+                )
+                .clicked()
             {
                 state.confirm_tuning = Some(inspection.sql_id.clone());
             }
-            if state.sql_tab == SqlTab::Plan {
+            if *tab == SqlTab::Plan {
                 estimate = ui
                     .button("Explain as connected user")
                     .on_hover_text(
@@ -1948,11 +2040,25 @@ impl VoadApp {
                     .clicked();
             }
         };
-        if compact {ui.menu_button("SQL actions",|ui|{ui.set_width(310.);ui.horizontal_wrapped(more);});}
-        else {ui.horizontal_wrapped(more);}
+        ui.horizontal_wrapped(|ui| {
+            if inline {
+                pages(ui, &mut state.sql_tab);
+            }
+            if compact {
+                ui.menu_button("SQL actions", |ui| {
+                    ui.set_width(310.);
+                    ui.horizontal_wrapped(|ui| more(ui, &mut state.sql_tab));
+                });
+            } else {
+                more(ui, &mut state.sql_tab);
+            }
+        });
         let text = &inspection.text;
         let shown = if state.prefs.format_sql && (copy || state.sql_tab == SqlTab::Statement) {
-            state.formatted_statement.get_or_insert_with(|| sql_engine::format_with_options(text, &formatter, false).unwrap_or_else(|_| text.clone()))
+            state.formatted_statement.get_or_insert_with(|| {
+                sql_engine::format_with_options(text, &formatter, false)
+                    .unwrap_or_else(|_| text.clone())
+            })
         } else {
             text
         };
@@ -1962,7 +2068,7 @@ impl VoadApp {
         match state.sql_tab {
             SqlTab::Statement => {
                 egui::ScrollArea::both()
-                    .max_height((ui.available_height() - 12.).max(70.))
+                    .max_height(ui.available_height().max(1.))
                     .show(ui, |ui| {
                         ui.add(
                             egui::TextEdit::multiline(&mut shown.as_str())
@@ -2002,9 +2108,15 @@ impl VoadApp {
         }
         if quest || edit || estimate {
             let original = text.clone();
-            if quest { self.open_quest_handoff(original.clone()); }
-            if edit { self.workspace.open_editor("Editor", original.clone()); }
-            if estimate { self.estimate_session_sql(ctx, original); }
+            if quest {
+                self.open_quest_handoff(original.clone());
+            }
+            if edit {
+                self.workspace.open_editor("Editor", original.clone());
+            }
+            if estimate {
+                self.estimate_session_sql(ctx, original);
+            }
         }
     }
 
@@ -2135,11 +2247,8 @@ impl VoadApp {
             }
         }
         if state.show_columns {
-            let columns = state
-                .snapshot
-                .as_ref()
-                .and_then(|data| db::read_table(&data["sessions"]))
-                .map(|(cols, _)| cols)
+            let columns = state.session_table.as_deref()
+                .map(|(cols, _)| cols.clone())
                 .unwrap_or_default();
             crate::native_ui::design::window("Visible Columns")
                 .open(&mut state.show_columns)
@@ -2881,6 +2990,112 @@ mod tests {
         assert_eq!(result["rows"][0][4], 5);
         assert_eq!(result["rows"][0][7], 2);
     }
+    #[test]
+    fn refreshed_sessions_reject_reused_sid_and_late_sql() {
+        let mut state = State::default();
+        let data = |serial| {
+            db::table(
+                &["INST_ID", "CON_ID", "SID", "SERIAL#", "TYPE"],
+                vec![vec![
+                    json!(1),
+                    json!(3),
+                    json!(108),
+                    json!(serial),
+                    json!("USER"),
+                ]],
+            )
+        };
+        let key = SessionKey {
+            instance: 1,
+            container: 3,
+            sid: 108,
+            serial: 42,
+        };
+        let refresh = |id, serial| Message::Snapshot(id, Ok(json!({"sessions":data(serial)})));
+        let mut status = String::new();
+        state.receive(refresh(0, 42), &mut status);
+        state.select([key], false);
+        assert!(state.valid_selection(key));
+        let old_sql = state.sql_id;
+        state.snapshot_id += 1;
+        state.receive(refresh(1, 43), &mut status);
+        assert!(state.selection.is_empty());
+        assert!(!state.valid_selection(key));
+        state.receive(refresh(0, 42), &mut status);
+        state.receive(Message::Sql(old_sql, Err("obsolete".into())), &mut status);
+        assert!(!state.valid_selection(key));
+        assert!(state.sql.is_none());
+        assert!(state.action_targets(SessionAction::CancelSql).is_empty());
+    }
+
+    #[tokio::test]
+    async fn native_compact_stacked_sessions_and_sql_remain_visible() {
+        let (mut app, ctx) = super::super::tests::make_app();
+        app.show_login_modal = false;
+        app.workspace.open_tool(ActiveView::SessionBrowser);
+        let state = &mut app.workspace.session_browser;
+        state.prefs.auto_refresh = false;
+        state.prefs.vertical = true;
+        state.prefs.fetch_details = true;
+        state.detail = "current_statement".into();
+        let key = SessionKey {
+            instance: 1,
+            container: 3,
+            sid: 108,
+            serial: 42,
+        };
+        let data = db::table(
+            &[
+                "INST_ID", "CON_ID", "SID", "SERIAL#", "TYPE", "USERNAME", "PROGRAM",
+            ],
+            vec![vec![
+                json!(1),
+                json!(3),
+                json!(108),
+                json!(42),
+                json!("USER"),
+                json!("QA_USER"),
+                json!("App"),
+            ]],
+        );
+        state.receive(
+            Message::Snapshot(0, Ok(json!({"sessions":data}))),
+            &mut String::new(),
+        );
+        state.select([key], false);
+        state.sql = Some(Ok(SqlInspection {
+            sql_id: "sample".into(),
+            child: Some(0),
+            text: "SELECT 704\nFROM DUAL\nWHERE 1=1".into(),
+            plan: String::new(),
+            information: Value::Null,
+        }));
+        for split in [0., 0.5, 1.] {
+            app.workspace.session_browser.prefs.split[1] = split;
+            for pass in 0..3 {
+                let mut frame = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(680., 480.),
+                        )),
+                        ..Default::default()
+                    },
+                    |ui| app.render_ui(ui),
+                );
+                frame.textures_delta.clear();
+                if pass < 2 {
+                    continue;
+                }
+                for needle in ["QA_USER", "SQL actions", "704", "Current Statement"] {
+                    let found=frame.shapes.iter().any(|shape| matches!(&shape.shape,egui::Shape::Text(text)
+                        if text.galley.text().contains(needle) && shape.clip_rect.contains(text.visual_bounding_rect().center())));
+                    assert!(found, "{needle} clipped at {split}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn stale_filters_and_monitor_identity_disable_actions() {
         let cols = ["INST_ID", "CON_ID", "SID", "SERIAL#", "TYPE"];

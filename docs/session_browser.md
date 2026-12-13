@@ -2,7 +2,9 @@
 
 Connect to Oracle and choose **Database → Monitor → Session Browser**. Open a second connection to see its independent set of window tabs and session selections. The title bar shows the selected connection and window name.
 
-## Layout and refresh in v1.4.19
+## Layout and refresh in v1.4.20
+
+On a short window, open **Options** for refresh, detail fetching and RAC settings. With **Details → Dock below**, drag the horizontal divider to adjust the list and detail heights. Both panes retain space at 680 × 480. The compact **Current Statement** view puts **SQL actions** beside the statement tabs. Widen or expand the window to expose more actions directly.
 
 New profiles place the session list on the left. Use **Details → Dock left**, **Dock right** or **Dock below** to move the details. Drag the divider or double-click it to reset the current orientation. **Reset split** resets both orientations. On short windows a side dock leaves more room for the selected SQL.
 

@@ -1,8 +1,19 @@
-# VOAD · progres v1.4.19 dan pekerjaan berikutnya
+# VOAD · progres v1.4.20 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
 Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 1d8aba8](https://github.com/rafaelvitoadrian/voad/tree/1d8aba8b4edc8be7b63ef13a5d72c54c28f277af) memetakan jalur kode mesin. Pakai [indeks event](docs/toad_rea_handlers.tsv) untuk mencari handler spesifik. Perilaku runtime di Windows masih perlu diuji.
+
+## Implementasi v1.4.20
+
+| ID | Perubahan dan cakupan tes | Bukti yang masih perlu dicari |
+| --- | --- | --- |
+| Q1–Q3 | Tes input egui memeriksa isi grid yang terlihat setelah F9 dalam sepuluh kombinasi panel dan mode eksekusi | Windows interaktif, offset error Oracle, Query Viewer dan Auto Trace |
+| Q4–Q6 | Stop dapat memutus agregasi dan fetch SELECT sandbox. Dialog tetap memblokir input foreground, status tidak menggeser tab. Tes mencakup Esc, F9 ganda, pembatalan antrean dan transaksi yang tetap terbuka | Putus koneksi dan dua worksheet aktif di Windows, dua sesi dengan transaksi, semua sumber status terlambat |
+| L1–L3, S1–S4 | Baris koneksi dan jendela adaptif, menu Options, pemisah terbatas dan Current Statement ringkas. Tes 680 × 480 memeriksa kedua ujung splitter dan titik tengah. Ada tes SID yang dipakai ulang dengan serial baru dan SQL lama | Uji skala 125–200%, keyboard, banyak koneksi, drag selama refresh, persistensi dan RAC |
+| Perf1 | Tabel sesi diurai sekali per snapshot. Pembacaan SQLite berpindah ke worker dengan penyangga dua halaman sebelum pengiriman ke Editor | Ukur antrean UI dan memori fetch panjang, persentil Windows dan beban tinggi |
+
+Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–L3, E1–E3, SB1 dan Audit1–3. Kotak di bawah tetap terbuka sampai semua syarat untuk ID itu terpenuhi.
 
 ## Implementasi v1.4.19
 

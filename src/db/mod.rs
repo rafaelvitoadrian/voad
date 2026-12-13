@@ -26,21 +26,7 @@ use uuid::Uuid;
 pub trait OracleBackend: Send + Sync {
     async fn execute_statement(&self, sql: &str, max_rows: usize) -> Result<QueryResult>;
     async fn execute_editor(&self, sql: &str, settings: &editor::Settings, cancel: editor::Cancel,
-        emit: editor::Emit<'_>) -> Result<editor::Outcome> {
-        if *cancel.borrow() { return Ok(editor::Outcome::cancelled()); }
-        if !settings.bindings.is_empty() { return Err(anyhow!("Bind values require a live Oracle connection")); }
-        let result=self.execute_statement(sql, usize::MAX).await?;
-        for (index, page) in result.rows.chunks(500).enumerate() {
-            if *cancel.borrow() { return Ok(editor::Outcome::cancelled()); }
-            emit(editor::Page { columns: if index==0 { result.columns.clone() } else { vec![] },
-                rows:page.to_vec(), first_ms:result.elapsed_ms, more:(index+1)*500<result.rows.len() });
-        }
-        if result.rows.is_empty() && !result.columns.is_empty() {
-            emit(editor::Page { columns:result.columns, rows:vec![], first_ms:result.elapsed_ms, more:false });
-        }
-        Ok(editor::Outcome { rows_affected:result.rows_affected, elapsed_ms:result.elapsed_ms,
-            message:result.message, dbms_output:result.dbms_output, trace:result.auto_trace, cancelled:false })
-    }
+        emit: editor::Emit<'_>) -> Result<editor::Outcome>;
     async fn editor_suggestions(&self, owner:&str, prefix:&str, scope:&editor::Scope) -> Result<Vec<editor::Suggestion>> {
         use editor::{Scope,Suggestion,SuggestionKind};
         if let Scope::Columns {owner,table}=scope {

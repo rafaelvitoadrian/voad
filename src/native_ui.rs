@@ -2084,8 +2084,15 @@ impl VoadApp {
             ui.add(egui::Separator::default().spacing(1.));
 
             }
-            // Row 2: Connection Bar (like Toad's `VITO@192.168.100.106:1521/TOBA` bar)
+            let with_tools = self.workspace.windows.iter().any(|w| !matches!(w, WindowId::Editor(_)));
+            let inline = with_tools && compact && ui.available_width() >= 620.;
+            let connection_width = if inline {
+                (ui.available_width() * 0.48).clamp(285., 420.)
+            } else {
+                ui.available_width()
+            };
             ui.horizontal(|ui| {
+                let start_x = ui.cursor().left();
                 ui.menu_button("Toolbars", |ui| {
                     let mut changed = ui.checkbox(&mut self.editor_prefs.standard_toolbar, "Standard").changed();
                     changed |= ui.checkbox(&mut self.editor_prefs.file_toolbar, "Editor files").changed();
@@ -2108,7 +2115,8 @@ impl VoadApp {
                     let mut to_select = None;
                     let mut to_disconnect = None;
                     let multiple = self.active_sessions.len() > 1;
-                    let tabs_width = (ui.available_width() - if multiple { 38. } else { 0. }).max(80.);
+                    let available = connection_width - (ui.cursor().left() - start_x);
+                    let tabs_width = (available - if multiple { 38. } else { 0. }).max(80.);
                     egui::ScrollArea::horizontal()
                         .id_salt("connections").scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
                         .max_width(tabs_width)
@@ -2167,80 +2175,119 @@ impl VoadApp {
                         self.end_toolbar_connection(ctx, sid);
                     }
                 }
+                if inline {
+                    theme::toolbar_separator(ui);
+                    self.window_tabs(ctx, ui);
+                }
             });
-
-            ui.add(egui::Separator::default().spacing(1.));
-
-            if self.workspace.windows.iter().all(|window| matches!(window, WindowId::Editor(_))) &&
-                !self.workspace.windows.is_empty() {
-                return;
+            if !inline && (with_tools || self.workspace.windows.is_empty()) {
+                ui.add(egui::Separator::default().spacing(1.));
+                self.window_tabs(ctx, ui);
             }
-            theme::tab_strip(ui, self, |ui, app| {
-                egui::ScrollArea::horizontal().id_salt("window_bar").scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 2.;
-                        let current = app.workspace.active_window;
-                        let reveal = theme::tab_selection_changed(ui, current);
-                        let mut activate = None;
-                        let mut close = None;
-                        let mut shown_editor = false;
-                        for mut window in app.workspace.windows.clone() {
-                            let (icon, title) = if matches!(window, WindowId::Editor(_)) {
-                                if shown_editor { continue; }
-                                shown_editor = true;
-                                if let Some(tab) = app.workspace.editor_tabs.get(app.workspace.active_editor_idx) {
-                                    window = WindowId::Editor(tab.id);
-                                }
-                                (Some(toad_icons::EDITOR), "Editor".to_owned())
-                            } else { app.window_caption(window) };
-                            ui.push_id(format!("{window:?}"), |ui| {
-                                let selected = current == Some(window);
-                                let (tab, closed) = theme::modern_tab(ui, icon, &title, selected, (!matches!(window, WindowId::Editor(_))).then_some("Close window"));
-                                if selected && reveal {
-                                    tab.scroll_to_me(None);
-                                }
-                                if tab.clicked() {
-                                    activate = Some(window);
-                                }
-                                if closed {
-                                    close = Some(window);
-                                }
-                                if let WindowId::Editor(id) = window {
-                                    tab.context_menu(|ui| app.editor_tab_menu(ui, id));
-                                }
-                            });
-                        }
-                        if let Some(window) = activate {
-                            app.workspace.activate(window);
-                        }
-                        if let Some(window) = close {
-                            match window {
-                                WindowId::Editor(id) => app.request_editor_close(ctx, vec![id]),
-                                WindowId::Tool(_) | WindowId::DatabaseTool(_) => app.workspace.close(window),
+        });
+    }
+
+    fn window_tabs(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+        theme::tab_strip(
+            ui,
+            self,
+            |ui, app| {
+                egui::ScrollArea::horizontal()
+                    .id_salt("window_bar")
+                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 2.;
+                            let current = app.workspace.active_window;
+                            let reveal = theme::tab_selection_changed(ui, current);
+                            let mut activate = None;
+                            let mut close = None;
+                            let mut shown_editor = false;
+                            for mut window in app.workspace.windows.clone() {
+                                let (icon, title) = if matches!(window, WindowId::Editor(_)) {
+                                    if shown_editor {
+                                        continue;
+                                    }
+                                    shown_editor = true;
+                                    if let Some(tab) = app
+                                        .workspace
+                                        .editor_tabs
+                                        .get(app.workspace.active_editor_idx)
+                                    {
+                                        window = WindowId::Editor(tab.id);
+                                    }
+                                    (Some(toad_icons::EDITOR), "Editor".to_owned())
+                                } else {
+                                    app.window_caption(window)
+                                };
+                                ui.push_id(format!("{window:?}"), |ui| {
+                                    let selected = current == Some(window);
+                                    let (tab, closed) = theme::modern_tab(
+                                        ui,
+                                        icon,
+                                        &title,
+                                        selected,
+                                        (!matches!(window, WindowId::Editor(_)))
+                                            .then_some("Close window"),
+                                    );
+                                    if selected && reveal {
+                                        tab.scroll_to_me(None);
+                                    }
+                                    if tab.clicked() {
+                                        activate = Some(window);
+                                    }
+                                    if closed {
+                                        close = Some(window);
+                                    }
+                                    if let WindowId::Editor(id) = window {
+                                        tab.context_menu(|ui| app.editor_tab_menu(ui, id));
+                                    }
+                                });
                             }
-                        }
+                            if let Some(window) = activate {
+                                app.workspace.activate(window);
+                            }
+                            if let Some(window) = close {
+                                match window {
+                                    WindowId::Editor(id) => app.request_editor_close(ctx, vec![id]),
+                                    WindowId::Tool(_) | WindowId::DatabaseTool(_) => {
+                                        app.workspace.close(window)
+                                    }
+                                }
+                            }
+                        });
                     });
-                });
-            }, |ui, app| {
+            },
+            |ui, app| {
                 theme::tab_menu(ui, "+", "New worksheet", |ui| app.editor_new_tab_menu(ui));
                 theme::tab_menu(ui, "⌄", "Open windows", |ui| {
                     let filter = theme::tab_filter(ui);
-                    let picked = app.workspace.windows.iter().find(|&&window| {
-                        let (icon, title) = app.window_caption(window);
-                        if !title.to_lowercase().contains(&filter) { return false; }
-                        let button = match icon {
-                            Some(icon) => egui::Button::image_and_text(toad_icons::img(icon, 16.), title),
-                            None => egui::Button::new(title),
-                        };
-                        ui.add(button.selected(app.workspace.active_window == Some(window))).clicked()
-                    }).copied();
+                    let picked = app
+                        .workspace
+                        .windows
+                        .iter()
+                        .find(|&&window| {
+                            let (icon, title) = app.window_caption(window);
+                            if !title.to_lowercase().contains(&filter) {
+                                return false;
+                            }
+                            let button = match icon {
+                                Some(icon) => {
+                                    egui::Button::image_and_text(toad_icons::img(icon, 16.), title)
+                                }
+                                None => egui::Button::new(title),
+                            };
+                            ui.add(button.selected(app.workspace.active_window == Some(window)))
+                                .clicked()
+                        })
+                        .copied();
                     if let Some(window) = picked {
                         app.workspace.activate(window);
                         ui.close();
                     }
                 });
-            });
-        });
+            },
+        );
     }
 
     fn window_caption(&self, window: WindowId) -> (Option<toad_icons::Icon>, String) {
@@ -3158,6 +3205,13 @@ impl VoadApp {
                     });
                     theme::status_label(ui, &format!("Ln {line}, Col {column}"));
                     theme::toolbar_separator(ui);
+                    if let Some((status, elapsed)) = self.workspace.query_viewer.editor_status(tab.id) {
+                        ui.add(egui::Spinner::new().size(13.));
+                        let count = tab.last_query.as_ref().map_or(0, |result| result.rows.len());
+                        theme::status_label(ui, &format!("{status} · {count} rows · {:.1} s", elapsed as f64 / 1000.));
+                        ctx.request_repaint_after(Duration::from_millis(100));
+                        return;
+                    }
                     if let Some(result) = &tab.last_query {
                         theme::status_label(ui, &format!("{} rows · {} ms", result.rows.len(), result.elapsed_ms));
                         theme::toolbar_separator(ui);

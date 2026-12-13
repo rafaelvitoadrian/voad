@@ -2189,17 +2189,6 @@ impl VoadApp {
             self.request_editor_close(ctx, vec![id]);
             return;
         }
-        if let Some((status, elapsed)) = self
-            .workspace
-            .query_viewer
-            .editor_status(self.workspace.editor_tabs[self.workspace.active_editor_idx].id)
-        {
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.label(format!("{status} · {:.1} s", elapsed as f64 / 1000.));
-            });
-            ctx.request_repaint_after(Duration::from_millis(150));
-        }
         if !fullscreen {
             theme::tab_strip(ui, self, |ui, app| {
                 egui::ScrollArea::horizontal().id_salt("worksheet-tabs").scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| ui.horizontal(|ui| {
