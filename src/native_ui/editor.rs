@@ -83,6 +83,11 @@ enum SqlMenuAction {
     Explain,
     Describe,
     Verify,
+    Indent,
+    Unindent,
+    FoldAll,
+    UnfoldAll,
+    ConfigureStyling,
 }
 
 fn desktop_menu(ui: &mut egui::Ui, tab: &mut EditorTab) {
@@ -229,7 +234,30 @@ fn editor_context_menu(
                         ui.close();
                     }
                 }
+                ui.separator();
+                if ui.button("Increase Indent (Tab)").clicked() {
+                    request = Some(SqlMenuAction::Indent);
+                    ui.close();
+                }
+                if ui.button("Decrease Indent (Shift+Tab)").clicked() {
+                    request = Some(SqlMenuAction::Unindent);
+                    ui.close();
+                }
             });
+            ui.menu_button("Folding", |ui| {
+                if ui.button("Fold All").clicked() {
+                    request = Some(SqlMenuAction::FoldAll);
+                    ui.close();
+                }
+                if ui.button("Unfold All").clicked() {
+                    request = Some(SqlMenuAction::UnfoldAll);
+                    ui.close();
+                }
+            });
+            if ui.button("Configure Styling…").clicked() {
+                request = Some(SqlMenuAction::ConfigureStyling);
+                ui.close();
+            }
             for (label, action) in [
                 ("Describe Object", SqlMenuAction::Describe),
                 ("Execute Statement", SqlMenuAction::Execute),
@@ -817,6 +845,55 @@ impl VoadApp {
                 (Key::D, Modifiers::CTRL | Modifiers::ALT), (Key::E, Modifiers::CTRL | Modifiers::ALT),
                 (Key::W, Modifiers::CTRL | Modifiers::ALT)] {
                 if self.debugger_shortcut(ctx, shortcut, modifiers) { return; }
+            }
+            let tab = &mut self.workspace.editor_tabs[index];
+            if tab.tools.folded_lines.is_empty() {
+                if key(Modifiers::SHIFT, Key::Tab) {
+                    let range = editor_tools::cursor_range(ctx, editor_id).unwrap_or_default();
+                    let (updated, new_sel) = editor_prefs::indent_lines(&tab.sql, range, true, &self.editor_prefs);
+                    let total = tab.sql.chars().count();
+                    replace_find_text(tab, ctx, editor_id, 0..total, &updated);
+                    editor_tools::set_cursor(ctx, editor_id, new_sel);
+                    return;
+                }
+                if key(Modifiers::NONE, Key::Tab) {
+                    let range = editor_tools::cursor_range(ctx, editor_id).unwrap_or_default();
+                    let is_multiline = !range.is_empty() && {
+                        let b0 = editor_tools::char_to_byte(&tab.sql, range.start);
+                        let b1 = editor_tools::char_to_byte(&tab.sql, range.end);
+                        tab.sql[b0..b1].contains('\n')
+                    };
+                    if is_multiline {
+                        let (updated, new_sel) = editor_prefs::indent_lines(&tab.sql, range, false, &self.editor_prefs);
+                        let total = tab.sql.chars().count();
+                        replace_find_text(tab, ctx, editor_id, 0..total, &updated);
+                        editor_tools::set_cursor(ctx, editor_id, new_sel);
+                    } else {
+                        let insert = editor_prefs::tab_insertion(&tab.sql, range.start, &self.editor_prefs);
+                        let end = replace_find_text(tab, ctx, editor_id, range, &insert);
+                        editor_tools::set_cursor(ctx, editor_id, end..end);
+                    }
+                    return;
+                }
+                if self.editor_prefs.auto_indent && key(Modifiers::NONE, Key::Enter) {
+                    let range = editor_tools::cursor_range(ctx, editor_id).unwrap_or_default();
+                    let insert = editor_prefs::auto_indent_newline(&tab.sql, range.start, &self.editor_prefs);
+                    let end = replace_find_text(tab, ctx, editor_id, range, &insert);
+                    editor_tools::set_cursor(ctx, editor_id, end..end);
+                    return;
+                }
+                if self.editor_prefs.smart_home && key(Modifiers::NONE, Key::Home) {
+                    let caret = editor_tools::caret_position(ctx, editor_id).unwrap_or(0);
+                    let target = editor_prefs::smart_home_target(&tab.sql, caret);
+                    editor_tools::set_cursor(ctx, editor_id, target..target);
+                    return;
+                }
+                if self.editor_prefs.smart_end && key(Modifiers::NONE, Key::End) {
+                    let caret = editor_tools::caret_position(ctx, editor_id).unwrap_or(0);
+                    let target = editor_prefs::smart_end_target(&tab.sql, caret);
+                    editor_tools::set_cursor(ctx, editor_id, target..target);
+                    return;
+                }
             }
         }
         if editor_focused && key(Modifiers::CTRL, Key::F2) {
@@ -1705,6 +1782,177 @@ impl VoadApp {
                         }
                     }
                     theme::toolbar_separator(ui);
+                    if toad_icons::toolbar_button(
+                        ui,
+                        editor_prefs::icon_indent(),
+                        "Increase Indent (Tab)",
+                        true,
+                    )
+                    .clicked()
+                    {
+                        self.indent_active_editor(ctx, false);
+                    }
+                    if toad_icons::toolbar_button(
+                        ui,
+                        editor_prefs::icon_unindent(),
+                        "Decrease Indent (Shift+Tab)",
+                        true,
+                    )
+                    .clicked()
+                    {
+                        self.indent_active_editor(ctx, true);
+                    }
+                    theme::toolbar_separator(ui);
+                    let mut prefs_changed = false;
+                    let mut do_fold_all = false;
+                    let mut do_unfold_all = false;
+                    let mut do_backup_now = false;
+                    let rec_count = self.pending_recovery.len();
+                    let ed_menu_label = if rec_count > 0 {
+                        format!("Editor ({rec_count} backup) ▾")
+                    } else {
+                        "Editor ▾".to_owned()
+                    };
+                    ui.menu_button(ed_menu_label, |ui| {
+                        ui.strong("Word Wrap");
+                        if ui.checkbox(&mut self.editor_prefs.word_wrap, "Word Wrap").changed() {
+                            prefs_changed = true;
+                        }
+                        if ui
+                            .checkbox(
+                                &mut self.editor_prefs.show_word_wrap_indicator,
+                                "Show Word Wrap Indicator",
+                            )
+                            .changed()
+                        {
+                            prefs_changed = true;
+                        }
+                        ui.menu_button(
+                            format!("Break on: {}", self.editor_prefs.word_wrap_mode.label()),
+                            |ui| {
+                                for m in editor_prefs::WordWrapMode::ALL {
+                                    if ui
+                                        .radio_value(&mut self.editor_prefs.word_wrap_mode, m, m.label())
+                                        .changed()
+                                    {
+                                        prefs_changed = true;
+                                    }
+                                }
+                            },
+                        );
+                        ui.separator();
+                        ui.strong("Folding");
+                        if ui
+                            .checkbox(&mut self.editor_prefs.folding_enabled, "Enable Folding")
+                            .changed()
+                        {
+                            prefs_changed = true;
+                        }
+                        if ui.button("Fold All").clicked() {
+                            do_fold_all = true;
+                            ui.close();
+                        }
+                        if ui.button("Unfold All").clicked() {
+                            do_unfold_all = true;
+                            ui.close();
+                        }
+                        ui.menu_button(
+                            format!("Style: {}", self.editor_prefs.folding_style.label()),
+                            |ui| {
+                                for s in editor_prefs::FoldingStyle::ALL {
+                                    if ui
+                                        .radio_value(&mut self.editor_prefs.folding_style, s, s.label())
+                                        .changed()
+                                    {
+                                        prefs_changed = true;
+                                    }
+                                }
+                            },
+                        );
+                        ui.separator();
+                        ui.strong("Whitespace & Display");
+                        if ui
+                            .checkbox(&mut self.editor_prefs.show_whitespace, "Show Whitespace (· →)")
+                            .changed()
+                        {
+                            prefs_changed = true;
+                        }
+                        if ui
+                            .checkbox(&mut self.editor_prefs.show_eol, "Show EOL (¶)")
+                            .changed()
+                        {
+                            prefs_changed = true;
+                        }
+                        if ui
+                            .checkbox(
+                                &mut self.editor_prefs.show_indent_guides,
+                                "Show Indentation Guides",
+                            )
+                            .changed()
+                        {
+                            prefs_changed = true;
+                        }
+                        if ui
+                            .checkbox(&mut self.editor_prefs.show_line_numbers, "Show Line Numbers")
+                            .changed()
+                        {
+                            prefs_changed = true;
+                        }
+                        ui.separator();
+                        ui.strong("Tabs & Indentation");
+                        ui.menu_button(
+                            format!(
+                                "Tab Mode: {} ({})",
+                                self.editor_prefs.tab_mode.label(),
+                                self.editor_prefs.tab_stops
+                            ),
+                            |ui| {
+                                for m in editor_prefs::TabMode::ALL {
+                                    if ui
+                                        .radio_value(&mut self.editor_prefs.tab_mode, m, m.label())
+                                        .changed()
+                                    {
+                                        prefs_changed = true;
+                                    }
+                                }
+                            },
+                        );
+                        if ui
+                            .checkbox(&mut self.editor_prefs.auto_indent, "Auto Indent")
+                            .changed()
+                        {
+                            prefs_changed = true;
+                        }
+                        ui.separator();
+                        if ui.button("Configure Lexers / Styling…").clicked() {
+                            self.show_lexer_modal = true;
+                            ui.close();
+                        }
+                        if ui.button("Backup Tabs Now").clicked() {
+                            do_backup_now = true;
+                            ui.close();
+                        }
+                        if ui
+                            .button(format!("Editor Recovery… ({rec_count})"))
+                            .clicked()
+                        {
+                            self.show_recovery_modal = true;
+                            ui.close();
+                        }
+                    });
+                    if prefs_changed {
+                        self.save_editor_prefs();
+                    }
+                    if do_fold_all {
+                        self.fold_all_active_editor();
+                    }
+                    if do_unfold_all {
+                        self.unfold_all_active_editor();
+                    }
+                    if do_backup_now {
+                        self.backup_editors_now();
+                    }
+                    theme::toolbar_separator(ui);
                     desktop_menu(ui, &mut self.workspace.editor_tabs[self.workspace.active_editor_idx]);
                 }));
             });
@@ -1712,6 +1960,33 @@ impl VoadApp {
     }
 
     pub(super) fn render_editor_view(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+        self.maybe_autosave_editors();
+        if !self.pending_recovery.is_empty() {
+            let count = self.pending_recovery.len();
+            let mut open_rec = false;
+            let mut dismiss_rec = false;
+            egui::Frame::new()
+                .fill(theme::ThemeTokens::of(ui).bg_sidebar)
+                .inner_margin(egui::Margin::symmetric(8, 4))
+                .show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.strong(format!(
+                            "Editor Recovery: {count} autosaved tab backup(s) available."
+                        ));
+                        if ui.small_button("Open Recovery…").clicked() {
+                            open_rec = true;
+                        }
+                        if ui.small_button("Dismiss").clicked() {
+                            dismiss_rec = true;
+                        }
+                    });
+                });
+            if open_rec {
+                self.show_recovery_modal = true;
+            } else if dismiss_rec {
+                self.pending_recovery.clear();
+            }
+        }
         self.editor_shortcuts(ctx);
         let fullscreen = self.workspace.editor_tabs[self.workspace.active_editor_idx]
             .tools
@@ -2092,28 +2367,73 @@ impl VoadApp {
             let primary = self.primary_editor_id();
             let split_editor = self.workspace.editor_tabs[tab_idx].tools.split_editor;
             let mut render_text = |ui: &mut egui::Ui, editor_id: egui::Id, secondary: bool| {
-                let editor_h=ui.available_height().max(30.);
+                let editor_h = ui.available_height().max(30.);
                 let editor_width = ui.available_width();
-                egui::ScrollArea::both().id_salt(("sql_editor_scroll", secondary)).max_height(editor_h)
-                    .min_scrolled_height(editor_h).auto_shrink([false,false]).show(ui,|ui|{
-                ui.horizontal_top(|ui|{
+                let ed_prefs = self.editor_prefs.clone();
+                let scroll = if ed_prefs.word_wrap {
+                    egui::ScrollArea::vertical()
+                } else {
+                    egui::ScrollArea::both()
+                };
+                scroll
+                    .id_salt(("sql_editor_scroll", secondary))
+                    .max_height(editor_h)
+                    .min_scrolled_height(editor_h)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing.x = 0.;
-                    let tab=&mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
-                    let dark=ui.visuals().dark_mode;
+                    let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
+                    let dark = ui.visuals().dark_mode;
                     let palette = theme::ThemeTokens::of(ui);
-                    let font = egui::FontId::monospace(12.5);
-                    let gutter_width = 46.;
+                    let font_size = ed_prefs.lexer.font_size.clamp(8.0, 28.0);
+                    let font = egui::FontId::monospace(font_size);
+                    let fold_col_w = if ed_prefs.folding_enabled { 20. } else { 0. };
+                    let num_col_w = if ed_prefs.show_line_numbers { 42. } else { 8. };
+                    let gutter_width = num_col_w + fold_col_w;
                     let (mut gutter, _) = ui.allocate_exact_size(
                         egui::vec2(gutter_width, editor_h),
                         egui::Sense::hover(),
                     );
+                    if !ed_prefs.folding_enabled && !tab.tools.folded_lines.is_empty() {
+                        tab.tools.folded_lines.clear();
+                    }
+                    let fold_regions = if ed_prefs.folding_enabled {
+                        editor_prefs::detect_fold_regions(&tab.sql)
+                    } else {
+                        Vec::new()
+                    };
+                    let has_folds = !tab.tools.folded_lines.is_empty() && !fold_regions.is_empty();
+                    let folded_view = has_folds.then(|| {
+                        editor_prefs::build_folded_view(&tab.sql, &fold_regions, &tab.tools.folded_lines)
+                    });
+                    let mut folded_buf = folded_view
+                        .as_ref()
+                        .map(|v| v.display_text.clone())
+                        .unwrap_or_default();
+
                     let executable = tab.kind.executable();
+                    let text_area_w = (editor_width - gutter_width - ui.spacing().item_spacing.x - 16.).max(80.);
+                    let wrap_w = ed_prefs.word_wrap.then_some((text_area_w - 20.).max(80.));
+                    let prefs_for_layout = ed_prefs.clone();
                     let mut syntax = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _wrap: f32| {
                         ui.fonts_mut(|fonts| {
                             if executable {
-                                fonts.layout_job(editor_grid::sql_colors(text.as_str(), dark))
+                                fonts.layout_job(editor_grid::sql_colors_with_prefs(
+                                    text.as_str(),
+                                    dark,
+                                    &prefs_for_layout,
+                                    wrap_w,
+                                ))
                             } else {
-                                fonts.layout_no_wrap(text.as_str().to_owned(), font.clone(), palette.text_primary)
+                                let mut plain_prefs = prefs_for_layout.clone();
+                                plain_prefs.lexer.language = editor_prefs::LexerLanguage::PlainText;
+                                fonts.layout_job(editor_grid::sql_colors_with_prefs(
+                                    text.as_str(),
+                                    dark,
+                                    &plain_prefs,
+                                    wrap_w,
+                                ))
                             }
                         })
                     };
@@ -2121,101 +2441,343 @@ impl VoadApp {
                     let active_line = ui.painter().add(egui::Shape::Noop);
                     let before_edit = (tab.tools.bookmarks.iter().any(Option::is_some)
                         && ctx.memory(|memory| memory.has_focus(editor_id))
-                        && ui.input(|input| !input.events.is_empty())).then(|| tab.sql.clone());
-                    let edit = egui::TextEdit::multiline(&mut tab.sql)
-                        .id(editor_id)
-                        .code_editor()
-                        .lock_focus(true)
-                        .desired_width((editor_width - gutter_width - ui.spacing().item_spacing.x - 12.).max(80.))
-                        .min_size(egui::vec2(0., (editor_h - 6.).max(24.)))
-                        .layouter(&mut syntax)
-                        .margin(egui::Margin::symmetric(10, 6))
-                        .background_color(egui::Color32::TRANSPARENT)
-                        .show(ui);
-                    ui.painter().set(background, egui::Shape::rect_filled(
-                        edit.response.rect, 4., palette.bg_content,
-                    ));
+                        && ui.input(|input| !input.events.is_empty()))
+                    .then(|| tab.sql.clone());
+
+                    let edit = if folded_view.is_some() {
+                        egui::TextEdit::multiline(&mut folded_buf)
+                            .id(editor_id)
+                            .code_editor()
+                            .lock_focus(true)
+                            .desired_width(text_area_w)
+                            .min_size(egui::vec2(0., (editor_h - 6.).max(24.)))
+                            .layouter(&mut syntax)
+                            .margin(egui::Margin::symmetric(10, 6))
+                            .background_color(egui::Color32::TRANSPARENT)
+                            .show(ui)
+                    } else {
+                        egui::TextEdit::multiline(&mut tab.sql)
+                            .id(editor_id)
+                            .code_editor()
+                            .lock_focus(true)
+                            .desired_width(text_area_w)
+                            .min_size(egui::vec2(0., (editor_h - 6.).max(24.)))
+                            .layouter(&mut syntax)
+                            .margin(egui::Margin::symmetric(10, 6))
+                            .background_color(egui::Color32::TRANSPARENT)
+                            .show(ui)
+                    };
+
+                    if edit.response.changed()
+                        && let Some(view) = &folded_view
+                    {
+                        let (spliced, next_folds) =
+                            editor_prefs::splice_folded_edit(view, &folded_buf, &tab.tools.folded_lines);
+                        tab.sql = spliced;
+                        tab.tools.folded_lines = next_folds;
+                    }
+
+                    ui.painter().set(
+                        background,
+                        egui::Shape::rect_filled(edit.response.rect, 4., palette.bg_content),
+                    );
                     let caret = edit.cursor_range.map(|range| {
-                        edit.galley.pos_from_cursor(range.primary).translate(edit.galley_pos.to_vec2())
+                        edit.galley
+                            .pos_from_cursor(range.primary)
+                            .translate(edit.galley_pos.to_vec2())
                     });
                     if edit.response.has_focus() {
-                        if tab.tools.secondary_focused != secondary { tab.tools.dismiss_completion(); }
+                        if tab.tools.secondary_focused != secondary {
+                            tab.tools.dismiss_completion();
+                        }
                         tab.tools.secondary_focused = secondary;
                         tab.tools.caret_anchor = caret.map(|rect| rect.left_bottom());
                     }
                     if let Some(caret) = caret.filter(|_| self.options.highlight_current_line) {
                         let clip = edit.text_clip_rect.intersect(ui.clip_rect());
-                        let band = egui::Rect::from_x_y_ranges(clip.x_range(), caret.y_range()).intersect(clip);
+                        let band = egui::Rect::from_x_y_ranges(clip.x_range(), caret.y_range())
+                            .intersect(clip);
                         if band.is_positive() {
-                            ui.painter().set(active_line, egui::Shape::rect_filled(band, 0., palette.bg_gutter));
+                            ui.painter()
+                                .set(active_line, egui::Shape::rect_filled(band, 0., palette.bg_gutter));
                         }
                     }
+
                     gutter.max.y = gutter.max.y.max(edit.response.rect.bottom());
                     let gutter_clip = gutter.intersect(ui.clip_rect());
                     let painter = ui.painter_at(gutter_clip);
                     painter.rect_filled(gutter_clip, 0., palette.bg_gutter);
-                    painter.vline(gutter.right() - 0.5, gutter_clip.y_range(), egui::Stroke::new(1., palette.border_hairline));
-                    if edit.response.changed() && let Some(before) = before_edit {
+                    painter.vline(
+                        gutter.right() - 0.5,
+                        gutter_clip.y_range(),
+                        egui::Stroke::new(1., palette.border_hairline),
+                    );
+                    if edit.response.changed()
+                        && let Some(before) = before_edit
+                    {
                         editor_tools::remap_bookmarks(&mut tab.tools.bookmarks, &before, &tab.sql);
                     }
                     let mut line_bookmarks = [None; 10];
                     for (index, position) in tab.tools.bookmarks.iter().enumerate() {
                         if let Some(position) = position {
-                            line_bookmarks[index] = Some(tab.sql[..editor_tools::char_to_byte(&tab.sql, *position)]
-                                .bytes().filter(|byte| *byte == b'\n').count());
+                            line_bookmarks[index] = Some(
+                                tab.sql[..editor_tools::char_to_byte(&tab.sql, *position)]
+                                    .bytes()
+                                    .filter(|byte| *byte == b'\n')
+                                    .count(),
+                            );
                         }
                     }
+
+                    // Build logical line index per galley row (accurate with Word Wrap + Folding)
                     let rows = &edit.galley.rows;
-                    let first = rows.partition_point(|row| row.rect().bottom() + edit.galley_pos.y < gutter_clip.top());
-                    for (index, row) in rows.iter().enumerate().skip(first) {
+                    let mut row_meta: Vec<(usize, bool)> = Vec::with_capacity(rows.len());
+                    let mut disp_line = 0usize;
+                    for (r_idx, _) in rows.iter().enumerate() {
+                        let wrapped = r_idx > 0 && !rows[r_idx - 1].ends_with_newline;
+                        if r_idx > 0 && !wrapped {
+                            disp_line += 1;
+                        }
+                        row_meta.push((disp_line, wrapped));
+                    }
+
+                    let first = rows.partition_point(|row| {
+                        row.rect().bottom() + edit.galley_pos.y < gutter_clip.top()
+                    });
+                    let mut toggle_fold_line: Option<usize> = None;
+                    for (r_idx, row) in rows.iter().enumerate().skip(first) {
                         let rect = row.rect().translate(edit.galley_pos.to_vec2());
                         if rect.top() > gutter_clip.bottom() {
                             break;
                         }
+                        let (d_line, is_wrapped) = row_meta[r_idx];
+                        let src_line = folded_view
+                            .as_ref()
+                            .and_then(|v| v.display_to_source_line.get(d_line).copied())
+                            .unwrap_or(d_line);
                         let active = caret.is_some_and(|caret| rect.y_range().contains(caret.center().y));
-                        let color = if active { palette.info } else { palette.text_muted_on_chrome };
+                        let color = if active {
+                            palette.info
+                        } else {
+                            palette.text_muted_on_chrome
+                        };
                         if active {
                             let band = egui::Rect::from_x_y_ranges(gutter.x_range(), rect.y_range());
                             painter.rect_filled(band, 0., palette.selection);
                         }
-                        if let Some(mark) = line_bookmarks.iter().position(|line| *line == Some(index)) {
-                            painter.text(
-                                egui::pos2(gutter.left() + 7., rect.center().y),
-                                egui::Align2::LEFT_CENTER, mark.to_string(), font.clone(), palette.info,
-                            );
+                        if is_wrapped {
+                            if ed_prefs.word_wrap && ed_prefs.show_word_wrap_indicator {
+                                painter.text(
+                                    egui::pos2(gutter.left() + num_col_w - 6., rect.center().y),
+                                    egui::Align2::RIGHT_CENTER,
+                                    "↩",
+                                    font.clone(),
+                                    palette.text_muted,
+                                );
+                            }
+                        } else {
+                            if let Some(mark) =
+                                line_bookmarks.iter().position(|line| *line == Some(src_line))
+                            {
+                                painter.text(
+                                    egui::pos2(gutter.left() + 4., rect.center().y),
+                                    egui::Align2::LEFT_CENTER,
+                                    mark.to_string(),
+                                    font.clone(),
+                                    palette.info,
+                                );
+                            }
+                            if ed_prefs.show_line_numbers {
+                                painter.text(
+                                    egui::pos2(gutter.left() + num_col_w - 4., rect.center().y),
+                                    egui::Align2::RIGHT_CENTER,
+                                    (src_line + 1).to_string(),
+                                    font.clone(),
+                                    color,
+                                );
+                            }
+                            if ed_prefs.folding_enabled
+                                && fold_regions.iter().any(|r| r.start_line == src_line)
+                            {
+                                let is_folded = tab.tools.folded_lines.contains(&src_line);
+                                let glyph = ed_prefs.folding_style.glyph(is_folded);
+                                let fold_rect = egui::Rect::from_min_max(
+                                    egui::pos2(gutter.right() - fold_col_w, rect.top()),
+                                    egui::pos2(gutter.right() - 1., rect.bottom()),
+                                );
+                                painter.text(
+                                    fold_rect.center(),
+                                    egui::Align2::CENTER_CENTER,
+                                    glyph,
+                                    egui::FontId::monospace((font_size - 2.0).max(9.0)),
+                                    if is_folded { palette.info } else { palette.text_muted_on_chrome },
+                                );
+                                let fold_resp = ui.interact(
+                                    fold_rect,
+                                    editor_id.with(("fold-gutter", src_line)),
+                                    egui::Sense::click(),
+                                );
+                                if fold_resp.clicked() {
+                                    toggle_fold_line = Some(src_line);
+                                }
+                            }
                         }
-                        painter.text(
-                            egui::pos2(gutter.right() - 6., rect.center().y),
-                            egui::Align2::RIGHT_CENTER,
-                            (index + 1).to_string(),
-                            font.clone(),
-                            color,
-                        );
                     }
+                    if let Some(line) = toggle_fold_line
+                        && !tab.tools.folded_lines.remove(&line)
+                    {
+                        tab.tools.folded_lines.insert(line);
+                    }
+
+                    // Right Edge Guide (TFRMOPTIONS GroupBox26: None / Line / Background)
                     let clip = edit.text_clip_rect.intersect(ui.clip_rect());
-                    let guide = edit.galley_pos.x + 81. * ui.fonts_mut(|fonts| fonts.glyph_width(&font, 'M'));
-                    if clip.x_range().contains(guide) {
-                        ui.painter_at(clip).vline(guide, clip.y_range(), egui::Stroke::new(1., palette.border_hairline));
+                    let char_w = ui.fonts_mut(|fonts| fonts.glyph_width(&font, 'M'));
+                    let edge_x = edit.galley_pos.x + (ed_prefs.edge_column as f32) * char_w;
+                    let text_painter = ui.painter_at(clip);
+                    match ed_prefs.edge_mode {
+                        editor_prefs::EdgeMode::None => {}
+                        editor_prefs::EdgeMode::Line => {
+                            if clip.x_range().contains(edge_x) {
+                                text_painter.vline(
+                                    edge_x,
+                                    clip.y_range(),
+                                    egui::Stroke::new(1., palette.border_hairline),
+                                );
+                            }
+                        }
+                        editor_prefs::EdgeMode::Background => {
+                            if edge_x < clip.right() {
+                                let bg_rect = egui::Rect::from_min_max(
+                                    egui::pos2(edge_x.max(clip.left()), clip.top()),
+                                    clip.right_bottom(),
+                                );
+                                text_painter.rect_filled(
+                                    bg_rect,
+                                    0.,
+                                    palette.border_hairline.gamma_multiply(0.28),
+                                );
+                            }
+                        }
                     }
+
+                    // Whitespace (· →), EOL (¶), and Indentation Guides (non-destructive overlay)
+                    if ed_prefs.show_whitespace || ed_prefs.show_eol || ed_prefs.show_indent_guides {
+                        let ws_color = palette.text_muted.gamma_multiply(0.75);
+                        let guide_stroke = egui::Stroke::new(
+                            1.,
+                            palette.border_hairline.gamma_multiply(0.75),
+                        );
+                        let stops = ed_prefs.tab_stops.clamp(1, 16);
+                        let active_src: &str = if folded_view.is_some() {
+                            &folded_buf
+                        } else {
+                            &tab.sql
+                        };
+                        let active_lines: Vec<&str> = active_src.split('\n').collect();
+                        for (r_idx, row) in rows.iter().enumerate().skip(first) {
+                            let rect = row.rect().translate(edit.galley_pos.to_vec2());
+                            if rect.top() > clip.bottom() {
+                                break;
+                            }
+                            let (d_line, is_wrapped) = row_meta[r_idx];
+                            if !is_wrapped && let Some(&line_str) = active_lines.get(d_line) {
+                                let clean = line_str.trim_end_matches('\r');
+                                if ed_prefs.show_indent_guides {
+                                    let lead_cols = clean
+                                        .chars()
+                                        .take_while(|c| *c == ' ' || *c == '\t')
+                                        .fold(0usize, |acc, c| {
+                                            if c == '\t' { acc + stops } else { acc + 1 }
+                                        });
+                                    let mut col = stops;
+                                    while col <= lead_cols {
+                                        let gx = edit.galley_pos.x + (col as f32) * char_w;
+                                        if clip.x_range().contains(gx) {
+                                            text_painter.vline(gx, rect.y_range(), guide_stroke);
+                                        }
+                                        col += stops;
+                                    }
+                                }
+                                if ed_prefs.show_whitespace {
+                                    let mut col = 0usize;
+                                    for ch in clean.chars() {
+                                        if ch == ' ' {
+                                            let px = edit.galley_pos.x + (col as f32 + 0.5) * char_w;
+                                            if clip.x_range().contains(px) {
+                                                text_painter.text(
+                                                    egui::pos2(px, rect.center().y),
+                                                    egui::Align2::CENTER_CENTER,
+                                                    "·",
+                                                    font.clone(),
+                                                    ws_color,
+                                                );
+                                            }
+                                            col += 1;
+                                        } else if ch == '\t' {
+                                            let px = edit.galley_pos.x + (col as f32 + 0.5) * char_w;
+                                            if clip.x_range().contains(px) {
+                                                text_painter.text(
+                                                    egui::pos2(px, rect.center().y),
+                                                    egui::Align2::CENTER_CENTER,
+                                                    "→",
+                                                    font.clone(),
+                                                    ws_color,
+                                                );
+                                            }
+                                            col += stops;
+                                        } else {
+                                            col += 1;
+                                        }
+                                    }
+                                }
+                            }
+                            if ed_prefs.show_eol && row.ends_with_newline {
+                                let eol_x = rect.right() + 3.0;
+                                if clip.x_range().contains(eol_x) {
+                                    text_painter.text(
+                                        egui::pos2(eol_x, rect.center().y),
+                                        egui::Align2::LEFT_CENTER,
+                                        "¶",
+                                        font.clone(),
+                                        ws_color,
+                                    );
+                                }
+                            }
+                        }
+                    }
+
                     if edit.response.changed() {
                         tab.tools.recall_preview = None;
                     }
-                    let moved = edit.response.has_focus() && edit.cursor_range.is_some_and(|cursor| {
-                        tab.tools.completion.as_ref().is_some_and(|popup| popup.caret != cursor.primary.index.0)
-                    });
+                    let moved = edit.response.has_focus()
+                        && edit.cursor_range.is_some_and(|cursor| {
+                            tab.tools
+                                .completion
+                                .as_ref()
+                                .is_some_and(|popup| popup.caret != cursor.primary.index.0)
+                        });
                     if tab.kind.executable() && (edit.response.changed() || moved) {
                         let popup_open = tab.tools.completion.is_some();
                         let clicked = ui.input(|input| input.pointer.any_pressed());
                         tab.tools.completion_token += 1;
                         tab.tools.completion_loading = false;
                         let eligible = edit.cursor_range.is_some_and(|cursor| {
-                            cursor.is_empty() && editor_tools::completion_request(
-                                &tab.sql, cursor.primary.index.0, &self.workspace.editor_schema,
-                                tab.tools.completion_ignore_aliases,
-                            ).is_some_and(|(_, prefix, scope)| {
-                                popup_open || (!prefix.chars().next().is_some_and(|c| c.is_ascii_digit())
-                                    && (!prefix.is_empty() || scope != crate::db::editor::Scope::Any))
-                            })
+                            cursor.is_empty()
+                                && editor_tools::completion_request(
+                                    &tab.sql,
+                                    cursor.primary.index.0,
+                                    &self.workspace.editor_schema,
+                                    tab.tools.completion_ignore_aliases,
+                                )
+                                .is_some_and(|(_, prefix, scope)| {
+                                    popup_open
+                                        || (!prefix
+                                            .chars()
+                                            .next()
+                                            .is_some_and(|c| c.is_ascii_digit())
+                                            && (!prefix.is_empty()
+                                                || scope != crate::db::editor::Scope::Any))
+                                })
                         });
                         if (clicked && moved) || !eligible {
                             tab.tools.dismiss_completion();
@@ -2223,15 +2785,26 @@ impl VoadApp {
                             tab.tools.completion_due = Some(Instant::now());
                         } else if edit.response.changed() && self.insight_options.delay_ms != 0 {
                             tab.tools.completion_ignore_aliases = false;
-                            tab.tools.completion_due = Some(Instant::now() + Duration::from_millis(self.insight_options.delay_ms));
+                            tab.tools.completion_due =
+                                Some(Instant::now() + Duration::from_millis(self.insight_options.delay_ms));
                         }
                     }
                     if edit.response.has_focus() || edit.response.secondary_clicked() {
-                        action = editor_context_menu(ui, &edit.response, tab, editor_id, self.formatter_options.options()).or(action.take());
+                        action = editor_context_menu(
+                            ui,
+                            &edit.response,
+                            tab,
+                            editor_id,
+                            self.formatter_options.options(),
+                        )
+                        .or(action.take());
                     }
-                    tab.tools.completion_due.is_some_and(|due|Instant::now()>=due)&&edit.response.has_focus()
-                }).inner
-                }).inner
+                    tab.tools.completion_due.is_some_and(|due| Instant::now() >= due)
+                        && edit.response.has_focus()
+                })
+                .inner
+                })
+                .inner
             };
             let mut render_document = |ui: &mut egui::Ui| {
                 if split_editor && ui.available_height() >= 100. {
@@ -2254,6 +2827,11 @@ impl VoadApp {
                 Some(SqlMenuAction::Explain) => self.run_explain(ctx),
                 Some(SqlMenuAction::Describe) => self.describe_editor_selection(ctx),
                 Some(SqlMenuAction::Verify) => self.verify_editor_statement(ctx),
+                Some(SqlMenuAction::Indent) => self.indent_active_editor(ctx, false),
+                Some(SqlMenuAction::Unindent) => self.indent_active_editor(ctx, true),
+                Some(SqlMenuAction::FoldAll) => self.fold_all_active_editor(),
+                Some(SqlMenuAction::UnfoldAll) => self.unfold_all_active_editor(),
+                Some(SqlMenuAction::ConfigureStyling) => self.show_lexer_modal = true,
                 None => {}
             }
             if result {
@@ -2987,6 +3565,567 @@ impl VoadApp {
                 self.workspace.snippet_draft = Some(snippet);
             }
         }
+        self.render_lexer_modal(ctx);
+        self.render_recovery_modal(ctx);
+    }
+
+    fn save_editor_prefs(&mut self) {
+        self.editor_prefs = self.editor_prefs.clone().normalized();
+        if let Some(path) = &self.editor_prefs_path
+            && let Err(err) = editor_prefs::save_prefs_to(path, &self.editor_prefs)
+        {
+            self.workspace.status_text = err;
+        }
+    }
+
+    fn indent_active_editor(&mut self, ctx: &egui::Context, unindent: bool) {
+        let editor_id = self.editor_id();
+        let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
+        if !tab.tools.folded_lines.is_empty() {
+            tab.tools.folded_lines.clear();
+        }
+        let range = editor_tools::cursor_range(ctx, editor_id).unwrap_or_default();
+        let (updated, new_sel) = editor_prefs::indent_lines(&tab.sql, range, unindent, &self.editor_prefs);
+        let total = tab.sql.chars().count();
+        replace_find_text(tab, ctx, editor_id, 0..total, &updated);
+        editor_tools::set_cursor(ctx, editor_id, new_sel);
+    }
+
+    fn fold_all_active_editor(&mut self) {
+        let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
+        let regions = editor_prefs::detect_fold_regions(&tab.sql);
+        tab.tools.folded_lines.clear();
+        for reg in regions {
+            tab.tools.folded_lines.insert(reg.start_line);
+        }
+        let count = tab.tools.folded_lines.len();
+        self.workspace.status_text = format!("Folded {count} code block(s).");
+    }
+
+    fn unfold_all_active_editor(&mut self) {
+        let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
+        tab.tools.folded_lines.clear();
+        self.workspace.status_text = "Unfolded all code blocks.".into();
+    }
+
+    fn collect_recovery_snapshots(&self) -> Vec<editor_prefs::RecoveryTabSnapshot> {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let conn = self
+            .active_session()
+            .map(|s| format!("{}@{}", s.user, s.database))
+            .unwrap_or_else(|| self.workspace.editor_schema.clone());
+        self.workspace
+            .editor_tabs
+            .iter()
+            .filter(|tab| !tab.sql.trim().is_empty())
+            .map(|tab| editor_prefs::RecoveryTabSnapshot {
+                title: tab.title.clone(),
+                tab_kind: tab.kind.label().to_owned(),
+                file_path: tab.tools.file_path.clone(),
+                connection_label: conn.clone(),
+                sql: tab.sql.clone(),
+                saved_at_epoch_secs: now,
+            })
+            .collect()
+    }
+
+    pub(super) fn backup_editors_now(&mut self) {
+        let snapshots = self.collect_recovery_snapshots();
+        self.last_autosave = Instant::now();
+        if let Some(path) = &self.recovery_path {
+            match editor_prefs::save_recovery_to(path, &snapshots) {
+                Ok(()) => {
+                    self.workspace.status_text =
+                        format!("Backed up {} editor tab(s) for recovery.", snapshots.len());
+                }
+                Err(err) => self.workspace.status_text = err,
+            }
+        } else {
+            self.pending_recovery = snapshots;
+            self.workspace.status_text = "Backed up editor tabs in memory.".into();
+        }
+    }
+
+    fn maybe_autosave_editors(&mut self) {
+        if !self.editor_prefs.autosave_enabled {
+            return;
+        }
+        let interval = Duration::from_secs(u64::from(self.editor_prefs.autosave_interval_mins.clamp(1, 60)) * 60);
+        if self.last_autosave.elapsed() < interval {
+            return;
+        }
+        self.last_autosave = Instant::now();
+        if let Some(path) = &self.recovery_path {
+            let snapshots = self.collect_recovery_snapshots();
+            let _ = editor_prefs::save_recovery_to(path, &snapshots);
+        }
+    }
+
+    fn restore_recovery_snapshot(&mut self, snap: editor_prefs::RecoveryTabSnapshot) {
+        let title = format!("Recovered: {}", snap.title);
+        self.workspace.open_editor(&title, snap.sql);
+        if let Some(path) = snap.file_path {
+            let idx = self.workspace.active_editor_idx;
+            self.workspace.editor_tabs[idx].tools.file_path = Some(path);
+        }
+    }
+
+    fn render_lexer_controls(&mut self, ui: &mut egui::Ui) -> bool {
+        let mut changed = false;
+        let lex = &mut self.editor_prefs.lexer;
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Lexer:");
+            egui::ComboBox::from_id_salt("ed_lexer_lang")
+                .selected_text(lex.language.label())
+                .show_ui(ui, |ui| {
+                    for lang in editor_prefs::LexerLanguage::ALL {
+                        if ui.selectable_value(&mut lex.language, lang, lang.label()).changed() {
+                            changed = true;
+                        }
+                    }
+                });
+            ui.label("Font size:");
+            if ui
+                .add(
+                    egui::DragValue::new(&mut lex.font_size)
+                        .range(8.0..=28.0)
+                        .speed(0.5)
+                        .suffix(" pt"),
+                )
+                .changed()
+            {
+                changed = true;
+            }
+            if ui.button("Restore Defaults").clicked() {
+                *lex = editor_prefs::LexerSettings::default();
+                changed = true;
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label("File extensions:");
+            if ui
+                .add(theme::text_field(&mut lex.extensions).desired_width(280.))
+                .changed()
+            {
+                changed = true;
+            }
+        });
+        ui.add_space(4.);
+        ui.horizontal_wrapped(|ui| {
+            ui.strong("Object Name Highlighting:");
+            if ui.checkbox(&mut lex.highlight_tables, "Table names").changed() {
+                changed = true;
+            }
+            if ui.checkbox(&mut lex.highlight_views, "View names").changed() {
+                changed = true;
+            }
+            if ui
+                .checkbox(&mut lex.highlight_procedures, "Stored procedure names")
+                .changed()
+            {
+                changed = true;
+            }
+        });
+        ui.separator();
+        ui.columns(2, |cols| {
+            cols[0].strong("Token Styles");
+            for kind in editor_prefs::TokenKind::ALL {
+                let selected = self.lexer_selected_token == kind;
+                if cols[0].selectable_label(selected, kind.label()).clicked() {
+                    self.lexer_selected_token = kind;
+                }
+            }
+            let st = lex.style_mut(self.lexer_selected_token);
+            cols[1].strong(format!("Style: {}", self.lexer_selected_token.label()));
+            if cols[1]
+                .checkbox(&mut st.use_default_font_style, "Use default font style")
+                .changed()
+            {
+                changed = true;
+            }
+            cols[1].add_enabled_ui(!st.use_default_font_style, |ui| {
+                if ui.checkbox(&mut st.bold, "Bold").changed() {
+                    changed = true;
+                }
+                if ui.checkbox(&mut st.italic, "Italic").changed() {
+                    changed = true;
+                }
+                if ui.checkbox(&mut st.underline, "Underline").changed() {
+                    changed = true;
+                }
+            });
+            if cols[1].checkbox(&mut st.squiggles, "Squiggles underline").changed() {
+                changed = true;
+            }
+            cols[1].horizontal(|ui| {
+                ui.label("Character Case:");
+                egui::ComboBox::from_id_salt("ed_lexer_char_case")
+                    .selected_text(st.char_case.label())
+                    .show_ui(ui, |ui| {
+                        for cc in editor_prefs::LexerCharCase::ALL {
+                            if ui.selectable_value(&mut st.char_case, cc, cc.label()).changed() {
+                                changed = true;
+                            }
+                        }
+                    });
+            });
+        });
+        changed
+    }
+
+    fn render_lexer_modal(&mut self, ctx: &egui::Context) {
+        if !self.show_lexer_modal {
+            return;
+        }
+        let mut open = true;
+        let mut changed = false;
+        let max_w = (ctx.content_rect().width() - 32.).clamp(340., 560.);
+        let max_h = (ctx.content_rect().height() - 48.).max(260.);
+        egui::Window::new("Configure Lexers / Styling")
+            .id(egui::Id::unique("editor-lexer-modal"))
+            .open(&mut open)
+            .collapsible(false)
+            .default_width(max_w.min(500.))
+            .max_width(max_w)
+            .max_height(max_h)
+            .show(ctx, |ui| {
+                egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| {
+                    changed = self.render_lexer_controls(ui);
+                });
+            });
+        if changed {
+            self.save_editor_prefs();
+        }
+        if !open {
+            self.show_lexer_modal = false;
+        }
+    }
+
+    fn render_recovery_modal(&mut self, ctx: &egui::Context) {
+        if !self.show_recovery_modal {
+            return;
+        }
+        let mut open = true;
+        let mut restore_idx: Option<usize> = None;
+        let mut restore_all = false;
+        let mut discard_all = false;
+        let mut backup_now = false;
+        let max_w = (ctx.content_rect().width() - 32.).clamp(340., 520.);
+        egui::Window::new("Editor Autosave & Recovery")
+            .id(egui::Id::unique("editor-recovery-modal"))
+            .open(&mut open)
+            .collapsible(false)
+            .default_width(max_w.min(480.))
+            .max_width(max_w)
+            .show(ctx, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    let mut changed = false;
+                    if ui
+                        .checkbox(&mut self.editor_prefs.autosave_enabled, "Backup editor every")
+                        .changed()
+                    {
+                        changed = true;
+                    }
+                    if ui
+                        .add(
+                            egui::DragValue::new(&mut self.editor_prefs.autosave_interval_mins)
+                                .range(1..=60)
+                                .suffix(" min"),
+                        )
+                        .changed()
+                    {
+                        changed = true;
+                    }
+                    if changed {
+                        self.save_editor_prefs();
+                    }
+                    if ui.button("Backup Now").clicked() {
+                        backup_now = true;
+                    }
+                });
+                ui.separator();
+                if self.pending_recovery.is_empty() {
+                    ui.weak("No unsaved recovery snapshots pending.");
+                } else {
+                    egui::ScrollArea::vertical().max_height(220.).show(ui, |ui| {
+                        for (idx, snap) in self.pending_recovery.iter().enumerate() {
+                            ui.group(|ui| {
+                                ui.horizontal(|ui| {
+                                    ui.strong(&snap.title);
+                                    ui.weak(format!("({})", snap.connection_label));
+                                    if ui.small_button("Restore").clicked() {
+                                        restore_idx = Some(idx);
+                                    }
+                                });
+                                let preview: String = snap.sql.lines().take(2).collect::<Vec<_>>().join(" ");
+                                ui.label(egui::RichText::new(preview).small().monospace());
+                            });
+                        }
+                    });
+                    ui.add_space(6.);
+                    ui.horizontal(|ui| {
+                        if ui.button("Restore All").clicked() {
+                            restore_all = true;
+                        }
+                        if ui.add(theme::destructive_button(ui, "Discard All")).clicked() {
+                            discard_all = true;
+                        }
+                    });
+                }
+            });
+
+        if backup_now {
+            self.backup_editors_now();
+            if let Some(path) = &self.recovery_path {
+                self.pending_recovery = editor_prefs::load_recovery_from(path).unwrap_or_default();
+            }
+        }
+        if let Some(idx) = restore_idx
+            && idx < self.pending_recovery.len()
+        {
+            let snap = self.pending_recovery.remove(idx);
+            self.restore_recovery_snapshot(snap);
+            if self.pending_recovery.is_empty()
+                && let Some(path) = &self.recovery_path
+            {
+                let _ = editor_prefs::clear_recovery_at(path);
+            }
+        } else if restore_all {
+            let items = std::mem::take(&mut self.pending_recovery);
+            let n = items.len();
+            for snap in items {
+                self.restore_recovery_snapshot(snap);
+            }
+            if let Some(path) = &self.recovery_path {
+                let _ = editor_prefs::clear_recovery_at(path);
+            }
+            self.workspace.status_text = format!("Restored {n} recovered editor tab(s).");
+            self.show_recovery_modal = false;
+        } else if discard_all {
+            self.pending_recovery.clear();
+            if let Some(path) = &self.recovery_path {
+                let _ = editor_prefs::clear_recovery_at(path);
+            }
+            self.workspace.status_text = "Discarded editor recovery snapshots.".into();
+            self.show_recovery_modal = false;
+        }
+        if !open {
+            self.show_recovery_modal = false;
+        }
+    }
+
+    pub(super) fn render_editor_options_panel(&mut self, ui: &mut egui::Ui) {
+        let mut changed = false;
+        let mut backup_now = false;
+        let palette = theme::ThemeTokens::of(ui);
+        egui::Frame::new()
+            .fill(palette.bg_sidebar)
+            .corner_radius(6)
+            .stroke(egui::Stroke::new(1., palette.border_hairline))
+            .inner_margin(12)
+            .show(ui, |ui| {
+                ui.strong("Behavior — Tabs and Indentation");
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Tab mode:");
+                    egui::ComboBox::from_id_salt("opt_tab_mode")
+                        .selected_text(self.editor_prefs.tab_mode.label())
+                        .show_ui(ui, |ui| {
+                            for m in editor_prefs::TabMode::ALL {
+                                if ui
+                                    .selectable_value(&mut self.editor_prefs.tab_mode, m, m.label())
+                                    .changed()
+                                {
+                                    changed = true;
+                                }
+                            }
+                        });
+                    ui.label("Tab stops:");
+                    if ui
+                        .add(egui::DragValue::new(&mut self.editor_prefs.tab_stops).range(1..=16))
+                        .changed()
+                    {
+                        changed = true;
+                    }
+                    if ui
+                        .checkbox(&mut self.editor_prefs.auto_indent, "Auto indent")
+                        .changed()
+                    {
+                        changed = true;
+                    }
+                    if ui
+                        .checkbox(&mut self.editor_prefs.smart_home, "Home jumps to first char")
+                        .changed()
+                    {
+                        changed = true;
+                    }
+                    if ui
+                        .checkbox(&mut self.editor_prefs.smart_end, "End jumps to last char")
+                        .changed()
+                    {
+                        changed = true;
+                    }
+                });
+
+                ui.separator();
+                ui.strong("Behavior — Word Wrap & Folding");
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .checkbox(&mut self.editor_prefs.word_wrap, "Word Wrap Enabled")
+                        .changed()
+                    {
+                        changed = true;
+                    }
+                    ui.label("Break on:");
+                    egui::ComboBox::from_id_salt("opt_wrap_mode")
+                        .selected_text(self.editor_prefs.word_wrap_mode.label())
+                        .show_ui(ui, |ui| {
+                            for m in editor_prefs::WordWrapMode::ALL {
+                                if ui
+                                    .selectable_value(
+                                        &mut self.editor_prefs.word_wrap_mode,
+                                        m,
+                                        m.label(),
+                                    )
+                                    .changed()
+                                {
+                                    changed = true;
+                                }
+                            }
+                        });
+                    if ui
+                        .checkbox(
+                            &mut self.editor_prefs.show_word_wrap_indicator,
+                            "Show word wrap indicator",
+                        )
+                        .changed()
+                    {
+                        changed = true;
+                    }
+                });
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .checkbox(&mut self.editor_prefs.folding_enabled, "Folding Enabled")
+                        .changed()
+                    {
+                        changed = true;
+                    }
+                    ui.label("Style:");
+                    egui::ComboBox::from_id_salt("opt_fold_style")
+                        .selected_text(self.editor_prefs.folding_style.label())
+                        .show_ui(ui, |ui| {
+                            for s in editor_prefs::FoldingStyle::ALL {
+                                if ui
+                                    .selectable_value(
+                                        &mut self.editor_prefs.folding_style,
+                                        s,
+                                        s.label(),
+                                    )
+                                    .changed()
+                                {
+                                    changed = true;
+                                }
+                            }
+                        });
+                });
+
+                ui.separator();
+                ui.strong("Behavior — Backup & Recovery");
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .checkbox(&mut self.editor_prefs.autosave_enabled, "Backup editor every")
+                        .changed()
+                    {
+                        changed = true;
+                    }
+                    if ui
+                        .add(
+                            egui::DragValue::new(&mut self.editor_prefs.autosave_interval_mins)
+                                .range(1..=60)
+                                .suffix(" minutes"),
+                        )
+                        .changed()
+                    {
+                        changed = true;
+                    }
+                    if ui.button("Backup Now").clicked() {
+                        backup_now = true;
+                    }
+                    if ui.button("Open Recovery…").clicked() {
+                        self.show_recovery_modal = true;
+                    }
+                });
+
+                ui.separator();
+                ui.strong("Display — Whitespace, Guides & Edge");
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .checkbox(&mut self.editor_prefs.show_line_numbers, "Show line numbers")
+                        .changed()
+                    {
+                        changed = true;
+                    }
+                    if ui
+                        .checkbox(&mut self.editor_prefs.show_whitespace, "Show whitespace")
+                        .changed()
+                    {
+                        changed = true;
+                    }
+                    if ui
+                        .checkbox(&mut self.editor_prefs.show_eol, "Show EOL")
+                        .changed()
+                    {
+                        changed = true;
+                    }
+                    if ui
+                        .checkbox(
+                            &mut self.editor_prefs.show_indent_guides,
+                            "Show indentation guides",
+                        )
+                        .changed()
+                    {
+                        changed = true;
+                    }
+                });
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Edge mode:");
+                    egui::ComboBox::from_id_salt("opt_edge_mode")
+                        .selected_text(self.editor_prefs.edge_mode.label())
+                        .show_ui(ui, |ui| {
+                            for m in editor_prefs::EdgeMode::ALL {
+                                if ui
+                                    .selectable_value(&mut self.editor_prefs.edge_mode, m, m.label())
+                                    .changed()
+                                {
+                                    changed = true;
+                                }
+                            }
+                        });
+                    ui.label("Position:");
+                    if ui
+                        .add(
+                            egui::DragValue::new(&mut self.editor_prefs.edge_column)
+                                .range(1..=300),
+                        )
+                        .changed()
+                    {
+                        changed = true;
+                    }
+                });
+
+                ui.separator();
+                ui.strong("Lexers & Styling");
+                if self.render_lexer_controls(ui) {
+                    changed = true;
+                }
+            });
+        if changed {
+            self.save_editor_prefs();
+        }
+        if backup_now {
+            self.backup_editors_now();
+        }
     }
 }
 
@@ -3301,5 +4440,175 @@ mod find_replace_tests {
                 out.textures_delta.clear();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod editor_behavior_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn smart_tabs_auto_indent_and_smart_home_end_shortcuts_work_in_editor() {
+        let (mut app, ctx) = super::super::tests::make_app();
+        app.show_login_modal = false;
+        let id = app.editor_id();
+
+        // Smart Tab aligns to previous line's next token
+        app.editor_prefs.tab_mode = editor_prefs::TabMode::Smart;
+        app.workspace.editor_tabs[0].sql = "SELECT emp_id, dept_id\nFROM".into();
+        let len = app.workspace.editor_tabs[0].sql.chars().count();
+        editor_tools::set_cursor(&ctx, id, len..len);
+        ctx.memory_mut(|m| m.request_focus(id));
+        ctx.run_ui(
+            egui::RawInput {
+                events: vec![egui::Event::Key {
+                    key: egui::Key::Tab,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                ..Default::default()
+            },
+            |ui| app.editor_shortcuts(ui.ctx()),
+        )
+        .textures_delta
+        .clear();
+        assert_eq!(app.workspace.editor_tabs[0].sql, "SELECT emp_id, dept_id\nFROM   ");
+
+        // Auto-indent after BEGIN adds one indent level
+        app.editor_prefs.tab_mode = editor_prefs::TabMode::Spaces;
+        app.editor_prefs.tab_stops = 2;
+        app.editor_prefs.auto_indent = true;
+        app.workspace.editor_tabs[0].sql = "  BEGIN".into();
+        editor_tools::set_cursor(&ctx, id, 7..7);
+        ctx.run_ui(
+            egui::RawInput {
+                events: vec![egui::Event::Key {
+                    key: egui::Key::Enter,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                ..Default::default()
+            },
+            |ui| app.editor_shortcuts(ui.ctx()),
+        )
+        .textures_delta
+        .clear();
+        assert_eq!(app.workspace.editor_tabs[0].sql, "  BEGIN\n    ");
+
+        // Shift+Tab unindents selected lines cleanly
+        app.workspace.editor_tabs[0].sql = "  SELECT 1\n  FROM dual".into();
+        let total = app.workspace.editor_tabs[0].sql.chars().count();
+        editor_tools::set_cursor(&ctx, id, 0..total);
+        ctx.run_ui(
+            egui::RawInput {
+                events: vec![egui::Event::Key {
+                    key: egui::Key::Tab,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::SHIFT,
+                }],
+                ..Default::default()
+            },
+            |ui| app.editor_shortcuts(ui.ctx()),
+        )
+        .textures_delta
+        .clear();
+        assert_eq!(app.workspace.editor_tabs[0].sql, "SELECT 1\nFROM dual");
+
+        // Smart Home toggles between first non-whitespace and col 0
+        app.workspace.editor_tabs[0].sql = "    SELECT 1".into();
+        editor_tools::set_cursor(&ctx, id, 10..10);
+        let press_home = || egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: egui::Key::Home,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..Default::default()
+        };
+        ctx.run_ui(press_home(), |ui| app.editor_shortcuts(ui.ctx()))
+            .textures_delta
+            .clear();
+        assert_eq!(editor_tools::cursor_range(&ctx, id), Some(4..4));
+        ctx.memory_mut(|m| m.request_focus(id));
+        ctx.run_ui(press_home(), |ui| app.editor_shortcuts(ui.ctx()))
+            .textures_delta
+            .clear();
+        assert_eq!(editor_tools::cursor_range(&ctx, id), Some(0..0));
+    }
+
+    #[tokio::test]
+    async fn editor_folding_wrap_whitespace_lexer_and_recovery_render_in_light_and_dark() {
+        let (mut app, ctx) = super::super::tests::make_app();
+        app.show_login_modal = false;
+        let sample = "DECLARE\n  v_cnt NUMBER := 1;\nBEGIN\n  IF v_cnt = 1 THEN\n    NULL;\n  END IF;\nEND;\nSELECT 'very long sql line for word wrap verification across narrow viewports' FROM dual;";
+        app.workspace.editor_tabs[0].sql = sample.into();
+
+        // Fold all & verify full SQL remains intact
+        app.fold_all_active_editor();
+        assert!(!app.workspace.editor_tabs[0].tools.folded_lines.is_empty());
+        assert_eq!(app.workspace.editor_tabs[0].sql, sample);
+
+        // Backup & recover into a new tab without altering original tab
+        app.backup_editors_now();
+        assert_eq!(app.pending_recovery.len(), 1);
+        let snap = app.pending_recovery.remove(0);
+        app.restore_recovery_snapshot(snap);
+        assert_eq!(app.workspace.editor_tabs.len(), 2);
+        assert_eq!(app.workspace.editor_tabs[0].sql, sample);
+        assert_eq!(app.workspace.editor_tabs[1].sql, sample);
+        app.workspace.active_editor_idx = 0;
+
+        // Render editor with Folding + Word Wrap + Whitespace + EOL + Indent Guides + Edge Background + Lexer + Recovery modals
+        app.editor_prefs.word_wrap = true;
+        app.editor_prefs.show_word_wrap_indicator = true;
+        app.editor_prefs.show_whitespace = true;
+        app.editor_prefs.show_eol = true;
+        app.editor_prefs.show_indent_guides = true;
+        app.editor_prefs.edge_mode = editor_prefs::EdgeMode::Background;
+        app.show_lexer_modal = true;
+        app.show_recovery_modal = true;
+
+        for style in editor_prefs::FoldingStyle::ALL {
+            app.editor_prefs.folding_style = style;
+            for dark in [false, true] {
+                theme::apply_theme(&ctx, dark);
+                for (w, h) in [(1280.0_f32, 800.0_f32), (680.0_f32, 480.0_f32)] {
+                    let raw = egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::pos2(0.0, 0.0),
+                            egui::vec2(w, h),
+                        )),
+                        ..Default::default()
+                    };
+                    let mut out = ctx.run_ui(raw, |ui| {
+                        let c = ui.ctx().clone();
+                        app.render_editor_view(&c, ui);
+                        app.render_editor_modals(&c);
+                    });
+                    assert!(!out.shapes.is_empty());
+                    out.textures_delta.clear();
+                }
+            }
+        }
+
+        // Also render Options -> Editor panel cleanly
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            app.render_editor_options_panel(ui);
+        });
+        assert!(!out.shapes.is_empty());
+        out.textures_delta.clear();
+
+        // Unfold all restores empty fold set while preserving SQL
+        app.unfold_all_active_editor();
+        assert!(app.workspace.editor_tabs[0].tools.folded_lines.is_empty());
+        assert_eq!(app.workspace.editor_tabs[0].sql, sample);
     }
 }

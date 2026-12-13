@@ -88,6 +88,24 @@
       "sha256": "8fb1f670dd3e605e1312b9a05854f186d31007b60a248d429d34da8570003bf0"
     },
     {
+      "index": 119,
+      "file": "icon_119.png",
+      "size": [
+        16,
+        16
+      ],
+      "sha256": "9eeaae7f78dea04d9892cde6aa1dd792bf46d99bd75560cfda4b8db322a162e1"
+    },
+    {
+      "index": 120,
+      "file": "icon_120.png",
+      "size": [
+        16,
+        16
+      ],
+      "sha256": "9cac5a5dfa75fab06926f4231e0872f1612f2073f83e924d278f4a10f1c61449"
+    },
+    {
       "index": 130,
       "file": "icon_130.png",
       "sha256": "84c22c11d68c4609718692eeb293b262214e88736c1bf469862500cddd3ba7ca"
@@ -417,5 +435,6 @@
       "file": "icon_906.png",
       "sha256": "119b3de25c3ee8fc549c4df215adc69d5a4e303715aa027ff29e80432f29cebb"
     }
-  ]
+  ],
+  "count": 85
 }

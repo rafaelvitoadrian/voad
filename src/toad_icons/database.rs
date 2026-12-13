@@ -378,6 +378,14 @@ pub fn indexed(index: u16) -> Option<Icon> {
             "bytes://toad-index-68.png",
             include_bytes!("../../assets/toad/icons/indexed/icon_068.png"),
         ),
+        119 => (
+            "bytes://toad-index-119.png",
+            include_bytes!("../../assets/toad/icons/indexed/icon_119.png"),
+        ),
+        120 => (
+            "bytes://toad-index-120.png",
+            include_bytes!("../../assets/toad/icons/indexed/icon_120.png"),
+        ),
         130 => (
             "bytes://toad-index-130.png",
             include_bytes!("../../assets/toad/icons/indexed/icon_130.png"),

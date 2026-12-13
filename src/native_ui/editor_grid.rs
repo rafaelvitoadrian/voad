@@ -1217,47 +1217,92 @@ fn navigator_button(
     response
 }
 
-pub(super) fn sql_colors(text: &str, dark: bool) -> egui::text::LayoutJob {
+pub(super) fn sql_colors_with_prefs(
+    text: &str,
+    dark: bool,
+    prefs: &super::editor_prefs::EditorPrefs,
+    wrap_width: Option<f32>,
+) -> egui::text::LayoutJob {
+    use super::editor_prefs::{LexerLanguage, TokenStyle, WordWrapMode};
+
     let mut job = egui::text::LayoutJob::default();
-    let font = egui::FontId::monospace(12.5);
+    if let Some(max_w) = wrap_width.filter(|_| prefs.word_wrap) {
+        job.wrap.max_width = max_w.max(80.0);
+        job.wrap.break_anywhere = prefs.word_wrap_mode == WordWrapMode::Character;
+    } else {
+        job.wrap.max_width = f32::INFINITY;
+    }
+
+    let font_size = prefs.lexer.font_size.clamp(8.0, 28.0);
+    let font = egui::FontId::monospace(font_size);
     let palette = ThemeTokens::new(dark);
     let normal = palette.text_primary;
+
+    if prefs.lexer.language == LexerLanguage::PlainText {
+        job.append(
+            text,
+            0.,
+            egui::TextFormat {
+                font_id: font,
+                color: normal,
+                ..Default::default()
+            },
+        );
+        return job;
+    }
+
+    let make_fmt = |color: egui::Color32, style: Option<&TokenStyle>| {
+        let mut fmt = egui::TextFormat {
+            font_id: font.clone(),
+            color,
+            ..Default::default()
+        };
+        if let Some(st) = style {
+            if !st.use_default_font_style {
+                fmt.italics = st.italic;
+                if st.underline {
+                    fmt.underline = egui::Stroke::new(1.0, color);
+                }
+            }
+            if st.squiggles {
+                fmt.underline = egui::Stroke::new(1.5, palette.warning);
+            }
+        }
+        fmt
+    };
+
     let mut offset = 0;
     for token in sql_engine::code_tokens(text) {
         let raw = token.as_str();
         let upper = raw.to_ascii_uppercase();
         let comment = raw.starts_with("--") || raw.starts_with("/*");
         let string = raw.contains('\'') && raw.len() > 1;
+        let number = !raw.is_empty() && raw.chars().all(|c| c.is_ascii_digit() || c == '.');
         let keyword = sql_engine::ORACLE_KEYWORDS.contains(&upper.as_str());
-        let color = if comment {
-            palette.success_text()
+        let (color, style) = if comment {
+            (palette.success_text(), Some(&prefs.lexer.comment))
         } else if keyword {
-            palette.info
+            (palette.info, Some(&prefs.lexer.keyword))
         } else if string {
-            palette.string_literal
+            (palette.string_literal, Some(&prefs.lexer.string_literal))
+        } else if number {
+            (palette.warning, Some(&prefs.lexer.number))
         } else {
-            normal
+            (normal, Some(&prefs.lexer.identifier))
         };
-        let format = |color| egui::TextFormat {
-            font_id: font.clone(),
-            color,
-            ..Default::default()
-        };
-        job.append(&text[offset..token.start()], 0., format(normal));
-        let mut format = format(color);
-        format.italics = comment;
-        job.append(raw, 0., format);
+
+        if token.start() > offset {
+            let between = &text[offset..token.start()];
+            let is_op = between.chars().any(|c| matches!(c, '=' | '<' | '>' | '+' | '-' | '*' | '/' | '|' | ':'));
+            let op_style = is_op.then_some(&prefs.lexer.operator);
+            job.append(between, 0., make_fmt(normal, op_style));
+        }
+        job.append(raw, 0., make_fmt(color, style));
         offset = token.end();
     }
-    job.append(
-        &text[offset..],
-        0.,
-        egui::TextFormat {
-            font_id: font,
-            color: normal,
-            ..Default::default()
-        },
-    );
+    if offset < text.len() {
+        job.append(&text[offset..], 0., make_fmt(normal, None));
+    }
     job
 }
 

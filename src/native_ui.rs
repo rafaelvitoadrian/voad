@@ -4,8 +4,9 @@ mod database_menu;
 mod database_menu_data;
 mod database_tools;
 mod editor;
-mod editor_tools;
 mod editor_grid;
+mod editor_prefs;
+mod editor_tools;
 mod find_replace;
 mod formatter_options;
 mod grid_analysis;
@@ -287,6 +288,7 @@ struct EditorControls {
     replace: String,
     find_state: find_replace::FindDialogState,
     find_selection: editor_tools::FindSelection,
+    folded_lines: std::collections::BTreeSet<usize>,
     goto: Option<String>,
     save_name: Option<String>,
     fullscreen: bool,
@@ -598,6 +600,15 @@ pub struct VoadApp {
     find_macros: Vec<find_replace::FindReplaceMacro>,
     sb_prefs: schema_browser_prefs::SchemaBrowserPrefs,
     sb_prefs_path: Option<std::path::PathBuf>,
+    editor_prefs: editor_prefs::EditorPrefs,
+    editor_prefs_path: Option<std::path::PathBuf>,
+    recovery_path: Option<std::path::PathBuf>,
+    pending_recovery: Vec<editor_prefs::RecoveryTabSnapshot>,
+    show_recovery_modal: bool,
+    show_lexer_modal: bool,
+    lexer_selected_token: editor_prefs::TokenKind,
+    last_autosave: Instant,
+    options_editor_open: bool,
     show_about: bool,
     database_menu: database_menu::State,
     workspace: ConnectionWorkspace,
@@ -908,6 +919,17 @@ impl VoadApp {
             sb_prefs: schema_browser_prefs::load_prefs_from(&schema_browser_prefs::prefs_file_path())
                 .unwrap_or_default(),
             sb_prefs_path: Some(schema_browser_prefs::prefs_file_path()),
+            editor_prefs: editor_prefs::load_prefs_from(&editor_prefs::prefs_file_path())
+                .unwrap_or_default(),
+            editor_prefs_path: Some(editor_prefs::prefs_file_path()),
+            recovery_path: Some(editor_prefs::recovery_file_path()),
+            pending_recovery: editor_prefs::load_recovery_from(&editor_prefs::recovery_file_path())
+                .unwrap_or_default(),
+            show_recovery_modal: false,
+            show_lexer_modal: false,
+            lexer_selected_token: editor_prefs::TokenKind::Keyword,
+            last_autosave: Instant::now(),
+            options_editor_open: false,
             show_about: false,
             database_menu: Default::default(),
             workspace: ConnectionWorkspace::new("HR"),
@@ -2666,8 +2688,18 @@ impl VoadApp {
                 egui::ScrollArea::vertical().id_salt("full-options").show(ui, |ui| {
                 ui.heading("Options");
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.formatter_options.open, false, "General");
-                    ui.selectable_value(&mut self.formatter_options.open, true, "Formatter");
+                    if ui.selectable_label(!self.formatter_options.open && !self.options_editor_open, "General").clicked() {
+                        self.formatter_options.open = false;
+                        self.options_editor_open = false;
+                    }
+                    if ui.selectable_label(self.options_editor_open && !self.formatter_options.open, "Editor (Behavior / Display / Lexers)").clicked() {
+                        self.formatter_options.open = false;
+                        self.options_editor_open = true;
+                    }
+                    if ui.selectable_label(self.formatter_options.open, "Formatter").clicked() {
+                        self.formatter_options.open = true;
+                        self.options_editor_open = false;
+                    }
                 });
                 if self.formatter_options.open {
                     if self.formatter_options.render(ui, &self.store, &mut self.workspace.status_text) {
@@ -2677,6 +2709,10 @@ impl VoadApp {
                             self.switch_view(ctx, ActiveView::Editor);
                         }
                     }
+                    return;
+                }
+                if self.options_editor_open {
+                    self.render_editor_options_panel(ui);
                     return;
                 }
                 let palette = theme::ThemeTokens::of(ui);
@@ -3423,6 +3459,10 @@ mod tests {
         let mut app = VoadApp::with_context(&ctx, tokio::runtime::Handle::current(), store, sessions);
         app.sb_prefs = schema_browser_prefs::SchemaBrowserPrefs::default();
         app.sb_prefs_path = None;
+        app.editor_prefs = editor_prefs::EditorPrefs::default();
+        app.editor_prefs_path = None;
+        app.recovery_path = None;
+        app.pending_recovery.clear();
         app.find_macros.clear();
         (app, ctx)
     }
