@@ -59,7 +59,30 @@ Versi awal menggunakan paket Linux resmi. Sampel baru berasal dari beberapa buil
 
 ## Cakupan verifikasi dan pekerjaan tersisa
 
-- Build Linux, pemeriksaan Linux dan target Windows GNU serta Clippy berhasil. 384 tes lulus, 19 dilewati. Empat kasus parser DFM lolos replay. Dari 117 referensi form yang ditelaah, 111 cocok berdasarkan hash. Enam lainnya belum terkonfirmasi.
+- Build Linux, pemeriksaan Linux dan target Windows GNU serta Clippy berhasil. 384 tes standar lulus. Semua 19 tes opt-in lulus secara terpisah setelah lingkungan uji siap. Empat kasus parser DFM lolos replay. Dari 117 referensi form yang ditelaah, 111 cocok berdasarkan hash. Enam lainnya belum terkonfirmasi.
 - Rangkaian desktop mencakup 130 tujuan [menu Database](toad_database_menu_inventory.tsv), login, editor, Schema Browser, Session Browser, menu, dialog, resizing, tema, dan grid hasil. Kueri gabungan tabel contoh menghasilkan delapan kelompok departemen. Pengujian analisis grid mencakup Group by, Pivot counts, Selected range dan Print Preview. Membuka dialog ekspor atau pratinjau tidak membuktikan pencetakan atau ekspor semua format.
-- Tidak ada pengujian interaktif Windows atau Oracle nyata dalam sesi ini. Tes integrasi yang memerlukan basis data, alat eksternal dan antrean cetak tetap terpisah. Jalur pembungkusan baris, baris tunggal sangat panjang, Unicode kompleks, pemformatan besar dan beberapa preferensi sinkron masih perlu diuji beban. Sampel ini belum membuktikan batas absolut pada semua mesin, ukuran data dan interaksi.
+- Windows belum diuji secara interaktif. Pengujian Oracle XE dan antrean cetak tercatat di bagian verifikasi tambahan. Jalur pembungkusan baris, baris tunggal sangat panjang, Unicode kompleks, pemformatan besar dan beberapa preferensi sinkron masih perlu diuji beban. Sampel ini belum membuktikan batas absolut pada semua mesin, ukuran data dan interaksi.
 - Kesetaraan penuh QPS 5.439 dan pekerjaan fungsional dalam backlog Toad tetap terbuka.
+
+## Verifikasi tambahan pada commit bd78d34
+
+Setelah build, tes opt-in dijalankan terpisah dengan binary tes dari commit yang sama. Seluruh pengujian memakai lingkungan sementara. Tidak ada data atau kredensial pengguna di dalam fixture.
+
+| Lingkungan | Pemeriksaan |
+| --- | --- |
+| Oracle XE 21, XEPDB1 | Login Direct dan TNS, buka ulang penyimpanan kredensial, hak terbatas, sesi, penanganan galat, pemantauan kunci, pembatalan dan transaksi |
+| Editor, Schema Browser dan alat Database | Pengambilan 1.450 baris dalam 24 tahap, skrip, debugger PL/SQL, format dan eksekusi, pemeriksaan objek, hasil dan galat di tab asal |
+| Administrasi | Parameter sesi, perubahan dan pemulihan SPFILE, pemeriksaan paket Tuning yang tidak aktif, DDL, Data Pump, katalog dan perbandingan data |
+| utPLSQL 3.2.4 | Satu asersi benar dan satu sengaja salah terbaca sesuai hasil yang diharapkan. Nama suite yang tidak tersedia ditolak. Fixture pertama tidak memisahkan anotasi suite dan tes dengan baris kosong. Tes lulus setelah fixture diperbaiki. |
+| Oracle RMAN 21 | Image XE Slim tidak menyertakan executable RMAN. Uji dijalankan ulang memakai RMAN dari image XE 21 lengkap setelah SHA-256 layer diverifikasi. Daftar inkarnasi tersedia dan perintah tidak valid ditolak. |
+| CUPS 2.4.10 | Pekerjaan cetak dikirim lewat lp ke antrean virtual lokal. Setelah direktori MIME dikonfigurasi, antrean melaporkan selesai dan isi spool memuat judul, kolom serta nilai yang diharapkan. Tidak ada kertas dicetak. |
+
+Dalam uji langsung aplikasi Linux dengan shader dan animasi dimatikan, Test dan Connect memakai alias TNS ke XEPDB1. F9 mengembalikan panjang CLOB 2.000 karakter. Tabel yang tidak ada memicu ORA-00942 dan perintah berikutnya di tab yang sama berhasil tanpa login ulang. Uji ini memeriksa fungsi. Tabel waktu di atas tetap mengacu pada Sandbox.
+
+## Verifikasi paket resmi
+
+[CI](https://github.com/rafaelvitoadrian/voad/actions/runs/49095888536) dan [Release](https://github.com/rafaelvitoadrian/voad/actions/runs/49095889126) berhasil untuk bd78d34. [Rilis v1.4.18](https://github.com/rafaelvitoadrian/voad/releases/tag/v1.4.18) menyertakan tautan perbandingan terhadap v1.4.17. Kelima entri SHA256SUMS cocok, begitu pula digest aset di GitHub. EXE di dalam ZIP identik dengan portable EXE. Gambar dalam paket Linux dan ZIP sesuai dengan sumbernya.
+
+Kedua EXE Windows hanya mengimpor DLL sistem. Tanda tangan dan timestamp lolos verifikasi dengan sertifikat publik yang disertakan. Sertifikat proyek ditandatangani sendiri. Windows dapat menampilkan peringatan penerbit. Instalasi dan pengujian interaktif di Windows tetap diperlukan.
+
+**Kompatibilitas Linux.** Paket resmi meminta GLIBC_2.43 dan tidak bisa langsung dijalankan di Debian 13 dengan glibc 2.41. Pengujian memakai loader dan pustaka terpisah tanpa mengubah sistem. Setelah dialog pemulihan ditutup dan posisi editor dikonfirmasi, 25 sampel tambahan dari paket resmi pada 10.000 dan 50.000 baris mencapai maksimum 61,61 ms. Pada 50.000 baris, tempel memerlukan 44,94 ms dan pilih semua 31,20 ms. Kolom paket Linux pada [tabel](desktop_timings.tsv) memisahkan pengukuran ini dari 491 sampel pengembangan. Tanda pisah berarti belum diukur ulang pada paket tersebut.
