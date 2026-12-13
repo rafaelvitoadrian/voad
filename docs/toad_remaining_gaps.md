@@ -1,5 +1,7 @@
 # Sisa gap Toad — setelah snapshot v1.4.13
 
+> Urutan pekerjaan setelah v1.4.18 ada di [todo.md](../todo.md). Gunakan [audit arsitektur](toad_architecture.md) untuk memeriksa bukti terbaru tentang tab, query, error dan Session Browser. Daftar historis di bawah tetap menjadi referensi lintas modul.
+
 Snapshot rilis: `e05d34c`, tag `v1.4.13`. Daftar ini menyimpan cakupan yang diminta pengguna; belum berarti seluruhnya sudah diterapkan. Rincian bukti per aksi ada pada [audit Database](toad_database_skill_audit.md), [inventaris kontrol](toad_database_controls.tsv), dan [audit Editor/Session Browser](toad-editor-session-audit.md).
 
 | Bagian | Yang masih belum lengkap |

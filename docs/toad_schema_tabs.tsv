@@ -1,0 +1,56 @@
+voad_type	lhs_candidate	rhs_candidate	dfm_active	dfm_top_pages	thin_active	thin_pages	different_labels
+TABLE	tabTables	TFRMTABLEOBJECT	Columns	Columns|Indexes|Constraints|Triggers|Data|Script|Partitioning|Grants|Synonyms|Stats/Size|Referential|Used By|Policies|Auditing	Columns	Columns|Indexes|Constraints|Triggers|Data|Script|Grants|Used By|Stats/Size?	Partitioning|Synonyms|Referential|Policies|Auditing
+VIEW	tabViews	TFRMVIEWOBJECT	Columns	Columns|Script|Data|Grants|Synonyms|Deps (Uses)|Deps (Used by)|Triggers|Constraints|Errors|Auditing|Policies	Columns	Columns|Indexes|Constraints|Triggers|Data|Script|Grants|Used By	Synonyms|Deps (Uses)|Deps (Used by)|Errors|Auditing|Policies
+MATERIALIZED VIEW	tabSnaps	TFRMSNAPOBJECT	Indexes	Columns|Info|Indexes|Data|Grants|Partitioning|Materialized View Query|Script|Synonyms|Auditing|Deps (Uses)|Deps (Used By)|Uses Materialized View Log	Columns	Columns|Indexes|Constraints|Triggers|Data|Script|Grants|Used By	Info|Partitioning|Materialized View Query|Synonyms|Auditing|Deps (Uses)|Deps (Used By)|Uses Materialized View Log
+INDEX	tabIndexes	TFRMINDEXOBJECT	Columns	Columns|Constraints|Partitioning|Usage|Script	Info	Info|Script	Columns|Constraints|Partitioning|Usage
+CONSTRAINT	tabConstraints	TFRMCONSTRAINTOBJECT	Info	Info|Script	Info	Info|Script	-
+TRIGGER	tabTriggers	TFRMTRIGGEROBJECT	Source	Source|Columns|Errors	Source	Source|Script|Errors|Deps (Used By)	Columns
+SEQUENCE	tabSequences	TFRMSEQOBJECT	Info	Info|Grants|Synonyms|Used By|Script|Auditing	Info	Info|Script	Grants|Synonyms|Used By|Auditing
+SYNONYM	tabSyns	TFRMSYNOBJECT	-	-	Info	Info|Script	-
+PROCEDURE	tabProcs	TFRMPROCOBJECT	Source	Source|Arguments|Deps (Uses)|Deps (Used By)|Errors|Grants|Code Role Grants|Synonyms|Auditing	Source	Source|Script|Errors|Deps (Used By)	Arguments|Deps (Uses)|Grants|Code Role Grants|Synonyms|Auditing
+FUNCTION	tabFuncs	TFRMPROCOBJECT	Source	Source|Arguments|Deps (Uses)|Deps (Used By)|Errors|Grants|Code Role Grants|Synonyms|Auditing	Source	Source|Script|Errors|Deps (Used By)	Arguments|Deps (Uses)|Grants|Code Role Grants|Synonyms|Auditing
+PACKAGE	tabPacks	TFRMPROCOBJECT	Source	Source|Arguments|Deps (Uses)|Deps (Used By)|Errors|Grants|Code Role Grants|Synonyms|Auditing	Source	Source|Script|Errors|Deps (Used By)	Arguments|Deps (Uses)|Grants|Code Role Grants|Synonyms|Auditing
+PACKAGE BODY	-	TFRMPROCOBJECT	Source	Source|Arguments|Deps (Uses)|Deps (Used By)|Errors|Grants|Code Role Grants|Synonyms|Auditing	Source	Source|Script|Errors|Deps (Used By)	Arguments|Deps (Uses)|Grants|Code Role Grants|Synonyms|Auditing
+TYPE	tabTypes	TFRMUSERTYPEOBJECT	Info	Info|Attributes && Methods|Errors|Spec|Body|Script|Deps (Uses)|Deps (Used By)|Synonyms|Grants|Auditing	Info	Info|Script	Attributes && Methods|Errors|Spec|Body|Deps (Uses)|Deps (Used By)|Synonyms|Grants|Auditing
+TYPE BODY	-	TFRMUSERTYPEOBJECT	Info	Info|Attributes && Methods|Errors|Spec|Body|Script|Deps (Uses)|Deps (Used By)|Synonyms|Grants|Auditing	Info	Info|Script	Attributes && Methods|Errors|Spec|Body|Deps (Uses)|Deps (Used By)|Synonyms|Grants|Auditing
+DATABASE LINK	tabLinks	TFRMLINKOBJECT	Info	Info|Script|Used By	Info	Info|Script	Used By
+DIRECTORY	tabDirs	TFRMDIROBJECT	Info	Info|External Tables|Script|Auditing|Grants	Info	Info|Script	External Tables|Auditing|Grants
+USER	tabUsers	TFRMUSEROBJECT	System Privileges	Info|Role Grants|Code Role Grants|System Privileges|Object Grants|Objects|Quotas|Resource Groups|Proxies|Container Data Restrictions|Script	Info	Info|Script	Role Grants|Code Role Grants|System Privileges|Object Grants|Objects|Quotas|Resource Groups|Proxies|Container Data Restrictions
+ROLE	tabRoles	-	-	-	Info	Info|Script	-
+PROFILE	tabProfiles	TFRMPROFOBJECT	Info	Info|Users|Script	Info	Info|Script	Users
+TABLESPACE	tabSpaces	TFRMSPACEOBJECT	Properties	Datafiles|Free Space|Fragmentation|Objects|Quotas|Properties|Script	Info	Info|Script	Datafiles|Free Space|Fragmentation|Objects|Quotas|Properties
+CLUSTER	tabClusters	TFRMCLUSTEROBJECT	Info	Info|Script	Info	Info|Script	-
+CONTEXT	tabContexts	TFRMCONTEXTOBJECT	Info	Info|Attributes|Script	Info	Info|Script	Attributes
+DIMENSION	tabDims	TFRMDIMOBJECT	Info	Info|Script	Info	Info|Script	-
+EDITION	tabEditions	TFRMEDITIONOBJECT	Info	Info|Grants|Script	Info	Info|Script	Grants
+EVALUATION CONTEXT	-	-	-	-	Info	Info|Script	-
+INDEXTYPE	-	-	-	-	Info	Info|Script	-
+JAVA CLASS	tabjava	TFRMJAVAOBJECT	Source	Source|Errors|Synonyms|Grants	Info	Info|Script	Source|Errors|Synonyms|Grants
+JAVA RESOURCE	tabjava	TFRMJAVAOBJECT	Source	Source|Errors|Synonyms|Grants	Info	Info|Script	Source|Errors|Synonyms|Grants
+JAVA SOURCE	tabjava	TFRMJAVAOBJECT	Source	Source|Errors|Synonyms|Grants	Info	Info|Script	Source|Errors|Synonyms|Grants
+JOB	tabJobs	TFRMJOBSOBJECT	Script	Info|Script	Info	Info|Script	-
+JOB CLASS	tabJobClasses	TFRMJOBCLASSOBJECT	Info	Info|Jobs|Grants|Script	Info	Info|Script	Jobs|Grants
+LIBRARY	tabLibs	TFRMLIBOBJECT	Script	Info|Used By|Grants|Script|Auditing	Info	Info|Script	Used By|Grants|Auditing
+MATERIALIZED VIEW LOG	tabSnapLogs	TFRMSNAPLOGOBJECT	Info	Info|Data|Script|Used By Materialized View	Info	Info|Script	Data|Used By Materialized View
+OPERATOR	-	-	-	-	Info	Info|Script	-
+OUTLINE	-	-	-	-	Info	Info|Script	-
+PROGRAM	tabPrograms	TFRMPROGRAMOBJECT	Info	Info|Arguments|Jobs|Grants|Script	Info	Info|Script	Arguments|Jobs|Grants
+QUEUE	tabQueues	TFRMQUEUEOBJECT	General	General|Statistics|Schedules|Script|Subscribers|Grants|Synonyms	Info	Info|Script	General|Statistics|Schedules|Subscribers|Grants|Synonyms
+QUEUE TABLE	tabQueueTables	TFRMQUEUETABLEOBJECT	General	General|Queues|Statistics|Schedules|Script	Info	Info|Script	General|Queues|Statistics|Schedules
+REFRESH GROUP	tabRefreshGroups	TFRMREFRESHGROUPOBJECT	Info	Info|Script	Info	Info|Script	-
+RESOURCE PLAN	tabRPlans	TFRMRPLANOBJECT	Levels	Info|Levels|Parallelism|Session Pool|Undo Pool|Execution Time|Group Switching|Idle Time|Utilization|Windows|Script	Info	Info|Script	Levels|Parallelism|Session Pool|Undo Pool|Execution Time|Group Switching|Idle Time|Utilization|Windows
+RULE	-	-	-	-	Info	Info|Script	-
+RULE SET	-	-	-	-	Info	Info|Script	-
+SCHEDULE	tabSchedules	TFRMSCHEDULEOBJECT	Run Times	Info|Run Times|Jobs|Windows|Grants|Script	Info	Info|Script	Run Times|Jobs|Windows|Grants
+SCHEDULER GROUP	-	-	-	-	Info	Info|Script	-
+SCHEDULER JOB	tabSchedulerJobs	TFRMSCHEDULERJOBOBJECT	Scheduled Run Times	Info|Scheduled Run Times|Arguments|Notifications|Grants|Script|Run Log	Info	Info|Script	Scheduled Run Times|Arguments|Notifications|Grants|Run Log
+SQL PROFILE	-	-	-	-	Info	Info|Script	-
+SQL TRANSLATION PROFILE	-	-	-	-	Info	Info|Script	-
+TRANSFORM	tabTransformations	TFRMTRANSFORMATIONOBJECT	Info	Info|Queues|Script	Info	Info|Script	Queues
+UNIFIED AUDIT POLICY	tabUnifiedAuditPolicies	TFRMUNIFIEDAUDITPOLICYOBJECT	Policy Enablement	Policy Info|Policy Enablement|Script|Audit Trail	Info	Info|Script	Policy Info|Policy Enablement|Audit Trail
+WINDOW	tabWindows	TFRMWINDOWOBJECT	Info	Info|Script|Open/Close Details	Info	Info|Script	Open/Close Details
+WINDOW GROUP	tabWindowGroups	TFRMWINDOWGROUPOBJECT	Info	Info|Windows|Script	Info	Info|Script	Windows
+XML SCHEMA	-	-	-	-	Info	Info|Script	-
+ANALYTIC VIEW	tabAnalyticViews	TFRMANALYTICVIEWOBJECT	Columns	Columns|Data|Uses|Used By|Info|Grants|Script	Info	Info|Script	Columns|Data|Uses|Used By|Grants
+ATTRIBUTE DIMENSION	tabAttributeDimensions	TFRMATTRIBUTEDIMENSIONOBJECT	Info	Info|Uses|Used By|Grants|Script	Info	Info|Script	Uses|Used By|Grants
+HIERARCHY	tabHierarchies	TFRMHIERARCHYOBJECT	Data	Columns|Data|Uses|Used By|Info|Grants|Script	Info	Info|Script	Columns|Data|Uses|Used By|Grants

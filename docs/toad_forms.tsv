@@ -1,0 +1,1086 @@
+dfm	root	caption	FormStyle	nodes	classes	pages	splitters	dxBars	dxDockPanels	events	root_events	database_components	sha256
+TABOUTBOX	AboutBox	About	-	53	13	5	0	0	0	39	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnKeyPress=FormKeyPress|OnShow=FormShow	-	32992f38d54a307bbdefa0b537b03691856b48b38ce9a57bb776db166a6d45ce
+TACCESSPARAMSFORM	AccessParamsForm	Access Parameters	-	141	29	2	0	0	0	19	OnCreate=FormCreate|OnShow=FormShow	-	ffcd4c71009b3e80c2cd398834d38601c1d845b4f4ee671b77fa013bc178248e
+TACCOUNTLOCKEDFORM	AccountLockedForm	Your account has been locked	fsStayOnTop	10	6	0	0	0	0	2	OnCreate=FormCreate	-	ec6a4fc695e3f60e5e61977a72d543ceb3836702aa2bba32552ef23d44780804
+TACTIONBROWSERFORM	ActionBrowserForm	Select App or Action	-	6	4	0	0	0	0	8	OnCreate=FormCreate|OnShow=FormShow	-	4dda1cdb97a318567efefd0f845119ad76e708c879ef83d74105afc39c33edae
+TACTIONPROMPTFORM	ActionPromptForm	Save/Load Window Snapshot	-	17	11	0	0	0	0	11	OnCreate=FormCreate	-	28fce888c2e8f0457c07a62f8437e398a974c86f71de1e61a21848337bb7a400
+TACTIONRECALLMOREFORM	ActionRecallMoreForm	Rerun	-	28	13	0	0	0	0	8	OnShow=FormShow	-	f95788de44159f9d542b3c997cf662c9578a497da500620cab28cd6ab5147738
+TACTIONSETPROPSFORM	ActionSetPropsForm	App Properties	-	8	5	0	0	0	0	2	OnCreate=FormCreate	-	0e9b361a1a956139a0161dcaed90b85eb99f4364103566559a7f23165371bf49
+TACTIVITYMONITORFORM	ActivityMonitorForm	Download Manager	fsStayOnTop	9	7	0	0	0	0	3	-	-	4f328647d6ee00abfc72977e6ce42292ddaf10842f08602dc2ff2417db60fb11
+TADDADJOINFORM	AddADJoinForm	Add Attribute Dimension Join	-	15	7	0	0	0	0	3	OnCreate=FormCreate	-	0631854709210fee49abef68b00d05e9573d88956db0c396e7015d7b9add7439
+TADDADSOURCEFORM	AddADSourceForm	Add Attribute Dimension Source	-	10	7	0	0	0	0	7	OnCreate=FormCreate|OnShow=FormShow	-	0ae58dd444787d010af11e498c3283a2979f4fa929ebf3c43b3157db57930683
+TADDASSOCIATIONFORM	AddAssociationForm	AddAssociationForm	-	8	6	0	0	0	0	1	-	-	af0c95964a9a73069666589034a0c45f0c843d9847c2cb1e7aee040482b6f8b8
+TADDAVMEASUREFORM	AddAVMeasureForm	Add Measure	-	21	9	0	0	0	0	5	OnCreate=FormCreate	-	9ed7173b9f82778145084cec1882a84e3ebb65ec0a253c34875831a3ed9d5e39
+TADDAVMEASUREGROUPFORM	AddAVMeasureGroupForm	Add Measure Group	-	55	14	0	0	0	0	19	OnCreate=FormCreate|OnResize=FormResize	-	313b6b0370a8ad97c855256153c248e06bb663d446f5db89a0fd484a22c631d7
+TADDCONSTRAINTFORM	AddConstraintForm	Add Constraint	-	11	5	0	0	0	0	1	OnCreate=FormCreate	-	b9a0d5ac3a736fee72b30a2b60f1db536285319eaed3b78189e0510da38ad854
+TADDDIMENSIONFORM	AddDimensionForm	Add Attribute Dimension	-	41	13	3	1	0	0	6	OnCreate=FormCreate	-	8a7b40a269d9ffab792f710712a02d69878083b094fc56395890b8c3f24144b0
+TADDHASHFRM	AddHashFrm	Add Hash Partition	-	17	10	3	0	0	0	6	OnCreate=FormCreate|OnShow=FormShow	-	83350048a077edd2e9bbc2b29a015717483adc45b70b48cfbf0ee9094c68ea13
+TADDMCOPYSNAPRANGEFORM	ADDMCopySnapRangeForm	Copy Snapshot Range	-	18	10	0	0	0	0	2	OnCreate=FormCreate	-	220838b8cad67f9912c2cdcf32ce743f2df2e8e8b3a25e568f571851e83b2a26
+TADDMREPORTCREATEBASELINEFORM	ADDMReportCreateBaselineForm	Create Baseline	-	12	7	0	0	0	0	3	OnCreate=FormCreate|OnShow=FormShow	-	0ff9ecb2a51bb8ba2be68efc00da4e0cd5e615c171649004801fce6fa27f15c0
+TADDMREPORTCREATEBASELINETEMPLATEFORM	ADDMReportCreateBaselineTemplateForm	Create Baseline Template	-	31	12	0	0	0	0	10	OnCreate=FormCreate|OnDestroy=FormDestroy	-	cb85e4b841fdb1d733e86abea3b6afe9ecb1afa0074a83c6d577f345bdaf92d0
+TADDMREPORTFORM	ADDMReportForm	ADDM/AWR Reports (OEM)	-	189	31	17	0	11	0	83	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	AddmReport1	3e4a52ace678c3db9c89da58e2fb7d468cc76a92faf01ffa8145b289ea1e534f
+TADDSNAPSHOTFORM	AddSnapshotForm	Create Snapshot	-	7	4	0	0	0	0	1	OnCreate=FormCreate	-	b3f9924a044d546e2f12f950ef7865b2e9aa085e98e9fb6b2065807a8d7acbbf
+TALERTLOGFORM	AlertLogForm	Alert Log Viewer	-	31	20	0	1	1	0	15	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnShow=FormShow	mAlertLogViewer	ac36c14caf58ff78c6313bc4436db76216f0531aacc5f7eebc3aa5a9b9cdcb9f
+TALIGN	Align	Align	-	5	4	0	0	0	0	1	-	-	2d50a6e2ef896c1b464e3d242cfc215976caf80110beb052dad13edffdec1dfb
+TALTERCONSTRAINTFORM	AlterConstraintForm	Alter Constraint	-	18	11	0	0	0	0	12	OnCreate=FormCreate|OnShow=FormShow	-	581dde9f8a3020328f58b1de1621234cc628a75509de15a046fd303189965326
+TALTERDATABASEFORM	AlterDatabaseForm	Alter database	-	13	8	0	0	0	0	3	OnCreate=FormCreate|OnShow=FormShow	-	804158ae5abe1c208fe1399b8b53c63b734ac961c3389cb5654a4804243f813e
+TALTERPARTITIONSFORM	AlterPartitionsForm	-	-	46	12	0	0	0	0	28	OnCreate=FormCreate|OnResize=FormResize	-	2a698c5388a2955cfb682edce39d08bebba5583dbb07d494e4d85cc9205f9b60
+TALTERRUNNINGCHAINFORM	AlterRunningChainForm	Alter Running Chain	-	16	9	0	0	0	0	2	OnCreate=FormCreate	-	3d5fc57cfb455df7b3205153fe9f0a4f5a6638af4da99eff619b316b966cb2aa
+TALTERSQLPROFILEFORM	AlterSQLProfileForm	Alter SQL Profile	-	11	6	0	0	0	0	9	OnCreate=FormCreate|OnShow=FormShow	-	1d1892073e4f7d7fce7b1c4d86e59accb72eb868f3fd91a1cc04e3c85e3e3274
+TALTERSUBPARTFORM	AlterSubpartForm	Alter List Subpartition	-	70	17	6	1	0	0	16	OnCreate=FormCreate|OnShow=FormShow	-	75cddb51780f5e3a7937a889023d32d7a61e6af7e4bc28a286a38f1fca396c42
+TANALYTICVIEWFILTERFRAME	AnalyticViewFilterFrame	-	-	15	7	0	0	0	0	0	-	-	3d35d386f3f6edd5f26c04cc754a4f2743091231f473df1d97f830a03afd4976
+TANALYTICVIEWFORM	AnalyticViewForm	Create Analytic View	-	119	25	5	1	0	0	32	-	mAnalyticView	df1e1df34372c6316e72bf5da22184518bcc53df387373cbeb199f61c9d41857
+TANALYZECODEFORM	AnalyzeCodeForm	Analyze Code	-	5	4	0	0	0	0	11	OnCreate=FormCreate|OnDestroy=FormDestroy	-	42fff9dca55de2dad58ed1ccabea8278941d619c50b7ce24b4d1f58f5b0f51cc
+TANALYZEOBJECTSFORM	AnalyzeObjectsForm	Analyze Objects	-	490	42	12	2	0	0	129	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnMouseWheel=FormMouseWheel|OnShow=FormShow	bbAnalyzeObjects	f37bd4b085acbad48a6862d5db8723ec8923da31e6a82545c5692796fbe43433
+TAPEXEXPORTFORM	APEXExportForm	APEX Export	fsStayOnTop	71	23	2	0	1	0	36	OnCreate=FormCreate|OnDestroy=FormDestroy	-	333578cf0beeeb72bc46d9fc47dd9d6ac52cabd08545d33b918c0aadf526c6c1
+TARCHIVEFORM	ArchiveForm	Archive Properties	-	60	26	4	0	1	0	19	OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnShow=FormShow	-	404acb8775503812eae733faa7fc8d4a9322c664ea67bd52f9f0bb1b9069193a
+TARGUMENTSFRAME	ArgumentsFrame	-	-	2	2	0	0	0	0	15	-	-	50e3e152c3f576dae03d164eb000699fe9e5a7400e04d2a72cdcb59e1e7d5558
+TASHBROWSERFILTERFORM	ASHBrowserFilterForm	ASH Browser Filter	-	41	10	0	0	0	0	23	OnCreate=FormCreate|OnShow=FormShow	-	401aea62e4674b81024e1ce40d4aef993a3ae47b08e906e62d7330d30db202b8
+TASHBROWSERFORM	ASHBrowserForm	ASH Browser	-	94	31	6	5	0	0	36	OnCreate=FormCreate|OnShow=FormShow	bbASHBrowser	bb9906c39240cb015b0875b310bf9a6418afc55889b4a50e0408dd491742500e
+TASHREPORTPARAMSFORM	AshReportParamsForm	ASH Report Filter	-	27	4	0	0	0	0	9	OnCreate=FormCreate	-	d2329d69470f3c07b38f12f79c0b3fbb2b015b1a78f5cde98b51518ed28c9d90
+TASMALIASFORM	ASMAliasForm	Create ASM Alias	fsStayOnTop	10	5	0	0	0	0	4	OnCreate=FormCreate|OnResize=FormResize	-	2d35350c5af3fe0262136c4ae95f2e1c14e68d6a719bdbe412ce61cc2124e7be
+TASMDIRECTORYFORM	ASMDirectoryForm	Create ASM Directory	fsStayOnTop	8	5	0	0	0	0	4	OnCreate=FormCreate|OnShow=FormShow	-	2aea4bc743a15f2a84d1ac47838d1dc0512b5959f60f45b0ef879113ee59f841
+TASMFORM	ASMForm	ASM Manager	-	387	32	11	2	11	0	58	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	ASMManager1	8645f8baca7ee435dbb87106d737236a2372d7c7bb45ecbcb3ef04ef131a8af2
+TASMLOGINFORM	ASMLoginForm	Connect to ASM Instance	fsStayOnTop	13	6	0	0	0	0	3	OnCreate=FormCreate|OnShow=FormShow	-	b3d1561da7ae4b9246c8e4542fdac49a7553431381f7f9a0bf01e122a391254a
+TATTRIBUTEDIMENSIONFILTERFRAME	AttributeDimensionFilterFrame	-	-	15	7	0	0	0	0	0	-	-	6f80e83f4e82e37121c576b69538841be227dd4dd3ffe440cf184c543899651b
+TATTRIBUTEDIMENSIONFORM	AttributeDimensionForm	Create Attribute Dimension	-	122	27	5	3	0	0	35	-	mAttributeDimension	ed7b8d9f6f43f5a9bd59c662f977839d4156ea7143641acd4ece7123e00476d3
+TAUDITDIALOGFORM	AuditDialogForm	View/Edit Audit Option	-	13	7	0	0	0	0	3	OnCreate=FormCreate	-	2192a1c6c29c33b0b31f9c7fe4d2bc53573a21e174c05fa83d7fec5129606183
+TAUDITFORM	AuditForm	Audit Objects	-	129	18	0	0	1	0	84	OnCreate=FormCreate|OnShow=FormShow	AuditObjects1	9fe8ea50961a6515155719835a4553e2b9ef236e2242ca4575f6c16ab2b5401b
+TAUDITPOLICYFILTERFRAME	AuditPolicyFilterFrame	-	-	21	8	0	0	0	0	0	-	-	f82e33655986f72c50d9e5a0c49f7a43d0e21852c25c873ae70570aca21f37b7
+TAUDITPOLICYFORM	AuditPolicyForm	Create Audit Policy	-	53	16	4	1	0	0	26	-	mAuditPolicy	7620f8168cfc3b8f7d5b02b6b30688286ebf8a7e71efde3c3fdb21685e2a4cb1
+TAUDITPOLICYMULTIFORM	AuditPolicyMultiForm	Create Multiple Audit Policies	-	37	13	2	0	0	0	14	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	3ccd17a76ed7579d1eb5e4e72c4e6b45efe49c8a74b873d9316a1e8458e52c6f
+TAUDITSQLFORM	AuditSQLForm	Audit SQL / Sys Privs	-	35	16	0	0	0	0	14	OnCreate=FormCreate|OnDestroy=FormDestroy	AuditSQL1	75b09dae8bb33a0ea38f3c496c18d5dd1917ed29ddba855e184f91c316f2eb56
+TAUTOINDEXFORM	AutoIndexForm	DBMS Auto Index	-	105	28	4	1	0	0	35	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	bbAutoIndex	774530651a45a0e9d42088acb7979e9c60805014b6f10117ffbc68aca4e0613f
+TAUTOTRACEFRAME	AutoTraceFrame	-	-	22	15	2	0	0	0	11	OnEnter=FrameEnter	-	814f079849754d62695cf2a2d47a0cf59e2138ba928dd3cc3bc5884de3d6a1f4
+TAWRBROWSERFORM	AWRBrowserForm	AWRBrowserForm	-	1	1	0	0	0	0	1	OnShow=FormShow	bbAWRBrowser	094b6e3d1fa858988e34963ebc049628e34a3eb5cfc322ac3de532d0a1d05404
+TBACKGROUNDACTIVITIESFORM	BackgroundActivitiesForm	Background activities	-	13	13	0	1	0	0	2	OnCreate=FormCreate	-	3d13503279cd6e84c950aaede30ae1557e3e076c8ac1bfcecb6d288fe6f801da
+TBACKUPENGINERESTOREFORM	BackupEngineRestoreForm	Recover Documents	-	35	15	0	1	0	0	8	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	dc1f7167729bd0264d06898a26e1335bff511121959c0a5b72cf840895fb3acd
+TBASEEDITORFORM	BaseEditorForm	BaseEditorForm	-	1	1	0	0	0	0	0	-	-	6344371c3398bacba8a05101d77284a605dfddc0be19e1da7646ada8838485c7
+TBASETOADFRAME	BaseToadFrame	-	-	1	1	0	0	0	0	0	-	-	7e580743d47c6a817065192c2189565bdde31da855d7af16fddd7118889ed7d5
+TBEEFDDLEXTRACTFORM	BeefDDLExtractForm	Extract DDL For Selected Nodes	fsStayOnTop	8	5	0	0	0	0	5	OnCreate=FormCreate	-	0f3b8fe363a3ebcc845ef09936c5c2050b0e1ac23645928a155d2ad0b045f80f
+TBETADOWNLOADEDFORM	BetaDownloadedForm	Latest Beta Downloaded	-	11	8	0	0	0	0	6	OnCreate=FormCreate	-	dbba5fd11dae995271e8fe284595ba941431c945a274ed994e10f506ce1996d1
+TBMFPARAMS	BMFParams	Performance Test Settings	-	31	9	0	0	0	0	8	OnCreate=FormCreate|OnShow=FormShow	-	f771c911025e0501ee0030f4c61c1a6e320dddd55d2ef07c56abbddc437531ef
+TBOUNCESETTINGSFORM	BounceSettingsForm	Bouncing	-	8	6	0	0	0	0	2	OnCreate=FormCreate	-	e2b7c69036528821cdf9b1b06e4427122d63b32555d47304eeb6665f81a34981
+TBREAKPOINTSFRAME	BreakpointsFrame	-	-	32	10	0	0	1	0	14	OnEnter=FrameEnter	-	65171d5504fdcfd7f5e45e00fff5fb8c6cfafaa17029593d9447668e32d58a26
+TBRUSHDIALOG	BrushDialog	Pattern Editor	-	38	11	5	0	0	0	18	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	a29c8a3ce8e97baba2701f7694564d6ebc7382b6e785f7d9307db9b86848a3bf
+TCAIGNOREDRULES	CAIgnoredRules	Code Analysis Ignored Rules	-	36	16	0	0	0	0	7	OnCreate=FormCreate|OnDestroy=FormDestroy	-	a420d3952091fc4c6c9659a909ea77b3afcd1ccfad4173e1b842f63b0e1f4248
+TCALLSTACKFRAME	CallStackFrame	-	-	10	10	0	0	1	0	5	OnEnter=FrameEnter	-	1128539edc02ce6edc540424318e09563a8955875168ba0b6691532b9baec51e
+TCANCELQRYFORM	CancelQryForm	Statement processing...	-	8	4	0	0	0	0	6	OnClose=FormClose|OnCreate=FormCreate|OnShow=FormShow	-	fb29e93d109b2e236b7ea8aa88a079e73e9d25996d407869fa73c056588971ee
+TCDBRESOURCEPLANFILTERFRAME	CDBResourcePlanFilterFrame	-	-	8	6	0	0	0	0	0	-	-	ed4aa74fc548f334b6e5dc6351de41bf1d7636608fbf22abc949d6fe3b3b77a6
+TCDBRPLANFORM	CDBRPlanForm	Create CDB Resource Plan	-	52	21	2	2	0	0	6	-	mCDBResourcePlan	c80d6fc3874fd68d47f4eb9750c8ddc2f9b9d91e25f06139ecfc875c1e93115d
+TCHAINFILTERFRAME	ChainFilterFrame	-	-	15	7	0	0	0	0	0	-	-	4dca6c5eb441de93cd5f2dba2229e1ad2370ace83732afca0572108205f35883
+TCHAINFORM	ChainForm	Create Scheduler Chain	-	87	23	4	1	0	0	19	-	mSchedulerChains	73b4ac7ccbde0b9208380340256050b16498fd7f8e4342602ab70b0bd3126730
+TCHAINRULEFORM	ChainRuleForm	Define Chain Rule	fsStayOnTop	29	9	3	2	0	0	13	OnCreate=FormCreate|OnShow=FormShow	-	6470224dbd500d636a3f245cc95f0826b8d481b7cfeb79bd59763376b68141ac
+TCHAINSTEPFORM	ChainStepForm	Define Chain Step	fsStayOnTop	39	12	5	0	0	0	27	OnCreate=FormCreate|OnShow=FormShow	-	963995110f26b7b8c543cde83862c5b0f4352a69bb6824ab6b9d5927d97c6c9e
+TCHECKLISTFORM	CheckListForm	Select	fsStayOnTop	20	8	0	0	0	0	15	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	61f004351cfda79ca86539e8ca9b71eb913e82c0d2d00f951c11020f0d75c85f
+TCLASSIFICATIONFRAME	ClassificationFrame	-	-	19	14	0	0	0	0	3	-	-	7c42cd8aff8143437ac703a140bceb6bac026ed95545876d96aaf6d151cf6532
+TCLONEREPOFORM	CloneRepoForm	Create Repository	-	13	7	0	0	0	0	8	OnCreate=FormCreate|OnShow=FormShow	-	49de245be1766e909bd4ee4680e9a32f1719d42a13a1459bad631242ffd49973
+TCLUSTERFILTERFRAME	ClusterFilterFrame	-	-	17	7	0	0	0	0	0	-	-	59c5f715bd4d705aefb837b6f66c156443600742d4c6c62406b240093b481b07
+TCLUSTERFORM	ClusterForm	Create Cluster	-	99	25	4	1	0	0	46	-	mCluster	7f54b9e2975a33007b8226733d01da036f48153078c09a394f0a2585405c9e89
+TCODENAVIGATORFRAME	CodeNavigatorFrame	-	-	32	10	0	0	1	0	29	OnEnter=FrameEnter	-	72b7f6cfd22a31ce5ee065e75174b93add1b16800ca0571a921b92dd83f9e629
+TCODESNIPPETSFORM	CodeSnippetsForm	Code Snippets	-	12	11	0	1	0	0	10	-	-	1544099b95292a70bf9f10d071cd47cbb12315ec004081236d8157e793cf33e3
+TCODESNIPPETSFRAME	CodeSnippetsFrame	-	-	1	1	0	0	0	0	0	-	-	6ca7242a800f2d2488a388d1523fcf6e22c2aa6b3bea1796d3d388fb2615519a
+TCODETESTERACTIONFORM	CodeTesterActionForm	CodeTesterActionForm	-	32	18	0	1	1	0	20	OnCreate=FormCreate|OnDestroy=FormDestroy	-	243fafdfef99d26457530442a9abfcdd2890dc8f1b1b2f685290aabbfbdc0c3f
+TCODETESTEROUTPUTFORM	CodeTesterOutputForm	Code Tester Output	-	6	5	0	0	0	0	4	-	-	85ef6b8d77f3a740d9b8e2ed07236d1dd87f302c921e348b418553bcfbcc793d
+TCODETESTEROUTPUTFORM_V2_6	CodeTesterOutputForm_v2_6	Code Tester Output	fsStayOnTop	9	6	0	0	0	0	7	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	d9e8cff108210a793499614e437668f9e946a1ca6c308c19cbb2fe5337687e41
+TCODETESTERSELECTFORM	CodeTesterSelectForm	Select Test Items	-	15	8	0	1	0	0	13	OnCreate=FormCreate	-	c16f0dbdf8d6fbafcddf9217d6c7c8d889fa5da72bf78b0c566764eddef5fb1f
+TCODETESTERSHOWFORM	CodeTesterShowForm	SB-Procs RHS Code Tester Tab	-	11	8	0	1	1	0	10	OnCreate=FormCreate|OnDestroy=FormDestroy	-	eb11afe7658c7b4dd25d58b53e72dbab79c4b723cdcb7c2d3167ad38bb10cbac
+TCODEXPERTRUNNAMEFORM	CodeXpertRunNameForm	CodeAnalysis Run Name	fsStayOnTop	7	6	0	0	0	0	3	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate	-	178f79a3872f0b107cbb1ce934533cf5416809e525066482a119abdfaa0f94c6
+TCOLUMNSFRAME	ColumnsFrame	-	-	10	9	0	0	0	0	0	-	-	86df8e2d4f9d6fb65d9d580289bdc1b5d1fc9ff217e63b6894b0129601e37985
+TCOMMITPROMPTFORM	CommitPromptForm	Commit / Rollback	fsStayOnTop	20	7	0	0	0	0	4	OnCreate=FormCreate	-	79e60ff997ed02f4c2c89eff236ab300548860c578a719604fea64c43e2b7477
+TCOMPAREDATABASESFORM	CompareDatabasesForm	Compare Databases	-	178	35	11	1	0	0	104	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnMouseWheel=FormMouseWheel|OnResize=FormResize|OnShow=FormShow	mCompareDatabases	5bae3733d742b82d78e5756b0e5da1384cf60bf9e86c76b11210a26ae8413252
+TCOMPAREFILESFORM	CompareFilesForm	Compare Files Properties	-	32	9	3	0	0	0	10	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	817f533eb95460fa0adeca80570ea9edb4aef93a7c70d9f06c6d940a6f1e1a4c
+TCOMPAREMULTIPLETABLESFORM	CompareMultipleTablesForm	Compare Multiple Tables	-	144	30	6	0	0	0	57	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	mCompareMultipleTables	7c70d0cc0749180b4219cd352fd84b65be99627dcd869880c5030be280777554
+TCOMPARESCHEMASFORM	CompareSchemasForm	Compare Schemas	-	197	35	9	2	0	0	116	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnShow=FormShow	bbCompareMultipleSchemas	ee46d4c9299764bc2a0325493e982d3e4d7a9cf2c82bc848014f483be0e1085d
+TCOMPARETABLEDETAILSFORM	CompareTableDetailsForm	Table Comparison Details	-	32	14	0	0	0	0	2	OnCreate=FormCreate	-	a37e6cc36e8500512a580124426970f70ac7028f279fc731004648fe5e7b5195
+TCOMPILEMODEFORM	CompileModeForm	Select Compile Mode	-	9	6	0	0	0	0	2	OnCreate=FormCreate|OnDestroy=FormDestroy	-	84567d12c2eab25127ca7aa997a088275f19877f595f6f302b1c610de3ae56e5
+TCONFIRMFORMATFILESFORM	ConfirmFormatFilesForm	Confirm Format Files	-	4	3	0	0	0	0	1	OnCreate=FormCreate	-	241c22ca8dce4aa487843a43d3bc139b9c169f20cd7c6e2bff56fe4c0d608127
+TCONNECTIONERRORFORM	ConnectionErrorForm	Error	-	37	14	0	0	1	0	10	OnCreate=FormCreate	-	d92d6c0dd85be1467955243b55a17b730f9201d252d6a77165e43b141531e580
+TCONNECTIONITERATORFORM	ConnectionIteratorForm	Connection Iterator Properties	-	32	13	0	0	0	0	6	OnKeyDown=FormKeyDown	-	34bee6b38e9af2a4daf143c05c7b0e761048e8e4f71410e4ee1ca91b282c8764
+TCONSTRAINTFILTERFRAME	ConstraintFilterFrame	-	-	34	9	0	0	0	0	0	-	-	13beb140b7c148a2faa9682445b9d2a65526b147f283b67d85a9fb2472c669f2
+TCONSTRAINTFORM	ConstraintForm	-	-	67	18	4	0	0	0	39	OnCreate=FormCreate|OnDestroy=FormDestroy|OnResize=FormResize	-	4a77ba7d668df27f7fd4e97e263b42944fd6aff67a40c3b3fcaeaa3559121330
+TCONSTRAINTFRAME	ConstraintFrame	-	-	74	21	0	3	1	0	16	-	-	13d154829fb6b5dd5cf3526d9afc65ac57747e3aa3ee48bce7ebce588b873a28
+TCONSTRAINTSFORM	ConstraintsForm	Create Constraint	-	105	23	5	1	0	0	49	-	mConstraint	c691cfdb1607815b33d84b4e01991d59eb54e42f6c67d96e4a5c7804492d2dca
+TCONTAINERDATAFRAME	ContainerDataFrame	-	-	20	12	0	0	0	0	4	-	-	684a410870f291d7b2f3ada543de7886207efe4999b581191398cbcb91e4d648
+TCONTAINERDATARESTRICTIONSFORM	ContainerDataRestrictionsForm	Add Container Data Restrictions	-	39	13	0	1	0	0	9	OnCreate=FormCreate|OnShow=FormShow	-	aed8276d4ae5532c0b27c2d7bffb6d7ad606d78eabf6ee4f9c90ddb1f95cdef2
+TCONTEXTFILTERFRAME	ContextFilterFrame	-	-	15	7	0	0	0	0	0	-	-	adeb788094d95bbaa46be5af744d4c5609785ef61aacc4afb840d294a4cededc
+TCONTEXTFORM	ContextForm	Create Context	-	19	10	0	1	0	0	6	-	mContext	a1e53c6a015efac97f1b1acb5e27343d65eaa50fab3ef52a9bf6adf90939b061
+TCOPYFILEFORM	CopyFileForm	Copy File Properties	-	15	8	0	0	0	0	6	OnKeyDown=FormKeyDown	-	b616f946af2814da421459208c44e30e0a2da0d740f74e8b259ec119faf96815
+TCOPYOBJECTSFORM	CopyObjectsForm	Create objects in another schema	-	15	10	2	0	0	0	6	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	78958a1f1e485cf38e25d7df900656dc5f18d56f8ba29eade64bd6b3f8c45a46
+TCOPYTABLEDATAFORM	CopyTableDataForm	Copy Table Data	fsStayOnTop	80	23	2	0	0	0	49	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	f6768233c747fd2263dd13345e1b020e31bd695cbe2e16a19ec57d2766af4f25
+TCOPYTABLEDATASELECTCOLUMNSFORM	CopyTableDataSelectColumnsForm	Select Columns	-	45	15	0	1	0	0	12	OnCreate=FormCreate	-	582417c1ec410a716327377af1302b43db9c5c3be2f7a6cf6762097baa9e6bf4
+TCREATEALTERFORM	CreateAlterForm	Create <Object Type>	-	23	13	0	1	0	0	14	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	f4fc38cfdb2a7432a3c0871118829223496b085ba4d5856027b226f9a2fe0e7e
+TCREATEASMUSERGROUPFORM	CreateASMUserGroupForm	Create ASM User Group	-	12	6	0	0	0	0	6	OnCreate=FormCreate	-	187295df696cbc4f3675dc00db390751060c7407ce195cfcba0dc8814adcddfc
+TCREATECHAINEDROWSTABLEFORM	CreateChainedRowsTableForm	Create/Use Another Chained Rows Table?	fsStayOnTop	17	8	0	0	0	0	7	OnCreate=FormCreate|OnDestroy=FormDestroy	-	d3d952376ae0924c3d7f507ccfda8261bff1c5ebbc36b10ab759b8a922d2b1ef
+TCREATEDATAFORM	CreateDataForm	Generate Data	-	298	37	31	1	1	0	61	OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnShow=FormShow	bbGenerateData	b6c6c917ed9af701fa0d4f4d46000d6efd77cc9e25bdb3f916456a0ff1bfaed4
+TCREATEDIRFORM	CreateDirForm	Create Directory Properties	-	10	6	0	0	0	0	5	OnKeyDown=FormKeyDown	-	fe2116714c64970eefb1668e3fa80e4542bcbd3295eadef10294dd07bc5fa6dc
+TCREATEDMLPROCSFORM	CreateDMLProcsForm	Create DML Procedures for Table	-	65	15	4	0	0	0	32	OnCreate=FormCreate|OnShow=FormShow	-	b09dd0974b2fd8cc71d79af98b96e128a75bb99483d3f06d5c63d31c4575a780
+TCREATEFILEFORM	CreateFileForm	Create File Properties	-	13	8	0	0	0	0	6	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	1cd060549427b4bc6a8d17a0df34a6ca5a400061f26ecba9bc20176aef7211dd
+TCREATEPLANSQLTABLEFORM	CreatePlanSQLTableForm	Create TOAD_PLAN_SQL Table	-	14	7	0	0	0	0	2	OnCreate=FormCreate	-	dc5ca42d7d2eae6f358fb86267de5d1a0049e771be9341c66a2a066a221f200a
+TCREATEPLANTABLEFORM	CreatePlanTableForm	Create/Use Another Plan Table?	fsStayOnTop	18	8	0	0	0	0	8	OnCreate=FormCreate|OnDestroy=FormDestroy	-	306a8ad462e7167052f51bf9343b06c0f95d50161db8d9306f724ed4f684b04a
+TCREATEPLUGGABLEDATABASEFORM	CreatePluggableDatabaseForm	Create Pluggable Database from Clone	-	180	33	10	1	0	0	69	OnCreate=FormCreate|OnDestroy=FormDestroy|OnResize=FormResize|OnShow=FormShow	bbCreatePluggableDatabase	5fb80334b553623b5f2620aa043de836656d572a16f61ffd7f69abc94472f148
+TCREATESYNONYMFORM	CreateSynonymForm	Create Synonym For...	-	18	9	0	0	0	0	6	OnCreate=FormCreate	-	99312ca6c9032f46ea9f829f70513f15c3d40a2dafa5d704e99d52738323c07e
+TCREATETABLECOLSFORM	CreateTableColsForm	Create Columns from File	-	42	12	0	0	0	0	17	OnCreate=FormCreate|OnResize=FormResize	-	13e05505e33490dd6fbd23272f3f5b3daf3fcae58139fcecb178fbaad4033dc9
+TCREATETESTFORM	CreateTestForm	Create Test Case	-	21	12	0	0	0	0	9	OnClose=FormClose|OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	8783c429ccbd5ca43b80236e0858d8bdbd0350ae6c68e29d851515732d118913
+TCREATETOADSCHEMAFORM	CreateToadSchemaForm	Create Toad User	-	14	6	0	0	0	0	9	OnShow=FormShow	-	28b7732f84191955ec67439abfbba2c15a730449cbc80abefb823f39504cb3df
+TCREATETUNINGTASKFORM	CreateTuningTaskForm	Create SQL Tuning Task	-	20	11	0	0	0	0	5	OnCreate=FormCreate|OnShow=FormShow	-	fe4ff841694ca2e7ad917484ceca5490bf1292c670df9c5eead2290af3a72764
+TCREATEUSEROBJPRIVSFORM	CreateUserObjPrivsForm	Add Object Privileges	-	98	18	0	1	0	0	19	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	af8af237a458381c3ab1a75b99199b518df22b935c4eda7b97cb38f556fceec9
+TCREATEVARIABLEFORM	CreateVariableForm	Create Variable Properties	-	16	7	0	0	0	0	4	OnKeyDown=FormKeyDown	-	dbeb7fc04edfdc94f0b9cddbb4bcf9cd5fdbfb386255c8236ceca53af80c0e8d
+TCREDENTIALFILTERFRAME	CredentialFilterFrame	-	-	15	7	0	0	0	0	0	-	-	e0f5482d06fe56d04cfabbd59dd2ab450c26ce7aa71aa3aea530f3c3dbc36c4f
+TCREDENTIALFORM	CredentialForm	Create Credential	-	23	13	2	1	0	0	6	-	mCredential	6067ec5817818f54f6829900f92bc883012447e8be7175e9a6c28aed738bf533
+TCRMMODELCOMPLETE	CRMModelComplete	-	-	1	1	0	0	0	0	0	-	-	00379e554fd3cc5a8525f3bc6dfdb1d24efcdb57fe4ea78d00683b73a84fc593
+TCRMREPORT	CRMReport	Reports	-	72	14	4	0	0	0	5	-	-	fb6319b61c68ee96c9eb280b295d0fc59474c5a4d155c5325fe8346d718d7da1
+TCRMWORKSPACEFORMAT	CRMWorkspaceFormat	-	-	5	5	0	0	0	0	0	-	-	7f10a66ef0e084566a7acb7a922b0600fabd52a35bd10b091d1f56db13a6ece1
+TCRMWORKSPACEOBJECTFORMAT	CRMWorkspaceObjectFormat	-	-	5	5	0	0	0	0	0	-	-	933d37970b4f581d21769e8a4687ba037a4bd4f26a8bd4e538f219805298d71c
+TCUSTOMCONNECTION	CustomConnection	Custom	-	8	4	0	0	0	0	6	OnClose=FormClose|OnDestroy=FormDestroy|OnShow=FormShow	-	e2d8016f5dc784531de99361b50462c51d9aaa8417b47bd056a5de3e4558e292
+TCUSTOMTOADFRAME	CustomToadFrame	-	-	1	1	0	0	0	0	0	-	-	268b61d4b5751addf6c3e3125a3d9425723f57c4865deffa8292e2ca679ab7df
+TCXACTIONFORM	CXActionForm	Code Analysis	-	115	29	2	0	1	0	36	OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnShow=FormShow	-	72b3edb2a951bf4d85edd6b72731444720693aadad59d7c1e3007b9e46e96042
+TCXCHECKINVALIDATIONFORM	CXCheckInValidationForm	Code Analysis Validation Warnings	-	29	16	0	0	0	0	3	OnCreate=FormCreate|OnShow=FormShow	-	16cace3f14c5f004102edb0876a525a7f1e219d5e31240fdce696ccab5c7f923
+TCXCOLLECTIONEDITOR	cxCollectionEditor	CollectionEditor	-	27	10	0	0	0	0	22	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnKeyPress=FormKeyPress|OnShow=FormShow	-	20c6831ca8e0b5af7fdd7f7945cc00f170508b0eaec7ed53ed88d8fcc048a748
+TCXFILTERDIALOG	cxFilterDialog	Custom Filter	-	28	12	0	0	0	0	3	OnCloseQuery=FormCloseQuery	-	991f17bb7b7ec9d63ce71d5af6a42cdb5605ea87b61d2356362ba3690837003f
+TCXFMCHECKLISTBOXDESIGNWINDOW	cxfmCheckListBoxDesignWindow	cxfmCheckListBoxDesignWindow	-	62	14	0	0	0	0	14	-	-	317ff93e1ea1642840fb3871adcc2b0181f43bd8a37aa6aae2b303768e9a1f7d
+TCXFMMCLISTBOXDESIGNWINDOW	cxfmMCListBoxDesignWindow	cxfmMCListBoxDesignWindow	-	103	14	0	0	0	0	23	-	-	aa74c46423ce350323d9f1c8959aa8582a07bf953fa6317f4adccd5cfbf47a73
+TCXFMPICTUREEDITOR	cxfmPictureEditor	Picture Editor	-	26	10	0	0	0	0	7	OnPaint=FormPaint|OnResize=FormResize	-	4f733c436545f306ce5dde084216e4cab7916c4c66cc2b001875c7c37c763171
+TCXFMPIVOTGRIDREPORTLINKDESIGNWINDOW	cxfmPivotGridReportLinkDesignWindow	cxfmPivotGridReportLinkDesignWindow	-	155	20	0	0	0	0	46	-	-	3eb5da039d7ba24d1403755e5f580afa4dfb6060f80b2e57fc1118283391feaf
+TCXFMSTRINGSEDITOR	cxfmStringsEditor	String List Editor	-	14	9	0	0	0	0	3	OnPaint=FormPaint|OnResize=FormResize	-	5d7d18d0d7ca6bfd574de5fb808ee6abdf72c7382bd614f895bf4745dfd56ec6
+TCXFMVERTICALGRIDREPORTLINKDESIGNWINDOW	cxfmVerticalGridReportLinkDesignWindow	cxfmVerticalGridReportLinkDesignWindow	-	152	21	0	0	0	0	42	-	-	e51845304b4f8b9884017829028d08523494541c924682ee9fa87ff2e880d6a5
+TCXFOLDERWILDCARDFORM	CXFolderWildcardForm	File Folder Properties	-	9	5	0	0	0	0	2	-	-	a609364bfa87227dbdfc1a168c2655f1e90416a3f32c0c91f6e59750c3a34cf4
+TCXGRIDLAYOUTVIEWCUSTOMIZATIONFORM	cxGridLayoutViewCustomizationForm	-	-	83	15	0	1	0	0	3	-	-	c945c2b3d0d54eb5ff0f04d76d38ba54eedf14dbbea4e6d9c9aa66b734c4a7d8
+TCXGRIDTABLEVIEWINPLACEEDITFORMCUSTOMIZATIONFORM	cxGridTableViewInplaceEditFormCustomizationForm	cxGridTableViewInplaceEditFormCustomizationForm	-	46	7	0	1	0	0	0	-	-	62fbcdc7c06594492242f8e122b8aa21fe878abb4240d9ae4a6879d5e96b38f6
+TCXGRIDVIEWLAYOUTCUSTOMIZATIONFORM	cxGridViewLayoutCustomizationForm	-	-	76	14	0	1	0	0	3	OnCloseQuery=FormCloseQuery	-	cdc507c2df7da0a106005105d52296747ee53347290dea8b3a48eaca54700a83
+TCXLEGENDFORM	CXLegendForm	Code Analysis Rule Icon Legend	fsStayOnTop	6	5	0	0	0	0	13	OnActivate=FormActivate|OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	fc7c77f076eba4c008d5879cdc8bb7f4e5f0e2ecf405dd35159c1d14cc4c8b54
+TCXMAINFORM	CXMainForm	Code Analysis	-	178	36	2	2	2	0	69	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	e1b2fe71ce9af0ab17429342af9fb6685154bf808d4f75edbf401502d84660ed
+TCXMETRICSHISTORY	CXMetricsHistory	Code Analysis Metrics History	-	35	21	0	0	1	0	10	OnCreate=FormCreate|OnDestroy=FormDestroy	bbCXMetricsHistory	165c57dca8ddf5d4521f96893d54fc03d2efdcfc2bf10e6c7fcc84cba91ce930
+TCXNEWRULEGROUP	CXNewRuleGroup	New Rule Set	-	41	25	0	1	2	0	7	OnCreate=FormCreate|OnDestroy=FormDestroy	-	e3d16605dac9f3849d67cf61eb1f7a0c2fdac54976d5148308894a310a78f41a
+TCXPIVOTGRIDADVANCEDCUSTOMIZATIONFORM	cxPivotGridAdvancedCustomizationForm	-	-	34	10	0	2	0	0	9	-	-	e80efef9c3025ad24dbe3672183ca301a4e43ad17723e7aec857f0867f467e3e
+TCXRULEBUILDER	CXRuleBuilder	Code Analysis Rules	-	113	32	2	0	2	0	43	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	834215fa0a0ff036061c2832579afd13326f5f655f254fcd840b93ce932a5958
+TCXRULEMANAGER	CXRuleManager	Edit Code Analysis Rule Sets	-	88	35	0	1	2	0	26	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	01f5978a1d4727961e08291a4c6e6f3f6c3d716dd6d6dbbce0e449a44613b02d
+TCXRULEPARAMETERS	CXRuleParameters	Edit Parameters	-	5	4	0	0	0	0	4	OnCreate=FormCreate|OnDestroy=FormDestroy	-	db9bd5100777a1cc1bf9b2d47a4f0be2a1d05e6c19768095156766806ceadf4b
+TCXSERVERSIDEOBJS	CXServerSideObjs	Code Analysis Server Side Object Setup	-	17	10	3	0	0	0	5	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnShow=FormShow	-	2ee46986f87c98ebad80d6119f48f0dac2861b7267b601d1c7ad01da8a458d91
+TCXWILDCARDFORM	CXWildcardForm	Build Wildcard	fsMDIForm	11	8	0	0	0	0	5	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	e6a9990fdc65e1dcc0307e7af4f383f9f6aec4ecf0a8663b83a3ea707b2e747a
+TDATABASESCRIPTFORM	DatabaseScriptForm	Generate Database Script	-	164	32	11	1	0	0	73	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown	mGenerateDatabaseScript	c13e88a4252512604ea7bfe9435927ab2552d2521d15c8c6b9a146687ac49251
+TDATACOMPAREFORM	DataCompareForm	Compare Data	-	373	49	12	0	4	0	111	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnResize=FormResize|OnShow=FormShow	mDataCompare	883e72602767cdca8e76b9672142bdad713a3f642366cd96c9cbad0372a22351
+TDATAIMPORTDATATOOLARGEFORM	DataImportDataTooLargeForm	Data is too Large for Field	-	13	5	0	0	0	0	5	OnActivate=FormActivate|OnCreate=FormCreate|OnShow=FormShow	-	5763be293a32c4ead74638996d2fb87ca1681ef22b7ef081763bae59a22e60b3
+TDATAIMPORTFORM	DataImportForm	Import Table Data	-	228	39	9	1	0	0	79	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	ImportTableData	427c1a35fdacdd23cc3f2bb67f9ce59cdae4c3668a284450c43af9bea9de2f08
+TDATAIMPORTPROGRESSFORM	DataImportProgressForm	-	-	22	5	0	0	0	0	3	OnCreate=FormCreate	-	a8d95d41a153724f71c680d32a1c8e10a82b39d84fc277e2044d4b848bb034f5
+TDATAMODULE1	DataModule1	-	-	2	2	0	0	0	0	0	-	-	25c87896f7aebf78b35f63c69a0058748317d844da1a58a2100856101c403afb
+TDATAPUMPEXPORTFORM	DataPumpExportForm	Data Pump Export	-	179	31	8	0	1	0	47	OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnShow=FormShow	dxBarButton17	0eb9f1cda8463b67c031bfc1f0b44afb8d8c5df94e85f8df6edf8bd09ac0f0a4
+TDATAPUMPFILTERFORM	DataPumpFilterForm	Filters	-	14	10	0	0	0	0	3	OnCreate=FormCreate|OnShow=FormShow	-	ca940af3ec013b6a617ef08a59018b8394e75bbe871e525ef5b2a243ef103099
+TDATAPUMPIMPORTFORM	DataPumpImportForm	Data Pump Import	-	243	31	14	0	1	0	53	OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown	dxBarButton18	a50456d7c67b6534f25df74540d23ed80fc22d3f3a292d363b49520552ec3d29
+TDATAPUMPIMPORTTRANSFORMFORM	DataPumpImportTransformForm	Import Transform	-	11	6	0	0	0	0	3	OnCreate=FormCreate	-	3cafe0f7ddbf1c0987636d0ca792b1bbafa47cc64339f91a4ae3220174e08830
+TDATAPUMPMANAGERFORM	DataPumpManagerForm	Data Pump Job Manager	-	42	16	0	0	0	0	7	OnCreate=FormCreate|OnShow=FormShow	DataPumpManager	a12a42557bb97f6cf830a711bb8286822e1cfc9fb47ed2b56e6319b5dd0d992f
+TDATASEL	DataSEL	Data Select Dialog	fsStayOnTop	15	11	0	0	0	0	11	OnActivate=FormActivate|OnCreate=FormCreate|OnDestroy=FormDestroy|OnDeactivate=FormDeactivate|OnShow=FormShow	-	c03c1d4ee2bd4045307b17960d8da388ede890f0006c032de48833eee2a9318c
+TDATASUBSETWIZARDFORM	DataSubsetWizardForm	Data Subset Wizard	-	286	37	8	1	1	0	93	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy	mDataSubsetWizard	166233547a9c5b233904288a9f44f5ac7efc9f8e16272116dd85d2e33f5819f1
+TDATEFORMATFORM	DateFormatForm	Date Format	-	13	4	0	0	0	0	9	OnCreate=FormCreate|OnShow=rgOrderClick	-	5713dc2d72f37db6709bcb99f5ab646a328f114db185b320c04031a9f0f3d1e3
+TDBACTIONCONSOLEFORM	DBActionConsoleForm	Action Console	-	10	7	0	0	0	0	8	OnCreate=FormCreate|OnShow=FormShow	-	b295ac6be821ed6c69505a59ec684d9d9528f80b46c4a689f325f7835f63aff4
+TDBCREATEWIZARDSETTINGSFORM	DBCreateWizardSettingsForm	Load settings	-	6	5	0	0	0	0	2	OnCreate=FormCreate	-	530c9692d93b950c25452be3514e62a420af44f59294a57863de8047591ab68b
+TDBDOCCOLORSCHEMESFORM	DBDocColorSchemesForm	Color Schemes	-	14	5	0	0	0	0	2	OnCreate=FormCreate	-	a65ad3a5cc5083f9c78cb55f56907918244a9be6c5d46b46bc795bb9ff29b0b1
+TDBDOCFORM	DBDocForm	HTML Database Doc Generator	-	147	17	4	0	0	0	67	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	dxBarButton1	93a5958f44268b54a80402504da093caf238ab45ab30799f07cf1412b4ae0906
+TDBHEALTHCHECKEXPLANATIONFORM	DBHealthCheckExplanationForm	Database Health Check Item Explanation	-	11	5	0	0	0	0	3	OnShow=FormShow	-	95eb3d8f6a031aeaf895fddc8dd101d2b4683315325478f4985edd0f82e7d6ce
+TDBHEALTHCHECKFORM	DBHealthCheckForm	DB Health Check	-	110	20	5	1	0	0	102	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy	HealthCheck1	56823f03abcdfed2de1ce59a918e634936f682283c954c32fd2a924763c022fe
+TDBLINKFILTERFRAME	DBLinkFilterFrame	-	-	16	8	0	0	0	0	2	-	-	c0d5c51ba40c701431904a0b836a7e270f743914d29264c278b44f2cc6595892
+TDBMONADDCONNECTINFOFORM	DBMonAddConnectInfoForm	Connection	fsStayOnTop	10	6	0	0	0	0	4	OnCreate=FormCreate|OnShow=FormShow	-	a336b6fce9f3261fda069005a42031564b5f6c2daba587aa18e862ee22b6121a
+TDBMSOUTPUTFRAME	DBMSOutputFrame	-	-	1	1	0	0	0	0	1	OnEnter=FrameEnter	-	a73179636b83415c3ee7ed4f2cef26b218c01d0e73a3e9a8b82db14d817764e8
+TDBMSPARALLELEXECUTEFORM	DBMSParallelExecuteForm	DBMS_PARALLEL_EXECUTE Wizard	-	36	11	7	0	0	0	9	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	cdbb78376e8b8f158f72fce8075f68fd2545ca01164115b861a0d1e45d490b12
+TDBMSREDEFFORM	DBMSRedefForm	DBMS Redefinition Wizard	-	161	24	9	2	0	0	39	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnShow=FormShow	dxBarButton19	7da54b56d0762f1c0e49cd9724bbdfd01d8654ecc43b34153d865883c6e51756
+TDBMSXPLANFORMATOPTIONSFORM	DBMSXplanFormatOptionsForm	DBMS_XPlan Format	-	78	7	0	0	0	0	1	-	-	a3ffe1d7927b7844c2903b31dcfdee5962bd622dffbf00342fd879605380089e
+TDBMS_REDEFREGDEPOBJFORM	DBMS_REDEFRegDepObjForm	Register Dependent Object	fsStayOnTop	18	5	0	0	0	0	3	OnCreate=FormCreate	-	da924929d6081e00964c6128f853c0c20f394c4f6c90ecfc5605c8f7ff442a3a
+TDBMS_SQLTUNEFORM	DBMS_SQLTuneForm	Oracle Tuning Advisor (OEM)	-	124	23	5	2	0	0	26	OnCreate=FormCreate|OnShow=FormShow	bbOracleTuningAdvisor	05d3cc5cc5c797f169af3f808155f61785f2834cf0b620c7dc2d749aa672b4f8
+TDBPROBEADDALERTFORM	DBProbeAddAlertForm	Add Alert	-	25	12	0	0	0	0	10	OnCreate=FormCreate	-	814b9314d5cbed20bbbe0ba675fb9a7da094d9ed9df3b9a63df50d1a2a0c362d
+TDBPROBEFORM	DBProbeForm	Database Probe	-	292	15	0	0	0	0	38	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	dxBarButton10	efa273860a694d2e57c224d71eb7a513d610e640f55e133e8fc2f677fb32aefe
+TDBPROBEICONSELECTFORM	DBProbeIconSelectForm	Click the Icon to Use	-	262	9	0	0	0	0	71	OnCreate=FormCreate	-	0daa4b9ea23509d4451ea5bfde5f6d53d2b3507f1ec77b4f1728f62d318ab2c3
+TDBPROBEOPTIONSFORM	DBProbeOptionsForm	Settings	-	45	19	2	0	0	0	9	OnCreate=FormCreate|OnDestroy=FormDestroy	-	7fe2f99b6b98e20eed0cae48a0402253fe1c3e9eedab5eb08d10e4f6028b3cb8
+TDBPROBESHOWALERTFORM	DBProbeShowAlertForm	Alert	-	7	6	0	0	0	0	2	OnCreate=FormCreate	-	e7700e3762e1c7f9fed35a00b946bbd7218f377791b01488854b436694934ec9
+TDBROWSERDBPROP	DBrowserDBProp	Database Properties	-	8	3	0	0	0	0	3	OnCreate=FormCreate|OnShow=FormShow	-	ac8da67a59e96bd8ef855c8aaaf788013e63b6623e0c8ebd5b89ce59c1863df9
+TDBROWSERFOLDERPROP	DBrowserFolderProp	Folder Properites	-	5	3	0	0	0	0	2	OnCreate=FormCreate	-	e03d7cf7278b9dcfdcc8a17f07e485c9266cc9b82b437a8faada9249a0769420
+TDBROWSERFORM	DBrowserForm	Database Browser	-	691	36	20	6	0	0	132	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnShow=FormShow	dxBarButton8	e9b0041ea1cce14819c6526f33e692e37b16f34d7d7b078895ba46e559599bc0
+TDBROWSERLOADTREEFORM	DBrowserLoadTreeForm	Find Databases	-	14	7	0	0	0	0	6	OnCreate=FormCreate|OnResize=FormResize	-	c4ce42ae6cce46eebf7eb12540ea4b4fc24a801456bfd16d0edfda91728d22f3
+TDBROWSERSTATUSFORM	DBrowserStatusForm	-	fsStayOnTop	7	5	0	0	0	0	8	OnClose=FormClose|OnCreate=FormCreate	-	d0c95dc2d0f74f5dafd495801d91e40fbe9c8137bd81a386cca94526347292e7
+TDEBUGFRAME	DebugFrame	-	-	1	1	0	0	0	0	0	-	-	f0a785e1385ada6c8681989aa5563dce660330a7e0f0da018ea348e5c5dbb91e
+TDEBUGGERFRAME	DebuggerFrame	-	-	1	1	0	0	0	0	0	-	-	a512c2a8fd46f2243744c61598bf99267403b87497a986f994b7a52e244373bc
+TDEFINEMASTERDETAILFORM	DefineMasterDetailForm	Define Master-Detail Relationship	-	93	17	0	3	0	0	31	OnCreate=FormCreate|OnShow=FormShow	-	c4f90271d67e067fe11b5dd048ed9a8004ac671087da11fe1156597a394feb2d
+TDEFINETARGETSCHEMAFORM	DefineTargetSchemaForm	Define Target Schema and Output	-	38	12	0	0	0	0	15	OnCreate=FormCreate|OnResize=FormResize|OnShow=FormShow	-	92d225eb519d589bbceda58219639114b9fbed5a6498e585464aab0204632745
+TDEFINETARGETSCHEMASFORM	DefineTargetSchemasForm	Add Schemas	-	44	13	0	0	0	0	35	OnCreate=FormCreate|OnDestroy=FormDestroy|OnResize=FormResize	-	e42b9af140f59a74c980f76fde21b7322fee2b335fc6ed53123d2d7e0710c6b8
+TDELETEDIRFORM	DeleteDirForm	Delete Directory Properties	-	12	7	0	0	0	0	6	OnKeyDown=FormKeyDown	-	40ad1df89114f92a2dda26ff85891cf8a2cef3b80107addf19d9745f4bf52fa6
+TDELETEFILEFORM	DeleteFileForm	Delete File Properties	-	11	7	0	0	0	0	5	OnKeyDown=FormKeyDown	-	ea281bf81aedb9a68be97cfc9484fff786bb46dda2d8d6c2310c89d51ec27a9e
+TDELETEREPORTFORM	DeleteReportForm	Confirm Delete Report	fsStayOnTop	10	5	0	0	0	0	3	OnCreate=FormCreate|OnShow=FormShow	-	7c8eeb6a9b3792ee30b5d249d34155b5b716949678f84829a16fd4cb7097a7cd
+TDEPSFRAME	DepsFrame	-	-	43	18	0	1	0	0	23	-	-	2f822d256dda9e582ac969bd14f7221c3e16746dd85176a8fce2ecfbd8779d6f
+TDETAILDATASETFRAME	DetailDataSetFrame	-	-	27	16	0	0	1	0	5	-	-	82e0e276ce6f2abb0960cd6a54b059b0f4b3df9d361929dcff8678b743ab8885
+TDETAILFORM	DetailForm	-	-	76	21	0	0	1	0	28	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	784da601d4e980b2d94cd8b03deb6b84e57334ab891bda815ae4152d21f97906
+TDIALOGFILTERFORM	DialogFilterForm	Filter	-	9	7	0	0	0	0	3	OnShow=FormShow	-	c4a436d3af35fdda9e387004408a7283f9cafb400880bb4f6bee70d01ba46d7e
+TDIFFHOLDERFORM	DiffHolderForm	Compare Files	-	1	1	0	0	0	0	0	-	-	a4d741e0622c0d57c3f8e3acb9a1e75b2aef29ee83917fd20392cc5da2959a30
+TDIMENSIONFILTERFRAME	DimensionFilterFrame	-	-	17	8	0	0	0	0	2	-	-	114e8ec1b634d1b3fc84436ccdef7e6f3fd8c3a56e7e1e4ab487d039d0e083e1
+TDIMENSIONFORM	DimensionForm	Create Dimension	-	88	24	0	5	0	0	27	OnActivate=FormActivate	mDimension	2b6c24622d5f0757ed604dd8ce1a8cc0738c167b491ea666e01b3bbbe345d823
+TDIRECTORYFILTERFRAME	DirectoryFilterFrame	-	-	12	7	0	0	0	0	0	-	-	c45ea136afc59161594adbf6276a82eee56c5408c4605fda646aca698c4da275
+TDIRECTORYFORM	DirectoryForm	Create Directory	-	15	8	0	1	0	0	3	-	mDirectory	97d67aa7d929eecfe13ad4e11706613cb852b0bbce24268e7546aa8df716e0c6
+TDISABLESCHEDULEROBJECTFORM	DisableSchedulerObjectForm	Disable Scheduler Object	fsStayOnTop	7	5	0	0	0	0	3	OnCreate=FormCreate|OnShow=FormShow	-	4d9e4be087300ef4cacc56bd659c67939295b0a7f7e7f509db6ae6d0509cc068
+TDISKGROUPFORM	DiskGroupForm	Create Disk Group	-	110	30	3	0	0	0	36	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy	-	be61dc90ed3163e299511eb1547b724b7f83d7921dd0e5936daf08da117075cd
+TDLGQSEEX	dlgQSEEx	Processing Script...	-	8	6	0	0	0	0	7	OnClose=FormClose|OnCreate=FormCreate|OnShow=FormShow	-	60afaf37ddef2e4ed2d618e2ab0b4d8cf32e9733463b9907ba97b7a7040b9cdf
+TDMCOMMONACTIONS	dmCommonActions	-	-	277	3	0	0	0	0	337	OnCreate=DataModuleCreate	-	2e26e2c2d1ab6b247c5f5403016e103f46961eaa25b4a7900685ab9bcb709367
+TDMMONITORMODULE	dmMonitorModule	-	-	2	2	0	0	0	0	2	OnCreate=DataModuleCreate|OnDestroy=DataModuleDestroy	-	d71580b64d3191b1f3bdaf3a493c59600c8161c26a9b00466827fca9235b8c49
+TDMUTPLSQLMODULE	dmUTPLSQLModule	-	-	2	2	0	0	0	0	0	-	-	4e3f417b18971891a70b9ac959348f941475ce015f9b85a4203261ccff85d8cf
+TDOCKABLEHOSTEDFORM	DockableHostedForm	DockableHostedForm	-	1	1	0	0	0	0	0	-	-	7082f3b83b273a71cf0200dc433eec86c22af89829e37c1b4c6ef631f0148ee0
+TDOWNLOADUPDATEFORM	DownloadUpdateForm	New Update Available	-	6	5	0	0	0	0	3	OnClose=FormClose|OnCreate=FormCreate|OnShow=FormShow	-	a612eddc56990b14e985ffc62c5bb7932a7f05138ebc90db7c76b0ba38e5916a
+TDROPDISKGROUPFORM	DropDiskgroupForm	Confirm Drop Disk Group	fsStayOnTop	10	6	0	0	0	0	3	OnCreate=FormCreate	-	1df152b625622233bc42437abba41bda46d8fe6ac8b8a6817a415b7dccec71ff
+TDROPOBJECTSCONFIRMFORM	DropObjectsConfirmForm	Drop Selected Objects	-	5	3	0	0	0	0	2	OnCreate=FormCreate	-	c3969307e8d78b6a5ce2d7f2c350449add3f45940504122e62289df13e909fe5
+TDROPPLUGGABLEFORM	DropPluggableForm	Confirm Drop Pluggable Database	-	10	6	0	0	0	0	3	OnCreate=FormCreate|OnShow=FormShow	-	2dae57b34a6e1ea8d888e69a8a470b63b45527bb60fb761f2e0b79502d2d83ba
+TDROPPROFILEFORM	DropProfileForm	Confirm Drop Profile	-	10	6	0	0	0	0	5	OnCreate=FormCreate|OnShow=FormShow	-	74900531bee9d814ba4a483f6363b0cd051f16b827fcc8ba751a4808ef14d9cb
+TDROPSUBPARTFORM	DropSubPartForm	Drop Subpartition	-	9	6	0	0	0	0	4	OnCreate=FormCreate	-	700b9c89904ad68d6b56baca2ae285741088dedaae87abd2263ff3ba2c9b7947
+TDROPTABLESFORM	DropTablesForm	Confirm Drop Table	-	8	5	0	0	0	0	3	OnCreate=FormCreate|OnShow=FormShow	-	0469f1718410d584f4aca96cc679c38c27dae472aa6d08131c88625e4b3b7574
+TDROPTABLESPACEFORM	DropTablespaceForm	Confirm Drop Tablespace	-	9	5	0	0	0	0	6	OnActivate=FormActivate|OnClose=FormClose|OnCreate=FormCreate|OnShow=FormShow	-	71a634e4a19bacedb7df086aa8451082433ed4a6558a78729f12cc2782702129
+TDXBARCUSTOMCUSTOMIZATIONFORM	dxBarCustomCustomizationForm	Customize	-	36	8	0	0	0	0	32	-	-	a7cb32b1609ff8e5ff463152cc5fc35c0d72bb181a84e64578dcd6ec0cdcb24c
+TDXBARCUSTOMIZATIONFORM	dxBarCustomizationForm	-	-	115	22	0	0	0	0	15	-	-	227fae2fc1ca128af9bd910962a986258be047b154d7363270456105217b79df
+TDXBARITEMADDEDITOR	dxBarItemAddEditor	Add New ExpressBars Item	fsStayOnTop	19	9	0	0	0	0	3	OnShow=FormShow	-	465ceb95a763b7e0c611d2fc05c844635d52fc0ed7a258de08019a58fbfe998a
+TDXBARNAMEED	dxBarNameEd	-	-	12	8	0	0	0	0	2	OnCloseQuery=FormCloseQuery	-	eba94c9dda4b67c0e0ba37f3a3ef0bf738e8d55498fca67213e3df11bdf555f9
+TDXBARSUBMENUEDITOR	dxBarSubMenuEditor	ExpressBars SubMenu Editor	-	1	1	0	0	0	0	3	OnActivate=FormActivate|OnClose=FormClose|OnDestroy=FormDestroy	-	30842da9094fa87b9c17ee5fe48d9321af9c9169831ef165322dbece939b02b8
+TDXCOLORDIALOGFORM	dxColorDialogForm	Color Editor	-	11	7	0	0	0	0	6	OnResize=FormResize|OnShow=FormShow	-	4f2cd24800f223063a92d3ad0ce26b09648759c4b959ffd63612f08a3f068b31
+TDXFEFDIALOG	dxFEFDialog	Fill Effects	-	56	16	0	0	0	0	25	-	-	b88f868453c03992e39350c3498a0dd76c410ff7c9f3fcf8390b5a272d2d8f7c
+TDXFMADDCOMPONENT	dxfmAddComponent	-	-	42	15	0	0	0	0	16	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy	-	bbcd91269acf2f0290029f7a21fc2c761200095e96ad93e4c7130e3f9bfe97eb
+TDXFMAUTOTEXT	dxfmAutoText	AutoText	-	29	11	0	0	0	0	9	-	-	f9b2c12ef309e6a71a18db4fe0bed6f1a5a545ebaa91c10242ae4328ecb82e3f
+TDXFMCOLORPALETTE	dxfmColorPalette	-	-	48	5	0	0	0	0	42	-	-	566bd877df2f4c95edb3cd2b4749518050fffd3981a432cad275333e7c814703
+TDXFMCOMPOSITIONADDITEMS	dxfmCompositionAddItems	Add Items to Composition	-	19	10	0	0	0	0	3	OnResize=FormResize	-	a2cd3ca9bd9dcf32d858c0bed306d083c028a7421ddf3931282283f9b2940333
+TDXFMCOMPOSITIONDESIGNWINDOW	dxfmCompositionDesignWindow	Composition Designer	-	41	13	0	0	0	0	24	OnCloseQuery=FormCloseQuery|OnKeyDown=FormKeyDown	-	0c272c174945b9393f7bab6f9ebf2f620f3500e9694b56e8ef5f9f92a7738370
+TDXFMCPDESIGNER	dxfmCPDesigner	Component Printer Designer	-	42	12	0	0	0	0	23	OnCloseQuery=FormCloseQuery|OnKeyDown=FormKeyDown	-	4db2af0a304346f50f51cbea5207dae268534d3178cb5df9e95ed1c92790002e
+TDXFMCUSTOMCONTAINERDESIGNWINDOW	dxfmCustomContainerDesignWindow	dxfmCustomContainerDesignWindow	-	120	15	0	0	0	0	54	-	-	d21a65a25a48f05e00530c0c948aa27bca536e6c5308495ed310b72fd6efd453
+TDXFMCUSTOMCXCONTROLREPORTLINKDESIGNWINDOW	dxfmCustomcxControlReportLinkDesignWindow	-	-	1	1	0	0	0	0	0	-	-	6002539e4f8d20b5195bd29f955676751d2899f2e4c2269bdbe442de18743c33
+TDXFMDATETIMEFORMATS	dxfmDateTimeFormats	Change Date and Time Formats	-	23	9	0	0	0	0	6	-	-	7387d57213a0c6d8aa3a02385264883c0fd4a46928b40a4db38dfd7faa6cf9b3
+TDXFMDEFINEPRINTSTYLES	dxfmDefinePrintStyles	Define Print Styles	-	25	11	0	0	0	0	11	-	-	b95bf37eb824b9c20e7884d4069def3b276b42200a2079aed70b0ebab30902d7
+TDXFMEDITDESCRIPTION	dxfmEditDescription	Edit Description	-	15	8	0	0	0	0	1	OnKeyDown=FormKeyDown	-	50ec74d25d8909d553e6f0a3952235f40984a1cf0a8159aae7e0f252caad64c0
+TDXFMGRIDREPORTLINKDESIGNWINDOW	dxfmGridReportLinkDesignWindow	fmdxGridDesignWindow	-	277	25	0	0	0	0	77	-	-	ff8858382e392f8d1c9983b3ee2fa6539c168c290ec0f307863ca887643ef346
+TDXFMLVREPORTLINKDESIGNWINDOW	dxfmLVReportLinkDesignWindow	dxfmLVReportLinkDesignWindow	-	110	15	0	0	0	0	23	-	-	f6b95f433ce9e75ad0c985e65a0d48ed113995ae6f0554e3173e338b1de735c8
+TDXFMOPTIONS	dxfmOptions	Preferences	-	35	11	0	0	0	0	8	-	-	214c6f720198b8051ec2bea1bb084520781e0211774699dec075a4dc282c23e4
+TDXFMPAGENUMBERFORMAT	dxfmPageNumberFormat	Change Page Number Format	-	30	12	0	0	0	0	5	-	-	4582dda9a0fe4429803c644166e70daa09f7ab31ee864169c95e0d81f9df9b55
+TDXFMPAGESETUPDIALOG	dxfmPageSetupDialog	Page Setup	-	139	19	0	0	0	0	81	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnKeyDown=FormKeyDown	-	c6b42723dba07c7539a5ff6c2f90d1294fe8db5bc8b7cd2c9f32b0fc0832d745
+TDXFMPREVIEWWDXBAR	dxfmPreviewWdxBar	Print Preview	-	102	12	0	0	6	0	82	OnCloseQuery=FormCloseQuery	-	ad8ba98147659106cca58d06210e6ae5639075da861176b4d87c6f0f2ece399a
+TDXFMPRINTDIALOG	dxfmPrintDialog	Print	-	79	20	0	0	0	0	32	OnCloseQuery=FormCloseQuery	-	0b74828c79486aa5455f49172e4556b45e01ac6827830b95d6bae1b4afcfcd5a
+TDXFMPSREPORTPROPERTIES	dxfmPSReportProperties	Properties	-	33	12	0	0	0	0	2	OnCloseQuery=FormCloseQuery	-	37fb8d73b8418e6c7827dd9a46303edd7723ad4b8a52378ccba2ecf2246b1411
+TDXFMREPORTFOOTNOTESPROPERTIES	dxfmReportFootnotesProperties	Report Footnotes	-	46	16	0	0	0	0	15	OnClose=FormClose	-	f35f92e3f74813bc73167b03a262104b334727baa2e01c711ad7774c2bf0361f
+TDXFMREPORTTITLEPROPERTIES	dxfmReportTitleProperties	Report Title	-	46	16	0	0	0	0	15	OnClose=FormClose	-	6ab5505b7c5174c2cd0f82e8576fdc13aae50b14d22767c41da9925b15c17ac3
+TDXFMSTDPREVIEW	dxfmStdPreview	Preview	-	161	11	0	0	0	0	111	OnCloseQuery=FormCloseQuery	-	2694ccb087443d1b3e5e40c383c39f1064f5373c5c3081e8865483c2737b04fd
+TDXFMTEXTREPORTLINKDESIGNWINDOW	dxfmTextReportLinkDesignWindow	dxfmTextReportLinkDesignWindow	-	37	13	0	0	0	0	5	-	-	891e337ee6289875c980fa41386787af423ddc81d0efafb68df1a4164080085f
+TDXFMTREELISTREPORTLINKDESIGNWINDOW	dxfmTreeListReportLinkDesignWindow	Property Sheets	-	188	22	0	0	0	0	53	-	-	dd7db5849cce06310921438c3673b5708311cf762232759419bb151dcbf0ca61
+TDXFMTVREPORTLINKDESIGNWINDOW	dxfmTVReportLinkDesignWindow	dxfmTVReportLinkDesignWindow	-	86	16	0	0	0	0	16	-	-	81d5dc23eaf8a4a3b9035e89916ebacf92f879a6c8ff2efd5c5f7b174f0fdf03
+TDXLAYOUTCONTROLCUSTOMIZEFORM	dxLayoutControlCustomizeForm	-	-	209	14	0	1	0	0	89	OnClose=FormClose|OnKeyDown=FormKeyDown|OnShortCut=FormShortCut	-	3028f9a5e2a716ce7fb023b8c2a78e247a1d9a97eba7cda93be043f6917872a8
+TDXLBXREPORTLINKDESIGNWINDOW	dxLBxReportLinkDesignWindow	dxLbxReportLinkDesigner	-	80	17	0	0	0	0	16	-	-	50fe796d85a94e23ba5ed93f1377f05c698ad42bdded2f7146920c831a58a583
+TDXNAVBARCUSTOMIZATIONFORM	dxNavBarCustomizationForm	-	-	68	10	0	1	0	0	31	OnShortCut=FormShortCut	-	9c9a2af1a166192f76027789f14fefe12e3231ccfcf907577e45ac7b55016f16
+TDXPSPDFEXPORTDIALOGFORM	dxPSPDFExportDialogForm	PDF Export Options	-	78	13	0	0	0	0	7	-	-	ecc7deab1a11ac8aaec8f9192a2f9ce56b219386e93d79846ffc4f48f1ea56b4
+TDXRIBBONPRINTPREVIEWFORM	dxRibbonPrintPreviewForm	Print Preview	-	120	17	4	0	16	0	91	OnCloseQuery=FormCloseQuery	-	f1e907245b12853e8f1059df35c5095d2461723ce0155a5e181e277088436652
+TDXSPREADSHEETCELLSMODIFICATIONDIALOGFORM	dxSpreadSheetCellsModificationDialogForm	dxSpreadSheetCellsModificationDialogForm	-	21	10	0	0	0	0	0	-	-	660a0e4adf107fe5b1c7d11f8aa08026e2c1993fda668217210233c221921ed5
+TDXSPREADSHEETCONTAINERCUSTOMIZATIONDIALOGFORM	dxSpreadSheetContainerCustomizationDialogForm	Customize Object	-	161	23	0	0	0	0	31	OnShow=FormShow	-	2bc43a3159a3e9972f9ca29eec4ae44e77996174f4e96b7343af6751922ff6ed
+TDXSPREADSHEETEDITHYPERLINKDIALOGFORM	dxSpreadSheetEditHyperlinkDialogForm	Insert Hyperlink	-	45	18	0	0	0	0	37	-	-	933885de74bd8d57c98712333162c2bda42c7cb6f34e308e54a8528a99ae4178
+TDXSPREADSHEETFINDANDREPLACEDIALOGFORM	dxSpreadSheetFindAndReplaceDialogForm	-	-	70	13	0	0	0	0	24	OnActivate=FormActivate|OnClose=FormClose|OnCreate=FormCreate|OnResize=FormResize|OnShow=FormShow	-	a8fb948c8607c71719c6ee5d6c1d9957cc36910e22a3eaba355541528a081ed0
+TDXSPREADSHEETFORMATCELLSDIALOGFORM	dxSpreadSheetFormatCellsDialogForm	-	-	159	24	0	0	0	0	43	-	-	2e2fab9283a0a052db1888a7e6ace6d2a2fd41ec6921edb69b4093cb73c0e870
+TDXSPREADSHEETPASSWORDDIALOGFORM	dxSpreadSheetPasswordDialogForm	Password Protection	-	13	10	0	0	0	0	1	-	-	d671faf4bed2947e3dd8b5438a944d243c448f6d4b72db7ee11192f5854c30b7
+TDXSPREADSHEETPASTESPECIALDIALOGFORM	dxSpreadSheetPasteSpecialDialogForm	-	-	33	13	0	0	0	0	7	-	-	36a793d615889efcc0fa92e335a0fae6477a7a11a4c2d7247f226b4acce8b65b
+TDXSPREADSHEETPROTECTSHEETDIALOGFORM	dxSpreadSheetProtectSheetDialogForm	-	-	16	11	0	0	0	0	3	-	-	6864fc6a7accf900acc63034d2a90e8e1af8b9330f10a88f8e7dceca20688709
+TDXSPREADSHEETPROTECTWORKBOOKDIALOGFORM	dxSpreadSheetProtectWorkbookDialogForm	-	-	17	12	0	0	0	0	2	-	-	18c61cb558806b52cb2f73455c485b545a71f688ed93c364a6fc22debe670edd
+TDXSPREADSHEETUNHIDESHEETDIALOGFORM	dxSpreadSheetUnhideSheetDialogForm	Unhide	-	12	8	0	0	0	0	1	-	-	c1b77055ab1f8c366ba668b2895c2db9d6114da351e9a42a1a641c9d04060897
+TEDITDIAGNOSTICSERVERCONNECTIONFORM	EditDiagnosticServerConnectionForm	Edit Diagnostic Server Connection	-	10	5	0	0	0	0	3	OnCreate=FormCreate|OnShow=FormShow	-	b88efd40f2cd164d5ffa522637c787c6fcce1238d8d35e8f394620875c861b34
+TEDITIONFILTERFRAME	EditionFilterFrame	-	-	12	7	0	0	0	0	0	-	-	bb86dcb4101e104e471c39452fd1ebee6abde9d7e703a6dee65777bc417c92c9
+TEDITIONFORM	EditionForm	Create Edition	-	20	9	0	1	0	0	4	-	mEdition	624c339e1a7b5802ebe9fe2e1a5ef04f2517fd936721bb0bdad1509d4f7c6482
+TEDITOREXPLAINPLANFRAME	EditorExplainPlanFrame	-	-	8	3	0	0	0	0	8	OnEnter=FrameEnter	-	61e54d28bf57440a3d453917170fda032f27fb87f73a1d75b1e64b00593f7d03
+TEDITORFRAME	EditorFrame	-	-	1	1	0	0	0	0	0	-	-	2b7a374549296a56431254d8a7cacfb209be967dd3616d7042d520d65e502502
+TEDITORPROPERTIESFORM	EditorPropertiesForm	Properties	-	31	7	0	0	0	0	5	OnCreate=FormCreate|OnDestroy=FormDestroy	-	6e8d2da21b237d303f0a83e7dc2d59e219ddd6f42ccf9be766c07666a51d0669
+TEDITSBQUERYFORM	EditSBQueryForm	View / Edit Schema Browser Query	fsStayOnTop	23	10	0	0	0	0	19	OnActivate=FormActivate|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	bf16a0763aabb4eb32e420cbd0d8fdbca0a14c8649c8fbf1b180bae5a14e76f3
+TEMAILFORM	EmailForm	Email Properties	-	35	14	0	0	0	0	10	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	a139ce02967941329e59b9c9acde2ea79c717e8f685e9dd1d227617d96ac1b93
+TENABLEFLASHBACKFORM	EnableFlashbackForm	Enable DBMS_FLASHBACK	-	13	7	0	0	0	0	7	-	-	1a492a66dd6ae53bea2d021049bfda16d49a8df6ff285a6b4ce7151a30c89c81
+TENCRYPTOPTSFORM	EncryptOptsForm	Encryption Options	-	14	7	0	0	0	0	4	OnCreate=FormCreate|OnShow=FormShow	-	49803c367b3995720e89e251a5f1c88806af40c04b5afdde29d4b1ba44d0ac36
+TERDCATEGORIES	ERDCategories	Categories	-	12	6	0	0	0	0	13	OnCreate=TntFormCreate|OnKeyDown=TntFormKeyDown	-	22ed77ef1a5ab2738aa6306fcfce568d959491a0d5226ae68b004ea6bb542f0b
+TERDCATEGORY	ERDCategory	Category	-	28	13	3	1	0	0	13	-	-	672c65870520e5dcca637f29cf13628f08e1dc9ed03a3107c6410fc72cc03955
+TERDDELETECONFIRMATION	ERDDeleteConfirmation	Delete Confirmation Dialog	-	7	4	0	0	0	0	1	OnCreate=FormCreate	-	9928d956deaf57c8e6f8e5ba452901413ed5cf60d6e11c085689d8c1979ae1d1
+TERDMODELCOMPLETE	ERDModelComplete	Model Complete	-	4	3	0	0	0	0	6	OnCreate=TntFormCreate	-	e5786adee4f6a45ebe1e8cad60c12dbd0efb486715cbfb24e7559a758cabca6d
+TERDMODELTITLE	ERDModelTitle	Diagram Title	-	38	7	3	0	0	0	0	-	-	78504e739dca65779b3028ef604de7c275ff3378df05af695405a782bd9aa96c
+TERDNOTE	ERDNote	Note	-	11	7	1	0	0	0	0	-	-	2857dce1e3f09ee642393b3e53e153acc2ccb98390a37384b7e7ba52b336eb52
+TERDPAGEFORMAT	ERDPageFormat	Page Format	-	25	9	0	0	0	0	8	-	-	ad13edd73942e1da0f21272f4fec60e89b6e82123f7f0fd131ebe1416dc90238
+TERDPARENT	ERDParent	ERDParent	-	5	3	0	0	0	0	5	OnClose=TntFormClose|OnCloseQuery=FormCloseQuery|OnShow=TntFormShow	-	d77983b8aa9b2ff0c077583758b41b4ced9ff50fd266d91827a7d68526990fba
+TERDREPORT	ERDReport	Reports	-	63	14	4	0	0	0	5	-	-	5f64a3649582a70aad44c916e5f5c0c348fbb420186cef6bc0a1940471052c38
+TERDWORKSPACE	ERDWorkspace	Workspace Properties	-	9	7	1	0	0	0	0	-	-	2c6dc1637dc1cc3b6efda4e3e84bd6628bed83f33559da3a839ce8fcc7b580f4
+TERDWORKSPACEFORMAT	ERDWorkspaceFormat	Workspace Format	-	9	6	0	0	1	0	1	-	-	28e6cebe61515804b53f8216d88743a6c9b5050e6d0c18efb35aa1c7cd91e1db
+TERDWORKSPACEOBJECTFORMAT	ERDWorkspaceObjectFormat	Workspace Object Format	-	4	4	0	0	0	0	0	-	-	2a5368028a4ae20f7c11f5566624b254f5c30f56dad5402e5a1fcabfa011c6c2
+TESTIMATETABSIZEFORM	EstimateTabSizeForm	Estimate Table/Index Size	-	114	22	2	0	0	0	71	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate	EstimateTableSize1	1bca98a0648ae925dd384d0ec6e90de92c37036fea7fd96958ea8e1c81fdd6dc
+TESTSAMPLEFORM	EstSampleForm	Scan Table	-	5	4	0	0	0	0	1	OnCreate=FormCreate	-	75045e4c9d7dc61502b4c223ec53cf39e04e51fb47d8cc9874bbc1847bba782e
+TESTSETTINGFORM	EstSettingForm	Change a Setting on Selected Rows	-	8	5	0	0	0	0	4	OnCreate=FormCreate	-	fa4b51e9dcd45300552831b86f68e4f4d3be54e03bf79abdca72021e2efeee33
+TEXPLAINPLANCOMPAREFORM	ExplainPlanCompareForm	Explain Plan Comparison	-	39	10	0	3	0	0	18	OnCreate=FormCreate|OnShow=FormShow	-	ea6c08f86991bce16f67cdda592e61c9a6ff2ccc7c64101a5cc3c1ca20ba743f
+TEXPLAINPLANFRAME	ExplainPlanFrame	-	-	45	9	0	0	0	0	30	-	-	b490c0ee976be2870b04a3a94c88a893965a6ea6098c0159eec5c621c990c0eb
+TEXPLAINPLANOBJECTUSAGEFORM	ExplainPlanObjectUsageForm	Explain Plan Object Usage	fsStayOnTop	20	11	0	0	0	0	6	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	2469a4c7fcccd0a427eef3e38f90046ee89bfa14fae7164bff4b1216ec8fdefe
+TEXPORTBROWSERFORM	ExportBrowserForm	Export File Browser	-	108	34	9	1	0	0	35	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnResize=FormResize|OnShow=FormShow	dxExportFileBrowser	39d9860c49dadf19b42f4ac77c0f78b925808de8756250273b1b7b408768b777
+TEXPORTDDLVARIABLESFORM	ExportDDLVariablesForm	Object Type Variables	-	10	5	0	0	0	0	5	OnCreate=FormCreate	-	4e250ec682994d11468f9fa74a19f4aee709f73abf8771bdcbfad3e9f01f76e5
+TEXPORTWATCHFORM	ExportWatchForm	Export Watch	-	15	6	3	0	0	0	6	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy	-	06acced1f427638978804575f23141dd9a506bfce8e6dc2de224d4aa054c79bc
+TEXPORTWIZARDFORM	ExportWizardForm	Export Utility Wizard	-	119	23	10	0	0	0	56	OnDestroy=FormDestroy	mExportWizard	f15792a5a7b57e75b0a42e40423611ef1261e2828dd540b4a95b2da7d831c906
+TEXTLOCATIONSFRAME	ExtLocationsFrame	-	-	21	15	0	0	0	0	5	-	-	801ba87f10fdce4694df74ce07dc1c5b4fa8f51486c210ddfef06e01c5cc74d6
+TF4HOLDERFORM	F4HolderForm	Describe Objects	-	39	13	0	1	1	0	49	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown	-	9dae24956956fb4b9793adabab2ec6fcce0d164a4405db4eed18ddd6f3af7f4b
+TF4OPENDIALOGFORM	F4OpenDialogForm	Select List of Objects	-	16	10	0	1	0	0	11	OnCreate=FormCreate|OnDestroy=FormDestroy	-	29a3dd09fe185e79ad80cf9d0bd529628ddd61ea0360f343aeb6495447ef9ba1
+TF4TABDIALOG	F4TabDialog	Select a tab to display	fsStayOnTop	23	13	0	0	0	0	3	-	-	4d3397db6923693465b721aedad0ba033cb5be883b755bc6a8596c70b9d1539f
+TFAUDITING	FAuditing	-	-	29	16	0	0	1	0	11	-	-	9353c7723d996e2ebf3eedce4027ee333a35b4fabc8026c4171657a8e657e947
+TFBAFILTERFRAME	FBAFilterFrame	-	-	11	7	0	0	0	0	0	-	-	4992b914f92f0ac291efc2e287e4d85cc6120a2619dd108c162bac31b382a57d
+TFEEDBACKPROGRAMFORM	FeedbackProgramForm	Product Improvement Program	-	11	8	0	0	0	0	3	OnCreate=FormCreate	-	844e6019fb5d762856da2fe0e77d886239ec863bfec0f610dabae67efb57a669
+TFERRORS	FErrors	-	-	14	9	0	0	0	0	0	-	-	9dc290da89e2fe44452115ec889f4a1ab233726163267e36f949a90ee3f93008
+TFEXPORT2GRDIALOG	FExport2GrDialog	Export to Graphic File	-	33	13	4	0	0	0	8	OnShow=FormShow	-	e6c01027467647f9e0dcc72c1a6c9e3d4897644f8a878acc7d9969839d46c012
+TFGRANTS	FGrants	-	-	23	13	0	0	1	0	3	-	-	2762f752a0c836bc4c92d0a153ed960c7585a339afac8f1a62609d240fb5be06
+TFILEEXISTSFORM	FileExistsForm	File Exists Properties	-	11	7	0	0	0	0	5	OnKeyDown=FormKeyDown	-	08ceddc7016a8ad9b8a02bf9c590db1e1de211c7c8ee92a75c689fa83dd62434
+TFILEFTPFORM	FileFTPForm	File FTP	-	18	13	0	1	0	0	15	OnActivate=ApplicationEvents1Activate|OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnResize=FormResize	-	4d9c21f47ae4a12ecb095d50dd59aea8bd0ab44c0d693e409e84c9444832b236
+TFILEITERATORFORM	FileIteratorForm	File Iterator Properties	-	16	8	0	0	0	0	9	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	6fe3b31002de00f193a3b4d2631c95abd5e7a759f3e4f5b28a32e943abc021eb
+TFILTERFRAME	FilterFrame	-	-	3	3	0	0	0	0	2	-	-	ff48ed5eccfb35b7f535237b901a110e83f4a18392f9c29e9e8ab382cc07988e
+TFLASHBACKARCHIVEFORM	FlashbackArchiveForm	Create Flashback Archive	-	32	20	2	1	0	0	5	-	mFlashbackArchive	8552499342e2d890d9d2dd06413019944a05107c8b50f22ec50d32c7d4437726
+TFLASHBACKARCHIVEPURGEFORM	FlashbackArchivePurgeForm	Purge Flashback Archive	-	22	9	0	0	0	0	15	OnCreate=FormCreate	-	980fc11793b46a217276706fa4bc9a3960750935d332152a04d5451ca45a7899
+TFLASHBACKFORM	FlashbackForm	DBMS Flashback	-	10	6	0	0	0	0	4	OnCreate=FormCreate	-	e8140b153d606e8ae2be7d4585da6882f9fff2326f1ecf70b5ad075deee0626f
+TFLASHBACKTABLEFORM	FlashbackTableForm	Confirm Flashback Table	-	9	6	0	0	0	0	6	OnCreate=FormCreate|OnShow=FormShow	-	1be0c9ebc19abbf8fecfa5f8a3be3ee822f86c3908925e18ee60faadadb1a065
+TFMCREATECATEGORY	fmCreateCategory	-	-	15	10	0	0	0	0	2	OnCreate=FormCreate	-	5807ff01244ef7264fc89b75a8c20c5f3d80235151f5700e3f238b69d1f989f3
+TFMCRMRESUBMODELOPTIONS	FmCRMRESubModelOptions	Add to Code Road Map	-	58	22	2	0	0	0	32	-	-	688a1a6e052e181a3663d4612170cf6f4cccfb7b313a7186f6ac039cc0368653
+TFMDATAVIEW	fmDataView	Data View	-	5	5	0	0	0	0	2	-	-	25d8b19cd7347438a775ded083e0d6549e92aab1273a592c14037dfc4843a0b6
+TFMDCWORKSPACEFORMAT	FmDCWorkspaceFormat	FmDCWorkspaceFormat	-	12	8	0	0	1	0	8	-	-	ec021a411316d6fe8bb16ed5d3168e7c11069652fdee0eee450cd0ab329a6cc7
+TFMDXCHANGEFILENAME	fmdxChangeFileName	Choose New File Name	-	15	8	0	0	0	0	2	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate	-	c3a4951410cd7a7e7cfb21c34283eca3d5c4d285d6ffe609a68a995a320ca838
+TFMERDRESUBMODELOPTIONS	FmERDRESubModelOptions	Add to ER Diagram	-	46	18	0	0	0	0	30	-	-	f360699d5a00d91ef9b4461db816815b849d064ca3e12e7f394f06fad786b4f7
+TFMFILTERCONTROLDIALOG	fmFilterControlDialog	fmFilterControlDialog	-	10	5	0	0	0	0	7	OnClose=FormClose|OnKeyDown=FormKeyDown|OnKeyPress=FormKeyPress	-	82172be5bfeba82626ed160d3bffc89cae28c7949791fdb1df61277db064cca8
+TFMOPENEXPORTFILE	fmOpenExportFile	Open Export File	-	16	10	0	1	0	0	15	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyUp=FormKeyUp|OnShow=FormShow	-	6456c081261f2ade9ad6cf5cc26a2ac4c46fac89bb7a5d4dfb9aab5a18a8212f
+TFMQBBITMAPS	FmQBBitmaps	FmQBBitmaps	-	21	3	0	0	0	0	0	-	-	74b5829165ef1d4691909fb30e2501e28997548b382f422db9e6e1db46e3e482
+TFMQBBITMAPSGRADIENT	FmQBBitmapsGradient	FmQBBitmapsGradient	-	63	3	0	0	0	0	0	-	-	3b37eea14d62802c047cab4883d15df1079560268ad3a25500a482a82b2f8423
+TFMQUERYBUILDER	FmQueryBuilder	Query Builder	-	34	14	4	0	4	4	11	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	d1b01049fafc0f3481a65efc11f84d395e097dece94569507467900185853cf0
+TFMRESUBMODELOPTIONS	FmRESubModelOptions	Load from Database	-	10	4	0	0	0	0	1	-	-	cc561e5bb9c1212525d2da240561802f79873d7648516a3fb4a2637b03ab2fb5
+TFMZOOM	fmZoom	Zoom	-	54	11	0	0	0	0	18	-	-	2e223ed82a29dfd9535709d24cc9824941050059828454cff99dc2c2273bc574
+TFOBJECTS	FObjects	-	-	70	19	0	0	1	0	18	-	-	292364576ccdffad4149a9d733efb9f39560a4267ce7bb653ff6a9236c509b07
+TFOLDERANIMATIONFORM	FolderAnimationForm	Copying files	fsStayOnTop	5	5	0	0	0	0	1	-	-	6e1e30fbdc532ef4158880bdce33ce89512247bc3f00a824cf35d16ba59f3ef3
+TFOLDERITERATORFORM	FolderIteratorForm	Folder Iterator Properties	-	16	8	0	0	0	0	6	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	fcc96c61c09c9d01baba5b875d80f2c77022afe133feaab08e472e8cce2f4bb4
+TFORMADDCODESNIPPET	FormAddCodeSnippet	Add|Edit Code Snippet	-	10	6	0	0	0	0	2	OnCreate=FormCreate	-	32b2bc858417a97fc8041aaa4c167714bec3b4cac05bd2b6c2de6ae96490ba80
+TFORMADDCODESNIPPETCATEGORY	FormAddCodeSnippetCategory	Add|Edit Code Snippet Category	-	22	8	0	0	0	0	7	OnCreate=FormCreate	-	dc0ad41d87c7d08736d185d7fc07490f5d66ad59f2e1aa95c25d0d2d542f46a8
+TFORMADDMAKECODETEMPLATE	FormAddMakeCodeTemplate	Add|Edit Make/Strip Code Template	-	11	5	0	0	0	0	4	OnCreate=FormCreate	-	2cd7db4696a5d1d4c70b96a586781cbac3b72ceac76867b3c3bd731ef5ea181e
+TFORMATFILESFORM	FormatFilesForm	Format Files Properties	-	21	9	0	0	0	0	8	OnKeyDown=FormKeyDown	-	d4eaf720db6ae82d242eda82e2aae24a503f64992cc2c0818caa0b75bd784367
+TFORMBINDVARIABLES	FormBindVariables	Variables	fsStayOnTop	26	12	0	1	0	0	16	OnActivate=FormActivate|OnCreate=FormCreate|OnDestroy=FormDestroy|OnDeactivate=FormDeactivate|OnShow=FormShow	-	d197abc7abe1e058ce89fcd8fc041e822e6d9618242fac6bd40c07c75f62c3ac
+TFORMCOMBOBOX	FormComboBox	frmComboBox	-	5	4	0	0	0	0	2	OnCreate=FormCreate	-	661ed1663afd90a68f2a71c9610a0ab6e4f5c2d46c665aa56934535073ff2878
+TFORMCONFIGUREDESKTOP	FormConfigureDesktop	Desktop Panels	-	18	12	0	0	0	0	2	OnCreate=FormCreate	-	45eb097826ce0e84cc876255e243ea3173500016ee06e474a18403d9fd69e393
+TFORMCONFIGURELEXERS	FormConfigureLexers	-	-	32	16	2	0	0	0	19	-	-	eae00ff6e0745d8afdb1911220d499714d5274fd053f87dcb1a3f9b02d3779aa
+TFORMCONFIGURETABS	FormConfigureTabs	Configure Tabs	-	24	14	0	0	0	0	5	OnCreate=FormCreate|OnShow=FormShow	-	aacdfca641038c5a1132344416e5bcdb43d5ed162ce180e5742c541a48cdf01b
+TFORMCRM	FormCRM	Code Road Map	-	2	2	0	0	0	0	5	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	CodeRoadMap	f4bec743a41ed5f857abaac4bfe9ed2214dcbc4d2c76f184b95f44e450e71a1d
+TFORMDBMSHPROFILERFILTER	FormDBMSHProfilerFilter	Hierarchical Profiler Filter	-	22	12	0	0	0	0	6	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	2470203751fd26a26a4d548688f5ef67e992207e4c7e9d49c1d0d1728efa3f44
+TFORMEDITCODETEMPLATE	FormEditCodeTemplate	Edit Code Template	-	8	5	0	0	0	0	2	OnCreate=FormCreate	-	d1cd9c6844c0857a3e2b6ee4b29e75603ce7454eb5303783bea38f3ac1c6266e
+TFORMEDITSCRIPTORAITEMS	FormEditScriptORAItems	Add|Edit ORA- error codes	-	16	5	0	0	0	0	8	OnCreate=FormCreate	-	efe5327535a08c825d35eb120e94842d116ef07be143c40e7c5e9d522fa93500
+TFORMERD	FormERD	ER Diagram	-	2	2	0	0	0	0	5	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	cc75dafbd8f8d31a3cac02f94abe136bbc7adef3fa1e784b76a0022321e6825b
+TFORMEXECUTESCRIPT	FormExecuteScript	Execute Scripts	-	88	24	2	0	1	0	28	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	f173b76209bcd9aa305608224ff72d3b93900ec88ff145ac430e593e4b66fcb2
+TFORMEXECUTESCRIPTERROR	FormExecuteScriptError	Script Error	-	7	4	0	0	0	0	2	OnCreate=FormCreate	-	0344c240fe4dd8b887e262771f64d0804cb4fdf08ffbe9ab1bd1ca26871d4eea
+TFORMEXPORTDDL	FormExportDDL	Export DDL	-	268	29	21	0	1	0	56	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnKeyDown=FormKeyDown|OnResize=FormResize|OnShow=FormShow	bbExportDDL	720fb001b6dbea7982d79ecbf9e5e88abae0bc46fa7533c2c5e3ad941ef9019c
+TFORMEXTENSIONS	FormExtensions	Configure Extensions	-	6	3	0	0	0	0	3	OnCreate=FormCreate	-	47bbdce0ed5a57ce25397224401d0e9476b812a1c79e0881454997a3fee48c07
+TFORMEXTRACTPROCEDURE	FormExtractProcedure	Extract Procedure	-	10	6	0	0	0	0	5	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	625de37af64f3fa01e6e7d86fa56610fbc4d7c8220793e7305dc54b1d9f2b261
+TFORMFILEEXTENSIONS	FormFileExtensions	Set Transfer Mode for File Types	-	12	6	0	0	0	0	13	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyActivity|OnKeyUp=FormKeyActivity|OnShow=FormShow	-	03f140aea84da7889e72f21de4ece0a88a0f38e5ce205ec8299ddacf1bdd166f
+TFORMFINDDIALOG	FormFindDialog	Find Text	fsStayOnTop	37	11	0	0	1	0	13	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	90e578f28de50c8b2fd96b257d54a8ce83721fb365d46ca19b2746ff6232fb1b
+TFORMGRIDSAVEAS	FormGridSaveAs	Export Dataset	fsStayOnTop	271	34	14	0	1	0	118	OnCreate=FormCreate|OnKeyDown=FormKeyDown|OnShow=FormShow	-	edb567ec1272cd0b0c49f060d29877c85215ab443dffc234b4368ba601055809
+TFORMINPUTQUERY	FormInputQuery	FormInputQuery	-	9	6	0	0	0	0	5	OnCreate=FormCreate|OnResize=FormResize|OnShow=FormShow	-	97e6290ac4567eb89b61d9cff0911457e373346720cbcf8283e9eb50a2ea969d
+TFORMLOADOBJECT	FormLoadObject	Load Database Object	-	36	20	0	1	0	0	12	OnCreate=FormCreate|OnDestroy=FormDestroy	-	4c99f590097471dd580feb55ba484233ff3fa96fdebbf521be2c7e43b67ee4c8
+TFORMMACROEDIT	FormMacroEdit	Configure Macros	-	43	16	0	0	0	0	11	-	-	12140d1636169c1d6e0bc8dcea27f05d3cc1ec76ee5c228503c452b460ec972c
+TFORMMEMOEDITOR	FormMemoEditor	FormMemoEditor	-	6	4	0	0	0	0	1	OnCreate=FormCreate	-	c80e2769cb58091b3f4fe21cf34584d1cbf95fd52146b48470ee1e655c29f90b
+TFORMMODRPLAN	FormModRPlan	Create Resource Plan	-	193	25	10	1	0	0	23	OnActivate=FormActivate|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	mResourcePlan	2f38d308101fd4fc23541db94c07774ef4b24f1642fa885f8b4b2ab55d818353
+TFORMOBJECTSEARCH	FormObjectSearch	Object Search	-	92	30	2	0	1	0	41	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnShow=FormShow	-	64608b548a9546817395d5565f43d10d1ec5956a5dd6c972c154cbb405faafff
+TFORMOUTPUTPARAMS	FormOutputParams	Output Values	-	8	8	0	0	0	0	1	OnKeyDown=FormKeyDown	-	7be57f5e915c2d6008fed792a5e344978233eea86b20de5ea45e0852d80abdc8
+TFORMPROFILERSERVERSIDEOBJS	FormProfilerServerSideObjs	Profiler Setup	-	14	9	2	0	0	0	5	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnShow=FormShow	-	67ab0660bfde4ab3ecb85b809769b2944f8571a56b05b868595999b89995e384
+TFORMRPLANSCHEDULE	FormRPlanSchedule	Resource Plan Scheduling	-	35	18	0	0	0	0	10	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	dxBarButton15	3e8569fb58ea7ed0b90b201cd7f2e9bfaa9f5ff0f063b929c973fa5852bbe11a
+TFORMSELECTTUNINGSESSION	FormSelectTuningSession	Select Session	-	18	14	0	0	0	0	4	OnCreate=FormCreate|OnDestroy=FormDestroy	-	475560f8861a1e60f14d99881bbc5f549338f0f5b846d496f20b90bb9854685e
+TFORMSQLNETOPTIONS	FormSQLNetOptions	SQLNET Editor	-	35	9	0	0	0	0	10	OnCreate=FormCreate|OnDestroy=FormDestroy	-	e6657eaebfa9c4ef98cb9525fdccc42981e287253d5f1bf4024050ed826a5757
+TFORMSQLOPTIMIZER	FormSQLOptimizer	Auto Optimize SQL	-	181	35	9	5	7	0	65	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnShow=FormShow	bbSingleStatementTuner	e1bec7b4a358dc6edbfbe1cc2e99693fbaed5e8fd50de36f4c9c2c8e84cce9ae
+TFORMSQLOPTIMIZERLAUNCHPAD	FormSQLOptimizerLaunchPad	Auto Optimize SQL	-	7	4	0	0	0	0	3	OnCreate=FormCreate|OnDestroy=FormDestroy	-	adb1cf5dd15c8916329c2f38b399d47f4263d0bf88d6cec968aebe9188dfa89b
+TFORMSQLRECALLCONFLICTRESOLUTION	FormSQLRecallConflictResolution	SQL Recall Move Statements	-	12	5	0	0	0	0	5	OnCreate=FormCreate|OnShow=FormShow	-	414f2fb763cd9802efaab33a8d599214a7cc524e9764a3b034fdcc1e8f997897
+TFORMSQLRECALLEDITFILTERS	FormSQLRecallEditFilters	SQL Recall Saved Filters	-	18	11	0	0	1	0	12	OnCreate=FormCreate|OnDestroy=FormDestroy	-	9264664ecefa7c6c75bcf0656bc026fa7b0a8c4c8b2d8c647391e2983d3a9f23
+TFORMSQLRECALLEXPORT	FormSQLRecallExport	SQL Recall Export	-	14	6	0	0	0	0	5	OnCreate=FormCreate	-	4b4ae0dbd16a43788627d8034de303b9e84a5a2314dbdc23bd3da0ffca15ee99
+TFORMSQLRECALLFILTER	FormSQLRecallFilter	SQL Recall Apply Filter	-	5	3	0	0	0	0	3	OnCreate=FormCreate|OnDestroy=FormDestroy	-	f7f90cbcaa2ad7f1313ca5e39f4f5a9fb32fcfab51b53b17412133023fe254ee
+TFORMSQLRECALLIMPORT	FormSQLRecallImport	SQL Recall Import	-	10	6	0	0	0	0	5	OnCreate=FormCreate	-	b6fae06a63ac1312384afaf542a4c003c187ca7d703606dc9274482dac3ffbe7
+TFORMSQLRECALLPROPERTIES	FormSQLRecallProperties	SQL Recall Properties	-	13	5	0	0	0	0	7	OnCreate=FormCreate|OnShow=FormShow	-	0277df1345712bb5d5a98ccaca2b7f188add41db41776ba52c718a10c8ddea68
+TFORMSQLRECALLSELECT	FormSQLRecallSelect	Select SQL	-	7	5	0	0	0	0	7	OnCreate=FormCreate	-	be0423da023cac2fa007ff9eac027bfd228155d8e08ceb6ef4ff40487039308a
+TFORMSUPPORTBUNDLE	FormSupportBundle	Support Bundle	-	12	7	0	0	0	0	13	OnCreate=FormCreate|OnShow=FormShow	-	ea179aa8bfefe1d414ae3d8b42d35edb200512e59d84be47d2ec687c33da08da
+TFORMTOADAPPDESIGNER	FormToadAppDesigner	Automation Designer	-	204	27	8	4	1	0	109	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=ControlKeyDown|OnShow=FormShow	-	885d0f2b4f9046723d26f009330695fa90ffa7a5a68be8e926712196a8e98746
+TFORMTOADEDITOR	FormToadEditor	Editor	-	402	27	14	0	11	14	211	OnActivate=FormActivate|OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnDeactivate=FormDeactivate|OnKeyDown=FormKeyDown|OnShow=FormShow	mProcedureEditor	c6ddb32c98ada674334f18d53eaebc8b83ba68e0ea0882682d4be0899f1261a1
+TFORMVARIABLESUBSTITUTION	FormVariableSubstitution	Define Variable Values	-	17	11	0	0	0	0	4	OnCreate=FormCreate|OnKeyDown=FormKeyDown|OnShow=FormShow	-	c42de92e7d50a8bf82f77d02bcc1691436c5866525c5ddabd72db7ae4a155d5d
+TFORMWRAP	FormWrap	Wrap Utility	-	29	11	2	0	2	0	11	OnCreate=FormCreate	-	51538119213c3efdb53199f36439e8a2790379a0b81f3e33ebf86819fd4612b5
+TFPRINTPREVIEW	FPrintPreview	Print Preview	-	45	14	0	1	0	0	23	OnClose=FormClose|OnShow=FormShow	-	d3ebdea4db6a92d5935b50e04d0bc7f918a9b344fbbaecb59d204eab6e4a8e33
+TFQUOTAS	FQuotas	-	-	22	13	0	0	1	0	7	-	-	d60efc9dec3533c089eee6df6c1d02a7a302ef945a90ebea4f2e10d904da52db
+TFRAMEAUTOREPLACE	FrameAutoReplace	-	-	22	12	0	0	0	0	6	-	-	88efd351dbb20dd7882e0b43f78f64d64dfd5f058740aec3e6075ed8e0f45c72
+TFRAMECOMPARESCHEMASOPTIONS	FrameCompareSchemasOptions	-	-	105	28	6	0	0	0	46	OnMouseWheel=FrameMouseWheel|OnResize=FrameResize	-	94028c22d458f4dbcb8483bcc8f9a9de10406ef03c327fdce9392a9c962de3bd
+TFRAMECONFIGURECODETEMPLATES	FrameConfigureCodeTemplates	-	-	12	6	0	1	0	0	12	-	-	c8794b140dbc83891aa7ce6aeffae841bf922b3724053ba941234b5ae10c4fd8
+TFRAMEOBJECTTYPES	FrameObjectTypes	-	-	11	5	0	0	0	0	36	OnMouseWheel=FrameMouseWheel|OnResize=FrameResize	-	1a5a24861c178a5edb21b68c0c1894f57d327d519447af9221d2b0f258ac3bc9
+TFRAMESCHEMACHOOSER	FrameSchemaChooser	-	-	11	5	0	0	0	0	17	-	-	5609f468f56d67d848053e7ee1af24fba332352f9212596498ac3d220cf40a30
+TFRCRMDESIGNERHOST	FrCRMDesignerHost	-	-	1	1	0	0	0	0	0	-	-	39d623eccd6360b29edd0ab77ad4512749cf92f2e9a6441cd10a59625be4b879
+TFRCRMDESIGNERPAINTPANEL	FrCRMDesignerPaintPanel	-	-	3	3	0	0	0	0	1	-	-	08cdca2118593e23979ec91daefa826d70904578032930a1bc8e8d455e654d33
+TFRCRMDESIGNERTOOLBARS	FrCRMDesignerToolbars	-	-	22	8	0	0	1	0	2	-	-	7b2bfebaf29f5b61736c1d6341419f8e0a3e7157f8a5062ae460784dd580d158
+TFRCRMPREVIEWMODEL	FrCRMPreviewModel	-	-	2	2	0	0	0	0	0	-	-	9c0d0e461820f7bce4afbc1e029b3f49fad674afbeb70abd69927a8807a0d674
+TFRDESIGNERHOST	FrDesignerHost	-	-	5	3	0	0	0	0	6	OnContextPopup=FrameContextPopup|OnMouseWheel=FrameMouseWheel	-	b85ea259f284544bf557bf8240cf57e889d74bf67167bf33c6b4753fa92e08bb
+TFRDESIGNERPAINTPANEL	FrDesignerPaintPanel	-	-	3	3	0	0	0	0	8	OnMouseWheel=FrameMouseWheel	-	333ed185be8fb1524c9a726211d0f3b75b3bd557681be090db7154a73349a093
+TFRDESIGNERTOOLBARS	FrDesignerToolbars	-	-	113	13	0	0	2	0	72	OnResize=FrameResize	-	1e60baeb81c9f1502770a4e17df17553a79ad5767456b036e668552a60544ed8
+TFREEWAREDLGFORM	FreewareDlgForm	Toad for Oracle Freeware	fsStayOnTop	8	5	0	0	0	0	2	OnCreate=FormCreate	-	c8ae83b11483c22a50f9f35de2dba3d6813780455b1bf185bd0e411167cbc6a7
+TFRERDDESIGNERHOST	FrERDDesignerHost	-	-	1	1	0	0	0	0	0	-	-	1a47653a15adf8b4ae07a7443e78902d61d5e346d013232d3536c34f08243154
+TFRERDDESIGNERPAINTPANEL	FrERDDesignerPaintPanel	-	-	3	3	0	0	0	0	2	-	-	941505ea0f82a6276516b68616cadfb0043635be1431d3ad45d2b4f490bef159
+TFRERDDESIGNERTOOLBARS	FrERDDesignerToolbars	-	-	19	9	0	0	2	0	2	-	-	eced36862b13bac04c33237c1f2607578d0733abb79aa7e0650a3c168954987d
+TFRERDPREVIEWMODEL	FrERDPreviewModel	-	-	2	2	0	0	0	0	0	-	-	4367f95813e23248c84bedc131bc7bac78654faa3fba4640a54860cf65059466
+TFRFONTSELECTION	FrFontSelection	-	-	15	9	0	0	1	0	8	-	-	a8183c7b7554fd16311088dff8f24e12f63a8b7ca97e62b299c57b0b8e7cc6c8
+TFRMADDGROUPITEMS	frmAddGroupItems	Add Group Items	-	12	9	0	0	0	0	3	OnCloseQuery=FormCloseQuery	-	5868629c323176923c64670bc9002fd451d7595454eefc09b91f17b6e8dd181b
+TFRMALTERTSOFFLINE	frmAlterTSOffline	Alter Tablespace Offline	-	6	5	0	0	0	0	2	OnCreate=FormCreate	-	34935c29d82810a37b16b91003aa7906010489574eaf565b48d4a17e73cd4c3e
+TFRMANALYTICVIEWOBJECT	frmAnalyticViewObject	-	-	104	28	7	0	3	0	21	OnCreate=FormCreate|OnDestroy=FormDestroy	-	f744343d1ae67e72f2e15a2a630a8b3277f865e3f367942341add3c6a5e5b77b
+TFRMANALYZESETPREFS	frmAnalyzeSetPrefs	Set DBMS_Stats Preferences	-	30	12	0	0	0	0	21	OnCreate=FormCreate|OnShow=FormShow	-	e645daae6a80eb53c7d32d5e97d9abb642e09792034498122de79e0b4c3bd4fb
+TFRMANALYZETABLEOPTIONS	frmAnalyzeTableOptions	Partition Options	-	10	4	0	0	0	0	1	OnCreate=FormCreate	-	02b6d68ecea2ed723b3a7e046b4ba9b1472ab8c5a5c84a708709a286e967a7fd
+TFRMATTRIBUTEDIMENSIONOBJECT	frmAttributeDimensionObject	-	-	41	12	5	0	1	0	9	OnCreate=FormCreate|OnDestroy=FormDestroy	-	ce6bde1fd3c85a8704903350841670e50f63717262c523a236b1a740bcf63748
+TFRMAUDITPOLICYOBJECT	frmAuditPolicyObject	-	-	42	15	3	0	1	0	7	OnCreate=FormCreate|OnDestroy=FormDestroy	-	1f0a94d9dd967cd3b7599374bf4ff1b60cb5e2147da1e4650e5612161d6f5220
+TFRMBFILE	frmBFile	Bfile	fsStayOnTop	26	15	2	0	0	0	19	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnShow=FormShow	-	8dee82231c091c5e6eb2a95ff5285117205a98bef2b5433337d8cb0883e1ff3b
+TFRMBITMAPS	frmBitmaps	-	-	5	2	0	0	0	0	0	-	-	35c5ca31aa12d31d8b613300c4eb25913b8dd146590a26819d8a8d40a8f2b3f3
+TFRMBLOBDLG	frmBlobDlg	Dialog	fsStayOnTop	15	7	0	0	0	0	15	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnHide=FormHide|OnKeyDown=FormKeyDown|OnShow=FormShow	-	5338f90c3d09ef3b7bdf9b7aadbe421f633f8508874cce72dbdedf9cd6d699d4
+TFRMBLOBVIEWER	FrmBlobViewer	BLOB Viewer	fsStayOnTop	22	13	2	0	0	0	10	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy	-	5d6f3c86e205830480a68eaba6348a88492bba5c0ad4d5d8613492e399880877
+TFRMCAMERADIALOG	frmCameraDialog	Camera Dialog	-	6	4	0	0	0	0	3	OnClose=FormClose|OnCreate=FormCreate	-	23beb83ad20e3f58a886a7ec8776fc8db4471d16a3a56232cf152ffa2e9800b4
+TFRMCCCONFIG	frmCCConfig	ClearCase Configuration Options	-	28	11	1	0	0	0	11	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	9cfe4b5958be46cd3328fd1a48deb7ccfe46f7268cc27d7325103a79fd4dd65a
+TFRMCCEXPLORER	frmCCExplorer	Toad ClearCase Explorer	fsStayOnTop	25	12	3	0	0	0	16	OnClose=FormClose|OnCreate=FormCreate	-	9dac29a2c835e8f7374fdc770b79f997b68a0b2cd9926d6855638f88cad0dec8
+TFRMCDBRPLANOBJECT	frmCDBRPlanObject	-	-	64	20	2	0	1	0	7	OnCreate=FormCreate	-	79ea62e86cde6c3e1ccbdbe40fc38384d0c53661c3a9f747cb68bdddf0e2fefd
+TFRMCHAINEDROWADDTBL	frmChainedRowAddTbl	Select tables to analyze	-	12	8	0	0	0	0	6	OnCreate=FormCreate	-	9cc1dc21bd41c9bc97d1d343f5504a2bfd375f0f3e0d1eb8278c473f534ca6cb
+TFRMCHAINEDROWS	frmChainedRows	Repair Chained Rows	-	46	20	2	0	0	0	13	OnCreate=FormCreate|OnShow=FormShow	mAnalyzeChainedRows	6d19d7b1988e1a1fbfffc7f6b5c783ce438a7e70f01b261270ff15ebd83b77dd
+TFRMCHAINOBJECT	frmChainObject	Scheduler Chains	-	140	24	5	1	1	0	9	OnCreate=FormCreate	-	798e36cfda5f1daba25c3e00d3f6ce3237739ee8003e786e1ef0640a4b221a69
+TFRMCHANGEPASSWORD	frmChangePassword	Change Password	-	11	5	0	0	0	0	5	OnCreate=FormCreate|OnShow=FormShow	-	0b194d1cbfd00b2df1238772b41055966501623ca06b887b685eeed790339f3e
+TFRMCLUSTEROBJECT	frmClusterObject	-	-	57	20	2	1	1	0	10	OnCreate=FormCreate	-	5faab38748a5c26c5bdcfb61639dc4eaca4f70817aa9e244753edfe2d6147af8
+TFRMCOLDEFS	frmColDefs	Column Definition	-	57	16	2	0	0	0	23	OnCreate=FormCreate|OnResize=FormResize|OnShow=FormShow	-	c9f60e8dedb4366946ab92d3fa85c9eef8b2ac45114249768c5d70cb891e0155
+TFRMCOLSORTOPTS	frmColSortOpts	Sort options	-	14	10	0	0	0	0	7	OnShow=FormShow	-	db6f5a1939cd7cc7b1575bf116da7a840224545b2079df9099bc0a086af715c4
+TFRMCOMP1OBJ	frmComp1Obj	Object Compare	-	85	22	7	0	0	0	49	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnResize=FormResize	mSingleObjectCompare	42bf2f3a0e1083018ce543b850c81511c11a9d6af1066fba433ccb797cf31864
+TFRMCOMPAREFILES	frmCompareFiles	Compare Files	-	11	5	0	0	0	0	4	OnCreate=FormCreate	-	1b32f4bf7682054cc4a544119337e2c43bdc1cde63c87d695a503b734233afd7
+TFRMCONSTRAINTOBJECT	frmConstraintObject	-	-	56	14	2	2	1	0	10	OnCreate=FormCreate|OnShow=FormShow	-	49cd2eed82835dd2d15c8205ffa18e4a94f168df313962788d81efd92a9efb3b
+TFRMCONTEXTOBJECT	frmContextObject	-	-	42	16	3	0	1	0	3	OnCreate=FormCreate	-	571771a5c46755d012869b78d65fcca2e27202561bbab0590d7a62842af51c7a
+TFRMCREATEUSER	frmCreateUser	Create User	-	264	29	11	1	0	0	96	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	mUser	0eec28bccd5fb15050bcc19ce7407685c4fb5ca6dbbd8995a2f5bf59ba63c641
+TFRMCREDENTIALOBJECT	frmCredentialObject	-	-	49	18	4	0	1	0	6	OnCreate=FormCreate	-	2f30aea52cef49d33ae005b2cd2c3837a0a02b30af68053a597364ed8628872f
+TFRMCURSORDLG	frmCursorDlg	Dialog	fsStayOnTop	10	7	0	0	0	0	7	OnClose=FormClose|OnCreate=FormCreate|OnHide=FormHide|OnKeyDown=FormKeyDown|OnShow=FormShow	-	700c9dab5ab21ad13e6d2d1c67a81b3310bdab8dc382a22fbbfcf2594c9fa274
+TFRMCVSCONFIG	frmCVSConfig	CVS Configuration Options	-	34	8	0	0	0	0	6	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	b25acf7d45edd6848cfd218ae31988a643c395d138a5f5f7bb95153c413e0c4b
+TFRMCVSLOGIN	frmCVSLogin	Log in to CVS	-	13	8	0	0	0	0	10	OnActivate=FormActivate|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	9ac1b872c91bba50572c99b1deb5f25507890cdfaa4a832b9b0d17a5fd577f42
+TFRMDATAFILE	frmDatafile	Datafile Definition	-	31	13	0	0	0	0	28	OnCreate=FormCreate|OnDestroy=FormDestroy|OnResize=FormResize|OnShow=FormShow	-	23e71638a506854d6801a43d9bc0d68c84a09e34a957e799057b70403edc6b91
+TFRMDATE	frmDate	Date/Time Entry	fsStayOnTop	10	7	0	0	0	0	12	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnHide=FormHide|OnKeyDown=FormKeyDown|OnShow=FormShow	-	1b717cbd639d53086efa87990777084fd1285043e95f682247d792a127731e08
+TFRMDBLINKS	frmDbLinks	Create DB Link	-	23	11	0	0	0	0	19	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	mDBLink	848925210698a5e22f611b87cf3b313ce18c916674fbe799db840e7e79b18075
+TFRMDBMS	frmDBMS	DBMS Output	-	51	12	0	0	1	0	24	OnCreate=FormCreate	-	3d3fffe6a9cda44befb0064ed3212f7b64f78834db12076bb11f0e08e06759f0
+TFRMDBMSMDI	frmDbmsMDI	DBMS Output	-	1	1	0	0	0	0	3	OnClose=FormClose|OnCreate=FormCreate|OnShow=FormShow	-	a983dcbc875f865d8b88d23e4f190e58f83b4a3f0bde40f7b3aa2244370cead3
+TFRMDEBUGIDINPUT	frmDebugIdInput	Debug ID Input	-	5	4	0	0	0	0	4	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	ed14f310945504a22d1f37b00193e23d43bb5e3524f526abf792662e62b13010
+TFRMDIMOBJECT	frmDimObject	-	-	71	26	2	4	1	0	11	OnCreate=FormCreate|OnDestroy=FormDestroy	-	0f4dedfc66ee563c1f9a83749868a710f4e4b6df34be71fb08466802202b023f
+TFRMDIROBJECT	frmDirObject	-	-	48	18	5	0	1	0	5	OnCreate=FormCreate	-	a1fc49d42fffc5fd637fe9c20730bdee6116c50cd38900eb8c88fe299d383bfa
+TFRMEDITIONOBJECT	frmEditionObject	-	-	41	13	3	1	1	0	8	OnCreate=FormCreate	-	a2f7792d61002e85ed7acac4a5fc6b48eb7dfae2eecc7cbb7fb8e4db2fef8063
+TFRMEXPLAINPREFERENCES	frmExplainPreferences	Execution Plan Preferences	-	6	4	0	0	0	0	10	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	53ea5bdda5fb1a71cb1b01b0457d7217c18f949f7e93da08df101a4941299df3
+TFRMEXPLAN	frmExPlan	Explain Plan	-	15	11	0	2	0	0	10	OnClose=FormClose|OnCreate=FormCreate|OnShow=FormShow	-	6f046d811ea924984a5568f8e1a46e2d7d4743f02e77532d0ab6cc20adb7c1d5
+TFRMEXPORTBLOBS	frmExportBlobs	Single Column Export	-	25	12	0	0	0	0	14	OnClose=FormClose|OnCreate=FormCreate|OnShow=FormShow	-	0f87cc4e69c5515fd4a782fc5db9e8f4f267286535dc563764d05dec74ce7e28
+TFRMEXPTABLEDATA	frmExpTableData	Data Export	-	31	16	2	0	0	0	13	OnActivate=FormActivate|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	032fa36d5ce224bc589e8494be2aeae3e981926c1e9f428b8012183cf13ea1c9
+TFRMEXTRACTDDLOPTIONS	frmExtractDDLOptions	Extract DDL Options	-	41	9	0	0	0	0	9	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	77142f9c020efa5aa2350143a3ab603b4a1b7db9b64569111c03cefaa9f4afa8
+TFRMFAVORITESOBJECT	frmFavoritesObject	-	-	2	2	0	0	0	0	1	OnCreate=FormCreate	-	48fc6ef82d50b29530996cf073530fd7892e18073329488a64658774103e5b76
+TFRMFLASHBACKARCHIVEOBJECT	frmFlashbackArchiveObject	-	-	60	21	3	0	2	0	10	OnCreate=FormCreate	-	b3a2b90ff35592fae6f511f27d9d2747ad1d9bbadb710409501747cd2fe96063
+TFRMGETNUMBERIMP	frmGetNumberImp	frmGetNumberImp	-	4	4	0	0	0	0	1	OnCreate=FormCreate	-	f5c7c64a995afe9f4a196c7a28afa440136f8b830d6d10f2317b0c3cfac4f98e
+TFRMGITCONFIG	frmGitConfig	Git Configuration Options	-	19	11	1	0	0	0	7	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	668d1516c3daaf04b9483a9d6cdc4aa993af6dfebbc02db35af20813fc565b03
+TFRMGITLOGIN	frmGitLogin	Git Login	-	12	7	0	0	0	0	9	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	74d34205d2d1302d4530cf5984f36689c3b22603c4ca15dc3e7d443f988ad6d2
+TFRMGRIDFIND	frmGridFind	Grid Column/Data Find	-	31	13	0	0	0	0	24	OnClose=FormClose|OnCreate=FormCreate|OnShow=FormShow	-	e35db15ca9ec02180c4a5d646ac71f6a81ac2b2ff6f584a9a52f3db236bf578e
+TFRMHCOPT	frmHCOpt	Adjust Health Check Option...	-	16	8	0	0	0	0	3	OnCreate=FormCreate	-	07325569e70b1ce1b27e60df59a4d2e872a5c8193cddb6077a54c57565f72293
+TFRMHCTAB	frmHCTab	Storage of Results in a Table	-	11	6	0	0	0	0	3	OnCreate=FormCreate	-	83c058a7e6ac8f63c2c813e77daeb4310b5626ce9441a9733c4638998ee101fe
+TFRMHGCONFIG	frmHgConfig	Mercurial Configuration Options	-	20	11	1	0	0	0	9	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	d595c9e56c8f2cd71c852868e088fe08e26d48fae4d0cff47b3791e8305af917
+TFRMHGLOGIN	frmHgLogin	Mercurial Login	-	12	7	0	0	0	0	9	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	1cae7e29ecfe102150f01cdd2c343893954f2621e05c1c4b7751c8d2a97f34e1
+TFRMHIERARCHYOBJECT	frmHierarchyObject	-	-	98	27	7	0	3	0	22	OnCreate=FormCreate|OnDestroy=FormDestroy	-	c1305a57f85ff264dc0667ae1364d852c1861bf33fb76546a9cd2b3419077b93
+TFRMIMJOINGROUPOBJECT	frmIMJoinGroupObject	-	-	29	10	2	0	1	0	4	OnCreate=FormCreate|OnDestroy=FormDestroy	-	bd139dac7d1abd64ca75f143d9103daaf74076860deb8dc20981277a18de4460
+TFRMIMPORTEXPORT	frmImportExport	Flat File	-	86	28	3	0	0	0	40	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	27ed490f41e31033d0e54b09ef04ad3b1082ca93f89290b0a27f8fb9a1f87e26
+TFRMINDEXOBJECT	frmIndexObject	-	-	132	23	5	2	1	0	16	OnCreate=FormCreate|OnDestroy=FormDestroy	-	d6ebafe39281654a5fecdadd5d4c618bbd163a0ab9718307fcf6d2aa638023f5
+TFRMINDRBLD	frmIndRbld	Rebuild Multiple Objects	-	424	35	8	0	7	0	156	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy	mRebuildMultipleIndexes	557a95703e07b663be31dfe91b42d6fa3022be751031c33a6069d5af24d46871
+TFRMINVALIDOBJECT	frmInvalidObject	-	-	22	7	0	0	0	0	10	OnClose=FormClose|OnCreate=FormCreate	-	059259e8f3d3e143eac0f3fc3ac37c5267e5cd60c763cdf6f677f64642684862
+TFRMJAVA2PLSQLUI	frmJava2PLSqlUI	Publish Java to PL/SQL Wizard	-	36	12	3	0	0	0	21	OnClick=lbMethodsClick|OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	795f82ae26730c16986850ff4e2b8303b7e7f1abfc21cc7dc4400d8750c28034
+TFRMJAVAOBJECT	frmJavaObject	-	-	46	11	4	0	1	0	8	OnCreate=FormCreate	-	614da362f40cc5694a024b7a8fa7acd2e9d1bbb59e98037e015225fa03a958dc
+TFRMJOBCLASSOBJECT	frmJobClassObject	-	-	72	19	4	0	2	0	6	OnCreate=FormCreate	-	f871e30d672a3f1da5a7a7c1cad47266d83fb2dae2b34af4b9c794c79b8c1b36
+TFRMJOBSOBJECT	frmJobsObject	-	-	40	13	2	1	1	0	6	OnCreate=FormCreate	-	4c3f34ff8df241d2b927262f71b95c3dc82b1424d1c1d2b34d5946b0b5c6b044
+TFRMLIBOBJECT	frmLibObject	-	-	37	11	5	0	1	0	4	OnCreate=FormCreate	-	655b261d6085f42f70aa4e03f256351fe82463c4a6c7420809262223c66778a8
+TFRMLINKOBJECT	frmLinkObject	-	-	56	19	3	0	1	0	6	OnCreate=FormCreate	-	56fb488d9685745fb62e11cfb50f7fd634ef425a352cd915d1fceed6c20ddc01
+TFRMLISTSELECT	frmListSelect	List Select	-	7	5	0	0	0	0	4	OnShow=FormShow	-	e42c73f11ca92746cc13d0700655bf249d5cc8acf547d96a7cebf8f0a7c3d5b8
+TFRMLOGIN	frmLogin	Caption is set in FormShow	-	141	42	3	0	1	0	58	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	4e7b533d1a0c9485e613251d05266147a577d0d26b1ee1e92f6f4a21666eaecc
+TFRMLOGMINER	frmLogMiner	LogMiner	-	104	21	6	0	0	0	26	OnActivate=FormActivate|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnDeactivate=FormDeactivate	mLogMiner	3eb8a00403d38880cb5b44fa25fc975d59f940cfdc976a45183fe705c6c0d1dd
+TFRMLOGSWITCH	frmLogSwitch	Log Switch Frequency Map	-	90	23	0	0	2	0	43	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	mLogSwitchFrequencyMap	fdf327993d13a42c31bc12b049b3692faf45268fac2cd4e091d6fb093ba69a53
+TFRMMAIN	frmMain	Toad	fsMDIForm	513	29	0	0	8	0	145	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	b4c2994ab48237497c9a7392f1ce05cb66fc53e3d271710130d916251e19d745
+TFRMNESTEDDLG	frmNestedDlg	Dialog	fsStayOnTop	13	10	0	0	0	0	10	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnHide=FormHide|OnKeyDown=FormKeyDown|OnShow=FormShow	-	8c655ad2d7e3deb1d7b939102a14321273f2a0b0cd755311dc23f3e96f9c55fc
+TFRMNEWPROC	frmNewProc	New PL/SQL Object Create Options	-	24	11	0	0	0	0	9	OnCreate=FormCreate|OnShow=FormShow	-	d1afccc81be18ea562201e94ba826b1b6b4bd643f17bf996876d617b429aa478
+TFRMNEWPROCSUBSTVARS	frmNewProcSubstVars	Define Template Substitution Variable Values	-	17	11	0	0	0	0	4	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	f4569d13d1e1a41b2f308228099b39d472527edd8af200b4186bef9f9266a706
+TFRMNEWUSERINFO	frmNewUserInfo	New User Info	-	13	6	0	0	0	0	7	OnCreate=FormCreate	-	cffbed7438016aa31ac8cacc68716b865b3507d11ea45c3b09d64e3ebad46347
+TFRMNLSPARAMS	frmNLSParams	NLS Parameters	-	44	17	3	0	0	0	10	OnCreate=FormCreate|OnShow=FormShow	NLSParameters1	c495d41ebb02a77feb7ea1a0b5fff99c4313e427ff48d36f59d3eb108b0a22f0
+TFRMOBJECTDLG	frmobjectDlg	Dialog	fsStayOnTop	6	5	0	0	0	0	7	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnHide=FormHide|OnKeyDown=FormKeyDown|OnShow=FormShow	-	59d675fae2cb6e8a26f9f498e2a6b6ebb6f78f00605040d25e4b63ed9eff0140
+TFRMOBJECTPRIVILEGES	frmObjectPrivileges	Privileges	-	113	19	0	0	0	0	59	OnActivate=FormActivate|OnClose=FormClose|OnCreate=FormCreate|OnShow=FormShow	-	a5a1b0e41032564a817072335ccabfda0c4ee8207bdb9ae2b22daaf3a00a0d62
+TFRMOBJECTS	frmObjects	Schema Browser	-	219	25	58	2	1	0	202	OnActivate=FormActivate|OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDeactivate=FormDeactivate|OnKeyDown=FormKeyDown|OnResize=FormResize|OnShow=FormShow	Objects1	11152957f8b9a980cea7b358305d5fede6216bf01204e6803d1ec525869cae4c
+TFRMOBJTABS	frmObjTabs	Configure Browser Tabs	-	52	18	0	0	0	0	31	OnCreate=FormCreate|OnShow=FormShow	-	899ba72263676bd51d84cd5d47884ee08be43646d440a7b3255efed9545645a6
+TFRMODELEXPLORER	FrModelExplorer	-	-	21	10	0	1	0	0	33	OnMouseLeave=FrameMouseLeave	-	652ded883f2cfd5d7b2c17991b18a55f63af985b1ddfb6725831d371b95b8d14
+TFRMOPTIONS	frmOptions	Options	-	993	55	45	1	1	0	230	OnActivate=FormActivate|OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyPress=FormKeyPress|OnResize=FormResize|OnShow=FormShow	-	79da2ee38d1f340429e8acf41392d22522a98e4d5fbf59eb549c3e3842df879b
+TFRMORAINIT	frmOraInit	Oracle Parameters	-	41	16	0	0	0	0	10	OnCreate=FormCreate|OnShow=FormShow	OracleParameters1	32f4df40a1ee5e6dc3d80f358c2b1b420f83d40757995f366eaa9e06cf8234f3
+TFRMORAINITUPDATE	frmOraInitUpdate	Change Setting	-	24	11	0	0	0	0	7	OnCreate=FormCreate|OnResize=FormResize|OnShow=FormShow	OracleParameters1	7c79f68436aeb8d1051864417b3688e0232623901e06c74a2fe973c92f91f55e
+TFRMPOLGROUPOBJECT	frmPolGroupObject	-	-	70	16	3	0	1	0	4	OnCreate=FormCreate	-	e10142c72579988843195b54c17401eaa0a63e8ea9321c6babff3bfed3edfdab
+TFRMPOLICYOBJECT	frmPolicyObject	-	-	40	11	2	0	1	0	8	OnCreate=FormCreate|OnDestroy=FormDestroy	-	0fbea9afe603d550a50175b155f121d4c64e02ca81d023d85e48302b1d4bb634
+TFRMPROCOBJECT	frmProcObject	-	-	158	24	9	2	2	0	49	OnCreate=FormCreate|OnDestroy=FormDestroy|OnResize=FormResize|OnShow=FormShow	-	624cefbcf27dcbc6bfd687fe3b03d80538c7fbb881f2b7766f061c2e065330b6
+TFRMPROFOBJECT	frmProfObject	-	-	56	19	3	0	1	0	5	OnCreate=FormCreate	-	0b2b01eaeea5f19c4b80187fda96d6a2d4c30f1d02b27bebfda5bc03ef895c25
+TFRMPROGRAMOBJECT	frmProgramObject	-	-	88	21	5	0	1	0	6	OnCreate=FormCreate	-	bc2dfb3bff568c4c3b971706e1e6793652f95d495078641f571557c906391fc5
+TFRMPVCSCONFIG	frmPVCSConfig	PVCS Configuration Options	-	18	11	1	0	0	0	7	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	779e710e98fddf74702f01882d1897c2521e8356cdbed20cfed9f996ccf4b394
+TFRMPVCSLOGIN	frmPVCSLogin	PVCS Login	-	12	9	0	0	0	0	5	OnCreate=FormCreate|OnShow=FormShow	-	d4c1f9f3358d9afd37beadd9a1d28fcd36a2e801c30c825dae4ad5cb68c6a9e6
+TFRMQBCOLUMNCONTAINERCALCULATEDCOLUMNS	frmQBColumnContainerCalculatedColumns	frmQBColumnContainerCalculatedColumns	-	19	13	0	0	1	0	6	OnActivate=FormActivate	-	0e02f3899cbe09deffbfa07cbd805fb98b39aa5b59628270b1910d414790da44
+TFRMQUEUEOBJECT	frmQueueObject	-	-	89	22	7	1	1	0	8	OnCreate=FormCreate|OnDestroy=FormDestroy	-	d04deea883eb4f9ab23cb7e7f9f36101b19cab9878bc4460d4c6f1b739752883
+TFRMQUEUETABLEOBJECT	frmQueueTableObject	-	-	93	24	5	1	2	0	11	OnCreate=FormCreate|OnDestroy=FormDestroy	-	1b96d6c82d7425b4c22598a0b8fc1dfccc62d5ef45f75fb8e3b91b3578c5b3c5
+TFRMQUOTADEF	frmQuotaDef	Quota Definitions	-	33	18	0	0	0	0	10	OnCreate=FormCreate|OnShow=FormShow	-	b7a3434308f41bfc8069153b12a20e94d12893bac8e80d246b19dd2ded3a932a
+TFRMREBUILDINDEX	frmRebuildIndex	Rebuild Index	-	47	16	2	0	0	0	16	OnCreate=FormCreate|OnShow=FormShow	-	3d3bad7c12399b68d59205ce299af89771a3bd6a3599a609e8931bec2cd69ca1
+TFRMREBUILDTABLE	frmRebuildTable	Rebuild Table	-	127	23	6	1	0	0	87	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnShow=FormShow	RebuildTable1	2215849ccf02cc636c991349a63e381e0c5d9c8177cb3e2331b087cc9cc39eb0
+TFRMRECYCLEOBJECT	frmRecycleObject	-	-	16	11	1	0	1	0	5	OnCreate=FormCreate	-	c876e1042422364b54ac9ac81faebc5867c5ab2b67fd3cc706cac075072d86e6
+TFRMREDACTIONPOLICYOBJECT	frmRedactionPolicyObject	-	-	35	11	2	0	1	0	6	OnCreate=FormCreate|OnDestroy=FormDestroy	-	94d55fecfc39eca04edc80cbf0e74094126cbfb76a77d8148af3da4509354c6c
+TFRMREFRESHGROUPOBJECT	frmRefreshGroupObject	-	-	69	20	2	1	1	0	9	OnCreate=FormCreate	-	7223cc06f640f28414ec9557abaf7091d64e02754a1d60a9beb0dcc00984bbcc
+TFRMRGROUPOBJECT	frmRGroupObject	-	-	94	25	6	0	4	0	15	OnCreate=FormCreate	-	953aee71330a9b5eeb527f04687e95cb5067b581a2bddf7c5d9a999fcad70eb2
+TFRMROLEPRIVGRANTS	frmRolePrivGrants	frmRolePrivGrants	-	50	14	2	0	0	0	15	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnShow=FormShow	-	58698e21f13341ad018f654bb166a6b6c76ca8ad1db5ce432cc447b5381bd181
+TFRMRPLANOBJECT	frmRPlanObject	-	-	138	25	11	2	2	0	21	OnCreate=FormCreate|OnDestroy=FormDestroy	-	365a5813f87eb6d8184e2285531dc06432295205a02c3c93ddd4f616a2273314
+TFRMSCCCOMMENT	frmSCCComment	frmSCCComment	-	9	7	2	0	0	0	3	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy	-	45731a99fb92654a90d54bf490cb03fec53223ab9176c03b7fe06d69252c00d6
+TFRMSCCCONFIG	frmSCCConfig	SCC Configuration Options	-	11	6	0	0	0	0	7	OnCreate=FormCreate|OnShow=FormShow	-	03e7a4209565427f231155920f07eabbf2dd50a88b6569772da152c771e25e9c
+TFRMSCDIFFERENCE	frmSCDifference	View Differences	-	16	7	0	0	0	0	6	OnCreate=FormCreate|OnShow=FormShow	-	6eca9bbb99db1cffb7e9b42ba13b6f0a289a597371eae38cc59db567828f94ea
+TFRMSCHEDULEOBJECT	frmScheduleObject	-	-	95	19	6	0	1	0	6	OnCreate=FormCreate	-	910a35ce449ec080470f49b43728f84eb78f7a78f2e4d046c5fa4bd4ea855c14
+TFRMSCHEDULERJOBOBJECT	frmSchedulerJobObject	-	-	111	23	7	0	3	0	24	OnCreate=FormCreate	-	d5346926565963c88284352e0c7badf695a6d6d6dbeebaa622cf037b8fcbbf46
+TFRMSCHEMADOC	frmSchemaDoc	HTML Schema Doc Generator	-	288	29	8	0	0	0	92	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy	dxBarButton4	d964e24e26e522e3b8d810959b5a043e0be6ba263d747d6d55c40d88a127386c
+TFRMSCRIPTOBJECT	frmScriptObject	-	-	43	9	0	0	0	0	14	OnCreate=FormCreate	-	e94823a04912114b2afaab916ca2b782bc7302bf089cb1718e272d86a6a88d50
+TFRMSEGOBJECT	frmSegObject	-	-	39	11	3	0	1	0	6	OnCreate=FormCreate	-	eb2ad380dc9e39df8fda6d06651ce285c15ee3066be8f11f1241239b5eaa50e0
+TFRMSELSESSION	frmSelSession	Select Session	-	23	13	0	0	0	0	5	OnCreate=FormCreate	-	b0f3091e74c618e923cf765503b53761688e6cbac8e0af398f2b5d02c7e16d76
+TFRMSEQOBJECT	frmSeqObject	-	-	48	11	6	0	1	0	8	OnCreate=FormCreate	-	c01815ca79b38918cdebd518ba0aecb6646a6f657c09123d7cbdcc41231e01f5
+TFRMSMIEXPBUILDER	frmSMIExpBuilder	Expression Builder	-	25	7	0	0	0	0	23	OnCreate=FormCreate|OnDestroy=FormDestroy	-	4c6a5ca70c59e51d1cd66b19675945f151a3f4dc4c221245cdc0554b89cb1c97
+TFRMSNAPLOGOBJECT	frmSnapLogObject	-	-	46	18	4	0	2	0	5	OnCreate=FormCreate	-	3882c304e077033f21d35bc9afaaff530403c40283d9f5c758dad5fe7f60b3f8
+TFRMSNAPOBJECT	frmSnapObject	-	-	206	35	13	1	4	0	65	OnCreate=FormCreate|OnDestroy=FormDestroy|OnResize=FormResize|OnShow=FormShow	-	ceef34f17043865c346a48d631a60e5fad10704b254cb52c652c6327e9ee0b01
+TFRMSORT	frmSort	Filter/Sort Data	fsStayOnTop	50	17	2	0	0	0	41	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	48eb5ee1eae3bac1488509d1c82486495db9d3c273b613334641d2c6559af869
+TFRMSPACEOBJECT	frmSpaceObject	-	-	149	25	7	0	3	0	38	OnCreate=FormCreate|OnDestroy=FormDestroy	-	d58e700bea2bf60345593f036f858105541b5f316e478cbf78edf3c7036bf58a
+TFRMSPLASH	frmSplash	-	fsStayOnTop	9	4	0	0	0	0	4	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	0ccc7c7f493ef6689df920f1b5d99171997567967ff44cb11ec60ae2cd9b2afb
+TFRMSQLTUNING	frmSQLTuning	Launching Quest SQL Optimizer...	-	11	7	0	0	1	0	14	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnDeactivate=FormDeactivate|OnKeyPress=FormKeyPress	-	7fd3dbd0e1d73071523695ac72344c40392b36f566b155c5b02a6387b6caee54
+TFRMSSHPROMPT	frmSSHPrompt	Keyboard authentication	-	5	4	0	0	0	0	1	OnCreate=FormCreate	-	72971e4d6b7737a91b3b04122502848bc5ce97496a4c2d2800021798cb13b430
+TFRMSTATUS	frmStatus	frmStatus	fsStayOnTop	4	3	0	0	0	0	1	OnCreate=FormCreate	-	838e16ff4f5860fb3527ebdc328bcb83ea4ff38d7dc15ca4083cb6172fbcf49b
+TFRMSVNCONFIG	frmSVNConfig	Subversion Configuration Options	-	47	11	3	0	0	0	9	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	839fc6bdf7abab02709c6d7c71a04022e71283d939bb83849dfb25f1814b3e7b
+TFRMSVNCONNECTION	frmSVNConnection	Create SVN Connection	-	33	13	0	0	0	0	11	OnCreate=FormCreate|OnDestroy=FormDestroy	-	c066c93c57ceebf6e8477ae893b3786c3d9d3e861ec2b5e226ebcd7816012a26
+TFRMSVNCREATEREPOSITORY	frmSVNCreateRepository	Create a local Subversion Repository	-	25	10	0	0	0	0	7	-	-	df357f794215500a66591fe7edb126b8dc598bff4ea7ef7ddca38f510ea7170d
+TFRMSVNLOGIN	frmSVNLogin	Subversion Login	-	18	9	0	0	0	0	10	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	7985bceaa661fd39a2683182e492e4182a7ff76b4c8f5f7d34248806f58b789b
+TFRMSYNOBJECT	frmSynObject	-	-	36	8	0	0	0	0	18	OnClose=FormClose|OnCreate=FormCreate	-	d0eb8b536423484e2bccba8c412be568e40a0a2ba08145ba1a820ad968f9cfce
+TFRMSYNONYMS	frmSynonyms	Create Synonym	-	74	22	0	1	0	0	27	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnResize=FormResize|OnShow=FormShow	mSynonym	e324e5c5ce4232bb77a9e3ca8290bde2bdab1c33a06f7ea739666093022ca9a6
+TFRMSYSPRIVOBJECT	frmSysPrivObject	-	-	33	14	2	0	2	0	11	OnCreate=FormCreate|OnDestroy=FormDestroy	-	d0d22f96fa4a001bac536efe34d1e24cac121d7121c57aa6f7684199bee7e0cd
+TFRMTABDUPES	frmTabDupes	Data Duplicates	-	60	20	3	0	0	0	34	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnShow=FormShow	TableDuplicates1	c397a3ba29263d098459d2340fcadcb5d51c445c1d01899d3b7f3ae75a0cdf9d
+TFRMTABLEOBJECT	frmTableObject	-	-	336	36	14	3	3	0	142	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnResize=FormResize|OnShow=FormShow	-	cf3835e3eb1af4d0994ffc76a6147142912fcfc8917ed97dbc969c44ee315dc7
+TFRMTABLESPACES	frmTableSpaces	Tablespaces	-	202	31	5	0	6	0	80	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	TableSpaces1	393877502e5c7f2b433a960b901d81522c6c68b399e7ba9a880e662c737d683b
+TFRMTBLFILTER	frmTblFilter	Schema Browser Filters	-	18	9	1	0	0	0	11	OnActivate=FormActivate|OnCreate=FormCreate|OnShow=FormShow	-	c5aeb04ee86b8c1a87fa29f00891e17eabb44e08bba2f301fff06731a303332f
+TFRMTCCUSTOMIZATIONS	frmTCCustomizations	VCS Naming Customizations	-	9	6	2	0	0	0	7	OnCreate=FormCreate	-	6ee7124804e6f11238cca6d38ef8561e415f6905df939ea51820ce222ee51492
+TFRMTCDIFFERENTVERSIONS	frmTCDifferentVersions	Different Versions	-	14	6	0	0	0	0	3	OnCreate=FormCreate|OnShow=FormShow	-	fc1473a8b37d43674b26602ffdaab73119b2dfce6bd84a77a3a62c6adad1475e
+TFRMTCINSTALLER	frmTCInstaller	Team Coding Installation	-	25	13	3	0	0	0	7	OnActivate=FormActivate|OnClose=FormClose|OnCreate=FormCreate|OnResize=FormResize	-	33da0ce6cf7f0ae31c1d53d12ebc36b491940a0f12dbff0e68db80aba6f44201
+TFRMTCSTATUSVIEWER	frmTCStatusViewer	Team Coding Status	-	20	11	0	1	1	0	9	OnCreate=FormCreate|OnShow=FormShow	-	d3bb5071d220c23acb1f440ce5ca3b00019b77543085d84c8598e46f68f18347
+TFRMTKPROF	frmTKProf	TKProf Wizard	-	65	20	3	0	0	0	23	OnActivate=ApplicationEvents1Activate|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	dxBarButton3	81664374643f5d5bf051067dc420aeca9bb66059fb6381f54e20de2d77fdc91e
+TFRMTNSNAMESEDITORADVANCEDOPTIONS	frmTNSNamesEditorAdvancedOptions	Advanced Options	-	17	7	0	0	0	0	4	OnCreate=FormCreate	-	4549d594cad9183497522ae0e7729593f3c2221a69d9ee1b44486765f782cf1d
+TFRMTNSNAMESEDITORSERVICEOPTIONS	frmTNSNamesEditorServiceOptions	Advanced service options	-	45	11	4	0	0	0	4	OnCreate=FormCreate|OnShow=FormShow	-	933e538ffcee867e34f125214e802cb14ef8fcf1b59c623afa2455d154f55322
+TFRMTNSNAMESENTRYDETAILS	frmTNSNamesEntryDetails	-	-	25	10	1	0	0	0	15	-	-	3b80a390b040f60fbc502170486428b9acdf17e3680396e548824df95bf46577
+TFRMTOPSESS	frmTopSess	Top Session Finder	-	96	24	2	1	0	0	27	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	mTopSessionFinder	983eccf6927e87cfa0b54ba9265a98d433746865f58bb89d174cb7db1aed1654
+TFRMTRACE	frmTrace	SGA Trace	-	192	38	3	2	3	0	44	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	TraceOptimization1	e2305b858b92f791bae6c4b2245c3b16145506cf72e3a95c82c97b8083c30ec7
+TFRMTRANSFORMATIONOBJECT	frmTransformationObject	-	-	37	16	3	0	1	0	4	OnCreate=FormCreate	-	d040df3e77eb9495fdd24561b3d4862c54d40a75a4308dd68d290db96c1c08ab
+TFRMTRIGGEROBJECT	frmTriggerObject	-	-	79	20	3	0	1	0	15	OnCreate=FormCreate	-	93c0e0e43bc5305a002f12f53f815617499535e787424c21047baaa884c3dc77
+TFRMTRUNCATE	frmTruncate	Truncate Table	-	9	6	0	0	0	0	3	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	3c0aaa166279da947404aea7f65bdb0e42ed0b9b3d9a6f4048cd62d0bb2a7562
+TFRMUNIFIEDAUDITPOLICYOBJECT	frmUnifiedAuditPolicyObject	-	-	37	15	4	0	1	0	4	OnCreate=FormCreate|OnDestroy=FormDestroy	-	8aab0dae11d1836dc8f859f91ce7b39b22dee16f2d56085416c455b874f9c101
+TFRMUPDATEOBJLIST	frmUpdateObjList	Update saved objects list for	-	6	4	0	0	0	0	1	OnCreate=FormCreate	-	91f09755b2e46a6f0449be709b7f372ffb5d5bf40f41279e146251d62efd18f7
+TFRMUSEROBJECT	frmUserObject	-	-	181	25	17	0	6	0	97	OnCreate=FormCreate|OnDestroy=FormDestroy	-	20b138bac81d2409f782bfcc76bd7c243acb91bd22f50ad63b9fa365ef51b8f5
+TFRMUSERTYPEOBJECT	frmUserTypeObject	-	-	130	25	11	4	1	0	18	OnCreate=FormCreate|OnDestroy=FormDestroy	-	52f326850a87418b2176b99819585a2ba86d9782215de80fa5e9c98ffe851b40
+TFRMVARBYTES	frmVarbytes	Varbytes	fsStayOnTop	6	6	0	0	0	0	8	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnKeyDown=FormKeyDown|OnShow=FormShow	-	38667896f876c67de7945e97e7b0ace883b78c91f1ba1a70909d8ce118b1a668
+TFRMVCPCREATEPROJECT	frmVCPCreateProject	Create a Version Control Sub Project	-	15	9	0	0	0	0	3	-	-	314f905e5781f541ae56c296cf1ede107d58ba7232657c06c05ef34754441dae
+TFRMVCPPROJECTTREE	frmVCPProjectTree	Select Project	-	14	7	0	0	0	0	12	OnCreate=FormCreate|OnShow=FormShow	-	67d0e3451c2783ef2a77ac998a12fa0877709d3b99bab505c8405ffd4c786bd9
+TFRMVIEWOBJECT	frmViewObject	-	-	205	32	12	2	3	0	70	OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnResize=FormResize	-	e796ad1666e0c34be53d48cc91f315bb0cb72874c759c148268ce16b176d525b
+TFRMVSSLOGIN	frmVSSLogin	Log into Visual SourceSafe	-	14	11	0	0	0	0	7	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	ec29b9ec6ab286854a69a46efafb18feb9a6903a8f642d3d89bce237e61e51f1
+TFRMVSSPLOGIN	frmVSSPLogin	Log into PVCS	-	13	10	0	0	0	0	7	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	b36dabaefa3d133440dbd0efc4c56c4d105446dd47bb938f175ae75cb256cb06
+TFRMVSTSCONFIG	frmVSTSConfig	Azure DevOps Services Configuration Options	-	19	11	1	0	0	0	8	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	7cfeaaadab7c9985ca5694cfd57665da5d72f6a9bdfa1415345a6a88d2f44dfd
+TFRMWINDOWGROUPOBJECT	frmWindowGroupObject	-	-	71	20	3	0	2	0	8	OnCreate=FormCreate	-	c51fdfe6780eec4173f21410b9b0463ef1ff0175d4f7f930fde3b19a50325b2b
+TFRMWINDOWOBJECT	frmWindowObject	-	-	50	15	3	0	1	0	8	OnCreate=FormCreate	-	7ec22933ebdf06c9aac5f6297c3df8ace86d8ec53ce8532c44ca702c06587a5e
+TFRMZONEMAPOBJECT	frmZoneMapObject	-	-	39	12	2	0	1	0	7	OnCreate=FormCreate	-	c691eeb6348e8d13888f71c72619a94ed14e45164cb3dda2b7a0a2b5121f8698
+TFROLEGRANTS	FRoleGrants	-	-	14	12	0	0	1	0	4	-	-	eaf008987c21bfabddc0a711c42da203e9277cb6ae5f29d9df9ef561fb65f21d
+TFROLEGRANTSROLES	FRoleGrantsRoles	-	-	18	12	0	0	1	0	4	-	-	88f16d80cfa9bc3d75aa1c7e86f3cb383525e2995b987b1f03cd8e8b608cb22f
+TFRPREVIEWMODEL	FrPreviewModel	-	-	2	2	0	0	0	0	1	-	-	41c239fa862e1481aedad9b7f0ad24b1c7e8bc451fed8d76feff8057c686529a
+TFRQBDESIGNERHOST	FrQBDesignerHost	-	-	3	3	0	0	0	0	1	-	-	57cb274fef01a00093e4205a8b3cec24febe5d83603a6cac66ab30fda64f5dc3
+TFRQBDESIGNERPAINTPANEL	FrQBDesignerPaintPanel	-	-	3	3	0	0	0	0	1	-	-	2665085de97c0945d23d8c4a881397f31c570ceda08c5778363ad1fc5f3e1bf2
+TFRQBDESIGNERTOOLBARS	FrQBDesignerToolbars	-	-	76	8	0	0	2	0	20	-	-	89a1ada716340a6e0bd14eef935a9c1e840014db59ad0e32cd7379ba321cfe9a
+TFRQBEXPRESSIONEDITOR	FrQBExpressionEditor	-	-	12	8	0	3	0	0	5	-	-	5d638b88499d9f49e10728dbddf896382cdd2f11251dd463432e3490eee0a4a4
+TFRQBFONT	FrQBFont	-	-	13	7	0	0	1	0	9	-	-	5105f2bf1b66873920923164fce0a4234af7f55994bc145b6851ca2e9d4e00fb
+TFRQBGLOBALEXPRESSION	FrQBGlobalExpression	FrQBGlobalExpression	-	3	2	0	0	0	0	0	-	-	45460e04373780701709cde692f89e2d7b25915d6396f3ae1b310efdb99fdada
+TFRQBLHS	FrQBLHS	-	-	18	8	0	0	0	0	21	-	-	300f63c88df2892e4af5bce949c1ab8466c71d498744d57194ca6d14a3cddef8
+TFRSELECTEDOT	FrSelectedOT	-	-	7	5	0	0	0	0	9	-	-	01745d8c39261f422f5e617862e6857d0d5607083d6983dcc21d3165cc3de1c5
+TFRXABOUTFORM	frxAboutForm	About FastReport	-	15	6	0	0	0	0	6	OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown	-	069c6c906bdbf7652afbe952463053e3548fa7a3dd31edeedc46f1764f250d8b
+TFRXBARCODEEDITORFORM	frxBarcodeEditorForm	Barcode editor	-	20	12	0	0	0	0	13	OnCreate=FormCreate|OnHide=FormHide|OnKeyDown=FormKeyDown|OnShow=FormShow	-	bf9465e6d39d717fea50bc45571d2db631c3eb6caebb6bb3fdad41a7d75e26e9
+TFRXCHARTEDITORFORM	frxChartEditorForm	Chart Editor	-	46	12	0	0	0	0	29	OnCreate=FormCreate|OnKeyDown=FormKeyDown|OnShow=FormShow	-	3df1124e969a80b442034ae00fb98ca51d4d96256bc70746203c513507cb6056
+TFRXCONNECTIONITEMEDIT	frxConnectionItemEdit	Edit connection	-	12	7	0	0	0	0	1	-	-	782939c81c5b4d612a1e22da0117cd829d37570942b90c4ad2744a30b5f6b964
+TFRXCONNEDITORFORM	frxConnEditorForm	Connections	-	7	3	0	0	0	0	8	OnHide=FormHide|OnKeyDown=FormKeyDown|OnShow=FormShow	-	979ea892819af7b907f7965c43db391d83d6b1146eaa083e74f2b6850d6574a0
+TFRXCROSSEDITORFORM	frxCrossEditorForm	Cross-tab Editor	-	55	17	0	0	0	0	56	OnCreate=FormCreate|OnHide=FormHide|OnKeyDown=FormKeyDown|OnShow=FormShow	-	4d5b48e2fdbaf68e5b34f27ecacc0d50d8346ee7cc2d78f9fd97bfcb69b3ab82
+TFRXCSVEXPORTDIALOG	frxCSVExportDialog	Export to CSV	-	15	8	0	0	0	0	4	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	cb779b22eed1e209702b8a05af3adf824ca292139bd9d7e6dc2b3ed0961cdab6
+TFRXDATABANDEDITORFORM	frxDataBandEditorForm	Select DataSet	-	10	8	0	0	0	0	8	OnCreate=FormCreate|OnHide=FormHide|OnKeyDown=FormKeyDown|OnShow=FormShow	-	cc5b031e479a85d510aaaa94c1691ff95e0c3d8df680cb88f0acdceaf90a19ea
+TFRXDATATREEFORM	frxDataTreeForm	Data Fields	fsStayOnTop	19	7	0	1	0	0	13	OnResize=FormResize	-	1de2e157cd25af44c333a4a4a9ec6027a514ae6c3aae7f2683bbc659e3689f91
+TFRXDESIGNERFORM	frxDesignerForm	Designer	-	300	22	0	0	0	0	168	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnKeyDown=FormKeyDown|OnMouseWheel=FormMouseWheel|OnShow=FormShow	-	f3fbf0432ce3abf91c4fc790463f5d9d3f4fc7b37acd9c446a4ba285ff8de8e7
+TFRXDIALOGFORM	frxDialogForm	-	-	1	1	0	0	0	0	1	OnCloseQuery=FormCloseQuery	-	aa6cf9fefcbd43235342fb27644381aa54b7c00b11897df79cf6e473b9c3fcd0
+TFRXDMPEXPORTDIALOG	frxDMPExportDialog	Print	-	24	11	0	0	0	0	6	OnCreate=FormCreate|OnHide=FormHide|OnKeyDown=FormKeyDown	-	6e348d8f9f2adb73dbdd753c93ba109c1257873b877c855a45314c51fbf5e1c0
+TFRXEVALUATEFORM	frxEvaluateForm	Evaluate	-	7	5	0	0	0	0	4	OnCreate=FormCreate|OnKeyDown=FormKeyDown|OnShow=FormShow	-	37017a379e9ef72cb9a99bbeffacee3a4640cbb1176e7993edb90a2c5feead53
+TFRXEXPREDITORFORM	frxExprEditorForm	Expression Editor	-	9	6	0	1	0	0	7	OnCreate=FormCreate|OnHide=FormHide|OnKeyDown=FormKeyDown|OnResize=FormResize|OnShow=FormShow	-	4847e2fd6bee5dea99abd5b163af81af6579ba6f3400df9835f6138d6f2b11e8
+TFRXFILLEDITORFORM	frxFillEditorForm	frxFillEditorForm	-	25	10	3	0	0	0	10	OnCreate=FormCreate|OnDestroy=FormDestroy	-	d5a011b528aba5729e58ecc9129b329ea9574b771eeee8d9ccb0c86a5564fda8
+TFRXFORMATEDITORFORM	frxFormatEditorForm	Display Format	-	14	7	0	0	0	0	8	OnCreate=FormCreate|OnHide=FormHide|OnKeyDown=FormKeyDown|OnShow=FormShow	-	ccfcd0f2bdf89123f215780990efae70913e0257b4f6756d21c96a91e1676c6b
+TFRXFRAMEEDITORFORM	frxFrameEditorForm	Edit Frame	-	20	7	0	0	0	0	12	OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnShow=FormShow	-	4727b988c4e00c91d09b4e477fb1a5c0646d4710533bf64fe330ce503db59237
+TFRXGROUPEDITORFORM	frxGroupEditorForm	Group	-	15	7	0	0	0	0	8	OnCreate=FormCreate|OnHide=FormHide|OnKeyDown=FormKeyDown|OnShow=FormShow	-	c8f79948df8ba92c35a7e5c6ffed85066f1a70163abbc9df4c5e098f15aa854a
+TFRXHIGHLIGHTEDITORFORM	frxHighlightEditorForm	Highlight	-	20	8	0	0	0	0	18	OnCreate=FormCreate|OnHide=FormHide|OnKeyDown=FormKeyDown|OnShow=FormShow	-	169602499be9e6658175cf163df1d552de10e2a3b96ca5493d4320c5f552e04f
+TFRXHTMLEXPORTDIALOG	frxHTMLExportDialog	Export to HTML	-	20	9	0	0	0	0	4	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	3edb0d6fa976510b9b752c9e58e6a1d9585ff2561532eadcf7f010f19e11920a
+TFRXHYPERLINKEDITORFORM	frxHyperlinkEditorForm	Hyperlink Editor	-	53	11	0	0	0	0	16	OnCreate=FormCreate|OnHide=FormHide|OnShow=FormShow	-	f16a00254d7725b157430c4caa58ee163e0bb69ef40e60f7f53752405a63ca90
+TFRXIMGEXPORTDIALOG	frxIMGExportDialog	Export to Images	-	18	8	0	0	0	0	4	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	1ea142496ea5ac2c43e2f51c0c6d17b7cdc956771281da009dd44714c795def8
+TFRXINHERITERRORFORM	frxInheritErrorForm	Error	-	8	6	0	0	0	0	2	OnCreate=FormCreate	-	403ce564e3c40e70ad7553bfaf6adf499745f1640a2037b91b6139376fa50043
+TFRXMAILEXPORTDIALOG	frxMailExportDialog	Export to e-mail	-	45	11	2	0	0	0	7	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	4ee9b82fcd0f6eaa7ab2cd49a2375b7af2cb0b181386c56df205837631fc7d30
+TFRXMEMOEDITORFORM	frxMemoEditorForm	Memo	-	11	6	3	0	0	0	8	OnCreate=FormCreate|OnHide=FormHide|OnKeyDown=FormKeyDown|OnShow=FormShow	-	107787af7ac41cadbc3e7510b3a7f6def13359a69a0cff282f83b91506e5871b
+TFRXNEWITEMFORM	frxNewItemForm	New Items	-	9	6	2	0	0	0	6	OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnShow=FormShow	-	b89c6c64308b043061544dffc5b40cff52bcaa0e06e064db27ac10f95ddde1f5
+TFRXOBJECTINSPECTOR	frxObjectInspector	Object Inspector	fsStayOnTop	21	11	0	1	0	0	27	OnDeactivate=FormDeactivate|OnEndDock=FormEndDock|OnKeyDown=FormKeyDown|OnMouseWheelDown=FormMouseWheelDown|OnMouseWheelUp=FormMouseWheelUp|OnResize=FormResize|OnShow=FormShow	-	8c3b7f2000ec9ecd5133651afb4af837ce9c687ef1ceb02de707f468de2d0461
+TFRXODFEXPORTDIALOG	frxODFExportDialog	Export to Open Document Spreadsheet	-	16	8	0	0	0	0	4	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	9078c2b30c11d0cbc1d1f47afb7698e532eeb1f89c833d83078aac5d43ec719c
+TFRXOLEEDITORFORM	frxOleEditorForm	OLE object	-	5	3	0	0	0	0	4	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	4938380f51b6eb5546c310855ee7cdb11efe2cb892a6b57ae91d8cc2853c028f
+TFRXOPTIONSEDITOR	frxOptionsEditor	Designer Options	-	47	10	0	0	0	0	9	OnCreate=FormCreate|OnHide=FormHide|OnKeyDown=FormKeyDown|OnShow=FormShow	-	cd92efcea7fd3e00931120e2f1267722e4918db943c7cbde3b93b9437be86d3d
+TFRXPAGEEDITORFORM	frxPageEditorForm	Page options	-	54	13	2	0	0	0	10	OnCreate=FormCreate|OnHide=FormHide|OnKeyDown=FormKeyDown|OnShow=FormShow	-	d03ec11f49d11056dcea8efe54f976052eb91bda77ef636712d8a61d9d162a9a
+TFRXPAGESETTINGSFORM	frxPageSettingsForm	Page Settings	-	32	8	0	0	0	0	8	OnHide=FormHide|OnKeyDown=FormKeyDown|OnShow=FormShow	-	f89cbfcce33b8361cb2edd9edc33b2867e525cf3994d88f4ee0eae59751fb104
+TFRXPASSWORDFORM	frxPasswordForm	Password	-	6	5	0	0	0	0	1	OnCreate=FormCreate	-	e9ed56a878734be0040bb209d3e20bcd1dbc48f62265e5a35bcd88bbc493489d
+TFRXPDFEXPORTDIALOG	frxPDFExportDialog	Export to PDF	-	55	10	4	0	0	0	4	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	6afb3d2fbefa31e71deefc47bb92491771039587e98583a03f38844019fdc1dc
+TFRXPICTUREEDITORFORM	frxPictureEditorForm	Picture	-	12	6	0	0	0	0	9	OnCreate=FormCreate|OnKeyDown=FormKeyDown|OnShow=FormShow	-	82d515312f8c46ea81d200517a9184755024aa0b8829d7d7bb436499333b153e
+TFRXPOPUPFORM	frPopupForm	-	fsStayOnTop	1	1	0	0	0	0	2	OnClose=FormClose|OnDeactivate=FormDeactivate	-	9a86e6867090dfa5712db6f68b34ca619682de634727fd5e2012446ec7a5fb3c
+TFRXPREVIEWFORM	frxPreviewForm	Preview	-	37	11	0	0	0	0	29	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnKeyDown=FormKeyDown|OnKeyPress=FormKeyPress|OnMouseWheel=FormMouseWheel|OnResize=FormResize	-	7167c9e992e16fc397618f8472bc920df2425ce0466f177f439741eb942f360e
+TFRXPRINTDIALOG	frxPrintDialog	Print	-	37	13	0	0	0	0	13	OnCreate=FormCreate|OnHide=FormHide|OnKeyDown=FormKeyDown|OnShow=FormShow	-	3153933c490a7b9da8b41af257380b8220e11622c9f4277be9f027be6a3add29
+TFRXPROGRESS	frxProgress	-	-	5	5	0	0	0	0	4	OnCreate=FormCreate|OnDestroy=FormDestroy|OnHide=FormHide	-	7f819f4628004dd32c2f27d847414b9481f93452f3392e3e59a14ca7bce18a1f
+TFRXREPORTDATAFORM	frxReportDataForm	Select Report Datasets	-	4	3	0	0	0	0	5	OnCreate=FormCreate|OnHide=FormHide|OnKeyDown=FormKeyDown|OnShow=FormShow	-	19fadb5084b9f718ef42bf96b1b013e14061ceb7454700cc83219717f97923f4
+TFRXREPORTEDITORFORM	frxReportEditorForm	Report settings	-	51	14	3	0	0	0	10	OnCreate=FormCreate|OnDestroy=FormDestroy|OnHide=FormHide|OnKeyDown=FormKeyDown|OnShow=FormShow	-	83b4b5f6b67d60e83f874cea4a689dc8cf47d44003cf364eebe3bddd6041545f
+TFRXREPORTTREEFORM	frxReportTreeForm	Report Tree	fsStayOnTop	2	2	0	0	0	0	7	OnCreate=FormCreate|OnShow=FormShow	-	ab57bc5e9347acc85aac3da00b910866b28bd72bd6154d7e3182aca1b84aab97
+TFRXRICHEDITORFORM	frxRichEditorForm	Rich Editor	-	32	12	0	0	0	0	33	OnCreate=FormCreate|OnHide=FormHide|OnKeyDown=FormKeyDown|OnPaint=FormPaint|OnResize=FormResize|OnShow=FormShow	-	061500154c2203f57d4dac24eaf7b8b33889a049536584221e737420f52ccc17
+TFRXRTFEXPORTDIALOG	frxRTFExportDialog	Export to RTF	-	18	9	0	0	0	0	4	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	75dcb3829622f114caccfacb1ffc10d9a880b3ee30b2066a9f8f95c83b9d5b1b
+TFRXSEARCHDIALOG	frxSearchDialog	Find text	-	13	7	0	0	0	0	5	OnActivate=FormActivate|OnCreate=FormCreate|OnHide=FormHide|OnKeyDown=FormKeyDown|OnShow=FormShow	-	4b02fd6ca1f4c7251d5584e89fbefcbf25fbb2b29253f39f4b5c3e3748e0c526
+TFRXSEARCHFORM	frxSearchForm	frxSearchForm	-	10	8	0	0	0	0	1	-	-	54b761ad45712e890070afc6b3c56b3d79b19b1ce856bafdcbe2a1c760b9eedf
+TFRXSIMPLETEXTEXPORTDIALOG	frxSimpleTextExportDialog	Export to Text	-	16	8	0	0	0	0	4	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	ba9498de20aa38ba5e7342de74e18307162d3d35a15b93c1f4b80f04f71b242b
+TFRXSTDWIZARDFORM	frxStdWizardForm	Standard Report Wizard	-	50	14	5	0	0	0	28	OnCreate=FormCreate|OnKeyDown=FormKeyDown|OnShow=FormShow	-	0670f519ba169b4b6e9ac001fac1d30a4724c01b1cb256010d58887b056a0903
+TFRXSTRINGSEDITORFORM	frxStringsEditorForm	Lines	-	5	4	0	0	0	0	5	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	34e4b9eb422248029f566ae09778d350d15733fd403f0e473547aa993076654d
+TFRXSTYLEEDITORFORM	frxStyleEditorForm	Style Editor	-	22	9	0	0	0	0	21	OnCreate=FormCreate|OnHide=FormHide|OnKeyDown=FormKeyDown|OnShow=FormShow	-	f1c54db60425c9a9c80da32f867d93a14841872bb20df6bbe71ece48f06ff036
+TFRXSYSMEMOEDITORFORM	frxSysMemoEditorForm	System Memo	-	24	9	0	0	0	0	11	OnCreate=FormCreate|OnHide=FormHide|OnKeyDown=FormKeyDown|OnShow=FormShow	-	f2b2945471229f80415a3ab5393ee4ba867f8d46ec523a1dd6845bac68ca0418
+TFRXTABORDEREDITORFORM	frxTabOrderEditorForm	Tab Order	-	7	4	0	0	0	0	6	OnCreate=FormCreate|OnHide=FormHide|OnKeyDown=FormKeyDown|OnShow=FormShow	-	5cf676931d68826914f1964ee32c7b6e9f5b3ed03a99c417cdcce62857024681
+TFRXVAREDITORFORM	frxVarEditorForm	Edit Variables	-	21	9	0	2	0	0	22	OnCreate=FormCreate|OnDestroy=FormDestroy|OnHide=FormHide|OnKeyDown=FormKeyDown|OnResize=Splitter2Moved|OnShow=FormShow	-	0b521a8942c8e37aa7957fc0f1fc6f360bfb725d3dd194d4bac09ee612f6c971
+TFRXWATCHFORM	frxWatchForm	Watch list	fsStayOnTop	7	4	0	0	0	0	12	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnShow=FormShow	-	f42ac2af16b4fa8e78c6f888c80f30975bf9b4df007958bb5174814b3572a8db
+TFRXXLSEXPORTDIALOG	frxXLSExportDialog	Export to Excel	-	21	8	0	0	0	0	4	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	9434c8fbf7dba5b74be620adf78abd1583a38cb2f49080aa513baaecee9f2d2c
+TFTPACTIONFORM	FTPActionForm	FTP Properties	-	43	12	0	0	0	0	20	OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown	-	5d1ccc8753f7892e9a976447d41121adbbaf3b66c97ac78c4898465eec04e3ef
+TFTPLOGINPROMPTFORM	FtpLoginPromptForm	Server Settings	-	40	12	0	0	0	0	15	OnActivate=ApplicationEvents1Activate|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	14224f5a066115f728df7384b23385cd937105cdd2aeedd8f59b4a7f65397fd6
+TFTPMESSAGES	FTPMessages	FTPMessages	-	4	4	0	0	0	0	0	-	-	f71669ff9eea0bd8ad7fe604547c9aa49a6f8cb02c8a77fc6c3c449349afda74
+TFTPREMOTEFILEPERMISSIONS	FTPRemoteFilePermissions	Remote file Permissions	-	30	6	0	0	0	0	10	OnCreate=FormCreate	-	e838a832f8eef6b180dc976d5e98ac2e30e4f32a15f5f48ad0dd53192e5e72fb
+TFTPSTATUS	FTPStatus	Transfer Status	fsStayOnTop	5	4	0	0	0	0	2	OnCreate=FormCreate	-	45b352af1a502254d817f42831d95918178e8394553471243783d313f1a5cd79
+TFUNCTIONFILTERFRAME	FunctionFilterFrame	-	-	22	9	0	0	0	0	0	-	-	02a5a246bd3cb7f8e853b34638fe73f5495f24bd83b3b95c00e35a8f42ff6fed
+TF_FINDDIALOG	F_FindDialog	Find	fsStayOnTop	12	8	0	0	0	0	9	OnClose=FormClose|OnKeyUp=FormKeyUp	-	d7a565be556770efb3ec439449d0870d25609ddcce568ffc35e519825542fc3b
+TF_PRINTDIALOG	F_PrintDialog	Print	-	33	12	2	0	0	0	13	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	455e3fee779ba15dd8f2979f63c9ad6f3b9f400279d619413c65f3982b044b86
+TGENDATASERVERSIDEOBJSFORM	GenDataServerSideObjsForm	Create Data Generation Objects	-	24	11	2	0	0	0	14	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	d34f5babf7fe0b75b774b6fe7c28216acc7915c9b459decca16b8ec5c7101be2
+TGLOBALDATAMODULE	GlobalDataModule	-	-	58	25	0	0	0	0	8	OnCreate=DataModuleCreate|OnDestroy=DataModuleDestroy	-	d8fc0d66651fb4630af9c5d3f5495b6541212876ed4fa32a528b16a3a99733ae
+TGRIDFONTFORM	GridFontForm	Grid Fonts	-	13	8	0	0	0	0	9	OnShow=FormShow	-	efc0440bb34bb46b6073c833d13c4dacd08e068f6314c567be216760a3e15688
+TGRIDLOADFORM	GridLoadForm	Load Rows to Grid	fsStayOnTop	14	8	0	0	0	0	8	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	8542870a98815b85b5e3bb8433509b7fe2c2707ea402f2f3add607fdbea3ca88
+TGRIDPOPUPEDITFORM	GridPopupEditForm	GridPopupEditForm	-	10	8	2	0	2	0	2	OnCloseQuery=FormCloseQuery|OnDestroy=FormDestroy	-	e6e9c9a1ef1f9c6c068ba08d10b38325ef0e7cb5614da3c4e9b85c98da5c135b
+TGRIDSIZE	GridSize	Grid Size	-	11	5	0	0	0	0	8	-	-	5b3affcd19fb3a6ac8742d3c61a7af094d3db597ba59b0064c904c41d846a087
+TGRIDSUMMARYOPTIONSFORM	GridSummaryOptionsForm	Grid Summary Options	-	10	4	0	0	0	0	3	-	-	e446a6518514adbc39eec66f6c74b408e370a9923632806ef76a98f6e99a262c
+THCOPTDATASEARCHFORM	HCOptDataSearchForm	Sensitive Data Search Options	-	33	10	2	0	0	0	8	OnCreate=FormCreate|OnResize=FormResize	-	b45ff5d9b637dedc379660ffceb7e6a416f46eb1aadea95533f3262089cd5c1a
+THCOPTDEFAULTPASSWORDSFORM	HCOptDefaultPasswordsForm	User and Password List	-	13	8	0	0	0	0	1	OnCreate=FormCreate	-	7baabd988d652bc14a65e43566275b0752ef585373b8794a931b8383f60f6a85
+THCOPTINITPARAMSFORM	HCOptInitParamsForm	Initialization Parameters to Check	-	34	7	2	0	0	0	3	OnCreate=FormCreate	-	c132204ce97211ea07fa6f8a4f29afa15f9d5cd19f686165b77d214df1a5360d
+THCOPTLOCKEDUSERSFORM	HCOptLockedUsersForm	Built In Users	-	9	4	0	0	0	0	3	OnCreate=FormCreate	-	e5ab94a2b8469741019e387ac10e503153d4e55940655f15a41b01fbc5b559a5
+THCOPTPACKAGESFORM	HCOptPackagesForm	SYS Packages to check for PUBLIC access	-	16	5	0	0	0	0	7	OnCreate=FormCreate|OnResize=FormResize	-	92720d13e62b6c9e78741211f5a6b3b5ae88f7710a8881648592ec7c25272096
+THCOPTPRIVSFORM	HCOptPrivsForm	Powerful System Privileges	-	31	5	0	0	0	0	16	OnCreate=FormCreate	-	ba622b991b3d21ab0f9f59bbdd033078e982f7c07122f7318fc7036372161740
+THCOPTPROFILESETTINGSFORM	HCOptProfileSettingsForm	Vulnerable Profile Settings	-	16	4	0	0	0	0	13	OnCreate=FormCreate	-	3a33fbbb3a29d2e4e6105cb7d34a01f0a64055daa52218f63cb22c7c7998b0ca
+THCOPTROLESFORM	HCOptRolesForm	Powerful Roles	-	15	5	0	0	0	0	8	OnCreate=FormCreate	-	f5402843fe1b23780064adb4070ffb3f912dbac51a0a586a7368dd8518564b36
+THCSCRIPTMAP	HCScriptMap	Database / Script Map	-	17	10	0	0	0	0	4	OnCreate=FormCreate|OnShow=FormShow	-	77fe09578aa4fd172de320b6c100e6a646661dce41c447b7abcb37a29e69452f
+THEXEDITORFORM	HexEditorForm	HexEditorForm	-	2	2	0	0	0	0	2	-	-	50c5a74f03159c87643a009e313f2b4f77f3961459b24189e553651883f50257
+THIERARCHYFILTERFRAME	HierarchyFilterFrame	-	-	15	7	0	0	0	0	0	-	-	ad669191b570418024a6de589140eeec2e8af0ba7323a20844d81e9ed288fcd0
+THIERARCHYFORM	HierarchyForm	Create Hierarchy	-	31	14	3	1	0	0	8	-	mHierarchy	6f0eade91913cd53cfa365466f557986416349a2041186ea7a6258b8eebd72d9
+THTMLDIALOGFORM	HTMLDialogForm	Information	-	9	7	0	0	0	0	3	-	-	f34ffd7f6848a38cf82c460294c68977bfc40b1a0f00d8104e2825869f212e50
+THTMLINTROOUTROFORM	HTMLIntroOutroForm	Title	-	5	5	0	0	0	0	6	OnClose=FormClose|OnCreate=FormCreate|OnHide=FormHide|OnShow=FormShow	-	8267113a8486dbd6b95f2d6ba68993156e515cec16c3926d0d68fdc5f878d176
+TILMFRAME	ILMFrame	-	-	22	11	0	0	0	0	16	-	-	acd64a8b440aee597505ac4d29f94819fa84c4bda6ea22f5621fc84d014ddd7a
+TIMJOINGROUPFILTERFRAME	IMJoinGroupFilterFrame	-	-	11	6	0	0	0	0	0	-	-	ddd37d95226f925b72f6bf50cda2ddf2f4e11bde720769ebc93ab44224bdbe3a
+TIMONITOR	IMonitor	Database Monitor	-	114	17	0	1	0	0	74	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnResize=seColsChange|OnShow=FormShow	InstanceMonitor1	c6d2ebc89ccf175b8d314486f05aca1832435a314722b2fc60ca3acb7373a0c2
+TIMONITOROPTIONSFORM	IMonitorOptionsForm	DB Monitor Options	fsStayOnTop	36	11	2	0	0	0	12	OnCreate=FormCreate|OnShow=FormShow	-	f76d5c420091040edb180c3ca50329d7690d11188441248a367c858cb50fc632
+TIMPORTWIZARDFORM	ImportWizardForm	Import Utility Wizard	-	152	18	10	0	0	0	52	OnCloseQuery=FormCloseQuery|OnDestroy=FormDestroy|OnResize=FormResize	ImportUtilityWizard1	7a417fb7673f5de5222a01e0a6d015b556ea4a6ef7b9441975105121729eb96a
+TINDEXFILTERFRAME	IndexFilterFrame	-	-	30	7	0	0	0	0	4	-	-	4e98f48834c3157814bd97e50d565922d438a30a0a3aff2f7460e423fc49f4dc
+TINDEXFORM	IndexForm	Create Index	-	186	33	8	2	0	0	80	-	mIndex	e6dc931f5f415ac0aa547fb3ee0baff1de55aeddf6ef16ab8ba8794609b02ee0
+TINDEXFRAME	IndexFrame	-	-	49	17	0	1	1	0	13	-	-	aaff6bee74455e0fd6734caf14b85bfe7ea026473f70ff49570c37422dd14ab4
+TINDEXMONITORINGFORM	IndexMonitoringForm	Index Monitoring	-	51	17	0	0	0	0	16	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	mIndexMonitoring	d5e228d423c08c4de76956a5f7ae74b251ba34eb9aecbe96d6c5775783112d65
+TINFOFRAME	InfoFrame	-	-	10	8	0	0	0	0	0	-	-	316d189f18b30385203ab8c05ef703bcdfc3e20fd9c897522d4203fc256412b2
+TINMEMORYFRAME	InMemoryFrame	-	-	16	5	0	0	0	0	7	-	-	29b4e1d0b937fea8d5e2ac5b7b9e8d2533b625dc3ca006cc920e1cf957cd9785
+TINMEMORYJOINGROUPFORM	InMemoryJoinGroupForm	Create In-Memory Join Group	-	29	16	0	1	0	0	5	-	mInMemoryJoinGroup	10376eb2f8d34629d3e208dba77c821d2f55c7744af75528ddfb13cbf92bab63
+TINPUTQUERYCOMBOFORM	InputQueryComboForm	Input	fsStayOnTop	7	5	0	0	0	0	3	OnCreate=FormCreate|OnResize=FormResize|OnShow=FormShow	-	f003cce2362f1b93cf29be155e90f2fd21f4482333c84874d0146840ed729b1d
+TINSTANCEMANAGERFORM	InstanceManagerForm	Instance Manager	-	66	25	3	0	0	0	20	OnActivate=FormActivate|OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	DatabaseMonitor1	47c9a77bc477b2fe05568c05aa4ec67a8059ee0cd6808f7e4f89120e1c38e434
+TINTERVALFORM	IntervalForm	Interval	fsStayOnTop	11	5	0	0	0	0	10	OnCreate=FormCreate	-	f349bd12553d114ec4e4aca2308d873a2dcb05fda129032cf8c2a0f61fa957ca
+TINVALIDFILTERFRAME	InvalidFilterFrame	-	-	23	10	0	0	0	0	3	-	-	8a247b157ff213e0b3ea1cbf0272583bf24b1fe21b3d6d12f4f06c7d0ebdc46a
+TJAVAFILTERFRAME	JavaFilterFrame	-	-	22	8	0	0	0	0	0	-	-	97b4dfccc755969149682368d9d2d2e2719f5d121cd4be69b77a578c753edbb5
+TJDWPBREAKPOINTFORM	JDWPBreakpointForm	Breakpoint	-	15	9	2	0	0	0	1	-	-	fa58bc1aba748512ed4045254cfa19b6ba51559d3796c138087ed69f8c9d27ca
+TJDWPBREAKPOINTSFRAME	JDWPBreakpointsFrame	-	-	28	9	0	0	1	0	15	-	-	ea694e0bfe2be396312b601911d03a497445131404d9246e6a9c34315ed2c738
+TJDWPCALLSTACKFRAME	JDWPCallStackFrame	-	-	13	8	0	1	0	0	9	-	-	5f44b50728ca92f6183c2850a576bdb369d41e706f18abe81abb74065dd80483
+TJDWPDEBUGGERHOSTFORM	JDWPDebuggerHostForm	Debugger Host	-	7	4	0	0	0	0	1	OnCreate=FormCreate	-	80f50faeda4600d158384cb6588d4402327c88a1e920f3d03ec3fafad2ad1e1c
+TJDWPREMOTEDEBUGFORM	JDWPRemoteDebugForm	Listen for Remote Session	-	9	4	0	0	0	0	2	OnCreate=FormCreate	-	3296e29e0bd3a9594c05292d68a59e8c59e3eb4084c411d397d3a80f60031dd8
+TJDWPSETUPCONNECTIONFORM	JDWPSetupConnectionForm	Database Connection	-	9	5	0	0	0	0	3	OnCreate=FormCreate	-	02ac87a3f14eca9dc37f81b657a60024b02c8c2d2adb6ed51b251dcc92052d38
+TJDWPSETUPPROCESSCONNECTIONFORM	JDWPSetupProcessConnectionForm	Process Connection	-	9	5	0	0	0	0	3	OnCreate=FormCreate	-	06cd9875c8910ae85146aacccff95cb3b41f56305cd9740ca2b4a0df92a5b986
+TJDWPSETUPWIZARDFORM	JDWPSetupWizardForm	JDWP Debug Setup	-	31	9	3	0	0	0	10	OnCreate=FormCreate|OnDestroy=FormDestroy	-	31076f011e976dbd2ed44c2d50304aacac03c171a580df218f287ab329068d9f
+TJDWPSETVALUEFORM	JDWPSetValueForm	Set Value	-	6	5	0	0	0	0	0	-	-	f11614af87fe0d6157704c8e7c1bd2a003d3eeeb4c2fb2bb505b3830e5410d2f
+TJDWPWATCHESFRAME	JDWPWatchesFrame	-	-	18	9	0	0	1	0	9	-	-	c9273e7dc55e32728d36f6d6b1db10edf9dd596bfc43e79f1a9db7e8421420b3
+TJDWPWATCHFORM	JDWPWatchForm	Add Watch	-	5	4	0	0	0	0	0	-	-	93f81f80845419aaecf4943fd889ff5dbbff36b744494f88a8d57d63b020f2d6
+TJOBCLASSFILTERFRAME	JobClassFilterFrame	-	-	12	7	0	0	0	0	0	-	-	bdddb1d26d217397cbf83be5b769a1184b90d3e22eecfcf21513de77bb8ca21c
+TJOBCLASSFORM	JobClassForm	Create Job Class	-	24	11	0	1	0	0	6	-	mSchedulerJobClasses	b9d84c7741169d7bf05f8c35bc2d5e328decfaa0f0e1e5c430f48e2c747aeac0
+TJOBFILTERFRAME	JobFilterFrame	-	-	18	7	0	0	0	0	4	-	-	cf85f214d93e1a1acdfbeb3f5d21b53e481ad973e190397f78715dbd1cb7a2f4
+TJOBFORM	JobForm	Create Job	-	53	19	2	1	0	0	16	-	Job1	b7c2b50b6e667f6b0010c2f6a0830d5ded6dcbacd0d264c489ed6697e25c9449
+TJUMPDROPDOWNFORM	JumpDropdownForm	-	fsStayOnTop	10	4	0	0	0	0	12	OnCreate=FormCreate|OnKeyDown=FormKeyDown|OnShow=FormShow	-	d6f3967308ea62227c5cde5157b46516e87946729db0d91928f302ed994a2796
+TJUMPFILEMANAGERFORM	JumpfileManagerForm	Toad Jump Maintenance	-	102	24	8	0	0	0	20	OnClose=FormClose|OnCreate=FormCreate|OnShow=FormShow	-	503e3934c374c2426fa5f9c06f9b4e476f1a500ee5f8fc9ff7789b1d39a2b67e
+TLAYOUTEDITFORM	LayoutEditForm	LayoutEditForm	-	10	6	0	0	0	0	0	-	-	50c84cd20a11e9629052e83ef00bc230c4c45775b359945adb32f137e8733fbf
+TLDAPEDITORFORM	LDAPEditorForm	LDAP.Ora Editor	-	19	7	0	0	0	0	15	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	38d3b4766e3cb88f0b137bfa1c4054f7eb2a864b5d864fcebb334245260c8bbd
+TLDAPSERVERFORM	LDAPServerForm	Edit LDAP Server	-	9	4	0	0	0	0	2	OnCreate=FormCreate	-	bcedbf389fdae1d30a71ca8fe08eb6edcf1ad11e2e4a134f61d8312d99f437aa
+TLEGENDFORM	LegendForm	Legend	fsStayOnTop	2	2	0	0	0	0	4	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy	-	f7a63c27ad802d138415d1a04569c48587432f774817b7e221cb041c8b9141ad
+TLIBRARYFILTERFRAME	LibraryFilterFrame	-	-	15	7	0	0	0	0	0	-	-	2e702a99a8883dfa382cae3cf37045cbce708946474a490195c284cf9646fa9b
+TLIBRARYFORM	LibraryForm	Create Library	-	18	10	0	1	0	0	5	-	mLibrary	d8b799922976c8f7f0f8fc7de54b17943642c76c1e0fea19bfbf3e178e9fd534
+TLICENSEAGREEMENTFORM	LicenseAgreementForm	Toad for Oracle License Agreement	-	9	7	2	0	0	0	2	OnShow=FormShow	-	75437858c8ddfd71ddf23c087a07ec3a5355cf6c0cbff68c176f2ad2a7f0510d
+TLISTBOXFORM	ListboxForm	Select a Project	fsStayOnTop	11	5	0	0	0	0	7	OnCreate=FormCreate	-	d5014cfa4172cc63993e1574005219b59e3ca8de560197e75a303d8c89e6aa10
+TLISTITERATORFORM	ListIteratorForm	List Iterator Properties	-	21	7	0	0	0	0	11	OnCreate=FormCreate|OnKeyDown=FormKeyDown|OnResize=FormResize	-	bb4e968699b1273808a57273859c4c4bf258a9a354efeb765a3437923be2c970
+TLOBSTORAGEFORM	LobStorageForm	Lob Editor	-	77	17	2	1	0	0	36	OnCreate=FormCreate|OnShow=FormShow	-	21dbcbe0734013fec645b6a14c0879dfb5405266ca8ec0f0762a804e22f0f8e9
+TLOGCOMMENTFORM	LogCommentForm	Log Comment Properties	-	9	6	0	0	0	0	4	OnKeyDown=FormKeyDown	-	4fb38306f5fbae1ad661106df7e3a91715c8e2e6a15f71ce94ce305feda29487
+TLOGINBARBUTTONORDERFORM	LoginBarButtonOrderForm	Connection Bar Button Order	-	26	8	0	0	0	0	25	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	eeb9a098027a52d4cd15ae79cd99d21b6ecb551676076cd9fdf46adc7ae3059e
+TLOGINDIALOG	LoginDialog	Database Login	-	12	6	0	0	0	0	1	OnShow=FormShow	-	d63c39a95bcc8f2c62732c00915dac6ec25fd02652496505584c92176cb3cc51
+TLOGINEDITFORM	LoginEditForm	Add Login Record	-	60	23	3	0	0	0	14	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	8453bcaef1b8d13b3dfb0cd91ca0f7ce5dd4705d4fc07a9c60c361cb8e203c98
+TLOGINTESTFORM	LoginTestForm	Testing Connections	-	19	13	0	0	0	0	4	OnCreate=FormCreate|OnResize=FormResize|OnShow=FormShow	-	3f7f7d04b6cfd45fb810e3ebbb3949b75346603a3763c5e7a97d49847b6bf128
+TLOUPE2	Loupe2	Loupe	fsStayOnTop	21	5	0	0	0	0	20	OnClose=FormClose|OnCreate=FormCreate|OnGetSiteInfo=FormGetSiteInfo	-	59516bd66b00524ab1d98aec96b389097131f677268cceb187c711e508e202ac
+TMAPRESTRICTFORM	MapRestrictForm	Filters	fsStayOnTop	12	7	4	0	0	0	10	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy	-	e13dca212fc31bcb4f1144fb4e5149fff3edec59ad79180731bdc7a8a3458988
+TMASTERDETAILFORM	MasterDetailForm	Master-Detail Browser	-	72	26	0	2	2	0	50	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	DataBrowser1	a80b4f3dad1161076212403b002f04aa2149ccbee995ad630adc142271fd1845
+TMDBEXISTSFORM	MDBExistsForm	Confirm	fsStayOnTop	9	5	0	0	0	0	2	OnCreate=FormCreate|OnShow=FormShow	-	4d9acfe8cd7a09b82f48afab130073983bd3a2329cfbc8a3df4fe456092333a3
+TMDIDESCRIBEFORM	MDIDescribeForm	Describe	-	1	1	0	0	0	0	2	OnCloseQuery=FormCloseQuery|OnDestroy=FormDestroy	-	ae72ad29b15b5bfcad57d6e09e0c93c4419b4ec10d8ee9bddaa004c312929ce7
+TMERGEVIEWEROPTIONSFORM	MergeViewerOptionsForm	Merge Options	-	41	11	3	0	0	0	10	OnCreate=FormCreate|OnShow=FormShow	-	3a9bc94b3c3f3a40731fc3442bb3323ab99fc51cbc8f2a4a09d9e13c66d4b4d3
+TMESSAGEFORM	MessageForm	Message Properties	-	14	7	0	0	0	0	4	OnKeyDown=FormKeyDown	-	ca4d2d041572b9847fa99f5090ded81c93eb5c2abd91bc61c942af8293577b33
+TMESSAGESFRAME	MessagesFrame	-	-	30	7	0	0	0	0	24	OnEnter=FrameEnter	-	6eb1e2deb3c6f721f3fa39fe3d56caacf597bd16d66851312aef7d07385768a2
+TMETRICSHISTORYPOPUP	MetricsHistoryPopup	MetricsHistoryPopup	-	21	11	0	0	0	0	2	OnCreate=FormCreate	-	cbd4053aa2ee4ded164be49d0a2c93972de5867128d33a8e2f95b0d69a10822c
+TMIGRATECONNECTIONSFORM	MigrateConnectionsForm	Export Connections	-	12	6	0	0	0	0	4	OnCreate=FormCreate	-	494bf4cfc5f049de1c8c10f9803fc1992cb5d96f5e9b80312e9195e8dfc599d9
+TMIGRATESETTINGSFORM	MigrateSettingsForm	Copy User Settings	-	17	8	0	0	0	0	9	OnCreate=FormCreate	-	21751c80604e73cba7da46298e4056ddfec44ea8b778fe80b537981449190942
+TMODALCALENDAR	ModalCalendar	Calendar	fsStayOnTop	9	5	0	0	0	0	1	OnCreate=FormCreate	-	26335b0210633b173a6dee5c2091c7fcf57dab79466b6f4be3d962e07a4db77c
+TMOESCRIPTOUTPUTFORM	MOEScriptOutputForm	-	-	35	14	4	0	0	0	35	-	-	84131faf3408aa2459925619bf1970f4c60b05c300218f9b36aa628cd341ec98
+TMOESCRIPTOUTPUTFRAME	MOEScriptOutputFrame	-	-	8	4	0	0	1	0	1	OnEnter=FrameEnter	-	f9f787cfed97de5e24d63b8ec8e06bcdb4b266ed4a87336106c95f5424479608
+TMONITORALERTSFORM	MonitorAlertsForm	Alerts	-	8	6	0	0	0	0	5	OnClose=FormClose|OnCreate=FormCreate	-	674020cdb0b6688987746cf48d2e7a40d29b80159848ab069b53d0a3629742bc
+TMOVEDATAFILE12CFORM	MoveDataFile12cForm	Move Datafile	-	13	6	0	0	0	0	6	OnCreate=FormCreate|OnResize=FormResize	-	1ba8005933a86217abea4198ef0a36f74f0c772b1236f4d0af89625fe051d570
+TMOVEDATAFILEFORM	MoveDataFileForm	Move a Datafile	-	17	6	0	0	0	0	11	OnCreate=FormCreate|OnResize=FormResize|OnShow=FormShow	-	d8415655d5c34e3dfb81606de00fdf07cd0d42003cc6198fc56289423d434abf
+TMOVEDIRFORM	MoveDirForm	Move Directory Properties	-	12	6	0	0	0	0	5	OnKeyDown=FormKeyDown	-	94d36424abe79c0579803df7e80c9e2d55611039e1814f43f4ab3d640ced88d7
+TMOVEFILEFORM	MoveFileForm	Move File Properties	-	14	7	0	0	0	0	6	OnKeyDown=FormKeyDown	-	dd906e1b3d158a29cae490e5cbab8712486267325bb8d7a30687d7167a560a82
+TMULTIOBJECTPRIVFORM	MultiObjectPrivForm	Multiple Object Privileges	-	99	21	2	1	0	0	37	OnCreate=FormCreate|OnDestroy=FormDestroy|OnResize=FormResize|OnShow=FormShow	mMultipleObjectPrivs	6fac2c1b21a6042c5fccbe3fa6186fd0cd076d42787d4677b62aa55b1e45be00
+TMULTIOBJECTPRIVSDIALOGFORM	MultiObjectPrivsDialogForm	Grant Object Privileges	-	42	9	0	0	0	0	10	OnClose=FormClose|OnCreate=FormCreate|OnShow=FormShow	-	1758e43f06eb1ca990f85b0d51bbae5c5c90ac75fc3fc9e78888e90d8ab09608
+TMVIEWFILTERFRAME	MViewFilterFrame	-	-	14	6	0	0	0	0	0	-	-	4b904bf7e7a35a52dd7df62cd1da663089757c960df719fc9c53c08f45f62045
+TMVIEWLOGFILTERFRAME	MViewLogFilterFrame	-	-	14	6	0	0	0	0	0	-	-	d1162b017c89cb131136ea58688523c9d61660a0fa5d9eefddf3e28e792f5c7d
+TNAVIGATOROPTIONSFORM	NavigatorOptionsForm	Navigator Options	-	29	8	0	0	0	0	3	OnCreate=FormCreate	-	b47e181548ca082cbbc7cf1dbb0bd884e17b3173b25f2b43dc85710f3b4ab0bf
+TNETWORKENGINE	NetworkEngine	NetworkEngine	-	2	2	0	0	0	0	7	OnCreate=FormCreate|OnDestroy=FormDestroy	-	24facd1a9c0657bb43b366375c074c0c897047c235d46a0d4255551745d27531
+TNEWEXCEPTIONSTABLEFORM	NewExceptionsTableForm	Create New Exceptions Table	fsStayOnTop	7	5	0	0	0	0	3	OnCreate=FormCreate|OnShow=FormShow	-	61d6f15be27fc9ee3b15452f5fcd1f84507f95ca89c809005feb28532960a62d
+TNEWGAVERSIONAVAILABLEFORM	NewGAVersionAvailableForm	Software Update	-	10	6	0	0	0	0	3	-	-	4eeebd12d3dbc6c2640d32315722eff3cdef4c3a17041f39e7c6f2e8e1be2811
+TNEWSTATSPACKCHARTFORM	NewStatsPackChartForm	New StatsPack Browser Chart/Grid	-	51	17	4	0	0	0	11	OnCreate=FormCreate|OnDestroy=FormDestroy|OnResize=FormResize|OnShow=FormShow	-	05f5729ec797581fb75d102ec0999ec2e84d01f0dd21a3b51402f54acc437a09
+TNOTIFICATIONFORM	NotificationForm	Create Notification	-	30	9	0	0	0	0	14	OnCreate=FormCreate|OnResize=FormResize	-	55f2b64ca55360a6d01448eab028984619a447e6dfbbdf01742c4cf03ef1ab29
+TOBJECTQUERIESFORM	ObjectQueriesForm	Object Queries	-	50	15	0	1	0	0	12	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	9bebb14d6d8d91ece703c0009d03e04ecd5d5e6dcbd043cf0b9983426dcc95e2
+TOBJPALETTEFORM	ObjPaletteForm	-	-	56	19	4	1	0	0	65	OnResize=FrameResize	-	87bbd506f2e5fa2c6be00c24c05646dd71ea39eeac30ced86f6e0d1463579aa6
+TOBJPALETTEFRAME	ObjPaletteFrame	-	-	1	1	0	0	0	0	0	-	-	b5d63dc37234e4c148e9a056dd75b94c5a4c46ffc68d215485c70a427bed631c
+TOEMWARNINGFORM	OEMWarningForm	Oracle Licensing Warning - First Time Use	-	18	14	0	0	0	0	3	OnCreate=FormCreate|OnShow=FormShow	-	89418c008ba5f432642d8dc92991f932575d711bb62a34d3aef6100f56c82731
+TOPENSCHEDULERWINDOWFORM	OpenSchedulerWindowForm	Open Scheduler Window	-	16	8	0	0	0	0	6	OnCreate=FormCreate	-	057432ee0bc7b3ac23b8827d0471805f762ffa25a1745e511a5e905ad7ec10d8
+TOPTIMIZATIONOPTIONSFRAME	OptimizationOptionsFrame	-	-	14	7	0	0	0	0	3	-	-	e5397285c4cd38d1ded6fd8eb2925bbe64f30fa7c0c5f081b9352e93ac3eef12
+TORACLECLIENTSFORM	OracleClientsForm	Oracle Homes	-	9	6	0	0	0	0	10	-	-	93a6c3a709bb21bf2b7d04ee0f0094b03ae4b9967ef96aef2bfe7023f7be802d
+TORACLESCRIPTMOVEFORM	OracleScriptMoveForm	Update datafile	-	6	5	0	0	0	0	3	-	-	5e68e0df8dd64bc29303f28549d14926f692ca08b4fb278fddf0726aae59343c
+TORACLESCRIPTOPTIONSFORM	OracleScriptOptionsForm	Oracle Script Manager Options	-	25	7	0	0	0	0	9	-	-	1183e8ee41fdeaa4d0d6ec89eb781aefde7b1412de706749042fa17a579963a7
+TOUTPUTFRAME	OutputFrame	-	-	1	1	0	0	0	0	0	-	-	44509eee7dbc7d5ddd1a7313a9f5be832e7784e078e80cf7062c1cf81b26936f
+TOUTPUTFRM	OutputFrm	Output	-	44	15	7	0	0	0	38	OnCreate=FormCreate|OnDestroy=FormDestroy	-	b8d3fa9c12a91e5746776a9a0b30fd67b22978f2906b235934b91c64a473b08b
+TP4CONFIGFORM	P4ConfigForm	Perforce Configuration Options	-	28	11	2	0	0	0	10	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	6dcd0562315ef1b04e74120971106a01ec5424e79057fe7a038262a658e34f04
+TP4LOGINFORM	P4LoginForm	Perforce Login	fsStayOnTop	42	21	2	0	0	0	17	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	51491b2233056d3350db54bc2b1602cef79aab43692dfc8a94848efd4322ead2
+TPACKAGEFILTERFRAME	PackageFilterFrame	-	-	22	9	0	0	0	0	0	-	-	cd17f1996081673869ec8d33203eb89b71772e654dec2b6dfc218113ab68b363
+TPARTAUTOADDFORM	PartAutoAddForm	Auto-Create Partition Names	-	20	8	0	0	0	0	10	OnCreate=FormCreate	-	058b22f754cba266a641f8a3d1fb03a8493870ab7b0e8302bd99ebedf09875a0
+TPARTITIONFORM	PartitionForm	Partition	-	183	29	11	1	0	0	43	OnCreate=FormCreate|OnShow=FormShow	-	575236ebc987c2acd83d4937c81558899ff7da87e50a48f4528e9a7ed9d629d9
+TPARTITIONSETFORM	PartitionSetForm	Partition Set	-	28	15	1	0	0	0	4	OnCreate=FormCreate|OnShow=FormShow	-	a4968a3e6ce4f4b75d3babc2e9c39e541325d5d9fe5b592157c86b427b75ae33
+TPARTITIONSFORM	PartitionsForm	-	-	122	24	4	1	0	0	57	OnCreate=FormCreate	-	8d9377d1e029658534b0126df4507b0580b05e25cb490f7492e98d6ca429b96a
+TPARTITIONSFRAME	PartitionsFrame	-	-	27	9	0	0	0	0	26	-	-	eed253ce82a8b0c20ba7bef8ad23940bc91a073edb11493da4422a276fa92fc5
+TPARTMAXVALSFORM	PartMaxValsForm	Max Values for Partition	fsStayOnTop	11	9	0	0	0	0	2	OnClose=FormClose|OnShow=FormShow	-	e3501c104c699ac103b4ed79fde9ccbb426039c1cc6ba97ac42164b5ddd85308
+TPASSWORDCHANGEDFORM	PasswordChangedForm	Your password has changed	fsStayOnTop	8	6	0	0	0	0	2	OnCreate=FormCreate	-	998f7988ebb0b688d502f65efa93062a79916fe520e7013c194ecdbe799f6ecc
+TPASSWORDDIALOG	PasswordDialog	Enter password	-	8	4	0	0	0	0	5	-	-	4e5728d0faff235d9b94df07cfb963dfa005d1481835331448b88fc3873eb6a5
+TPASSWORDEXPIREDFORM	PasswordExpiredForm	Your password has expired	fsStayOnTop	7	5	0	0	0	0	2	OnCreate=FormCreate	-	5204a0af489cd42c05356940b97ada78fcad0acb41fe402cac34dcd57ec8fad5
+TPASSWORDFORM	PasswordForm	Password Required	fsStayOnTop	7	5	0	0	0	0	1	-	-	922b4a967027bf5e55f139740dab6b6d26c04c781027843a05d59df11b9bf3d6
+TPAUSEFORM	PauseForm	Pause Properties	-	10	7	0	0	0	0	5	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	7e1686113e94ccb402a26387c1b845942b416fe6cbcb3e6ad758e435fe0abf32
+TPENDIALOG	PenDialog	Border Editor	-	29	13	4	0	0	0	16	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	b15e2ee9a0afeb60fcb5b923ad35f85c5922b7be45b9e9d83bce347abb02d07c
+TPERIODFORM	PeriodForm	Create Period	-	10	6	0	0	0	0	4	OnCreate=FormCreate	-	bbb4be88486e45cad8e3e7eb9e3dc1d6f5f5a6fb335b15d21dbd6276af7cdf8b
+TPICKLISTFORM	PickListForm	Select	-	8	5	0	0	0	0	2	OnCreate=FormCreate	-	ddefc39a1ad1fe71f7cf8b5e1c70d08826a859d725c6603f86133ca94f29f770
+TPINGACTIONFORM	PingActionForm	Ping Properties	-	9	6	0	0	0	0	4	OnKeyDown=FormKeyDown	-	71fb9417cafdff7c2ce6b5e59cdc9178b80ba5e839dd668402f13ca8f5509d8d
+TPINNEDPACKAGEFORM	PinnedPackageForm	Pinned Code	-	21	17	0	1	1	0	13	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy	PinnedCode1	f51f54732ec67f2f9009c7dcaeccb983cc98f623521cdf8d0fa51b93f4c5385a
+TPLSQLRUNRESULTSFORM	FormRefCursorResults	PL/SQL Results	-	1	1	0	0	0	0	1	OnCreate=FormCreate	-	464e055efa7ed9e491bc4c9eb53c3477b723a2d708e867130d748105cd602122
+TPLSQLRUNRESULTSFRAME	PLSQLRunResultsFrame	-	-	16	8	1	0	1	0	8	OnEnter=FrameEnter	-	b38aa4f92d0a5d4edb813457056ec0f4aaccb029ded4a65b43223ccace73e056
+TPOLICYFILTERFRAME	PolicyFilterFrame	-	-	35	7	0	0	0	0	4	-	-	4fa7d284caf19c590120e2f71777307bb311e6b4ea5ca77586dca298b92f0f34
+TPOLICYFORM	PolicyForm	Create Policy	-	55	18	3	1	0	0	29	-	mPolicy	3c9f8a19ed4091610b25e9d4848cf6a8440b3b1034b955574453d2ae9632f248
+TPOLICYFRAME	PolicyFrame	-	-	6	6	0	1	0	0	4	-	-	d800a5183f6fc0dfbb3de102298b28dce231ea9fc56fee2f103b945ae26c1676
+TPOLICYGROUPFILTERFRAME	PolicyGroupFilterFrame	-	-	11	6	0	0	0	0	0	-	-	25013a521ee680f6c4dcea710173a0b2ca04aeb71570e884f6347080034b3e6f
+TPOLICYGROUPFORM	PolicyGroupForm	Create Policy Group	-	19	10	0	1	0	0	7	-	mPolicyGroup	d4fef0a3c13f296d5a710d51439bd2f15865c0d5975861e168a8c01a5c488189
+TPROCEDUREFILTERFRAME	ProcedureFilterFrame	-	-	22	9	0	0	0	0	0	-	-	84350ba3628fece9b6eb88d12ee0b334a0b5714f9f5c69e955f2c97fab04bf9b
+TPROFILECODEFORM	ProfileCodeForm	Profile Code	-	5	4	0	0	0	0	9	OnCreate=FormCreate|OnDestroy=FormDestroy	-	f90027db5637adcd9319e22e362b388db905c50e93f784858f94e3493c612d50
+TPROFILEFILTERFRAME	ProfileFilterFrame	-	-	10	7	0	0	0	0	2	-	-	e3c7a0983b460313f0e08983cf927924cf4adcfa7da1847d8be391c2d0de4a3f
+TPROFILEFORM	ProfileForm	Create Profile	-	75	12	2	1	0	0	40	-	mProfile	edc59b60063f20085f9048ebce8cf04917ed8dcf6c3660d5f6da9b3aa841cf75
+TPROFILERCHARTPROPSFORM	ProfilerChartPropsForm	Chart Properties	-	11	7	0	0	0	0	4	-	-	d4df2a6f6097bf76aca2772d2515438c96262512592d117b8c58565de7f4833b
+TPROFILERFRAME	ProfilerFrame	-	-	18	9	0	0	1	0	28	OnEnter=FrameEnter	-	90912cc2f564385289b9d6ef92bf75f0cda3ec65496422e11c73a381255668a3
+TPROGRAMFILTERFRAME	ProgramFilterFrame	-	-	18	7	0	0	0	0	0	-	-	805f46f434840f58b6e9d561cce38ace852df8cf4ad6d0e8507091e5560a83cd
+TPROGRAMFORM	ProgramForm	Create Scheduler Program	-	47	24	3	1	0	0	11	-	mSchedulerPrograms	7cbe67959917c828ed914972712d84519bbc93c0ecadd4aec145f32a9393b4f0
+TPROJECTLUCYCONFIGFORM	ProjectLucyConfigForm	Spotlight Essentials Diagnostic Server Configuration	-	17	7	0	0	0	0	10	OnCreate=FormCreate|OnDestroy=FormDestroy	-	b39887ae3f20ae7c780478fcbf087035a428131c25d53c72af26b5e166fba0f1
+TPROJECTLUCYFORM	ProjectLucyForm	Spotlight on Oracle	-	71	17	3	1	1	0	20	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	dxbbProjectLucy	098c2add2be0e8032d0170cd11d5597619eca562dc2956df4e7efd2011292700
+TPROJECTMANAGERCONFIGFORM	ProjectManagerConfigForm	Configuration	-	99	22	4	0	0	0	22	OnCreate=FormCreate|OnDestroy=FormDestroy	-	4685e4a9f66e04ce5ac455d102700f50dc1e67058d901084ebe090e2b29cddf8
+TPROJECTMANAGERFORM	ProjectManagerForm	Projects	-	122	17	1	0	1	0	100	OnActivate=FormActivate|OnCreate=FormCreate|OnDestroy=FormDestroy	-	c0a2c1bd09dd73ca937cb6bc1e51a89b8d3ddc6ee64ad5baf62f62dcf1035db6
+TPROJECTMANAGERFRAME	ProjectManagerFrame	-	-	1	1	0	0	0	0	0	-	-	84d9c37600547f86a914e2ef6fb9984085dbac7a55dbbdd3329ee5242ff9dbbb
+TPROJMGRDEADLINKSFORM	ProjMgrDeadLinksForm	Remove Dead Links	-	12	5	0	0	0	0	1	OnCreate=FormCreate	-	01fb341c9da6b5d1a239e71d93d8d23570220c9335b993c67daefd8908561ce4
+TPROJMGRLOCALFOLDERPROPSFORM	ProjMgrLocalFolderPropsForm	File folder properties	-	9	4	0	0	0	0	4	OnCreate=FormCreate	-	78447e0464af77c27e9a33a6118d986e0b0b84a0a36f1a4c2be980a3abce6c6a
+TPROJMGRNAMEDSQLPROPSFORM	ProjMgrNamedSQLPropsForm	Saved SQL Collection Properties	-	17	8	0	0	0	0	11	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	4c81f97a1a706d159e7e13e36fe5d6f62e250b4d0bd1b767c746aa12f55005d9
+TPROJMGRPICKACTIONFORM	ProjMgrPickActionForm	Select action	-	7	5	0	0	0	0	3	OnCreate=FormCreate	-	4c6b256b6643dd3e5fceee8b42dad5d37737d14b6ffbbc6cf67e969d82682e6c
+TPROJMGRPICKLISTFORM	ProjMgrPickListForm	Select files	-	7	4	0	0	0	0	6	OnCreate=FormCreate|OnShow=FormShow	-	49ba6e038e177596c057e7366d8daa3847853d81ae5fbc0297e01f8767dfa311
+TPROJMGRPROJECTPROPSFORM	ProjMgrProjectPropsForm	Project properties	-	7	5	0	0	0	0	3	OnCreate=FormCreate	-	3bac811c886472cfa39cd9fa234b1f9fa6101a41b80401375af78e74868accf8
+TPROJMGRSCHEMANODEITEMPROPSFORM	ProjMgrSchemaNodeItemPropsForm	Object Properties	-	5	4	0	0	0	0	4	OnCreate=FormCreate|OnShow=FormShow	-	545973c797b0a0d49057349cc568805ac04b763049f0a2a28be16bdcc113ffbf
+TPROJMGRSCHEMAPROPSFORM	ProjMgrSchemaPropsForm	Schema node properties	-	6	5	0	0	0	0	1	OnCreate=FormCreate	-	7863e2bd2ad28d0853af6e1872d210bef4959da61752f6882f492b01373d11da
+TPROJMGRSELECTPROJECTSFORM	ProjMgrSelectProjectsForm	Select Destination Projects	-	9	7	0	0	0	0	10	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	bf2560546ed9ea45b94848d9f5514cbfabd4a2c5b765a703b94158a4c465a840
+TPROJMGRSQLEDITLOADOPTFORM	ProjMgrSQLEditLoadOptForm	Select load option	-	10	5	0	0	0	0	4	OnCreate=FormCreate	-	c10c5e1e76b94768ff020f444aa0fc301a23b4d588eeb4f3084e8231485167d7
+TPROJMGRTODOITEMPROPSFORM	ProjMgrToDoItemPropsForm	To Do Item Properties	-	8	7	0	0	0	0	6	OnCreate=FormCreate|OnShow=FormShow	-	b19b8b85cd9be5eff72254d1444eb55a632e553a8220651b6e5bcaac632d584b
+TPROJMGRURLPROPSFORM	ProjMgrURLPropsForm	URL properties	-	7	5	0	0	0	0	3	OnCreate=FormCreate|OnShow=FormShow	-	e53cc4755d38d29c2ff4206f7b2451317b91a8fcbe13f2393a09facd648a7a04
+TPROPERTIESFRAME	PropertiesFrame	-	-	1	1	0	0	0	0	0	-	-	48d6905e0bacb8910602da28b5b8ba5a877cc02bbc93d581cb7a3819d06819e4
+TPROXYAUTHFORM	ProxyAuthForm	Proxy Authentication	-	19	9	0	0	0	0	7	OnCreate=FormCreate|OnShow=FormShow	-	3bf816bf3dc9a78db6fd0c6b5a367b9c5e66acd7a1cd5e287b2419e04d829f7c
+TPROXYLOGINFORM	ProxyLoginForm	Proxy Authentication	-	14	8	0	0	0	0	0	-	-	05fafb68401cf9e166e8ca06effc3b94055f1d1d28e24e0840212e962999cab3
+TPROXYSETTINGSFORM	ProxySettingsForm	Proxy Settings	-	39	11	0	0	0	0	23	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	42b0bd69c6fbd80c275e2a3dc4b0485d1747b6c07566bbc899f8f024c6ea2e6f
+TPURGERECYCLEFORM	PurgeRecycleForm	Purge Recycle Bin	-	13	7	0	0	0	0	9	OnCreate=FormCreate	-	9bd96789a3dc5629902d2df4a7dc4d784db7d8673a658ebe0cda966c9a7b6c55
+TPURGESCHEDULERLOGFORM	PurgeSchedulerLogForm	Purge Scheduler Log	-	13	9	0	0	0	0	6	OnCreate=FormCreate|OnShow=FormShow	-	3620c61c042be2f62512d8ed554c791e7dfdad3b7083acd46cc787c64a4b183f
+TQBBOOLCONDITIONFORM	QBBoolConditionForm	Condition Operator	-	6	4	0	0	0	0	0	-	-	eb9e6c14f87959cb6c9de96b0eff5ac203ad120cb2fba364711a8f658de44850
+TQBCOLUMNCONDITIONFORM	QBColumnConditionForm	Condition	-	51	15	2	1	0	0	20	OnCreate=FormCreate|OnDestroy=FormDestroy	-	219aaa1e72ae37aa0ed65a9b3f98b21f541aeafd6e36fdd4de98727ce7e97069
+TQBCOLUMNJOINLINKPROPERTIES	QBColumnJoinLinkProperties	Join Properties	-	26	6	0	0	0	0	2	-	-	c7031f0e5921539bf4102865930399e492007a6a97d7b03d13571756b7788fe7
+TQBCOLUMNPROPERTIESFORM	QBColumnPropertiesForm	Column Properties	-	16	6	0	0	0	0	2	OnActivate=FormActivate	-	707d740b4454109f42f6a9181d21a3109bd04d58c093fb1b441e0b50477347f9
+TQBDOCKFRAME	QBDockFrame	-	-	3	3	0	0	1	0	0	-	-	4792082366164204ff44b4bd2692fe0d0898660feedb1de43524b759f0c0cb7b
+TQBFORM	QBForm	QBForm	-	18	12	0	0	1	0	17	OnCreate=FormCreate|OnShow=FormShow	-	7b6cdce694ea695c7e85cc6e8ec04843791ebc9695b2920ba7f08de5c2eb92f4
+TQBGENERATEDQUERYFRAME	QBGeneratedQueryFrame	-	-	64	13	0	0	1	0	40	-	-	8376d51cc252db3fcf00b05efefc1768ebe2e5207cad71f7766d02a49cde1568
+TQBMESSAGESFRAME	QBMessagesFrame	-	-	4	4	0	0	1	0	1	-	-	0a312f84dbc7985b2eec86bcb4e635a2cc6589331f1fd94870cfd330cbd19be7
+TQBORDERITEMFORM	QBOrderItemForm	QBOrderItemForm	-	6	4	0	0	0	0	0	-	-	84441c896a8e1d68eedcd557ef569964e4729d390c42ef305de7394acaed1986
+TQBQUERYPROPERTIESFORM	QBQueryPropertiesForm	Query Properties	-	14	5	0	0	0	0	1	OnActivate=FormActivate	-	abd489b685d0c14a98bd88d6ce046e20ea24791ad50c9985d713da5250a7c609
+TQBQUERYRESULTFRAME	QBQueryResultFrame	-	-	23	11	0	0	1	0	5	-	-	c2973cd3f4d2854f2aa2f6e2e364bfba4d9404e001bb260eabf546915656a8af
+TQBUNIONLINKPROPERTIESFORM	QBUnionLinkPropertiesForm	Union Link Properties	-	8	4	0	0	0	0	0	-	-	536fd586a92f3ff6f4760b7c3663d8ef482278a1c318dfcc722bacd668277757
+TQUERYCONDITIONFORM	QueryConditionForm	Actionable Query Properties	-	17	12	0	0	1	0	10	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	aec0bb154de1d9a66ff70ec167bdeb6a2d4eba448d8d734288b681cb5951b142
+TQUERYITERATORFORM	QueryIteratorForm	Query Iterator Properties	-	25	16	0	1	1	0	8	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	a96867b7cfc61b30f2e5161dfcb9784addd06705c8114c7eb0a648e6dd7526ee
+TQUERYRESULTSFRAME	QueryResultsFrame	-	-	43	15	0	0	1	0	19	OnEnter=FrameEnter	-	5d1370d9677f5c28df0c65957c234cc5532f8f8f36a1546b1d00c9c6bd59617b
+TQUERYVIEWERFRAME	QueryViewerFrame	-	-	1	1	0	0	0	0	1	OnEnter=FrameEnter	-	76b60cc37295e5985a8b3ee5a29fec15e32d2155418d66be7181d914c574cad5
+TQUEUEFILTERFRAME	QueueFilterFrame	-	-	15	7	0	0	0	0	0	-	-	9a90719be9f477bfd5f106918bbc5dcfc32ae88f12057cdd950116c5c9ddd6a2
+TQUEUEFORM	QueueForm	Create Queue	-	79	25	4	1	0	0	21	-	mQueue	7a25ad32245612839e6a660db4dc23c60e5d24c1224b7cbc863a82ecf80c46ba
+TQUEUETABLEFILTERFRAME	QueueTableFilterFrame	-	-	11	6	0	0	0	0	0	-	-	b2711172175ff9471e4b6015f7fd27618e744252c09757a36bf7ea30f46ed2ce
+TQUICKDESCRIBEFORM	QuickDescribeForm	Quick Describe	fsStayOnTop	18	12	0	0	0	0	17	OnActivate=FormActivate|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	fa915615cc2cec0102b75864edfce097f982e3e74ac497431ca4c04c91a8931d
+TRBSFILTERFRAME	RBSFilterFrame	-	-	10	7	0	0	0	0	2	-	-	86a86d527c823f5540a4cbcba5cd810512977f7740e94475ea58a2e5b2f73378
+TRBSFORM	RBSForm	Create Rollback Segment	-	32	11	0	1	0	0	11	-	mRollbackSegment	e9a2dd697f6c147291dbb5d1cec87c62f3d73f94ad2dde400a14cfb12c5503e8
+TRECONNECTFORM	ReconnectForm	Test/Reconnect Sessions	-	21	13	0	0	0	0	3	OnCreate=FormCreate	-	a0e8c402d3e926e6f66bd0ae6ae61bb69b8b5e72d69473ba7d02dede58432a6f
+TRECORDCOUNTFORM	RecordCountForm	Record count	-	4	4	0	0	0	0	3	OnCreate=FormCreate|OnShow=FormShow	-	45f2672b039810eee61198a9d4568bb5824415deac7c29bee2fafb6aa0ee0391
+TRECORDVIEWCOLUMNORDERFORM	RecordViewColumnOrderForm	Record View Options	fsStayOnTop	15	7	0	0	0	0	1	OnCreate=FormCreate	-	398f35c4b375cbf95908d4a219abc7867acd75a9b0ac873fd00332a50ee87565
+TRECYCLEFILTERFRAME	RecycleFilterFrame	-	-	17	7	0	0	0	0	0	-	-	2d6ff8cf8826289ecdce39f6ad45f8f5d4f8cf0eb63ad2cf885477196f5b37cf
+TREDACTCHARFORM	RedactCharForm	Format Parameters for Character Datatypes	-	18	6	0	0	0	0	3	OnCreate=FormCreate	-	5415270c730973adc4a3a6775f57a400dc2bc1e62218ee63f9873013ce794cac
+TREDACTDATEFORM	RedactDateForm	Format Parameters for Date Datatypes	-	23	6	0	0	0	0	7	OnCreate=FormCreate	-	79802788043b2125be685f59057fa175d9057096218d603e10928e4e51a59255
+TREDACTIONCOLUMNFORM	RedactionColumnForm	Edit Redaction Policy Column	-	24	8	0	0	0	0	5	OnCreate=FormCreate|OnResize=FormResize	-	af2949f256d4a581e7ed181a4eda225fa8865157e8c31f7ac2b544baedd82b6f
+TREDACTIONPOLICYFILTERFRAME	RedactionPolicyFilterFrame	-	-	17	8	0	0	0	0	0	-	-	85d14722aa5e19b458ea7e8f382f299c50220558d83325a44971626f19df4c1b
+TREDACTIONPOLICYFORM	RedactionPolicyForm	Create Redaction Policy	-	69	25	2	1	0	0	18	-	mRedactionPolicy	35fa86b68a80e6b4e21cb6b576b571c4f61be819533a00ded85adb552cbb93e8
+TREDACTNUMBERFORM	RedactNumberForm	Format Parameters for Number Datatypes	-	11	6	0	0	0	0	1	OnCreate=FormCreate	-	de7ab13ecdc423a34387d2c7b62565a34fbe4e67efb09ec398cd7e72b8e2c98e
+TREDOLOGADD	REDOLogAdd	Add redo log group	-	20	9	0	0	0	0	6	OnCreate=FormCreate|OnResize=FormResize|OnShow=FormShow	-	35ec72ec0946053b5a76dd44164db4d3ae0acb1640f304b61dc1417dff4ac952
+TREDOLOGMANAGERARCHIVEFORM	RedoLogManagerArchiveForm	Alter System Archive Log...	fsStayOnTop	23	8	0	0	0	0	16	OnCreate=FormCreate|OnResize=FormResize|OnShow=FormShow	-	8d295050dc6600e4a628c04ff7b3434a344b57c3d34a0e7dff60e06666d398e8
+TREDOLOGMANAGERFORM	RedoLogManagerForm	Redo Log Manager	-	77	19	0	1	0	0	24	OnCreate=FormCreate	RedoLogManager1	3c4b1052affb15023d969139435f6fcbb75cbc0138c1fc54b14248d210c97d22
+TREFRESHGROUPFILTERFRAME	RefreshGroupFilterFrame	-	-	11	6	0	0	0	0	0	-	-	bd989a230fc3cf610ba9aacf62734e14b94c68662bba1c4a4bbaf1f903916344
+TREFRESHGROUPFORM	RefreshGroupForm	Create Refresh Group	-	61	23	3	1	0	0	17	-	mRefreshGroup	ce45299d3bf8ef69d35a3c54f8816395f8292da276f9931235f6306d1afe8e37
+TREFRESHSNAPSHOTOPTIONSFORM	RefreshSnapshotOptionsForm	Refresh Materialized View	-	29	11	0	0	0	0	10	OnCreate=FormCreate|OnShow=FormShow	-	00ff0b0b1cd509beb7a38b641b8c22e57367b17885f5e83d338542df5fab82c6
+TRENAMECONSTRAINTFORM	RenameConstraintForm	Rename Constraint	-	10	5	0	0	0	0	3	OnCreate=FormCreate	-	3e1ef91d9e6d0a700bb3c1b97525e8e8a4b7cb89b9d3df10fd49df25950a096c
+TRENAMEOBJECTFORM	RenameObjectForm	Rename Object	-	6	4	0	0	0	0	2	OnCreate=FormCreate	-	011afbb934fb7854c59aae7e602936859372570243968c2bc9e2a8411f6d1fa7
+TREPLACEFORM	ReplaceForm	Replace Text	-	12	6	0	0	0	0	3	-	-	6c93146c39b5a137c6a8b4041af94f0c2b97cf6067e003bdf78cbe328df33af1
+TREPORTCANCELFORM	ReportCancelForm	Generating Report....	fsStayOnTop	3	3	0	0	0	0	3	OnCreate=FormCreate|OnShow=FormShow	-	63bf2092d0da38ff292246eacf09a46621a5a3cb1d4962952da98da804db71a3
+TREPORTCOMMANDLINEFORM	ReportCommandLineForm	Report From Command Line	fsStayOnTop	18	8	0	0	0	0	7	OnClose=FormClose|OnCreate=FormCreate	-	c70abd4afe2eda9ad204b7fcd1a202b868926da171f89b4fa66de10c541699db
+TREPORTFORM	ReportForm	Report Form	-	34	31	0	0	0	0	5	OnCreate=FormCreate|OnDestroy=FormDestroy	-	dc334e2eefa60f94ef557c9cc4dba5be0e6c7b1b56f16288fb3e64a5b4f9cf1d
+TREPORTSFORM	ReportsForm	Reports Manager	-	223	28	3	2	0	0	57	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnResize=FormResize|OnShow=FormShow	dxBarButton20	86c14df7b3be6097dc9080be6e543a4261d558e1596a47f4f41798723454d5a0
+TRESOURCEGROUPFILTERFRAME	ResourceGroupFilterFrame	-	-	9	7	0	0	0	0	0	-	-	39ab159c5900469be464242f122415a486bd010d4d312b929ff2d40a4988920f
+TRESOURCEGROUPFORM	ResourceGroupForm	Create Resource Consumer Group	-	21	8	0	1	0	0	2	-	mResourceGroup	1914968e772b7645bab3e53e297d672cb6675638c5e6f1738b221978fa9698d7
+TRESOURCEPLANFILTERFRAME	ResourcePlanFilterFrame	-	-	9	7	0	0	0	0	0	-	-	4c5f6cb03d8de818a93857b507baec98a46f635f46ff0c0a526ac9c108b2d605
+TROLEFILTERFRAME	RoleFilterFrame	-	-	14	7	0	0	0	0	4	-	-	c02a5abb9873aa153f949a294e0579c3eade1e9b3f446f060f4f61db658483af
+TRPTIMPORTDIALOGFORM	RptImportDialogForm	Import Report Definition	fsStayOnTop	13	7	0	0	0	0	4	OnCreate=FormCreate|OnShow=FormShow	-	0a688de520dfe0ceaa8e84218210dd0fc5c712dbebb89a2d33265f0f25a12065
+TRUNCHAINFORM	RunChainForm	Run Chain	-	33	17	2	0	0	0	6	OnCreate=FormCreate|OnShow=FormShow	-	a38aec4471542f19c5685490fe1fde6be9d32558db2dedb6e17f1ea10612128e
+TRUNPROCFORM	RunProcForm	Set Parameters	-	87	30	6	2	1	0	41	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnShow=FormShow	-	16d76e929df9048a9014921ccc553658bd14bc804fc9333444616c6397b723eb
+TRUNTESTFORM_V2_6	RunTestForm_v2_6	Select Test	-	6	4	0	0	0	0	7	OnCreate=FormCreate	-	9370fbc5d8c445961ba5fd1e92fdfe92d88625dd81e517c758e3be7032adaee6
+TSAMPLEEXTDATAFORM	SampleExtDataForm	Create Access Parameters by Sampling Data	-	52	14	5	0	0	0	21	OnCreate=FormCreate|OnDestroy=FormDestroy	-	6baff43daa3f972b4e991d80519b2c480462cb599e6d61c949579ae21bf7e938
+TSAVEASDATEFORMATFORM	SaveAsDateFormatForm	Date Format Editor	-	31	7	0	0	0	0	19	OnCreate=FormCreate	-	8de5641f94a7e9d1c5878c125ac83d4d1673fa5b9a291d93691ea9f05187a22c
+TSAVEASSUBSTITUTIONSFORM	SaveAsSubstitutionsForm	Data Masking	-	31	11	0	0	0	0	18	OnCreate=FormCreate	-	8c1d0900ccae5f03d59ccb4d63bc7b62207aa0a05ac7532ef0af265884379b58
+TSAVEDESKTOPFORM	SaveDesktopForm	Save Desktop	-	5	4	0	0	0	0	1	OnCreate=FormCreate	-	9b12170badeadd2c29cf84faf2fbb5f7329eff1f116219092b78f951776b1f62
+TSBDATACUSTOMIZEDROPDOWNMENUFORM	SBDataCustomizeDropDownMenuForm	Customize Menu Items	-	18	5	0	0	0	0	4	OnCreate=FormCreate	-	16b65588869e6b0f7d103488939fdd8e34b20b81fd5456f068d3be42c4cb8762
+TSBDATAFILTERSCONFIRMDELETEFORM	SBDataFiltersConfirmDeleteForm	Clear Table/View/MView Data Filters	-	5	3	0	0	0	0	1	OnCreate=FormCreate	-	7008032f828be9b5ad8b4f1e29ea820c438dde1f1200efb763b23025a5fc0a37
+TSBFILTERSAVEFORM	SBFilterSaveForm	Save Schema Browser Filter As...	-	10	7	0	0	0	0	6	OnCreate=FormCreate|OnShow=FormShow	-	2c5a3404f35bb17987c18468384dee2c440324ff5fa23b8896cd6735013ff1fe
+TSBFORM	SBForm	SBForm	-	14	4	0	0	0	0	22	OnActivate=FormActivate|OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnHide=FormHide|OnKeyDown=FormKeyDown|OnPaint=FormPaint|OnShow=FormShow	-	6fe331dd4c32af25511df256aa241b6d6a32726f6be45f9b9375e2cf00689e74
+TSBLEGENDFORM	SBLegendForm	Schema Browser Icon Legend	-	7	5	0	0	0	0	11	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	37e2da34fd50bd8bf02f50cbc6374465c2c33c7c86421548c3bcefdbd7953b5b
+TSCHEDJOBFILTERFRAME	SchedJobFilterFrame	-	-	20	8	0	0	0	0	0	-	-	552b06265468d0108e486d4a53dd34d063beef7ad949b8cb3ea552c97445d783
+TSCHEDULEFILTERFRAME	ScheduleFilterFrame	-	-	15	7	0	0	0	0	0	-	-	3f8d135e115c31b8e9a27bc312a86c2368dfc07d1924963af7256020dbd5a976
+TSCHEDULEFORM	ScheduleForm	Create Scheduler Schedule	-	55	14	2	1	0	0	29	-	mSchedulerSchedules	b0dfc763385264cee3385296ed019e50a5be868ecccd91220c740835f9578121
+TSCHEDULEREMAILSETTINGSFORM	SchedulerEmailSettingsForm	Oracle Job Scheduler Email Settings	-	11	5	0	0	0	0	5	OnCreate=FormCreate|OnShow=FormShow	-	864ae1844128b80e6111241fd9ec1f020716b5a2f5b79dcb363da99a027dfaf7
+TSCHEDULERJOBFORM	SchedulerJobForm	Create Scheduler Job	-	170	28	8	1	0	0	78	-	mSchedulerJobs	02a979063a8729840129d7f2f21aafda10b13c671c56a826c9c51c9c0e2c6855
+TSCHEMACOMBOBOXCATEGORYFORM	SchemaComboboxCategoryForm	Edit Selected Rows	-	25	10	0	1	0	0	14	OnCreate=FormCreate|OnResize=FormResize|OnShow=FormShow	-	9d681cd7b251caad93570b2df493176bac2aaee3777bcb5135cbd6db908d60ba
+TSCHEMACOMBOBOXCUSTOMIZEFORM	SchemaComboboxCustomizeForm	Customize Schema Dropdowns	-	50	21	2	2	1	0	16	OnCreate=FormCreate|OnShow=FormShow	-	73cefc72bf8d50666f4d4a0723a038f828b8d89165e6a1e618cb78a44cc86e26
+TSCHEMASCRIPTFORM	SchemaScriptForm	Generate Schema Script	-	357	36	20	1	0	0	282	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnMouseWheel=FormMouseWheel	mGenerateSchemaScript	687e34a167eaf5da79bd3e688faca0955c4f0ebe3d30ff36b2e8513fa96eafac
+TSCRIPTFRAME	ScriptFrame	-	-	14	6	0	0	1	0	8	-	-	d58e0638dc920c3f0adc9aa77cea570056573d496f94428e846210bd39b5b9dc
+TSCRIPTMANAGERADDFORM	ScriptManagerAddForm	Add Scripts	-	12	8	0	0	0	0	5	OnShow=FormShow	-	9cbc916129f43ec215a32e4151ba83d36dfc213cdc9fb41a50634d5e5386de1a
+TSCRIPTMANAGEREDITFORM	ScriptManagerEditForm	Edit Script Entry	-	10	8	0	0	0	0	2	-	-	1eb38fccac74a7c422e20e03b47c3b938d6918cc8e130c89cf093b0a432d6ca1
+TSCRIPTMANAGERFORM	ScriptManagerForm	Script Manager	-	88	27	3	1	0	0	52	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	709a379657bb104804c7b916ef2e1b82c33ee9cdccf9956076618b04926a7afd
+TSCRIPTOUTPUTFRAME	ScriptOutputFrame	-	-	9	4	0	0	1	0	1	OnEnter=FrameEnter	-	a0e20f124e0f5d9a5941fbba6a850edb626e7f251345ab0299899a830e603868
+TSDSAPPLYPOLICIESFORM	SDSApplyPoliciesForm	Apply Default Policies	-	37	16	0	0	0	0	6	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	242217df435258cd52b0867614cbc53b6adb71256196dc2f8f0ddc56301a8156
+TSDSAUDITPOLICYOPTIONSFORM	SDSAuditPolicyOptionsForm	Audit Policy Options	-	24	11	2	0	0	0	6	OnShow=FormShow	-	2216e067b7d8bbf5ba03db917f7b2132a6a2723fbac3f05c7fceaeb545eaf5a1
+TSDSRULESFRAME	SDSRulesFrame	-	-	117	28	2	0	1	0	30	-	-	a984e31bbc01e3d085f2dd19a58c8384003f1a2393759ebf11aef27ae142abef
+TSEARCHFORM	SearchForm	Find Text	-	17	7	0	0	0	0	5	OnShow=FormShow	-	be89a472998d3b85e2749654749781dff3a21c40c4602dc6aa0e88a8d1e72afb
+TSEARCHINFILESFORM	SearchInFilesForm	Find in Files	-	63	16	0	0	2	0	26	OnCreate=FormCreate|OnDestroy=FormDestroy	-	de6eb968e1f6b5e4109dc14b85c7e76fba4baf74f4aa83b6a1aa0fe49cecec19
+TSEARCHINFILESPREVIEWFORM	SearchInFilesPreviewForm	Internal Viewer	fsStayOnTop	5	5	0	0	0	0	6	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown	-	e750cac379922780c08f86bca4c915f4b4e9e54018194fb69e14ce0e36d05b50
+TSEARCHPIIFORM	SearchPIIForm	Sensitive Data Protection Search	-	183	30	13	1	0	0	102	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	dxBarButton29	3f3a42190a415760c43717461a1ecb6b81b668026874ee5d70f6db7f8c5b0070
+TSEARCHREPLACEMACROEDITORFORM	SearchReplaceMacroEditorForm	SearchReplaceMacroEditorForm	-	29	13	0	0	1	0	30	OnActivate=FormActivate|OnCreate=FormCreate|OnDeactivate=FormDeactivate|OnShow=FormShow	-	ab45d82c45a24dceeff288e3860fd6d03cf6e03316186b30183137e5f4698653
+TSEGMENTADVISORFORM	SegmentAdvisorForm	Segment Advisor (OEM)	-	134	23	3	0	0	0	42	OnCreate=FormCreate|OnShow=FormShow	mSegmentAdvisor	c489b9edcf911dcbb9cf53fe57aa1880b199dd04feecc04f6ce7db3601fa3a12
+TSEGMENTADVISOROPTIONSFORM	SegmentAdvisorOptionsForm	Segment Advisor Options	-	17	8	0	0	0	0	5	OnCreate=FormCreate	-	239a5ff80620c45c66ca184b516c950712e1af4f9a045704c385fad046328c1c
+TSEGMENTSFORM	SegmentsForm	Segments & Extents	fsStayOnTop	9	8	2	0	0	0	1	OnClose=FormClose	-	2ccf031c58156c43dba546a53eee910fa5d370e0777cb36a72408f7867b10804
+TSELECTCOLUMNSINTERLEAVEDFORM	SelectColumnsInterleavedForm	Select Interleaved Clustered Columns	-	30	15	0	0	0	0	9	OnCreate=FormCreate|OnShow=FormShow	-	5517660c3c3d59b2e8681a69115ae75c59a480a22ff73ea43871a5ca1a9e1ea9
+TSELECTCOLUMNSLINEARFORM	SelectColumnsLinearForm	Select Linear Clustered Columns	-	42	14	0	0	0	0	10	OnCreate=FormCreate|OnShow=FormShow	-	d7806e5f0507cdb8d0e5cf13b081c37ec6fc40b00b7aa0c64d493171e0e6980a
+TSELECTFAVORITESFOLDERFORM	SelectFavoritesFolderForm	Select Favorites Folder	-	6	4	0	0	0	0	6	OnCreate=FormCreate	-	0766ba338758f521d66361244b73785e2bdc3528aa8fe32e8358d553a9d226a9
+TSELECTFKFORM	SelectFKForm	Select Detail Table	-	15	8	0	0	0	0	1	OnCreate=FormCreate	-	2f64d7dced9e5778035fc55763491cb87f5af65137b9789ea891f4d16df4e65c
+TSELECTREMOTEFORM	SelectRemoteForm	Select Remote	-	8	6	0	0	0	0	4	OnCreate=FormCreate|OnShow=FormShow	-	95f3bf4b5ba017a830871e8bcd6d2bfb972c34f16076f83dbb2531cb730d9f0f
+TSELECTSNAPSHOTFORM	SelectSnapshotForm	Add Files for Comparison	-	9	4	0	0	0	0	7	OnCreate=FormCreate|OnResize=FormResize	-	c3d3a0acc7b27e2d5fdedb1f1908b710104434152f6aaf30b7e23d6f0ea0e331
+TSEQTRIGPAIRFORM	SeqTrigPairForm	Create Sequence/Trigger Pair	-	16	9	0	0	0	0	12	OnCreate=FormCreate|OnShow=FormShow	-	527f912491e6397ec189cbfa089e306a9d3d0e2af39da3ad40ad9c932a8a6703
+TSEQUENCEFILTERFRAME	SequenceFilterFrame	-	-	15	7	0	0	0	0	0	-	-	3dce83e92af64ff5b31d9ab4042dc4fd03ce626e1c905a0560c5247afabcee0f
+TSEQUENCEFORM	SequenceForm	Create Sequence	-	26	8	0	1	0	0	18	-	mSequence	28176f73e8dedb41284c8709500211004058f99d20fa468ff8bb79610473f5a4
+TSEQUENCEPARAMETERSFORM	SequenceParametersForm	Sequence Parameters	-	13	6	0	0	0	0	2	OnCreate=FormCreate	-	7157e13ec21b3c46cb8ecd9461c472a313027039cd1040f7cda4722ba0098269
+TSERVICEACTIONFORM	ServiceActionForm	Service Properties	-	16	6	0	0	0	0	6	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	ae0e431f6753a5397e0df33bf1fc752b322e8c1fe86ba7e5c8d5f19dc39a6a33
+TSERVICEMGRADDFORM	ServiceMgrAddForm	Add services	-	10	6	0	0	0	0	7	OnCreate=FormCreate|OnDestroy=FormDestroy	-	fa0e28bd4e100ba83ab87c569da54de2ec37003e888b64ecce7ddc4491724294
+TSERVICEMGRFORM	ServiceMgrForm	Service Manager	-	15	5	0	0	0	0	12	OnClose=FormClose|OnCreate=FormCreate|OnShow=FormShow	-	5089ee33a7a388864ba246ab17b0b32ae008a09ed3132f794cbc75c6bc737254
+TSESSBDISCONNECTCONFRMFORM	SessBDisconnectConfrmForm	Confirm Disconnect Selected Sessions	fsStayOnTop	5	3	0	0	0	0	1	OnCreate=FormCreate	-	bc619e3f331b605bfdd2238c66d427edccbba72a805227a0b14fa1f2e5a22bda
+TSESSIONBROWSERFILTERFORM	SessionBrowserFilterForm	Add Filter	-	17	8	0	0	0	0	11	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate	-	815e2327c64eca3f131fa65b48338b70f0c1be47b218527197dc640cc4b114b9
+TSESSIONBROWSERFILTERSFORM	SessionBrowserFiltersForm	Session Browser Filters	-	12	8	0	0	0	0	10	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy	-	84f88dc27811914ff25d81bcd44cf5adb67851bf5e31dfcbcb7853d9044a84ad
+TSESSIONBROWSERFILTERTESTFORM	SessionBrowserFilterTestForm	Filter Test	-	8	8	0	0	0	0	2	OnActivate=FormActivate|OnCreate=FormCreate	-	e0f717e63936bdfe253947be858a7c88138541259040b1250e1d9447fd4528fe
+TSESSIONBROWSERFORM	SessionBrowserForm	Session Browser	-	943	39	38	6	0	0	163	OnActivate=FormActivate|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnResize=FormResize|OnShow=FormShow	dxBarButton14	b1143d36225b1c4c9efe99790bdd4e108759146482e789ee8ff963e10d7fb38d
+TSESSIONBROWSERLOOKUPFORM	SessionBrowserLookupForm	Contents	fsStayOnTop	6	6	0	0	0	0	3	OnClose=FormClose	-	56e43d0ad5a5bf960861209c06fd9e5f54f3f656b73f6025450a0321d1feb502
+TSESSIONBROWSERTRACEOPTIONS	SessionBrowserTraceOptions	Start SQL Trace	fsStayOnTop	22	8	0	0	0	0	12	OnCreate=FormCreate|OnShow=FormShow	-	dbcbe5f9f33258a2473c7544b80012f2a94b104f5f454ee3bf54faabcea84b7d
+TSETCOLSTATISTICSFORM	SetColStatisticsForm	Set Column Statistics	-	28	7	0	0	0	0	3	OnCreate=FormCreate	-	a1ee99917191adb5e95fb3e2e24836f1bf95ceb75c8b5ed1b9fba8336478fb1f
+TSETDEFAULTSCHEMAFORM	SetDefaultSchemaForm	Set Default Schema	-	8	5	0	0	0	0	2	OnCreate=FormCreate	-	2bf7eea33abb8110a266799a3e1dfded70e9920be22a79986fccbc4f9c8d60ad
+TSETHREADEDQUERIESFORM	SEThreadedQueriesForm	-	-	54	24	2	1	1	0	18	OnCreate=FormCreate|OnShow=FormShow	-	95b9d97948bc30871d2a169fda03c804cae2bfa77fdbaeb4c38f264865f4eb78
+TSETINDSTATISTICSFORM	SetIndStatisticsForm	Set Index Statistics	-	26	7	0	0	0	0	3	OnCreate=FormCreate	-	07563380aef7744540af7d93226d9860d4815fb7a66b9c4867d787bfe2e904eb
+TSETSTATISTICSFORM	SetStatisticsForm	Set Table Statistics	-	20	7	0	0	0	0	3	OnCreate=FormCreate	-	3ee2570e7a2475e76efb2da2c6d7fb9ac5f465783645e9d6b74d27706e29adaf
+TSETVARIABLEFORM	SetVariableForm	Set Variable Properties	-	14	8	0	0	0	0	6	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	672c328da586238c14b6ed94a5a180ec8bb9b13449a629fca23f6a2ac2ed45d7
+TSHUTDOWNSETTINGSFORM	ShutdownSettingsForm	Shutdown	-	13	8	0	0	0	0	2	OnCreate=FormCreate	-	46527a3161c5e1232a6267d1ad77a1c89aebf9de6f7ed8365e9d3a50d50ee7c8
+TSIMPLEEDITFORM	SimpleEditForm	Simple Edit	-	92	15	2	0	1	0	55	OnActivate=FormActivate|OnClose=FormClose|OnCreate=FormCreate|OnKeyDown=FormKeyDown|OnShow=FormShow	-	441d5a18795e9d915f827dcf93eb0b0c05c5a88ba5d987d8a51b640ce83e4744
+TSMIWIZAUTOMAPCONFIRMFORM	SMIWizAutoMapConfirmForm	Field Mapping	fsStayOnTop	8	4	0	0	0	0	3	OnCreate=FormCreate	-	6ac9fea5b85f893c58189549c0b29ad2c2684b7e9a58ea6122f4222b93c4efc1
+TSNAPDETECTEDFORM	SnapDetectedForm	Materialized Views Detected	-	7	4	0	0	0	0	2	OnCreate=FormCreate|OnShow=FormShow	-	a7b34deb203334b8d82419c93072a3b3e3684cbbf8e420116dd134e4ff4f86fc
+TSNAPLOGDETECTEDFORM	SnapLogDetectedForm	Materialized View Log Tables Detected	-	8	4	0	0	0	0	2	OnCreate=FormCreate|OnShow=FormShow	-	7056b5ba8acf6af1463ce79fab95e0e0740226016116bdf09a7c761cbd4c9e1f
+TSNAPSHOTFILEPREVIEWFORM	SnapshotFilePreviewForm	Snapshot File Preview	-	24	9	0	0	0	0	16	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	651c3797523c264e84296ba996d082dfbe84920339fe107da21bc40baf7f28c2
+TSNAPSHOTFILTERFORM	SnapshotFilterForm	Snapshot Filter	-	8	5	0	0	0	0	2	OnCreate=FormCreate	-	85bcd4971c433d33f4c9ea2fb4ed313f07407310a6d123c03624252777700d78
+TSNAPSHOTFORM	SnapshotForm	Create Materialized View	-	214	38	11	1	1	0	109	-	mMaterializedView	eca0c3185930765b486ab201b22fa5973ed594685667177e4a3a97711fddded2
+TSNAPSHOTLOGFORM	SnapshotLogForm	Create Materialized View Log	-	116	27	8	1	0	0	60	-	mSnapshotLog	78adff4d9d4decf38afa1cd74fb63ecdffe8848c52eda99f82c7290f6e6831db
+TSORTCOLUMNSFORM	SortColumnsForm	Sort Grid Columns	-	25	14	0	0	0	0	10	OnShow=FormShow	-	1f22bdc84fbbe2384d0b66902451ccd3aa10fd9e50b361589e4fb06fe9609c60
+TSORTCONFIRMDIALOG	SortConfirmDialog	Confirm	-	7	4	0	0	0	0	1	OnCreate=FormCreate	-	c2bfd2c1ef310e29e1f3812ccd1fed07917151249d7cee5327be063d1e6a91c4
+TSPACEMANAGERPRIVSFORM	SpaceManagerPrivsForm	Additional Privileges are Required	-	14	8	0	0	0	0	7	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	40beebcdddd124e9c7d1dd8c17789d516af27dff6562454a442aefdf6bb66e28
+TSPACEMANAGERSETUPFORM	SpaceManagerSetupForm	Toad Space Manager Setup	-	42	12	0	0	0	0	10	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	889971af24c7e2a571f0f6a2167c283787dadb3d59585cdac6dd31a0d8a2d8cb
+TSPACEMANFORECASTFORM	SpaceManForecastForm	Database/Tablespace Forecasting	-	10	6	0	0	0	0	5	OnCreate=FormCreate|OnShow=FormShow	-	7ec9017a36bf5d2f5bf06ab2c7bb723aa1dd43b8603b41b40df9b0c226f2e927
+TSQLLOADER	SQLLoader	SQL*Loader Wizard	-	260	27	9	3	0	0	156	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnResize=FormResize	mSQLLoaderInterface	0b8f1bf6bc742eb75ccd99f47ed22f8fc5bf00159845a92934130b44086313ce
+TSQLLOADERADD	SQLLoaderAdd	Add input file	-	20	7	0	0	0	0	18	OnActivate=FormActivate|OnCreate=FormCreate	-	edc26d65e6ad6675dd64b5c1aa818d307ed2b5d929496e421d98f5e213fc41a1
+TSQLLOADERADDTABLE	SQLLoaderAddTable	Add Table	-	45	11	0	0	0	0	47	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	073df96bfd1c76d10075d4741c2a818bd4cbb3104f4d5e5e7b7c8c1da3faa683
+TSQLLOADEREDITCOLUMN	SqlLoaderEditColumn	-	-	100	16	14	0	0	0	70	OnCreate=FormCreate|OnDestroy=FormDestroy|OnResize=FormResize|OnShow=FormShow	-	407f77d9427ba4aa915691a97695781c2c8dd9947c407630faf5f97481f7ca09
+TSQLRECALLFILTERFRAME	SQLRecallFilterFrame	-	-	21	6	0	0	0	0	2	-	-	ca9272047cc45140049d51e1df9034ed0630dd64a56885d62d4a4a3a3d0b9fe4
+TSQLRECALLFRAME	SQLRecallFrame	-	-	104	16	0	1	1	0	57	-	-	5d4f4a96b42f939bd185d8c87877d6dbd4724dda28036d8140f3f96df95e2791
+TSQLTUNINGREFACTORFORM	SQLTuningRefactorForm	Refactor SQL Before Optimizing	-	11	5	0	0	0	0	4	OnCreate=FormCreate	-	7f08619e3aab2e2ddb108ab913714317cb1c484dc837f931b24ab02e552b4ebb
+TSSHACTIONFORM	SSHActionForm	RExec/SSH	-	24	11	0	0	0	0	10	OnCreate=FormCreate|OnDestroy=FormDestroy	-	678211da92175ffa097497fa6bdcf6e1f5957ad193b40aab92682ee292b51251
+TSTANDARDDXREPORTLINKDESIGNWINDOW	StandarddxReportLinkDesignWindow	StandarddxReportLinkDesignWindow	-	24	9	0	0	0	0	5	-	-	6204376c2e61a00b808e07702295f3428aaab9094ea2b6fd9650b871e3135245
+TSTARTPLUGGABLEFORM	StartPluggableForm	Open Pluggable Database Options	-	17	7	0	0	0	0	3	OnCreate=FormCreate|OnShow=FormShow	-	47c4229bf661658a84197f0ddaf57ea5d4f6eb3321775557e815ef53ad4d018a
+TSTARTUPSETTINGSFORM	StartupSettingsForm	Startup	-	18	10	0	0	0	0	6	OnCreate=FormCreate	-	120317339d2aa5f2b16087ee4539af64f8d22d9c835860d309e7b7735b364f5f
+TSTATSPACKBROWSERFORM	StatsPackBrowserForm	StatsPack Browser	-	337	33	2	5	0	0	192	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnResize=seColsChange|OnShow=FormShow	dxbbStatsPackBrowser	df4a6fb4c895abcd9a6a93fb9af605b87db8772b3d8226d78e94218a273f4459
+TSTATSPACKBROWSERSNAPSHOTSETTINGSFORM	StatsPackBrowserSnapshotSettingsForm	New Snapshot	-	6	4	0	0	0	0	16	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	7699d2d4ebbfba4dd616b46e35b8e8df38d5052172964999e2d9e7e8908124c2
+TSTOPPLUGGABLEFORM	StopPluggableForm	Close Pluggable Database Options	-	14	7	0	0	0	0	3	OnCreate=FormCreate|OnShow=FormShow	-	05a4e74fa0e96b22298093711dd566d5337fb11437adb0317a35787adc7ed8f3
+TSTYLESHEETEDITORFORM	StyleSheetEditorForm	Style Editor	-	32	15	0	0	0	0	12	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	99e901405b74f4d71a7edb9ae7056f8234429109fd09d28264ce5fc8e95b7bc9
+TSTYLESHEETSFORM	StyleSheetsForm	Styles	-	31	13	0	0	0	0	11	OnCreate=FormCreate	-	e01dd815d76716e9a523d247515258675433c4edf394b57395c6f3310f851ac5
+TSUBPARTITIONTEMPLATEFRAME	SubpartitionTemplateFrame	-	-	35	14	0	0	0	0	11	-	-	f49c9ae7a220d101e9950ababd910873cd40c23aa02f881732135dcf50a28e09
+TSUBSCRIPTIONFORM	SubscriptionForm	Toad for Oracle	-	8	5	2	0	0	0	10	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	bde8bb0f248edb8232074c4593fc568c2dff4155ee326e121f0dcaa7f6a27a88
+TSUPPORTEMAILPROMPTFORM	SupportEmailPromptForm	Email Quest Support	-	14	7	0	0	0	0	5	-	-	f9a0081572919de4c294990ddbf03929f7374705bf5fa5c27942b193630743c3
+TSYNONYMFILTERFRAME	SynonymFilterFrame	-	-	33	11	0	0	0	0	8	-	-	300e625ee163dceabbf258d5844fd24b539268db710009e07dfbc6f12b136790
+TSYNSFRAME	SynsFrame	-	-	15	12	0	0	1	0	2	-	-	cedc13f66c2f5ab24ac8bc04240de0072e1c71c4399533342c593b6c269e02ba
+TSYNTAXEDITORFORM	SyntaxEditorForm	SyntaxEditorForm	-	21	11	0	1	0	0	67	OnCreate=FormCreate	-	16f78f1a57e355ac5171394b95a300abcfe2ec2461887527ccde3bb958f3482c
+TSYSPRIVFILTERFRAME	SysPrivFilterFrame	-	-	8	6	0	0	0	0	0	-	-	7c25eae259de08d9e0a1be2109a8d545b821a844f16c1fe86d43c58b3b3b8cd1
+TTABLEFILTERFRAME	TableFilterFrame	-	-	29	10	0	0	0	0	2	-	-	90748e9bf22c97a0ee5625c5af1daff1a078e860dc18545f724536b2fd5c0e98
+TTABLEFORM	TableForm	Create Table	-	468	42	21	3	0	0	192	OnKeyDown=FormKeyDown	mTable	cfe128fe01e5d4d861ac6a6b9d03dc3c4ff7e0551572a9acd99345cb37d6f6cb
+TTABLESPACEFILTERFRAME	TablespaceFilterFrame	-	-	19	7	0	0	0	0	9	-	-	c33a7fca146c758ccee48281c33a2a3d8cabdf2556da0300c97166b7c2496469
+TTABLESPACEFORM	TablespaceForm	Create Tablespace	-	114	28	4	1	0	0	46	-	mTablespace	e18dfd1432f779a7ebed63886249cea23018b054a98e41c9100ff155fe491c8d
+TTABLESPACEMAPADDFORM	TablespaceMapAddForm	Add level	-	10	7	0	0	0	0	2	-	-	0f8ae0ad150ff41ea5d937bdf04f78775ae26c18a07521f49485bb57a967d9db
+TTABLESPACEMAPFORM	TablespaceMapForm	Tablespace Map	-	18	8	0	0	0	0	17	OnActivate=FormActivate|OnCanResize=FormCanResize|OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnDeactivate=FormDeactivate|OnShow=FormShow	TablespaceMap1	f9b1fc42ce7b0e3b60f833de8a3854700a967fab38b2a31d110d02cff1e5c91d
+TTASKACTION20FORM	TaskAction20Form	Action Details	-	39	12	3	0	0	0	7	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	db744fa49867b0cf2e5e0616b02ae6970b6b8ebf6186e4541ef2ec2f230656ef
+TTASKAUTHENTICATION20FORM	TaskAuthentication20Form	Change Account	-	11	5	0	0	0	0	3	OnCreate=FormCreate|OnShow=FormShow	-	af2393cc72ef4b2cdb8170e226e0b269e2a122954306cc57e8a47ee6d0dad746
+TTASKCUSTOMFOLDER20FORM	TaskCustomFolder20Form	Select custom folder	-	7	5	0	0	0	0	3	OnCreate=FormCreate|OnShow=FormShow	-	a80a715c30c3fda13beffcab09d379f3f37885c1998d05acc188f391bd1a2000
+TTASKPROPERTIES20FORM	TaskProperties20Form	TaskProperties20Form	-	74	15	5	0	0	0	17	OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnShow=FormShow	-	e5f0f6ea5c3b97aaaf428df86e4f41b3479bf9918724427e33e882fb7921fa0c
+TTASKSCHEDULERFORM	TaskSchedulerForm	Task Scheduler	-	38	13	0	1	1	0	30	OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnShow=FormShow	-	01bcbccd38937e47532f3411dd7733be42db633d19a755c7cb7d294bd11fd0e3
+TTASKTRIGGER20FORM	TaskTrigger20Form	Trigger Details	-	78	15	8	0	0	0	10	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	7a89e5e72c0af5212538930e33b61125cb408141e5211cd52bc619b6a5f6c90c
+TTASKWIZARD10FORM	TaskWizard10Form	Scheduled Task Wizard	-	103	16	6	0	0	0	12	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	6381e4a81a23c5524c03017bb07e0f3fd11393d66d6c877cf2e025bb6ed2f9cb
+TTASKWIZARD20FORM	TaskWizard20Form	Scheduled Task Wizard	-	53	13	6	0	0	0	20	OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnShow=FormShow	-	5dd7779e6bab134af0ff7dc91dc838c8bc315ed13afd95e3293723fabe029568
+TTCADDTEAMPROJECTDLG	TCAddTeamProjectDlg	Create Team Project	-	11	6	0	0	0	0	5	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	c50c1551953d0575ce555e1079a301810f922b83ca852424ea5666728a370b1a
+TTCADMINISTRATION	TCAdministration	Team Coding Configuration	-	254	29	9	0	1	0	187	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnShow=FormShow	-	fd80096ea83af125b63eb158036c41496ef2d47de875ba98962b2bcd337c3f1a
+TTCCXOPTIONSFRAME	TCCXOptionsFrame	-	-	27	7	0	0	0	0	17	OnResize=FrameResize	-	4dbad0d9463066430c842707fa42445527794991a4b370df1516e51d38325daf
+TTCDBFILTERSFORM	TCDBFiltersForm	Edit Object Filters	-	43	12	0	0	0	0	25	OnCreate=FormCreate|OnShow=FormShow	-	913b526ef747a331bbfed9c2d9e72c1a2ee3a84fece70fd245f5267d164ce6e6
+TTCDBOBJSELECTFRAME	TCDBObjSelectFrame	-	-	19	10	0	0	0	0	19	-	-	d24494de0abfbb9915be378c0479eb1405eb83f62c784fafd95cff001614b413
+TTCDEBUGLOGFORM	TCDebugLogForm	Team Coding Debug Log	-	48	23	6	1	1	0	14	OnActivate=FormActivate|OnCreate=FormCreate	-	c9e86dc00a559efdb6d41b2400dee9683bf87e99eb29d340efee67e394921b41
+TTCDOCKFORM	TCDockForm	Team Coding Manager	-	113	13	2	0	1	0	61	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	b5abeaa8ada41937be00403f195fdbd9be80cb900198d3e303b3c94eb446f372
+TTCOBJECTDETAILSFRAME	TCObjectDetailsFrame	-	-	88	32	2	1	1	0	16	-	-	d7701e44d3f1348422b8f364d62be4ee7000d2f2ca5255fed95bd115df21b47d
+TTCPROPERTIESFORM	TCPropertiesForm	TCPropertiesForm	-	3	3	0	0	0	0	3	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	bb0c79a51f9251abc9120ff2490ab6e40c7746091fcadda589c9aa393dd3b5ec
+TTCSTATUSDLG	TCStatusDLG	Team Coding Status	fsStayOnTop	3	3	0	0	0	0	2	OnCreate=FormCreate|OnDestroy=FormDestroy	-	b73f040c496a636975265a94def29b21c4b4f3926f61b81baba169a6e08613c9
+TTCSUMMARYFORM	TCSummaryForm	Team Coding Object Summary	-	89	18	0	1	0	0	4	OnActivate=FormActivate|OnClose=FormClose|OnCreate=FormCreate	-	750f560d438e76ad9684d4fddc88bada83a15280242e115303a572244f6ca5ac
+TTCSYNCDLG	TCSyncDlg	Compare and Synchronize	-	8	5	0	0	0	0	3	OnCreate=FormCreate	-	2345a8c6f3ff98602558066eae90e158dd1de3d16b86ac813ee8f5a862093c98
+TTCSYNCHRONIZEFORM	TCSynchronizeForm	Team Coding check-in/ check-out	-	72	29	3	2	0	0	17	OnClose=FormClose|OnCreate=FormCreate|OnShow=FormShow	-	4584b20c2cff57a5b568d7618ed1714dad9cd4f234be86f1b51badbfd2957bc2
+TTCSYNCPROGRESSFORM	TCSyncProgressForm	Team Coding Status	fsStayOnTop	8	5	0	0	0	0	5	OnCreate=FormCreate|OnDestroy=FormDestroy	-	6d527c860fc02bb123e52b9a9b10e494a3c0d20b893503f04eb6c76fc694d5cc
+TTCVCSSELECTFRAME	TCVCSSelectFrame	-	-	16	7	0	0	0	0	14	-	-	78b3fcd2b3f93aa383f79fcb8a696959b7b00614a15810d25bd443cfcd18b775
+TTDBREAKPOINTPROPERTIES	tdBreakPointProperties	Breakpoint Properties	-	13	8	0	0	0	0	2	OnCreate=FormCreate	-	06c590a13739d73868f1743d3ebb4c12154ddf97106f6f2db4809970766c39c3
+TTDEVALUATEFORM	tdEvaluateForm	Evaluate/Modify	fsStayOnTop	25	15	0	0	1	0	12	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	ed5cdfff58e81e499fca1be241cfbb9cecd825b21885e9d484057e482d82aa60
+TTDMETHODPARAMFORM	tdMethodParamForm	-	-	14	7	0	0	0	0	6	OnActivate=FormActivate	-	a03d89078a49b866a89a6a35969b4f52a7e06c3e42347f73ffbda483cc0ff139
+TTDPROFILEANALYSISFORM	tdProfileAnalysisForm	Profiler Analysis	-	34	15	0	1	2	0	9	OnCreate=FormCreate|OnDestroy=FormDestroy	ProfilerAnalysis1	ee965501da62232c5eaffea95c1733d7fcee3f03df22e74dce8585259c3e3791
+TTDWATCHPROPERTIES	tdWatchProperties	Watch Properties	-	24	11	0	0	0	0	13	OnCreate=FormCreate|OnShow=FormShow	-	ff97de09e25042f1eb23323fded8382aacbc0645375998e98e69a2cbb6112253
+TTEAMCODINGFRAME	TeamCodingFrame	-	-	1	1	0	0	0	0	0	-	-	90a44d5a1c8088d1834436570d1751eb39f2a133c4c91f62e80cd8d43329ecbb
+TTEEGALLERYFORM	TeeGalleryForm	TeeChart Pro Gallery	-	13	9	0	1	0	0	9	OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnShow=FormShow	-	f3893ea34a6065d51a2d4c1e0544484b40acc668b3f4e4ae23c653a150028206
+TTEEGRADIENTEDITOR	TeeGradientEditor	Gradient Editor	-	49	18	5	0	0	0	31	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	32faa271916bc3c84492a142ca9d5a386b01aae114329caeb1c10242b9849bca
+TTESTVARIABLESFORM	TestVariablesForm	Test Variable Properties	-	14	7	0	0	0	0	6	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	8fb7e8edd71f7d6a9d53c98d6c30ad7a9b74871e9d61d3535f716916d02b4bcf
+TTFBLARGEFILEWARNINGFORM	TFBLargeFileWarningForm	Large Trace File Warning	-	25	6	0	0	0	0	5	OnShow=FormShow	-	ef3ea8aae5a4e49de5b3c344729e31c1e19d6d04bcc0453f70b654ba71d917ea
+TTFBOPENFILEFORM	TFBOpenFileForm	Select file from database server	-	34	16	0	0	0	0	14	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	b0b45497aeb3244f39a10d5ea79e4c8f339a301596e1e6483ada9c4316388aba
+TTFSCHECKINNOTESFORM	TFSCheckinNotesForm	TFS Check-in Notes	-	5	4	0	0	0	0	4	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	4f1cc49bf4da4e676f9ca7462126fb6f7f3ff42faf5e48b2146cc789d936b903
+TTFSCONFIGFORM	TFSConfigForm	Azure DevOps Server Configuration Options	-	66	17	4	0	0	0	25	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	e5f486f6584456f70ab03459c6f79c8cd04b05e5dc1ce315aa4e6112bd91615f
+TTFSLOGINFORM	TFSLoginForm	Azure DevOps Server Login	-	43	20	2	0	0	0	16	OnActivate=FormActivate|OnClose=FormClose|OnCreate=FormCreate|OnShow=FormShow	-	f94ccd97aa75ec9beed019e839f1f569e22a8c8bc3745285d9ff7ec02495a725
+TTFSMAPPINGDIALOG	TFSMappingDialog	Azure DevOps Server Map	fsStayOnTop	11	6	0	0	0	0	5	OnCreate=FormCreate	-	b89a0814af6aa47a38104fada24b3978444d8873acf8df4cdbe0052468da8177
+TTFSSTATUSDIALOG	TFSStatusDialog	Azure DevOps Server	fsStayOnTop	2	2	0	0	0	0	1	OnCreate=FormCreate	-	b8b461cb3468b785ba118f927cdab78135d3b5a18fe6a7dce2bef9ecceb599c2
+TTHREADEDQUERYFILTERFORM	ThreadedQueryFilterForm	Query Viewer Filter	-	13	7	0	0	0	0	6	OnCreate=FormCreate	-	5aeaaf766dfc5a00bb30e260885d15c2b05573f82175e68eb4f1384e801cde9f
+TTHREADEDQUERYVIEWERFORM	ThreadedQueryViewerForm	Query Viewer	-	1	1	0	0	0	0	3	OnClose=FormClose|OnCreate=FormCreate|OnShow=FormShow	-	499ba93474d6d6684d99da3aa25cf14d9ccf9d68e7b285547f8b526c29df29cf
+TTIMECALCFORM	TimeCalcForm	Day/Hour/Minute Calculator	-	10	4	0	0	0	0	7	OnCreate=FormCreate|OnHide=FormHide|OnShow=FormShow	-	3f6077be2f29c797d9a7d7e7c5466947955c1d580e419d262621974822383d04
+TTIMESTAMPFORM	TimestampForm	Timestamp	fsStayOnTop	8	5	0	0	0	0	4	OnCreate=FormCreate	-	92438bcf4828d8f2480aa0e21a812803f42b591da7194818f2aed83e9ee973e3
+TTNSCOMPAREFORM	TNSCompareForm	Compare TNS Files	-	16	10	0	0	0	0	8	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	7a8ae5e1bb4ba14b82c2cb71917795d7c44c7b1e85bfff34ef3bfb547fdf6647
+TTNSNAMESEDITORADDFORM	TNSNamesEditorAddForm	Edit service	-	25	9	1	2	0	0	11	OnCreate=FormCreate|OnShow=FormShow	-	2b1efe1154631f8f243de60f44aa3c23279d689a6ffe4900c54469e280248156
+TTNSNAMESEDITORFORM	TNSNamesEditorForm	TNSNames Editor	-	63	13	0	0	1	0	22	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnShow=FormShow	-	93267e2e1accf7ec9752176080cc97ff7c95bebd42ea76730e3e2ff313226f80
+TTNSNAMESEDITORFRAME	TNSNamesEditorFrame	-	-	66	15	2	2	0	0	60	-	-	766bcb62115e325fb7815da3065c2ce216f635e9a3ef8a1b5059e34759316afb
+TTNSPINGACTIONFORM	TNSPingActionForm	TNSPing Properties	-	9	6	0	0	0	0	5	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	859fed41d9abe74f29d9656bc777fbae636e2844b53d2e6a60176a9dffd5c42b
+TTOADADVISORFORM	ToadAdvisorForm	Toad Advisor	-	29	19	2	1	1	0	12	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	abc132a02e4746b2da57c8c8e996564886cbcded30546373eab9eaae8bed35f0
+TTOADCLOUDLEGALFORM	ToadCloudLegalForm	Terms of Use	-	5	4	0	0	0	0	2	OnCreate=FormCreate	-	03764376653c7f63049d6acfd52b0b0e692c170b34e9e4e77e488397caae9769
+TTOADFORM	ToadForm	ToadForm	-	1	1	0	0	0	0	2	OnActivate=FormActivate|OnDestroy=FormDestroy	-	8b6638c10e157a03b4836a01d0f611a78659e95781323c6a77a4d30fdc73ee7c
+TTOADFRAME	ToadFrame	-	-	1	1	0	0	0	0	0	-	-	adf329f4991d01af1468e985889b93580ef6372756525e5b7202043f3b8e574b
+TTOADFTP	TOADFTP	FTP	-	161	19	0	2	0	0	50	OnCloseQuery=FormCloseQuery|OnResize=FormResize|OnShow=FormShow	-	19534a32f23b29dfed6a09ca1ef6898958f3b7956653f6b43f45d9c75cb3629c
+TTOADLICENSINGERRORFORM	ToadLicensingErrorForm	Toad for Oracle	fsStayOnTop	6	5	0	0	0	0	2	OnCreate=FormCreate	-	49c862c5cc0c3db09f51f1e6283fc7f0338772ca15b2cdb4961870db5d8d9ea8
+TTOADLOGONFORM	ToadLogOnForm	Oracle Logon	fsStayOnTop	17	9	2	0	0	0	3	OnActivate=FormActivate|OnCreate=FormCreate	-	c77e9c607e1eba89d961a29c3b6c21ce864c026a64471da96d1ecf64ee194f98
+TTOADMDIFORM	TOADMDIForm	-	-	1	1	0	0	0	0	6	OnActivate=FormActivate|OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	e76118fbc9e617458fe2f8e4ac7dd4694c59ca030da297826e418f61e585138c
+TTOADMERGEFORM	ToadMergeForm	Merge Viewer	-	115	19	0	2	1	0	59	OnCreate=FormCreate|OnDestroy=FormDestroy|OnResize=FormResize|OnShow=FormShow	-	fc4ed4edc2b674a7a1bc60601254656150d6e8fd623c25600d28f2dbe0bb9415
+TTOADONLINEFORM	ToadOnlineForm	Toad Online	-	16	7	3	0	0	0	12	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	79063e4ef53a3bb74e2d5241c590071acda3ff823c57e529386985bfca7bd20e
+TTOADPAGECONTROLCUSTOMIZEFORM	ToadPageControlCustomizeForm	Customize Page Control	-	42	15	0	0	0	0	24	OnCreate=FormCreate|OnShow=FormShow	-	d284930be9771709e9fc9a704a765f348892a2e789f1013f30b4f0cb64c6235a
+TTOADWIZARDFORM	ToadWizardForm	Wizard	-	15	9	0	0	0	0	7	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	ae0518d9e0fe2098047a48673a7f1a3f4b806ddc8ed055503c3e254a904b32bd
+TTOOLAUTOADDFORM	ToolAutoAddForm	Select programs to add	-	5	3	0	0	0	0	5	OnCreate=FormCreate|OnDestroy=FormDestroy	-	e68cf0b45e338b23bb3af15e8668631ff154eeb2d1dbc1313c23362f2cb5d049
+TTOOLOPTIONSFORM	ToolOptionsForm	External Tools	-	12	6	0	0	0	0	17	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnShow=FormShow	-	e268b091350e1f17ef5d6290645465d0356968b19eb659033511a32503f08f43
+TTOOLPROPERTIESFORM	ToolPropertiesForm	TOAD Tool Properties	-	33	15	0	0	0	0	13	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	e9f3949c18cc49571d044f6e43ccf8011bd54864dd6d40330ec40def5a8741ff
+TTOPSESSIONOPTIONSFORM	TopSessionOptionsForm	Top Session Finder Options	-	14	7	0	0	0	0	10	OnCreate=FormCreate	-	4107f882d39e0891544b333a1c0ee585e386471fc71fa42d8c8cbb904f609b77
+TTRACEFILEBROWSERFORM	TraceFileBrowserForm	Trace File Browser	-	181	26	17	7	2	0	153	OnCreate=FormCreate|OnDestroy=FormDestroy	bbTraceFileBrowser	ce7f6d1332638c992ff4dbb8c8227df9e2665252d2ab10705718199470a40af2
+TTRANSACTIONSFORM	TransactionsForm	Transactions	fsStayOnTop	24	16	0	0	1	0	23	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate	-	a5cae14f9ac4d0abc3de97fa85554a21d84a361b7553cba6513f53d543c4269f
+TTRANSFERTRACEFILEFORM	TransferTraceFileForm	Load Trace File From Server	fsStayOnTop	6	3	0	0	0	0	2	OnCreate=FormCreate	-	222e89266f7071c7645c068d5d26aadddb05e77e2d73e7f36406da2a0a1238c6
+TTRANSFORMATIONFILTERFRAME	TransformationFilterFrame	-	-	11	6	0	0	0	0	0	-	-	b63f9b9240ab5ee6c20e0e32fb9851f6d54920699003b8ec9230224357b16572
+TTRANSFORMATIONFORM	TransformationForm	Create Transformation	-	50	15	2	1	0	0	12	-	mTransformation	51cea274fcf3394b93249d1348d01d5e324569fbdba640dede7dbaf1bbf7f9e9
+TTRIGGERFILTERFRAME	TriggerFilterFrame	-	-	32	7	0	0	0	0	4	-	-	10a2e6d75b8fef2e57ef0338f7b80c06f4545c03ee09f469e49484f25e58a22f
+TTRIGGERFORM	TriggerForm	Create Trigger	-	90	33	6	1	1	0	39	-	mTrigger	3f63887dfba81d551502c74743ee75ff291f301bbbe6e2420bc34d237920a8af
+TTRIGGERFRAME	TriggerFrame	-	-	46	20	0	1	1	0	16	-	-	b46dbe544bc5409f4762427900eb1ddbef2e379a90ad6fe6c197301fe5a0138d
+TTTNSNAMESOPTIONFORM	TTNSNamesOptionForm	TNSNames Editor Options	-	21	14	1	0	0	0	13	OnCreate=FormCreate|OnShow=FormShow	-	20dd4b00f262b0d3467c74f87dbaa4ae5c14d906aa60bbd55784891f4a273aee
+TTYPEFILTERFRAME	TypeFilterFrame	-	-	13	8	0	0	0	0	0	-	-	68b297bb7de44a826709e5f7fb71d19c18a9351e6cb5a846db63928f377171eb
+TUNDOADVISORFORM	UndoAdvisorForm	Undo Advisor (OEM)	-	61	21	0	2	0	0	19	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	mUndoAdvisor	38abe131e1c69c637f1d42043d7ce1af5c872e7ea6187ba335592879d45c9d64
+TUNIFIEDAUDITPOLICYFILTERFRAME	UnifiedAuditPolicyFilterFrame	-	-	13	8	0	0	0	0	0	-	-	e63769254036c03ca6e1a14ccbbf174bfe94c7a71cb35319f1747c8857ea4b75
+TUNIFIEDAUDITPOLICYFORM	UnifiedAuditPolicyForm	Create Unified Audit Policy	-	212	30	14	1	0	0	77	-	mUnifiedAuditPolicy	47d537c14851b8e0919fcad0b6a02d84149e69ad628cb8fa94fc9973be1389f9
+TUNPLUGPLUGGABLEFORM	UnplugPluggableForm	Unplug Pluggable Database	-	11	6	0	0	0	0	4	OnCreate=FormCreate|OnShow=FormShow	-	dbc7e8fc5b606f4157fd2db495667630c0bb98d449912c99c6796adf83e2e19a
+TUSERFILTERFRAME	UserFilterFrame	-	-	23	10	0	0	0	0	10	-	-	e580f336559955d109f47878e2ed4b8cc75a6d0cb1f01d7d7c358f41796b9bae
+TUSERTYPEFORM	UserTypeForm	New User Type	-	86	21	5	1	0	0	54	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	3c831e9af7e3dfea41f5439a80ad8b7c596b1db06911613f5689db66c9eabd1f
+TUTPLSQLCODECOVERAGEOPTIONSFORM	utPLSQLCodeCoverageOptionsForm	Coverage Options	-	33	8	0	0	0	0	31	OnCreate=FormCreate|OnShow=FormShow	-	3694ed731366d8a161ac3ccc12f5126397c00a41e9123408854dbe64622ac343
+TUTPLSQLCREATETESTFORM	utPLSQLCreateTestForm	Create Unit Test	-	36	15	0	0	0	0	18	OnResize=FormResize	-	b95cb0c372ca868799454badb59ed90de73703cda02c82a279e18a3851fdce30
+TUTPLSQLINSTALLWIZARDFORM	utPLSQLInstallWizardForm	Install utPLSQL	-	44	18	3	0	0	0	11	-	-	fdc2aa20c9371ef9bd6d2af66e34134a25e4f51bdfd87b7fb9f3e74edfd2fb9e
+TUTPLSQLLOGOSCREENTIPFORM	utPLSQLLogoScreenTipForm	utPLSQLLogoScreenTipForm	-	2	2	0	0	0	0	1	-	-	3bebc317e4a0ebf45531cd9884a93c23276af7f64cce6b05f4c9ad6ce5c8d25d
+TUTPLSQLMANAGERFORM	utPLSQLManagerForm	-	-	89	26	2	1	1	0	53	-	-	07af7443267e64d9bd996b9b2f228b808a92ee66525d232e42b00eff78951f7a
+TUTPLSQLMANAGERFRAME	utPLSQLManagerFrame	-	-	1	1	0	0	0	0	0	-	-	1f69fbb4d8330e40b1ee37bc6ffbd047eb551b0894ce2252cf2a86105fe71cf4
+TUTPLSQLMANAGERSCREENTIPFORM	utPLSQLManagerScreenTipForm	utPLSQLManagerScreenTipForm	-	5	5	0	0	0	0	2	OnCreate=FormCreate|OnShow=FormShow	-	c686fff233766aa79d0de9c57a3c7565365a086acfed7761d8fe2bcce9a9f09a
+TUTPLSQLMANAGERSETTINGS	utPLSQLManagerSettings	Unit Test Manager Settings	-	15	8	0	1	0	0	14	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	1c9bbd8f392f3e37d8e9a22443f3cec8db66e14ce35f99da16315598dd239f59
+TUTPLSQLREPORTEXPORTFORM	utPLSQLReportExportForm	View Reports	-	18	11	0	0	0	0	15	OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnShow=FormShow	-	9e818ef4df2465a3ebccb1d0dbadfeab684d1da4514b228e786c860eff2b9952
+TUTPLSQLSUITEDESIGNBASEFRAME	utPLSQLSuiteDesignBaseFrame	-	-	1	1	0	0	0	0	1	OnEnter=FrameEnter	-	c2ccaf02b29a04e5a067eacf3a42e61988ce8f52f53642db712423c7f9c885f8
+TUTPLSQLSUITEMOREOPTIONSFRAME	utPLSQLSuiteMoreOptionsFrame	-	-	15	5	0	0	0	0	9	-	-	2876e8cf3301f8c9b12f457aadac29ec27632baef6085a91cefc7af18212c2d4
+TUTPLSQLSUITEOPTIONSFRAME	utPLSQLSuiteOptionsFrame	-	-	12	8	0	0	0	0	6	-	-	7fc8d280969689c1991ff35dc4091e7bce43711fe8064ed67611386bc3f85a6a
+TUTPLSQLSUITESCREENTIPFORM	utPLSQLSuiteScreenTipForm	utPLSQLSuiteScreenTipForm	-	3	3	0	0	0	0	2	OnCreate=FormCreate	-	114f89e64f74b774c0f141bede58ae05a983200c5d9cbdafa5522f74516325de
+TUTPLSQLSUITESTUBSCREENTIPFORM	utPLSQLSuiteStubScreenTipForm	utPLSQLSuiteStubScreenTipForm	-	2	2	0	0	0	0	1	OnCreate=FormCreate	-	8177ce116cbddc1842477ac4da5cfed58932aae7a021e81839223776b1abb86a
+TUTPLSQLTESTMOREOPTIONSFRAME	utPLSQLTestMoreOptionsFrame	-	-	12	5	0	0	0	0	7	-	-	94fa9993197eb799384bf71f6a7b51777f43b8beeb708b74fee528925ad45de7
+TUTPLSQLTESTOPTIONSFRAME	utPLSQLTestOptionsFrame	-	-	26	7	0	0	0	0	11	-	-	e3aa90b0be4f8d6d7eac9f2ad69b745666f0ec0152ea32319187a089424a587c
+TUTPLSQLUNITTESTSCREENTIPFORM	utPLSQLUnitTestScreenTipForm	utPLSQLUnitTestScreenTipForm	-	3	3	0	0	0	0	2	OnCreate=FormCreate	-	b408e889a70cd17946d384b978fea044a47bca9daf837c51f208f403baaf0a6b
+TVARIABLEADDFORM	VariableAddForm	Toad Variable	fsStayOnTop	8	4	0	0	0	0	2	OnCreate=FormCreate	-	38a0fc4f41f75513f145dd3fac138901a6c51480b08c997cc58e6e92e1c663e8
+TVARIABLEPROMPTFORM	VariablePromptForm	Variable Prompt Properties	-	12	7	0	0	0	0	5	OnCreate=FormCreate|OnKeyDown=FormKeyDown	-	924eb494aa5f5098fe3c04daca3b63b4d248ef768e062e080e2ecba05a2cef21
+TVARIABLESELECTFORM	VariableSelectForm	Select Variable	-	21	12	0	0	0	0	8	OnCreate=FormCreate	-	68d6eb7fb9a9d022df3a83de90cdc72202b51f042b015ce111b74bf78e0f6ff6
+TVCPSTATUSDLG	VCPStatusDLG	VCP Status	fsStayOnTop	2	2	0	0	0	0	1	OnCreate=FormCreate	-	f04be353679291ccee74a56c2a8ac214a0394fd0bf3e7a22f70b45d4a6893a5d
+TVCPWORKITEMFORM	VCPWorkItemForm	VCP Work Items	fsStayOnTop	30	16	0	0	0	0	8	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy	-	00fd80926cb40b01aa89a270188b5fee9cfe9793b45209fa0b357a74ad9b9350
+TVERSIONWARNINGFORM	VersionWarningForm	Oracle Version Warning	-	12	8	2	0	0	0	5	OnCreate=FormCreate	-	e103255ff510bdffe78e8a509e0117970e92978ce7eff2ceb9a7cd338f5314b5
+TVIEWFILTERFRAME	ViewFilterFrame	-	-	26	9	0	0	0	0	0	-	-	9d7f2f62b0ebbf3ebc27b129333e7024490affbc99dbfb67d7463c2925c3211e
+TVIEWFORM	ViewForm	Create View	-	94	34	5	2	1	0	44	-	mView	e41a680e3befbec1bc2d89d7720e0d95297e34569a1ad337392804c76e9e16c7
+TVSTSLOGINFORM	VSTSLoginForm	Azure DevOps Services Login	-	18	11	0	0	0	0	9	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	2a1c097b30e0f1f1cb608823fd357109744c27ac276255bd44373587d3390aa0
+TWAITFORM	WaitForm	Please wait...	fsStayOnTop	2	2	0	0	0	0	3	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	8dfd5b28dd576c289e38e07ec17da492d5b29f6ac0b920e2a57bcf0cc72f65da
+TWATCHESFRAME	WatchesFrame	-	-	66	17	0	1	1	0	27	OnEnter=FrameEnter	-	561d111be27daae06602e0393bca0931d0ab29c767996678a89488118a7c7e1c
+TWHATFORM	WhatForm	What to Execute	-	11	5	0	0	0	0	9	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	1fea0c07860e20d0810f3b98457cc785dcbac48d5707d030db60a4697b7df8d4
+TWHICHSCHEMAFORM	WhichSchemaForm	The object exists in both schemas	-	7	5	0	0	0	0	1	OnCreate=FormCreate	-	1064614a0372912791e1fd0d4eab12626611b93d9fa29e129fdeba81d96e1f86
+TWINDOWBARBUTTONORDERFORM	WindowBarButtonOrderForm	Window Bar Button Order	-	12	6	0	0	0	0	16	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	-	5b7085e0bb56c33eb9c2c0be00cd783d543de96eae003fb905f978cec8ed4b8e
+TWINDOWFILTERFRAME	WindowFilterFrame	-	-	12	7	0	0	0	0	0	-	-	d0612c1100418dec3a001f05fc45a241675d1213d37a771a1000546d61c4df5d
+TWINDOWFORM	WindowForm	Create Scheduler Window	-	61	15	2	1	0	0	33	-	mSchedulerWindows	75b94337962298991c7d68c5a202b0935f51d78b8c2286bc501d9d3b1c5006f5
+TWINDOWGROUPFILTERFRAME	WindowGroupFilterFrame	-	-	12	7	0	0	0	0	0	-	-	1d3a2aefe77063d728ca78bc16877567b640331449472f03b4fd805e8e3d3aa3
+TWINDOWGROUPFORM	WindowGroupForm	Create Window Group	-	24	13	2	1	0	0	6	-	mSchedulerWindowGroups	f656e140e4be6350e5900789c57d50ce601fdc39c418d679b312195786ebd5e6
+TWWRECORDVIEWFORM	wwRecordViewForm	wwRecordViewForm	-	7	5	0	0	0	0	6	OnActivate=FormActivate|OnCreate=FormCreate|OnDeactivate=FormDeactivate	-	591f73e74184819810c4d27341065078b071c28da648f42c37cfcde4ef86cf95
+TZONEMAPDETECTEDFORM	ZoneMapDetectedForm	Zone Maps Detected	-	7	4	0	0	0	0	2	OnCreate=FormCreate|OnShow=FormShow	-	162aa61e6f0fb8d475794a4233411481fe2f6a42642910880ae456f4bf4eccba
+TZONEMAPFILTERFRAME	ZoneMapFilterFrame	-	-	15	7	0	0	0	0	0	-	-	5dc8e78b576078343f82ed851456efa563e3b1586d19eef0418ed34ccf70671e
+TZONEMAPFORM	ZoneMapForm	Create Zone Map	-	69	27	3	1	0	0	24	-	mZoneMaps	ddfca0c9fa8da711f719008868a3393c4dc10a8798df92bebfa69240685c357e

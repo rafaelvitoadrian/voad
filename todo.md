@@ -1,0 +1,46 @@
+# VOAD · pekerjaan berikutnya setelah v1.4.18
+
+Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Semua kotak di sini masih terbuka. Rilis v1.4.18 sudah selesai.
+
+**Mulai dari Q1 → Q2 → Q3.** Reproduksi dengan dua worksheet, satu koneksi kedua dan Session Browser terbuka. Kerjakan jalur bersama dulu agar tombol, menu dan pintasan konsisten. Untuk rincian audit, baca bagian [audit arsitektur](docs/toad_architecture.md) yang ditautkan untuk tugas itu. ID dipertahankan ketika urutan berubah.
+
+## P0 · Hasil query, error dan operasi yang boleh berjalan
+
+[Acuan eksekusi](docs/toad_architecture.md#eksekusi) · [Thread dan blocking](docs/toad_architecture.md#blocking) · [Transisi hasil](docs/toad_architecture.md#hasil)
+
+- [ ] **Q1** Reproduksi F9 dari Messages, dock kanan, panel diciutkan, ditutup, floating dan Editor layar penuh. Catat job, halaman pertama, tab yang dipilih, panel yang benar-benar terlihat dan fokus. Bandingkan threaded mati/hidup di Windows. Simpan bukti tanpa data koneksi.
+- [ ] **Q2** Pada halaman pertama SELECT, tampilkan Data Grid otomatis di dokumen asal, termasuk nol baris dengan header. Ungkap panel dan tab aktif sekali. Pertahankan caret, dock, pilihan manual sesudahnya dan fokus pengguna yang sudah pindah dokumen. Uji refresh, restore dan hasil terlambat.
+- [ ] **Q3** Ganti log campuran dengan diagnostik terstruktur. Gagal F9 membuka Messages → Errors → Error (n) → Execution dengan Type, Message, kode dan pesan Oracle. Tandai baris SQL yang tepat dan arahkan klik ganda ke sumber. Sukses, durasi, pembatalan dan refresh alat lain tidak masuk Errors. Uji gagal → sukses → gagal.
+- [ ] **Q4** Tentukan cakupan penguncian per mode dari uji Toad. Cegah Run ganda dan tindakan transaksi yang berkonflik sampai selesai. Tampilkan antrean, Fetching dan Cancel pending. Repaint, Stop dan operasi independen tetap merespons. Pisahkan jeda UI, antrean koneksi dan lock Oracle.
+- [ ] **Q5** Bedakan Esc di popup, Stop job, pembatalan refresh dan Cancel SQL sesi lain. Terapkan Prompt / Always / Never sesuai konteks. Uji batal saat antre, execute, fetch dan putus koneksi. Jangan mengulang DML/DDL atau menganggap transaksi sudah rollback.
+- [ ] **Q6** Pisahkan pemilik status per koneksi, jendela, dokumen dan request. Hasil lama, error spool, F6 dan refresh otomatis Session Browser tidak boleh mengganti status Editor. Tolak hasil setelah tutup, pindah sesi, reconnect atau buka ulang tab yang sama.
+
+## P0 · Ruang kerja dan Session Browser
+
+[Struktur jendela](docs/toad_architecture.md#jendela) · [Detail Session Browser](docs/toad_architecture.md#sesi) · [Uji tampilan](docs/toad_architecture.md#uji)
+
+- [ ] **L1** Hilangkan tombol permanen + New connection dan Connect Sandbox (HR) setelah login. Pertahankan akses lewat perintah Session/login. Satukan toolbar yang mengulang aksi, izinkan sembunyi/tampilkan/reset dan pindahkan kelebihan aksi ke menu. Run dan Stop harus selalu terjangkau.
+- [ ] **L2** Pisahkan Window Bar alat dari dokumen Editor. Dua worksheet tidak boleh muncul dua kali sebagai dua baris identik. Pertahankan nama, ikon, dirty/recovered, close, urutan, navigasi keyboard dan restore. Ukur tinggi isi sebelum/sesudah pada gambar kerja yang sama.
+- [ ] **L3** Pakai satu komponen tab adaptif untuk koneksi, alat, worksheet, hasil, browser dan dialog. Tab aktif terlihat, label panjang punya tooltip, tombol tutup tidak terpotong, overflow dapat dicari dengan keyboard. Pertahankan tema VOAD, kurangi bingkai bertumpuk dan hindari scrollbar yang memakan satu baris penuh.
+- [ ] **S1** Pulihkan default daftar kiri dan detail kanan pada profil baru. Sediakan Flip atas–bawah, pilihan sisi detail kiri/kanan dan pemindahan dock yang jelas. Bedakan fitur tambahan VOAD dari perilaku Toad yang terbukti. Jangan menimpa layout tersimpan.
+- [ ] **S2** Perbaiki splitter dua arah dengan area tarik terlihat, kursor resize, batas minimum kedua panel, reset dan simpan rasio per orientasi. Uji drag sampai batas dan resize saat refresh. Current Statement tetap memperlihatkan SQL, subtab dan aksi lewat overflow.
+- [ ] **S3** Lengkapi Configure Detail Tabs dengan grid nama awal/nama baru/visibilitas, urut, naik/turun/awal/akhir, semua/default, pulihkan per aspek, OK/Cancel dan scroll. Bedakan tab aktif dan tab wajib. Uji buka ulang, batal dan keyboard pada jendela pendek.
+
+## P1 · Alur per tab dan per sesi
+
+[Panel Editor](docs/toad_architecture.md#panel) · [Matriks objek](docs/toad_schema_tabs.tsv) · [Layar lain](docs/toad_architecture.md#cakupan)
+
+- [ ] **E1** Terapkan profil desktop SQL dan PL/SQL per jenis dokumen, Show/Dock Site per panel, kelompok, split, posisi, rotasi, multiline, Lock results tab, simpan dan pulihkan. Uji Data Grid dan Messages pada sisi berbeda.
+- [ ] **E2** Cocokkan seleksi/caret F9, snippet Shift+F9, bind IN/OUT, compile, verify, Explain, `EDIT`, debugger dan F5. Skrip punya Output, Errors dan grid per SELECT. Uji substitusi, lokasi error per file, Stop, History dan sesi skrip.
+- [ ] **E3** Audit sesi utama/terpisah/threaded untuk Explain, opsi commit per tab/semua, startup script dan Query Builder. Lengkapi Query Viewer sebagai panel dan jendela, filter, SQL/Error, kembali ke pemilik dan pembatalan tepat sasaran.
+- [ ] **S4** Verifikasi empat halaman utama, sebelas detail dan subtab dengan nol/satu/banyak sesi, refresh F5/F6, filter, RAC, privilege terbatas, dan SID digunakan ulang. Pisahkan hasil cursor aktual dari Explain estimasi. Jangan jalankan tindakan administratif pada sesi pengguna.
+- [ ] **SB1** Telusuri 55 tipe Schema Browser dari klik biasa dan Inspect secara terpisah. Pulihkan tab awal, urutan dan aksi khusus per tipe. Bedakan kosong, gagal dan privilege kurang. Reproduksi LONG / buffer underflow sebelum menutup isu.
+- [ ] **Perf1** Ukur input sampai frame tersaji ≤200 ms per interaksi saat fetch, refresh dan resize. Batasi kerja per frame, antrean halaman, format SQL, penyimpanan preferensi dan biaya daftar besar berdasarkan profil. Catat memori serta waktu database terpisah.
+
+## P2 · Cakupan lanjutan
+
+- [ ] **Audit1** Lengkapi alur Query Builder dan alat Database di tab masing-masing. Verifikasi enam asosiasi DFM yang belum pasti, lalu audit aksi bersyarat, wizard, edit, save, cancel, error dan restore. Lanjutkan [backlog lintas versi](docs/toad_remaining_gaps.md) dan [AGENTS](AGENTS.md).
+- [ ] **Audit2** Uji login, workspace, Options, pemulihan, dialog, context menu, toolbar, alat eksternal dan seluruh jenis tab terhadap [indeks DFM](docs/toad_forms.tsv). Catat temuan per komponen dan tandai yang belum bisa diuji.
+- [ ] **Audit3** Kesetaraan penuh [QPS 5.439](docs/toad_formatter_qps_audit.md) tetap terbuka. Indikator error di baris SQL dan komentar timestamp saja tidak membuktikan formatter setara.
+
+**Syarat menutup tugas** — catat commit, langkah positif dan negatif, hasil aktual, bukti Windows dan Oracle XE disposable sesuai fitur, gambar terang/gelap, pengukuran, serta batas verifikasi. Jangan centang dari nama kontrol atau tes parser saja. Jangan membuat rilis untuk audit ini.

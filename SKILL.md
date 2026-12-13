@@ -17,6 +17,8 @@ Dokumen ini adalah sumber tunggal skill proyek. Berlaku untuk repo `rafaelvitoad
 
 ## 2. Pelajari sumber sebelum menulis implementasi
 
+Mulai dari [prioritas aktif](todo.md) dan bagian terkait pada [audit arsitektur](docs/toad_architecture.md). Cari nama form dan kontrol di indeks DFM yang ditautkan dari audit, lalu periksa langsung resource hasil reverse engineering yang relevan. Ikuti rantai kontrol → Action → event dan bandingkan dengan jalur kode VOAD. Nama handler tidak membuktikan isi fungsi Delphi atau perilaku threading.
+
 Baca [spesifikasi reverse engineering](docs/toad_reverse_engineering_spec.md) dan [audit gap](docs/voad_vs_toad_gap_analysis.md), lalu audit khusus yang terkait:
 
 - [Menu Database](docs/toad_database_menu.md) dan [inventarisnya](docs/toad_database_menu_inventory.tsv).
