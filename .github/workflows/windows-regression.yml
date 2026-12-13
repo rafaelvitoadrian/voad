@@ -1,0 +1,33 @@
+name: Windows UI regression
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'Cargo.toml'
+      - 'build.rs'
+      - '.github/workflows/windows-regression.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      CARGO_PROFILE_TEST_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Exercise Editor, Session Browser and sandbox reads on Windows
+        run: >-
+          cargo test --bin voad -- --test-threads=1
+          native_ui::query_jobs::tests::
+          native_ui::session_browser::tests::
+          native_ui::tests::sandbox_login_creates_window_and_editor_shortcuts_run_in_egui
+          db::sandbox::read::tests::
