@@ -1,5 +1,7 @@
 # Desktop VOAD v1.4.18
 
+> Lihat [perubahan dan hasil uji v1.4.19](voad_1_4_19.md). Gambar Editor dan Session Browser di cabang utama sudah diperbarui. [Gambar v1.4.18](https://github.com/rafaelvitoadrian/voad/tree/v1.4.18/docs/screenshots) tetap tersedia di tag lama.
+
 Basis pembanding adalah main v1.4.17, commit `3faac4e0af60d8f9fafeb8e0082518a6ae78ef82`. Aplikasi tetap memakai Rust, eframe/egui 0.38 dan glow. Sasaran utamanya adalah pengguna Oracle yang berpindah antara banyak koneksi, menulis SQL, meninjau objek dan memantau sesi. Label perintah mengikuti bahasa aplikasi yang sudah digunakan.
 
 ## Tampilan dan navigasi

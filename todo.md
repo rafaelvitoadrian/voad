@@ -6,12 +6,14 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Implementasi v1.4.19
 
+[Laporan uji, pengukuran dan gambar](docs/voad_1_4_19.md) · [Implementasi d90d86e](https://github.com/rafaelvitoadrian/voad/commit/d90d86e2a6b34c474cc7859289b611630e6449f4)
+
 | ID | Sudah diimplementasikan | Berikutnya |
 | --- | --- | --- |
 | Q1–Q3 | Reproduksi panel tertutup, buka grid saat halaman pertama termasuk nol baris, Errors → Execution, penanda dan klik ganda ke awal pernyataan | Ulangi matriks di Windows dan uji posisi di dalam pernyataan saat driver memberikan offset |
-| Q4–Q6 | Dialog foreground dengan Stop, SELECT independen opsional, Esc bertingkat, status per jendela, pemeriksaan ID untuk spool dan refresh | Uji putus koneksi saat pembatalan dan dua sesi dengan transaksi aktif. Periksa setiap produsen status lama |
+| Q4–Q6 | Dialog foreground dengan Stop, SELECT independen opsional, Esc bertingkat, status per jendela, pemeriksaan ID untuk spool dan refresh | Percepat penghentian SELECT sandbox yang sudah berjalan dan hindari pergeseran baris worksheet saat progress muncul. Uji dua sesi dengan transaksi aktif dan putus koneksi. Periksa setiap produsen status lama |
 | L1–L3 | Toolbar opsional, satu grup Editor, akses koneksi lewat Session, tab aktif dan menu pencarian | Periksa banyak koneksi, nama panjang, DPI 125–200%, keyboard dan dialog lama |
-| S1–S3 | Details kiri/kanan/bawah, splitter dua arah dan reset, nama, urutan serta visibilitas dengan OK atau Cancel | Verifikasi persistensi di Windows, resize sambil refresh dan semua kombinasi keyboard |
+| S1–S3 | Details kiri/kanan/bawah, splitter dua arah dan reset, nama, urutan serta visibilitas dengan OK atau Cancel | Utamakan dock bawah 680 × 480 yang menyisakan terlalu sedikit baris. Verifikasi persistensi Windows, resize saat refresh dan keyboard |
 | E1–E3 | Dock per panel dan penyimpanan workspace, pengaman jalur threaded | Lanjutkan profil SQL/PLSQL, grup simultan, bind, script dan Query Viewer |
 | S4, SB1 | Uji sesi blocker/waiter, perbaikan metadata tabel dan indeks, error terpisah dari grid kosong | Uji RAC, SID berulang, LONG dan kedua jalur detail untuk masing-masing tipe |
 | Perf1 | Batasi waktu polling hasil, ukur respons desktop Linux | Profil fetch panjang, resize dan persentil latency per operasi di Windows |

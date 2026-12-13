@@ -2,6 +2,8 @@
 
 > **v1.4.19** — Mulai dari [todo.md](todo.md). Uji perilaku di Windows untuk Q1–Q6, L1–L3 dan S1–S3. Editor kini membuka panel pemilik dan memisahkan diagnostik F9. Status dipisah per jendela. Session Browser memiliki pengaturan sisi, rasio dan nama tab. Bandingkan dengan [analisis Toad.exe](docs/toad_rea_flow.md), [indeks event](docs/toad_rea_handlers.tsv) dan [audit arsitektur](docs/toad_architecture.md). QPS 5.439 tetap terbuka.
 
+> [Laporan dan sampel v1.4.19](docs/voad_1_4_19.md) · [d90d86e](https://github.com/rafaelvitoadrian/voad/commit/d90d86e2a6b34c474cc7859289b611630e6449f4). CI dan Release berhasil. Lima checksum, tanda tangan self-signed, timestamp dan impor sistem terverifikasi. 391 tes reguler dan 12 opt-in XE lulus selama pengembangan. Maksimum 67,48 ms pada 29 sampel paket Linux. Prioritas lanjutan meliputi dock bawah 680 × 480, pembatalan agregat sandbox, status saat reconnect dan uji Windows. Jangan ulangi rilis ini.
+
 > **Purpose**: Single source of truth containing everything done so far, every bug found & fixed, user preferences, real Oracle testing evidence, extracted Toad 14.0 assets/references (also uploaded to Google Drive folder `Toad`), and the exact next task to execute.
 
 ---

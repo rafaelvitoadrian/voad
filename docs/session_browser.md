@@ -2,6 +2,14 @@
 
 Connect to Oracle and choose **Database → Monitor → Session Browser**. Open a second connection to see its independent set of window tabs and session selections. The title bar shows the selected connection and window name.
 
+## Layout and refresh in v1.4.19
+
+New profiles place the session list on the left. Use **Details → Dock left**, **Dock right** or **Dock below** to move the details. Drag the divider or double-click it to reset the current orientation. **Reset split** resets both orientations. On short windows a side dock leaves more room for the selected SQL.
+
+Open **…** next to the detail tabs. Edit labels in **New name**, use **First**, **Up**, **Down** or **Last**, and uncheck **Show** to hide a tab. At least one tab must remain visible. **OK** applies the draft. **Cancel** or Escape discards it. If the active tab becomes hidden, the first visible tab takes its place. On narrow panels use the arrow menu for hidden tabs and **SQL actions** for statement tools.
+
+Stopping a refresh invalidates pending read results. A read can finish on the server. **Cancel SQL** targets a selected Oracle session and requires the appropriate privileges.
+
 | View | Workflow |
 | --- | --- |
 | Sessions | Group rows, expand the program tree and parallel query groups, select multiple sessions with Ctrl, configure the visible columns and search the Oracle session list. Save and test custom filters, or apply the built-in presets. |
