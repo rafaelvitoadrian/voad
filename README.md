@@ -58,9 +58,9 @@ The sandbox runs locally with sample data. To connect to a real Oracle instance,
 
 ## Screenshots
 
-Images use the built-in sandbox on Linux. The Editor and Session Browser show the v1.4.19 layout. Login and Schema Browser show v1.4.18.
+Images use the built-in sandbox on Linux. The full-size Editor and Session Browser show the v1.4.19 layout. The compact views show v1.4.20. Login and Schema Browser show v1.4.18.
 
-[Dark Editor](docs/screenshots/editor-dark.png) · [Dark Session Browser](docs/screenshots/session-browser-dark.png) · [Compact Session Browser](docs/screenshots/session-browser-compact.png)
+[Dark Editor](docs/screenshots/editor-dark.png) · [Dark Session Browser](docs/screenshots/session-browser-dark.png) · [Compact Session Browser](docs/qa/1.4.20/v20-compact.png) · [Compact dark view](docs/qa/1.4.20/v20-compact-dark.png) · [v1.4.20 measurements](docs/voad_1_4_20.md)
 
 ### Schema Browser
 

@@ -6,6 +6,10 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Implementasi v1.4.20
 
+[Hasil uji, sampel waktu dan gambar](docs/voad_1_4_20.md) · [Implementasi 0ad0bb5](https://github.com/rafaelvitoadrian/voad/commit/0ad0bb526fb49785130381e230040b98560c21df) · [Tes Windows](https://github.com/rafaelvitoadrian/voad/actions/runs/49140691906)
+
+Dua belas tes otomatis lulus di Windows dengan input sintetis egui. Uji interaktif Windows dan perbandingan dengan runtime Toad masih terbuka.
+
 | ID | Perubahan dan cakupan tes | Bukti yang masih perlu dicari |
 | --- | --- | --- |
 | Q1–Q3 | Tes input egui memeriksa isi grid yang terlihat setelah F9 dalam sepuluh kombinasi panel dan mode eksekusi | Windows interaktif, offset error Oracle, Query Viewer dan Auto Trace |
@@ -30,7 +34,7 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
 | Perf1 | Batasi waktu polling hasil, ukur respons desktop Linux | Profil fetch panjang, resize dan persentil latency per operasi di Windows |
 | Audit1–3 | Bukti sebelumnya tetap tersedia | Alat, dialog dan kesetaraan penuh QPS 5.439 masih terbuka |
 
-**Mulai berikutnya dengan uji Windows Q1–Q6** pada dua worksheet, koneksi kedua dan Session Browser. Cocokkan dengan rekaman Linux dan tes XE. ID dipertahankan ketika urutan berubah.
+**Uji interaktif Windows Q1–Q6** memakai dua worksheet, koneksi kedua dan Session Browser. Cocokkan dengan rekaman Linux dan tes XE. ID dipertahankan ketika urutan berubah.
 
 ## P0 · Hasil query, error dan operasi yang boleh berjalan
 
