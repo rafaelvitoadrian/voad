@@ -5,7 +5,7 @@
 ---
 
 ## 1. Project Identity & User Preferences
-- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.15`)
+- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.16`)
 - **Goal**: 100% feature & visual parity with **Toad for Oracle 2020 R2 (14.0.75.662 x64)** in **100% Pure Native Rust Desktop** (`eframe` / `egui` / `glow`).
 - **User Rights**: User explicitly stated they have full rights & authorization to replicate Toad including its visual theme and icon assets.
 - **Hard Architecture Requirements**:
@@ -39,6 +39,7 @@
 ---
 
 ## 3. Release History & Current Codebase Layout
+- `v1.4.16`: Closed two Editor/Schema Browser gaps from `docs/toad_remaining_gaps.md` backed by `TFORMFINDDIALOG.dfm` (23/23), `TREPLACEFORM.dfm` (3/3), `TFRMOBJECTS.dfm` (25/25), and 12 newly extracted 16×16 Toad `TFRMBITMAPS` icons (83 indexed icons SHA-256 verified): (1) Full Toad Find/Replace (`src/native_ui/find_replace.rs` + `editor.rs`: regex + inline validation, whole words only, direction, origin, wrap around, display count, Stay on top, Replace with template vs literal, interactive Prompt on replace, Find All jump list, history dropdowns, Save/Load/Edit macro persistence); (2) Schema Browser (`src/native_ui/schema_browser_prefs.rs` + `schema_browser.rs`: 4 LHS styles Dropdown/TabbedSingle/TabbedMulti/TreeView, Saved Filters + Quick Filter history, Back/Forward/Browse Up navigation, isolated Refresh RHS, Clear all filters, F12 RHS visibility toggle, Configure LHS Object Types / RHS Tabs, Users to Load, Icon Legend, RHS grid filter, Data Clear Filter & row limit). Verified with 368 passed tests (+10 new), 0 new Clippy/Windows warnings, Light/Graphite Dark + 680×480 layout checks, and Linux Xvfb launch.
 - `v1.4.12`: Corrected the Database tool presentation: 117 independent MDI tools (97 v1.4.11 workflows, six diagnostics and fourteen Create/Compare/Import/Export actions). Diagnostics refresh into their own grids, with DFM-based ASM/NLS/SGA pages. Per-tool state, close/cancel, request routing, workspace restore and password exclusion are tested. [Tool tab scope and evidence](docs/toad_tool_tabs.md).
 - `v1.4.11`: DFM-derived Database menu with 130 action routes, 97 native database workflows, Editor SQL spooling and positive/negative coverage. Oracle XE validates object creation, catalog reads, parameter changes, privileges, audit, index monitoring, size estimates and a Data Pump export/import round trip. [Per-action scope and verification limits](docs/toad_database_menu.md). Licensed Oracle features and full Delphi dialog parity remain unverified.
 - `v1.4.10`: Selection-aware SQL formatting in the Editor and Session Browser, TTC error details after marker reset, and the [Editor and Session Browser audit](docs/toad-editor-session-audit.md).

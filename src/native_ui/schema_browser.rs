@@ -109,376 +109,1641 @@ fn schema_object_menu(response: &egui::Response, object: (&str, &str, &str), wri
     action
 }
 
+fn object_type_icon(object_type: &str) -> toad_icons::Icon {
+    match object_type.to_ascii_uppercase().as_str() {
+        "TABLE" | "MATERIALIZED VIEW" | "EXTERNAL TABLE" => toad_icons::ED_GRID,
+        "VIEW" => toad_icons::SCHEMA_BROWSER,
+        "INDEX" | "INDEX PARTITION" => toad_icons::OBJECT_SEARCH,
+        "PACKAGE" | "PACKAGE BODY" | "PROCEDURE" | "FUNCTION" | "TRIGGER" | "TYPE" | "TYPE BODY" => {
+            toad_icons::EDITOR
+        }
+        "TABLESPACE" => toad_icons::TABLESPACES,
+        "USER" | "ROLE" | "PROFILE" => toad_icons::SB_USER,
+        "DB LINK" | "DIRECTORY" => toad_icons::DB_BROWSER,
+        "JOB" | "SCHEDULER JOB" | "SCHEDULER PROGRAM" | "SCHEDULER SCHEDULE" => {
+            toad_icons::AUTOMATION
+        }
+        _ => toad_icons::SCHEMA_BROWSER,
+    }
+}
+
+const COMMON_RHS_TABS: &[(&str, &str)] = &[
+    ("columns", "Columns"),
+    ("indexes", "Indexes"),
+    ("constraints", "Constraints"),
+    ("triggers", "Triggers"),
+    ("data", "Data"),
+    ("script", "Script"),
+    ("grants", "Grants"),
+    ("stats", "Stats/Size"),
+    ("partitions", "Partitions"),
+    ("dependencies", "Used By / Dependencies"),
+    ("synonyms", "Synonyms"),
+    ("source", "Source / Code"),
+    ("info", "Info"),
+    ("parameters", "Parameters"),
+    ("errors", "Errors"),
+];
+
+fn row_matches_filter(row: &[serde_json::Value], needle_lower: &str) -> bool {
+    if needle_lower.is_empty() {
+        return true;
+    }
+    row.iter()
+        .any(|cell| json_cell_to_string(cell).to_lowercase().contains(needle_lower))
+}
+
+fn render_filtered_object_detail(
+    ui: &mut egui::Ui,
+    tab: &crate::models::ObjectDetailTab,
+    filter: &str,
+    sorts: &mut HashMap<String, (usize, bool)>,
+) {
+    let needle = filter.trim().to_lowercase();
+    if let Some(text) = &tab.text {
+        if needle.is_empty() {
+            ui.add(
+                egui::TextEdit::multiline(&mut text.as_str())
+                    .code_editor()
+                    .desired_width(f32::INFINITY),
+            );
+        } else {
+            let filtered = text
+                .lines()
+                .filter(|line| line.to_lowercase().contains(&needle))
+                .collect::<Vec<_>>()
+                .join("\n");
+            ui.add(
+                egui::TextEdit::multiline(&mut filtered.as_str())
+                    .code_editor()
+                    .desired_width(f32::INFINITY),
+            );
+        }
+    } else if !tab.kv.is_empty() {
+        let rows = tab
+            .kv
+            .iter()
+            .filter(|(k, v)| {
+                needle.is_empty()
+                    || k.to_lowercase().contains(&needle)
+                    || v.to_lowercase().contains(&needle)
+            })
+            .map(|(key, value)| vec![serde_json::json!(key), serde_json::json!(value)])
+            .collect::<Vec<_>>();
+        render_toad_grid(
+            ui,
+            &format!("detail_kv_{}", tab.tab_id),
+            &["Property".into(), "Value".into()],
+            &rows,
+            sorts,
+            None,
+        );
+    } else if !tab.columns.is_empty() {
+        let columns: Vec<_> = tab.columns.iter().map(|column| column.name.clone()).collect();
+        if needle.is_empty() {
+            render_toad_grid(
+                ui,
+                &format!("detail_{}", tab.tab_id),
+                &columns,
+                &tab.rows,
+                sorts,
+                None,
+            );
+        } else {
+            let filtered_rows: Vec<Vec<serde_json::Value>> = tab
+                .rows
+                .iter()
+                .filter(|row| row_matches_filter(row, &needle))
+                .cloned()
+                .collect();
+            ui.label(
+                egui::RichText::new(format!(
+                    "Filtered: {} / {} row(s)",
+                    filtered_rows.len(),
+                    tab.rows.len()
+                ))
+                .small()
+                .color(theme::ThemeTokens::of(ui).text_muted),
+            );
+            render_toad_grid(
+                ui,
+                &format!("detail_{}", tab.tab_id),
+                &columns,
+                &filtered_rows,
+                sorts,
+                None,
+            );
+        }
+    } else {
+        ui.label("No rows");
+    }
+}
+
 impl VoadApp {
-    pub(super) fn render_schema_browser(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
-        let writable = self.active_session().is_some_and(|session| !session.read_only);
-        ui.horizontal_wrapped(|ui| {
-            ui.label("Schema:");
-            let mut sc = self.workspace.sb_schema.clone();
-            egui::ComboBox::from_id_salt("sb_schema_cb")
-                .selected_text(&sc)
-                .show_ui(ui, |ui| {
-                    for s in &self.workspace.schemas {
-                        ui.selectable_value(&mut sc, s.clone(), s);
-                    }
-                });
-            if sc != self.workspace.sb_schema {
-                self.workspace.sb_schema = sc;
-                self.workspace.clear_schema_selection();
-                self.workspace.sb_objects.clear();
-                self.refresh_schema_objects(ctx);
-            }
+    fn save_sb_prefs(&mut self) {
+        if let Some(path) = &self.sb_prefs_path
+            && let Err(err) = schema_browser_prefs::save_prefs_to(path, &self.sb_prefs)
+        {
+            self.workspace.status_text = err;
+        }
+    }
 
-            ui.label("Object Type (55):");
-            let mut ot = self.workspace.sb_object_type.clone();
-            egui::ComboBox::from_id_salt("sb_type_cb")
-                .selected_text(&ot)
-                .show_ui(ui, |ui| {
-                    for t in ALL_55_OBJECT_TYPES {
-                        ui.selectable_value(&mut ot, (*t).to_string(), *t);
-                    }
-                });
-            if ot != self.workspace.sb_object_type {
-                self.workspace.sb_object_type = ot;
-                self.workspace.clear_schema_selection();
-                self.workspace.sb_objects.clear();
-                self.refresh_schema_objects(ctx);
-            }
+    fn visible_object_types(&self) -> Vec<&'static str> {
+        let mut out: Vec<&'static str> = ALL_55_OBJECT_TYPES
+            .iter()
+            .copied()
+            .filter(|t| self.sb_prefs.is_object_type_visible(t))
+            .collect();
+        if out.is_empty() {
+            out.push("TABLE");
+        }
+        out
+    }
 
-            if ui
-                .add(
-                    theme::text_field(&mut self.workspace.sb_filter)
-                        .desired_width(150.0)
-                        .hint_text("Quick Filter"),
-                )
-                .changed()
-            {
-                self.refresh_schema_objects(ctx);
-            }
-            if ui
-                .checkbox(&mut self.workspace.sb_favorites_only, "Favorites")
-                .changed()
-                && !self.workspace.sb_favorites_only
-            {
-                self.workspace.sb_objects.clear();
-                self.refresh_schema_objects(ctx);
-            }
-            if toad_icons::icon_text_btn(ui, toad_icons::REFRESH, "Refresh", false).clicked() {
-                self.refresh_schema_objects(ctx);
-            }
-            if ui
-                .add_enabled(
-                    !self
-                        .active_session()
-                        .is_some_and(|session| session.read_only),
-                    egui::Button::new("Compile Invalid"),
-                )
-                .clicked()
-            {
-                if let Some(sid) = self.active_session_id.clone() {
-                    let schema = self.workspace.sb_schema.clone();
-                    let sessions = self.sessions.clone();
-                    let tx = self.tx.clone();
-                    let ctx = ctx.clone();
-                    self.workspace.busy = true;
-                    self.rt.spawn(async move {
-                        let res = match sessions.get(&sid).await {
-                            Ok(live) => live
-                                .backend
-                                .compile_invalid_objects(&schema)
-                                .await
-                                .map_err(|e| e.to_string()),
-                            Err(e) => Err(e.to_string()),
-                        };
-                        let _ = tx.send(AsyncMsg::Workspace(
-                            sid,
-                            WorkspaceMsg::CompileInvalidDone(res),
-                        ));
-                        ctx.request_repaint();
-                    });
-                }
-            }
+    fn record_sb_location(&mut self) {
+        self.workspace.sb_nav.visit(schema_browser_prefs::SchemaLocation {
+            schema: self.workspace.sb_schema.clone(),
+            object_type: self.workspace.sb_object_type.clone(),
+            object_name: self.workspace.sb_selected_name.clone(),
         });
+    }
+
+    fn apply_sb_location(&mut self, ctx: &egui::Context, loc: schema_browser_prefs::SchemaLocation) {
+        let list_changed =
+            self.workspace.sb_schema != loc.schema || self.workspace.sb_object_type != loc.object_type;
+        self.workspace.sb_schema = loc.schema;
+        self.workspace.sb_object_type = loc.object_type;
+        if list_changed {
+            self.workspace.sb_objects.clear();
+            self.refresh_schema_objects(ctx);
+        }
+        if let Some(name) = loc.object_name {
+            self.workspace.clear_schema_selection();
+            self.workspace.sb_selected_name = Some(name.clone());
+            self.load_object_detail(ctx, name);
+        } else {
+            self.workspace.clear_schema_selection();
+        }
+    }
+
+    fn refresh_sb_rhs_only(&mut self, ctx: &egui::Context) {
+        if self.workspace.sb_active_tab == "inspection"
+            && let Some(label) = self.workspace.sb_inspection.label
+        {
+            let sql = self.workspace.sb_inspection.sql.clone();
+            self.inspect_schema_object(ctx, label, sql);
+            return;
+        }
+        if self.workspace.sb_active_tab == "data" && self.workspace.sb_detail.is_some() {
+            self.load_schema_data(ctx);
+            return;
+        }
+        if let Some(name) = self.workspace.sb_selected_name.clone() {
+            let keep_tab = self.workspace.sb_active_tab.clone();
+            self.load_object_detail(ctx, name);
+            if !keep_tab.is_empty() {
+                self.workspace.sb_active_tab = keep_tab;
+            }
+        }
+    }
+
+    fn clear_all_sb_filters(&mut self, ctx: &egui::Context) {
+        self.workspace.sb_filter.clear();
+        self.workspace.sb_active_filter_name = None;
+        self.workspace.sb_where.clear();
+        self.workspace.sb_rhs_grid_filter.clear();
+        self.workspace.grid_sorts.retain(|k, _| {
+            !k.starts_with("detail_") && k != "schema_data_rows" && k != "schema-inspection"
+        });
+        self.refresh_schema_objects(ctx);
+        if self.workspace.sb_active_tab == "data" && self.workspace.sb_detail.is_some() {
+            self.load_schema_data(ctx);
+        }
+        self.workspace.status_text = "Cleared all Schema Browser filters.".into();
+    }
+
+    fn filtered_sb_objects(&self) -> Vec<SchemaObjectSummary> {
+        let active_saved = self.workspace.sb_active_filter_name.as_deref().and_then(|name| {
+            self.sb_prefs
+                .saved_filters
+                .iter()
+                .find(|f| f.name.eq_ignore_ascii_case(name))
+        });
+        let quick = self.workspace.sb_filter.trim().to_lowercase();
+        self.workspace
+            .sb_objects
+            .iter()
+            .filter(|obj| {
+                if let Some(saved) = active_saved {
+                    saved.matches(obj)
+                } else if !quick.is_empty() {
+                    obj.name.to_lowercase().contains(&quick)
+                        || obj.owner.to_lowercase().contains(&quick)
+                } else {
+                    true
+                }
+            })
+            .cloned()
+            .collect()
+    }
+
+    pub(super) fn render_schema_browser(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+        // F12 shortcut matching TFRMOBJECTS.dfm bbToggleRHSVisibility (ShortCut = 123)
+        if !ctx.egui_wants_keyboard_input()
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F12))
+        {
+            self.sb_prefs.show_rhs = !self.sb_prefs.show_rhs;
+            self.save_sb_prefs();
+        }
+
+        // Seed initial nav location if empty
+        if !self.workspace.sb_schema.is_empty() && self.workspace.sb_nav.current_is_none() {
+            self.record_sb_location();
+        }
+
+        let writable = self.active_session().is_some_and(|session| !session.read_only);
+        self.render_sb_top_toolbar(ctx, ui, writable);
         ui.separator();
 
-        let sidebar = egui::Frame::side_top_panel(ui.style()).fill(theme::ThemeTokens::of(ui).bg_sidebar);
-        egui::Panel::left("sb_lhs").frame(sidebar)
+        let visible_types = self.visible_object_types();
+        let style = self.sb_prefs.lhs_style;
+        let show_rhs = self.sb_prefs.show_rhs;
+
+        let sidebar =
+            egui::Frame::side_top_panel(ui.style()).fill(theme::ThemeTokens::of(ui).bg_sidebar);
+        let max_lhs = if show_rhs {
+            (ui.available_width() * 0.44).max(160.)
+        } else {
+            (ui.available_width() - 40.).max(220.)
+        };
+        let default_lhs = if show_rhs {
+            (ui.available_width() * 0.26).clamp(170., 290.)
+        } else {
+            (ui.available_width() * 0.85).max(220.)
+        };
+        egui::Panel::left("sb_lhs")
+            .frame(sidebar)
             .resizable(true)
-            .default_size((ui.available_width() * 0.23).min(250.))
-            .size_range(120.0..=(ui.available_width() * 0.42).max(120.))
+            .default_size(default_lhs)
+            .size_range(140.0..=max_lhs)
             .show(ui, |ui| {
-                ui.heading(format!(
-                    "{} ({})",
-                    self.workspace.sb_object_type,
-                    self.workspace.sb_objects.len()
-                ));
-                ui.separator();
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    let mut clicked = None;
-                    let mut action = None;
-                    let mut item = |ui: &mut egui::Ui, owner: &str, kind: &str, name: &str, label: &str| {
-                        let selected = self.workspace.sb_selected_name.as_deref() == Some(name)
-                            && self.workspace.sb_schema == owner && self.workspace.sb_object_type == kind;
-                        let response = ui.add(egui::Button::selectable(selected, label).truncate()).on_hover_text(label);
-                        let object_action = schema_object_menu(&response, (owner, kind, name), writable);
-                        if response.clicked() || object_action.is_some() {
-                            clicked = Some((owner.to_owned(), kind.to_owned(), name.to_owned()));
-                            action = object_action;
+                self.render_sb_lhs_panel(ctx, ui, &visible_types, style, writable);
+            });
+
+        egui::CentralPanel::default()
+            .frame(theme::content_frame(ui))
+            .show(ui, |ui| {
+                if !self.sb_prefs.show_rhs {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label("RHS panel is hidden (F12).");
+                        if ui.button("Show RHS (F12)").clicked() {
+                            self.sb_prefs.show_rhs = true;
+                            self.save_sb_prefs();
                         }
-                    };
-                    if self.workspace.sb_favorites_only {
-                        let filter = self.workspace.sb_filter.to_lowercase();
-                        let mut folders = std::collections::BTreeMap::<&str, Vec<_>>::new();
-                        for favorite in &self.favorites {
-                            let folder = favorite["folder"].as_str().unwrap_or("Favorites");
-                            let owner = favorite["schema"].as_str().unwrap_or_default();
-                            let kind = favorite["object_type"].as_str().unwrap_or_default();
-                            let name = favorite["object_name"].as_str().unwrap_or_default();
-                            let label = format!("{owner}.{name} ({kind})");
-                            if label.to_lowercase().contains(&filter) || folder.to_lowercase().contains(&filter) {
-                                folders.entry(folder).or_default().push((owner, kind, name, label));
-                            }
-                        }
-                        for (folder, entries) in folders {
-                            egui::CollapsingHeader::new(folder).default_open(true).show(ui, |ui| {
-                                for (owner, kind, name, label) in entries { item(ui, owner, kind, name, &label); }
-                            });
-                        }
-                    } else {
-                        for object in &self.workspace.sb_objects {
-                            let label = if object.status.eq_ignore_ascii_case("INVALID") {
-                                format!("{} [INVALID]", object.name)
-                            } else { object.name.clone() };
-                            item(ui, &object.owner, &object.object_type, &object.name, &label);
-                        }
-                    }
-                    if let Some((owner, kind, name)) = clicked {
-                        self.workspace.sb_schema.clone_from(&owner);
-                        self.workspace.sb_object_type.clone_from(&kind);
-                        if matches!(&action, Some(BrowserAction::Inspect(..))) {
-                            self.workspace.clear_schema_selection();
-                            self.workspace.sb_selected_name = Some(name.clone());
-                        } else {
-                            self.load_object_detail(ctx, name.clone());
-                        }
-                        match action {
-                            Some(BrowserAction::Describe) => {
-                                self.workspace.sb_describe_tab = String::new();
-                                self.workspace.sb_describe = true;
-                            }
-                            Some(BrowserAction::Ddl) => self.workspace.sb_show_ddl = true,
-                            Some(BrowserAction::Favorites) => {
-                                let folder = self.workspace.sb_favorite_folder.trim();
-                                if folder.is_empty() {
-                                    self.workspace.status_text = "Enter a favorite folder name in the object details.".into();
-                                } else if self.favorites.iter().any(|item| item["folder"] == folder
-                                    && item["schema"] == owner && item["object_type"] == kind && item["object_name"] == name)
-                                {
-                                    self.workspace.status_text = format!("Already in {folder}.");
-                                } else {
-                                    match self.store.add_favorite(folder, &owner, &kind, &name)
-                                        .and_then(|_| self.store.list_favorites())
-                                    {
-                                        Ok(favorites) => {
-                                            self.favorites = favorites;
-                                            self.workspace.status_text = format!("Added to {folder}.");
-                                        }
-                                        Err(error) => self.workspace.status_text = format!("Add favorite: {error:#}"),
+                    });
+                } else {
+                    self.render_sb_rhs_panel(ctx, ui);
+                }
+            });
+
+        self.render_sb_modals(ctx);
+    }
+
+    fn render_sb_top_toolbar(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, writable: bool) {
+        let palette = theme::ThemeTokens::of(ui);
+        egui::Frame::new()
+            .fill(palette.bg_editor_toolbar)
+            .inner_margin(egui::Margin::symmetric(5, 3))
+            .show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 3.;
+
+                    // Change Session (TFRMOBJECTS bbChangeSessions idx=17)
+                    let active_sessions = self.active_sessions.clone();
+                    let active_sid = self.active_session_id.clone();
+                    ui.menu_button(
+                        egui::WidgetText::from("Session ▾"),
+                        |ui| {
+                            if active_sessions.is_empty() {
+                                ui.label("No active connections");
+                            } else {
+                                for sess in &active_sessions {
+                                    let is_cur = active_sid.as_deref() == Some(sess.session_id.as_str());
+                                    let lbl = format!("{}@{}", sess.user, sess.database);
+                                    if ui.selectable_label(is_cur, lbl).clicked() {
+                                        self.select_connection(Some(sess.session_id.clone()), &sess.user);
+                                        ui.close();
                                     }
                                 }
                             }
-                            Some(BrowserAction::CompareData) => {
-                                self.open_database_tool_for_object("mDataCompare", owner, name);
-                            }
-                            Some(BrowserAction::TestPackage) => {
-                                self.workspace.testing.set_suite(format!("{owner}.{name}"));
-                                self.switch_view(ctx, ActiveView::UnitTesting);
-                            }
-                            Some(BrowserAction::Editor(sql)) => self.workspace.open_editor("Editor", sql),
-                            Some(BrowserAction::Inspect(label, sql)) => self.inspect_schema_object(ctx, label, sql),
-                            Some(BrowserAction::Confirm(sql, title)) => self.workspace.sb_confirmation = Some((sql, title)),
-                            None => {}
+                        },
+                    )
+                    .response
+                    .on_hover_text("Change Session for Schema Browser (Toad bbChangeSessions)");
+                    ui.add(toad_icons::img(schema_browser_prefs::icon_change_session(), 14.));
+
+                    theme::toolbar_separator(ui);
+
+                    // Back / Forward / Browse Up (TFRMOBJECTS idx 130, 131, 253)
+                    let can_back = self.workspace.sb_nav.can_back();
+                    if toad_icons::toolbar_button(
+                        ui,
+                        schema_browser_prefs::icon_back(),
+                        "Back to previous Schema Browser location",
+                        can_back,
+                    )
+                    .clicked()
+                        && let Some(loc) = self.workspace.sb_nav.go_back()
+                    {
+                        self.apply_sb_location(ctx, loc);
+                    }
+                    let can_fwd = self.workspace.sb_nav.can_forward();
+                    if toad_icons::toolbar_button(
+                        ui,
+                        schema_browser_prefs::icon_forward(),
+                        "Forward to next Schema Browser location",
+                        can_fwd,
+                    )
+                    .clicked()
+                        && let Some(loc) = self.workspace.sb_nav.go_forward()
+                    {
+                        self.apply_sb_location(ctx, loc);
+                    }
+                    let can_up = schema_browser_prefs::SchemaNavHistory::can_browse_up(
+                        self.workspace.sb_selected_name.as_deref(),
+                        &self.workspace.sb_object_type,
+                    );
+                    if toad_icons::toolbar_button(
+                        ui,
+                        schema_browser_prefs::icon_browse_up(),
+                        "Browse Up (Object -> Object Type -> Tables)",
+                        can_up,
+                    )
+                    .clicked()
+                    {
+                        let schema = self.workspace.sb_schema.clone();
+                        let kind = self.workspace.sb_object_type.clone();
+                        let name = self.workspace.sb_selected_name.clone();
+                        if let Some(loc) =
+                            self.workspace.sb_nav.browse_up(&schema, &kind, name.as_deref())
+                        {
+                            self.apply_sb_location(ctx, loc);
                         }
+                    }
+
+                    theme::toolbar_separator(ui);
+
+                    // Refresh All (241) / Refresh Current Type (245) / Refresh RHS (67) / Clear All Filters (68)
+                    if toad_icons::toolbar_button(
+                        ui,
+                        schema_browser_prefs::icon_refresh_all(),
+                        "Refresh All (Schemas, LHS object list, and RHS detail)",
+                        true,
+                    )
+                    .clicked()
+                    {
+                        if let Some(sid) = self.active_session_id.clone() {
+                            self.load_schemas(ctx, sid);
+                        }
+                        self.refresh_schema_objects(ctx);
+                        self.refresh_sb_rhs_only(ctx);
+                    }
+                    if toad_icons::toolbar_button(
+                        ui,
+                        schema_browser_prefs::icon_refresh_current(),
+                        "Refresh current object type (LHS)",
+                        true,
+                    )
+                    .clicked()
+                    {
+                        self.refresh_schema_objects(ctx);
+                    }
+                    let has_rhs_target = self.workspace.sb_selected_name.is_some()
+                        || !self.workspace.sb_inspection.label_is_absent();
+                    if toad_icons::toolbar_button(
+                        ui,
+                        schema_browser_prefs::icon_refresh_rhs(),
+                        "Refresh RHS (detail / data / inspection only)",
+                        has_rhs_target,
+                    )
+                    .clicked()
+                    {
+                        self.refresh_sb_rhs_only(ctx);
+                    }
+                    if toad_icons::toolbar_button(
+                        ui,
+                        schema_browser_prefs::icon_clear_filters(),
+                        "Clear all Schema Browser and datagrid filters",
+                        true,
+                    )
+                    .clicked()
+                    {
+                        self.clear_all_sb_filters(ctx);
+                    }
+
+                    theme::toolbar_separator(ui);
+
+                    // Icon Legend (242) + Schema Browser Options / Style Menu (135)
+                    if toad_icons::toolbar_button(
+                        ui,
+                        schema_browser_prefs::icon_legend(),
+                        "Schema Browser Icon Legend",
+                        true,
+                    )
+                    .clicked()
+                    {
+                        self.workspace.sb_legend_open = true;
+                    }
+
+                    let mut prefs_changed = false;
+                    let mut reload_schemas_now = false;
+                    ui.add(toad_icons::img(schema_browser_prefs::icon_options(), 14.));
+                    ui.menu_button("Options ▾", |ui| {
+                        ui.strong("Browser Style (LHS)");
+                        for style in schema_browser_prefs::LhsStyle::ALL {
+                            if ui
+                                .radio_value(&mut self.sb_prefs.lhs_style, style, style.label())
+                                .changed()
+                            {
+                                prefs_changed = true;
+                            }
+                        }
+                        ui.separator();
+                        ui.strong("LHS / RHS Display");
+                        if ui
+                            .checkbox(
+                                &mut self.sb_prefs.show_lhs_tab_icons,
+                                "Show LHS Tab/Dropdown Images",
+                            )
+                            .changed()
+                        {
+                            prefs_changed = true;
+                        }
+                        if ui
+                            .checkbox(&mut self.sb_prefs.show_lhs_item_images, "Show Item Images")
+                            .changed()
+                        {
+                            prefs_changed = true;
+                        }
+                        if ui
+                            .checkbox(&mut self.sb_prefs.show_lhs_item_hints, "Show Item Hints")
+                            .changed()
+                        {
+                            prefs_changed = true;
+                        }
+                        if ui
+                            .checkbox(&mut self.sb_prefs.show_lhs_toolbars, "Show LHS Toolbars")
+                            .changed()
+                        {
+                            prefs_changed = true;
+                        }
+                        if ui
+                            .checkbox(&mut self.sb_prefs.show_rhs, "Show RHS Panel (F12)")
+                            .changed()
+                        {
+                            prefs_changed = true;
+                        }
+                        ui.separator();
+                        if ui.button("Configure LHS Object Types…").clicked() {
+                            self.workspace.sb_config_lhs_open = true;
+                            ui.close();
+                        }
+                        if ui.button("Configure RHS Tabs…").clicked() {
+                            self.workspace.sb_config_rhs_open = true;
+                            ui.close();
+                        }
+                        ui.separator();
+                        ui.strong("Users to Load");
+                        if ui
+                            .radio_value(
+                                &mut self.sb_prefs.only_schemas_with_objects,
+                                false,
+                                "Load all users",
+                            )
+                            .changed()
+                        {
+                            prefs_changed = true;
+                            reload_schemas_now = true;
+                        }
+                        if ui
+                            .radio_value(
+                                &mut self.sb_prefs.only_schemas_with_objects,
+                                true,
+                                "Load only users that own objects",
+                            )
+                            .changed()
+                        {
+                            prefs_changed = true;
+                            reload_schemas_now = true;
+                        }
+                    });
+                    if prefs_changed {
+                        self.save_sb_prefs();
+                    }
+                    if reload_schemas_now && let Some(sid) = self.active_session_id.clone() {
+                        self.load_schemas(ctx, sid);
+                    }
+
+                    theme::toolbar_separator(ui);
+
+                    // Schema selector
+                    ui.label("Schema:");
+                    let mut sc = self.workspace.sb_schema.clone();
+                    egui::ComboBox::from_id_salt("sb_schema_cb")
+                        .selected_text(&sc)
+                        .show_ui(ui, |ui| {
+                            for s in &self.workspace.schemas {
+                                ui.selectable_value(&mut sc, s.clone(), s);
+                            }
+                        });
+                    if sc != self.workspace.sb_schema {
+                        self.workspace.sb_schema = sc;
+                        self.workspace.clear_schema_selection();
+                        self.workspace.sb_objects.clear();
+                        self.record_sb_location();
+                        self.refresh_schema_objects(ctx);
+                    }
+
+                    // Quick Filter + Quick Filter History dropdown + Saved Filters menu
+                    let qf_resp = ui.add(
+                        theme::text_field(&mut self.workspace.sb_filter)
+                            .desired_width(135.0)
+                            .hint_text("Quick Filter"),
+                    );
+                    if qf_resp.changed() {
+                        self.workspace.sb_active_filter_name = None;
+                        self.refresh_schema_objects(ctx);
+                    }
+                    if (qf_resp.lost_focus() || ui.input(|i| i.key_pressed(egui::Key::Enter)))
+                        && !self.workspace.sb_filter.trim().is_empty()
+                    {
+                        let val = self.workspace.sb_filter.clone();
+                        self.sb_prefs.record_quick_filter(&val);
+                        self.save_sb_prefs();
+                    }
+                    if !self.sb_prefs.quick_filter_history.is_empty() {
+                        ui.menu_button("▾", |ui| {
+                            for hist in self.sb_prefs.quick_filter_history.clone() {
+                                if ui.button(&hist).clicked() {
+                                    self.workspace.sb_filter = hist;
+                                    self.workspace.sb_active_filter_name = None;
+                                    self.refresh_schema_objects(ctx);
+                                    ui.close();
+                                }
+                            }
+                        })
+                        .response
+                        .on_hover_text("Quick Filter History");
+                    }
+
+                    let active_filter_label = self
+                        .workspace
+                        .sb_active_filter_name
+                        .as_deref()
+                        .map(|n| format!("Filter: {n} ▾"))
+                        .unwrap_or_else(|| "Saved Filters ▾".to_owned());
+                    ui.menu_button(active_filter_label, |ui| {
+                        if ui
+                            .selectable_label(
+                                self.workspace.sb_active_filter_name.is_none(),
+                                "(None — show all)",
+                            )
+                            .clicked()
+                        {
+                            self.workspace.sb_active_filter_name = None;
+                            ui.close();
+                        }
+                        if !self.sb_prefs.saved_filters.is_empty() {
+                            ui.separator();
+                            for sf in self.sb_prefs.saved_filters.clone() {
+                                let selected = self
+                                    .workspace
+                                    .sb_active_filter_name
+                                    .as_deref()
+                                    .is_some_and(|n| n.eq_ignore_ascii_case(&sf.name));
+                                let desc = if sf.invalid_only {
+                                    format!("{} [INVALID]", sf.name)
+                                } else {
+                                    sf.name.clone()
+                                };
+                                if ui.selectable_label(selected, desc).clicked() {
+                                    self.workspace.sb_active_filter_name = Some(sf.name.clone());
+                                    if let Some(ot) = &sf.object_type
+                                        && !ot.is_empty()
+                                        && ot != &self.workspace.sb_object_type
+                                    {
+                                        self.workspace.sb_object_type = ot.clone();
+                                        self.workspace.sb_objects.clear();
+                                        self.refresh_schema_objects(ctx);
+                                    }
+                                    ui.close();
+                                }
+                            }
+                        }
+                        ui.separator();
+                        if ui.button("Save Current Filter…").clicked() {
+                            self.workspace.sb_filter_draft =
+                                schema_browser_prefs::SavedSchemaFilter {
+                                    name: String::new(),
+                                    pattern: self.workspace.sb_filter.clone(),
+                                    case_sensitive: false,
+                                    invert: false,
+                                    invalid_only: false,
+                                    object_type: Some(self.workspace.sb_object_type.clone()),
+                                };
+                            self.workspace.sb_filter_dialog = true;
+                            ui.close();
+                        }
+                        if ui.button("Manage Saved Filters…").clicked() {
+                            self.workspace.sb_filter_dialog = true;
+                            ui.close();
+                        }
+                    });
+
+                    if ui
+                        .checkbox(&mut self.workspace.sb_favorites_only, "Favorites")
+                        .changed()
+                        && !self.workspace.sb_favorites_only
+                    {
+                        self.workspace.sb_objects.clear();
+                        self.refresh_schema_objects(ctx);
+                    }
+
+                    if ui
+                        .add_enabled(writable, egui::Button::new("Compile Invalid"))
+                        .clicked()
+                        && let Some(sid) = self.active_session_id.clone()
+                    {
+                        let schema = self.workspace.sb_schema.clone();
+                        let sessions = self.sessions.clone();
+                        let tx = self.tx.clone();
+                        let ctx = ctx.clone();
+                        self.workspace.busy = true;
+                        self.rt.spawn(async move {
+                            let res = match sessions.get(&sid).await {
+                                Ok(live) => live
+                                    .backend
+                                    .compile_invalid_objects(&schema)
+                                    .await
+                                    .map_err(|e| e.to_string()),
+                                Err(e) => Err(e.to_string()),
+                            };
+                            let _ = tx.send(AsyncMsg::Workspace(
+                                sid,
+                                WorkspaceMsg::CompileInvalidDone(res),
+                            ));
+                            ctx.request_repaint();
+                        });
                     }
                 });
             });
+    }
 
-        egui::CentralPanel::default().frame(theme::content_frame(ui)).show(ui, |ui| {
-            if let Some(detail) = self.workspace.sb_detail.clone() {
-                let qualified = qualified_name(&detail.owner, &detail.name);
-                let readonly = self
-                    .active_session()
-                    .is_some_and(|session| session.read_only);
-                let is_table = detail.object_type == "TABLE";
-                let selectable = matches!(
-                    detail.object_type.as_str(),
-                    "TABLE" | "VIEW" | "MATERIALIZED VIEW" | "SYNONYM"
+    fn select_sb_object_type(&mut self, ctx: &egui::Context, new_type: String) {
+        if self.workspace.sb_object_type != new_type {
+            self.workspace.sb_object_type = new_type;
+            self.workspace.clear_schema_selection();
+            self.workspace.sb_objects.clear();
+            self.record_sb_location();
+            self.refresh_schema_objects(ctx);
+        }
+    }
+
+    fn render_sb_lhs_panel(
+        &mut self,
+        ctx: &egui::Context,
+        ui: &mut egui::Ui,
+        visible_types: &[&'static str],
+        style: schema_browser_prefs::LhsStyle,
+        writable: bool,
+    ) {
+        let filtered_objects = self.filtered_sb_objects();
+
+        // Optional LHS mini-toolbar (TFRMOBJECTS bbLHSToolbars)
+        if self.sb_prefs.show_lhs_toolbars {
+            ui.horizontal_wrapped(|ui| {
+                if toad_icons::toolbar_button(
+                    ui,
+                    schema_browser_prefs::icon_refresh_current(),
+                    "Refresh current object type",
+                    true,
+                )
+                .clicked()
+                {
+                    self.refresh_schema_objects(ctx);
+                }
+                if toad_icons::toolbar_button(
+                    ui,
+                    schema_browser_prefs::icon_clear_filters(),
+                    "Clear LHS filter",
+                    !self.workspace.sb_filter.is_empty()
+                        || self.workspace.sb_active_filter_name.is_some(),
+                )
+                .clicked()
+                {
+                    self.workspace.sb_filter.clear();
+                    self.workspace.sb_active_filter_name = None;
+                    self.refresh_schema_objects(ctx);
+                }
+                if ui.small_button("Filter…").clicked() {
+                    self.workspace.sb_filter_dialog = true;
+                }
+                ui.label(
+                    egui::RichText::new(format!("{} obj", filtered_objects.len()))
+                        .small()
+                        .color(theme::ThemeTokens::of(ui).text_muted),
                 );
-                let script = detail
-                    .tabs
-                    .iter()
-                    .find(|tab| tab.tab_id == "script")
-                    .and_then(|tab| tab.text.as_ref())
-                    .filter(|sql| !sql.trim_start().starts_with("--"));
-                let favorite = self
-                    .favorites
-                    .iter()
-                    .find(|item| {
-                        item["schema"] == detail.owner
-                            && item["object_type"] == detail.object_type
-                            && item["object_name"] == detail.name
-                    })
-                    .and_then(|item| item["id"].as_str())
-                    .map(str::to_owned);
-                ui.horizontal_wrapped(|ui| {
-                    ui.label("Favorite folder");
-                    ui.add(theme::text_field(&mut self.workspace.sb_favorite_folder)
-                        .hint_text("Folder name").desired_width(140.));
-                    if let Some(id) = &favorite
-                        && ui.add_enabled(!self.workspace.sb_favorite_folder.trim().is_empty(), egui::Button::new("Move favorite")).clicked()
-                    {
-                        let result = self.store.move_favorite(id, self.workspace.sb_favorite_folder.trim())
-                            .and_then(|()| self.store.list_favorites());
-                        match result {
-                            Ok(items) => self.favorites = items,
-                            Err(error) => self.workspace.status_text = format!("Move favorite: {error}"),
-                        }
+            });
+            ui.separator();
+        }
+
+        // Render object-type selector according to the 4 Toad LHS styles
+        match style {
+            schema_browser_prefs::LhsStyle::Dropdown => {
+                ui.horizontal(|ui| {
+                    if self.sb_prefs.show_lhs_tab_icons {
+                        ui.add(toad_icons::img(
+                            object_type_icon(&self.workspace.sb_object_type),
+                            14.,
+                        ));
                     }
-                });
-                ui.horizontal_wrapped(|ui| {
-                    ui.strong(format!(
-                        "{}.{} ({})",
-                        detail.owner, detail.name, detail.object_type
-                    ));
-                    if ui
-                        .add_enabled(favorite.is_some() || !self.workspace.sb_favorite_folder.trim().is_empty(),
-                            egui::Button::new(if favorite.is_some() { "Remove Favorite" } else { "Add Favorite" }))
-                        .clicked()
-                    {
-                        let result = if let Some(id) = &favorite {
-                            self.store.delete_favorite(id)
-                        } else {
-                            self.store
-                                .add_favorite(
-                                    self.workspace.sb_favorite_folder.trim(),
-                                    &detail.owner,
-                                    &detail.object_type,
-                                    &detail.name,
-                                )
-                                .map(|_| ())
-                        };
-                        match result.and_then(|()| self.store.list_favorites()) {
-                            Ok(items) => self.favorites = items,
-                            Err(error) => {
-                                self.workspace.status_text = format!("Favorites error: {error}")
-                            }
-                        }
-                    }
-                    if ui
-                        .add_enabled(selectable, egui::Button::new("Select * in Editor"))
-                        .clicked()
-                    {
-                        self.workspace
-                            .open_editor("Editor", format!("SELECT * FROM {qualified};"));
-                    }
-                    if ui
-                        .add_enabled(script.is_some(), egui::Button::new("Send Script to Editor"))
-                        .clicked()
-                        && let Some(sql) = script
-                    {
-                        self.workspace.open_editor("Editor", sql.clone());
-                    }
-                    if ui.button("Describe").clicked() {
-                        self.workspace.sb_describe_tab = detail.active_tab.clone();
-                        self.workspace.sb_describe = true;
-                    }
-                    if let Some(drop) = drop_object_ddl(&detail.object_type, &qualified)
-                        && ui
-                            .add_enabled(!readonly, theme::destructive_button(ui, "Drop"))
-                            .clicked()
-                    {
-                        self.workspace.sb_confirmation = Some((drop, qualified.clone()));
-                    }
-                    if ui
-                        .add_enabled(is_table && !readonly, theme::destructive_button(ui, "Truncate"))
-                        .clicked()
-                    {
-                        self.workspace.sb_confirmation =
-                            Some((format!("TRUNCATE TABLE {qualified}"), qualified.clone()));
-                    }
-                });
-                if let Some((sql, title)) = self.workspace.sb_confirmation.clone() {
-                    let mut open = true;
-                    egui::Window::new(format!("Confirm {title}"))
-                        .id(ui.scope_id().with("ddl"))
-                        .open(&mut open)
-                        .show(ctx, |ui| {
-                            ui.code(&sql);
-                            if ui.button("Confirm").clicked() {
-                                self.workspace.sb_confirmation = None;
-                                self.run_schema_change(ctx, &detail, Some(sql.clone()), None);
-                            }
-                            if ui.button("Cancel").clicked() {
-                                self.workspace.sb_confirmation = None;
+                    let mut ot = self.workspace.sb_object_type.clone();
+                    egui::ComboBox::from_id_salt("sb_type_cb")
+                        .width((ui.available_width() - 8.).max(110.))
+                        .selected_text(&ot)
+                        .show_ui(ui, |ui| {
+                            for &t in visible_types {
+                                ui.selectable_value(&mut ot, t.to_string(), t);
                             }
                         });
-                    if !open {
-                        self.workspace.sb_confirmation = None;
+                    if ot != self.workspace.sb_object_type {
+                        self.select_sb_object_type(ctx, ot);
+                    }
+                });
+                ui.separator();
+                self.render_sb_object_list(ctx, ui, &filtered_objects, writable);
+            }
+            schema_browser_prefs::LhsStyle::TabbedSingle => {
+                let mut picked_type = None;
+                egui::ScrollArea::horizontal()
+                    .id_salt("sb_lhs_tabs_single")
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 2.;
+                            for &t in visible_types {
+                                let selected = self.workspace.sb_object_type == t;
+                                let icon = self
+                                    .sb_prefs
+                                    .show_lhs_tab_icons
+                                    .then(|| object_type_icon(t));
+                                if theme::modern_tab(ui, icon, t, selected, None).0.clicked() {
+                                    picked_type = Some(t.to_string());
+                                }
+                            }
+                        });
+                    });
+                if let Some(ot) = picked_type {
+                    self.select_sb_object_type(ctx, ot);
+                }
+                ui.separator();
+                self.render_sb_object_list(ctx, ui, &filtered_objects, writable);
+            }
+            schema_browser_prefs::LhsStyle::TabbedMulti => {
+                let mut picked_type = None;
+                egui::ScrollArea::vertical()
+                    .id_salt("sb_lhs_tabs_multi")
+                    .max_height(130.)
+                    .show(ui, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing = egui::vec2(3., 3.);
+                            for &t in visible_types {
+                                let selected = self.workspace.sb_object_type == t;
+                                let icon = self
+                                    .sb_prefs
+                                    .show_lhs_tab_icons
+                                    .then(|| object_type_icon(t));
+                                if theme::modern_tab(ui, icon, t, selected, None).0.clicked() {
+                                    picked_type = Some(t.to_string());
+                                }
+                            }
+                        });
+                    });
+                if let Some(ot) = picked_type {
+                    self.select_sb_object_type(ctx, ot);
+                }
+                ui.separator();
+                self.render_sb_object_list(ctx, ui, &filtered_objects, writable);
+            }
+            schema_browser_prefs::LhsStyle::TreeView => {
+                let mut switch_to_type = None;
+                let mut clicked = None;
+                let mut action = None;
+                let show_icons = self.sb_prefs.show_lhs_item_images;
+                let show_tab_icons = self.sb_prefs.show_lhs_tab_icons;
+                let show_hints = self.sb_prefs.show_lhs_item_hints;
+                egui::ScrollArea::vertical()
+                    .id_salt("sb_lhs_treeview")
+                    .show(ui, |ui| {
+                        if self.workspace.sb_favorites_only {
+                            self.render_sb_favorites_items(
+                                ui,
+                                writable,
+                                show_icons,
+                                show_hints,
+                                &mut clicked,
+                                &mut action,
+                            );
+                        } else {
+                            for &t in visible_types {
+                                let is_active = self.workspace.sb_object_type == t;
+                                let header_label = if is_active {
+                                    format!("{t} ({})", filtered_objects.len())
+                                } else {
+                                    t.to_string()
+                                };
+                                let resp = egui::CollapsingHeader::new(&header_label)
+                                    .id_salt(("sb_tree", t))
+                                    .default_open(is_active)
+                                    .show(ui, |ui| {
+                                        if is_active {
+                                            if filtered_objects.is_empty() {
+                                                ui.weak("(empty)");
+                                            }
+                                            for object in &filtered_objects {
+                                                render_sb_object_row(
+                                                    ui,
+                                                    object,
+                                                    &self.workspace,
+                                                    writable,
+                                                    show_icons,
+                                                    show_hints,
+                                                    &mut clicked,
+                                                    &mut action,
+                                                );
+                                            }
+                                        } else if ui.small_button(format!("Load {t}…")).clicked() {
+                                            switch_to_type = Some(t.to_string());
+                                        }
+                                    });
+                                if resp.header_response.clicked() && !is_active {
+                                    switch_to_type = Some(t.to_string());
+                                }
+                                if show_tab_icons && resp.header_response.hovered() {
+                                    resp.header_response.on_hover_text(format!("Object Type: {t}"));
+                                }
+                            }
+                        }
+                    });
+                if let Some(ot) = switch_to_type {
+                    self.select_sb_object_type(ctx, ot);
+                }
+                if let Some((owner, kind, name)) = clicked {
+                    self.handle_sb_object_click(ctx, owner, kind, name, action);
+                }
+            }
+        }
+    }
+
+    fn render_sb_favorites_items(
+        &self,
+        ui: &mut egui::Ui,
+        writable: bool,
+        show_icons: bool,
+        show_hints: bool,
+        clicked: &mut Option<(String, String, String)>,
+        action: &mut Option<BrowserAction>,
+    ) {
+        let filter = self.workspace.sb_filter.to_lowercase();
+        let mut folders = std::collections::BTreeMap::<&str, Vec<_>>::new();
+        for favorite in &self.favorites {
+            let folder = favorite["folder"].as_str().unwrap_or("Favorites");
+            let owner = favorite["schema"].as_str().unwrap_or_default();
+            let kind = favorite["object_type"].as_str().unwrap_or_default();
+            let name = favorite["object_name"].as_str().unwrap_or_default();
+            let label = format!("{owner}.{name} ({kind})");
+            if label.to_lowercase().contains(&filter) || folder.to_lowercase().contains(&filter) {
+                folders
+                    .entry(folder)
+                    .or_default()
+                    .push((owner, kind, name, label));
+            }
+        }
+        for (folder, entries) in folders {
+            egui::CollapsingHeader::new(folder).default_open(true).show(ui, |ui| {
+                for (owner, kind, name, label) in entries {
+                    let selected = self.workspace.sb_selected_name.as_deref() == Some(name)
+                        && self.workspace.sb_schema == owner
+                        && self.workspace.sb_object_type == kind;
+                    let response = ui
+                        .horizontal(|ui| {
+                            if show_icons {
+                                ui.add(toad_icons::img(object_type_icon(kind), 13.));
+                            }
+                            let btn = ui.add(egui::Button::selectable(selected, &label).truncate());
+                            if show_hints {
+                                btn.on_hover_text(&label)
+                            } else {
+                                btn
+                            }
+                        })
+                        .inner;
+                    let object_action = schema_object_menu(&response, (owner, kind, name), writable);
+                    if response.clicked() || object_action.is_some() {
+                        *clicked = Some((owner.to_owned(), kind.to_owned(), name.to_owned()));
+                        *action = object_action;
                     }
                 }
-                egui::ScrollArea::horizontal().id_salt("schema-detail-tabs").show(ui, |ui| {
+            });
+        }
+    }
+
+    fn render_sb_object_list(
+        &mut self,
+        ctx: &egui::Context,
+        ui: &mut egui::Ui,
+        filtered_objects: &[SchemaObjectSummary],
+        writable: bool,
+    ) {
+        ui.strong(format!(
+            "{} ({})",
+            self.workspace.sb_object_type,
+            filtered_objects.len()
+        ));
+        ui.separator();
+        let mut clicked = None;
+        let mut action = None;
+        let show_icons = self.sb_prefs.show_lhs_item_images;
+        let show_hints = self.sb_prefs.show_lhs_item_hints;
+        egui::ScrollArea::vertical()
+            .id_salt("sb_lhs_objects_list")
+            .show(ui, |ui| {
+                if self.workspace.sb_favorites_only {
+                    self.render_sb_favorites_items(
+                        ui,
+                        writable,
+                        show_icons,
+                        show_hints,
+                        &mut clicked,
+                        &mut action,
+                    );
+                } else {
+                    for object in filtered_objects {
+                        render_sb_object_row(
+                            ui,
+                            object,
+                            &self.workspace,
+                            writable,
+                            show_icons,
+                            show_hints,
+                            &mut clicked,
+                            &mut action,
+                        );
+                    }
+                }
+            });
+        if let Some((owner, kind, name)) = clicked {
+            self.handle_sb_object_click(ctx, owner, kind, name, action);
+        }
+    }
+
+    fn handle_sb_object_click(
+        &mut self,
+        ctx: &egui::Context,
+        owner: String,
+        kind: String,
+        name: String,
+        action: Option<BrowserAction>,
+    ) {
+        self.workspace.sb_schema.clone_from(&owner);
+        self.workspace.sb_object_type.clone_from(&kind);
+        if matches!(&action, Some(BrowserAction::Inspect(..))) {
+            self.workspace.clear_schema_selection();
+            self.workspace.sb_selected_name = Some(name.clone());
+        } else {
+            self.load_object_detail(ctx, name.clone());
+        }
+        self.record_sb_location();
+        match action {
+            Some(BrowserAction::Describe) => {
+                self.workspace.sb_describe_tab = String::new();
+                self.workspace.sb_describe = true;
+            }
+            Some(BrowserAction::Ddl) => self.workspace.sb_show_ddl = true,
+            Some(BrowserAction::Favorites) => {
+                let folder = self.workspace.sb_favorite_folder.trim();
+                if folder.is_empty() {
+                    self.workspace.status_text =
+                        "Enter a favorite folder name in the object details.".into();
+                } else if self.favorites.iter().any(|item| {
+                    item["folder"] == folder
+                        && item["schema"] == owner
+                        && item["object_type"] == kind
+                        && item["object_name"] == name
+                }) {
+                    self.workspace.status_text = format!("Already in {folder}.");
+                } else {
+                    match self
+                        .store
+                        .add_favorite(folder, &owner, &kind, &name)
+                        .and_then(|_| self.store.list_favorites())
+                    {
+                        Ok(favorites) => {
+                            self.favorites = favorites;
+                            self.workspace.status_text = format!("Added to {folder}.");
+                        }
+                        Err(error) => {
+                            self.workspace.status_text = format!("Add favorite: {error:#}")
+                        }
+                    }
+                }
+            }
+            Some(BrowserAction::CompareData) => {
+                self.open_database_tool_for_object("mDataCompare", owner, name);
+            }
+            Some(BrowserAction::TestPackage) => {
+                self.workspace.testing.set_suite(format!("{owner}.{name}"));
+                self.switch_view(ctx, ActiveView::UnitTesting);
+            }
+            Some(BrowserAction::Editor(sql)) => self.workspace.open_editor("Editor", sql),
+            Some(BrowserAction::Inspect(label, sql)) => {
+                self.inspect_schema_object(ctx, label, sql)
+            }
+            Some(BrowserAction::Confirm(sql, title)) => {
+                self.workspace.sb_confirmation = Some((sql, title))
+            }
+            None => {}
+        }
+    }
+
+    fn render_sb_rhs_panel(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+        if let Some(detail) = self.workspace.sb_detail.clone() {
+            let qualified = qualified_name(&detail.owner, &detail.name);
+            let readonly = self.active_session().is_some_and(|session| session.read_only);
+            let is_table = detail.object_type == "TABLE";
+            let selectable = matches!(
+                detail.object_type.as_str(),
+                "TABLE" | "VIEW" | "MATERIALIZED VIEW" | "SYNONYM"
+            );
+            let script = detail
+                .tabs
+                .iter()
+                .find(|tab| tab.tab_id == "script")
+                .and_then(|tab| tab.text.as_ref())
+                .filter(|sql| !sql.trim_start().starts_with("--"));
+            let favorite = self
+                .favorites
+                .iter()
+                .find(|item| {
+                    item["schema"] == detail.owner
+                        && item["object_type"] == detail.object_type
+                        && item["object_name"] == detail.name
+                })
+                .and_then(|item| item["id"].as_str())
+                .map(str::to_owned);
+
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Favorite folder");
+                ui.add(
+                    theme::text_field(&mut self.workspace.sb_favorite_folder)
+                        .hint_text("Folder name")
+                        .desired_width(140.),
+                );
+                if let Some(id) = &favorite
+                    && ui
+                        .add_enabled(
+                            !self.workspace.sb_favorite_folder.trim().is_empty(),
+                            egui::Button::new("Move favorite"),
+                        )
+                        .clicked()
+                {
+                    let result = self
+                        .store
+                        .move_favorite(id, self.workspace.sb_favorite_folder.trim())
+                        .and_then(|()| self.store.list_favorites());
+                    match result {
+                        Ok(items) => self.favorites = items,
+                        Err(error) => {
+                            self.workspace.status_text = format!("Move favorite: {error}")
+                        }
+                    }
+                }
+                theme::toolbar_separator(ui);
+                ui.label("RHS Filter:");
+                ui.add(
+                    theme::text_field(&mut self.workspace.sb_rhs_grid_filter)
+                        .desired_width(130.)
+                        .hint_text("Filter RHS grid"),
+                );
+                if !self.workspace.sb_rhs_grid_filter.is_empty() && ui.small_button("×").clicked()
+                {
+                    self.workspace.sb_rhs_grid_filter.clear();
+                }
+            });
+
+            ui.horizontal_wrapped(|ui| {
+                ui.strong(format!(
+                    "{}.{} ({})",
+                    detail.owner, detail.name, detail.object_type
+                ));
+                if toad_icons::icon_text_btn(
+                    ui,
+                    schema_browser_prefs::icon_refresh_rhs(),
+                    "Refresh RHS",
+                    false,
+                )
+                .clicked()
+                {
+                    self.refresh_sb_rhs_only(ctx);
+                }
+                if ui
+                    .add_enabled(
+                        favorite.is_some()
+                            || !self.workspace.sb_favorite_folder.trim().is_empty(),
+                        egui::Button::new(if favorite.is_some() {
+                            "Remove Favorite"
+                        } else {
+                            "Add Favorite"
+                        }),
+                    )
+                    .clicked()
+                {
+                    let result = if let Some(id) = &favorite {
+                        self.store.delete_favorite(id)
+                    } else {
+                        self.store
+                            .add_favorite(
+                                self.workspace.sb_favorite_folder.trim(),
+                                &detail.owner,
+                                &detail.object_type,
+                                &detail.name,
+                            )
+                            .map(|_| ())
+                    };
+                    match result.and_then(|()| self.store.list_favorites()) {
+                        Ok(items) => self.favorites = items,
+                        Err(error) => {
+                            self.workspace.status_text = format!("Favorites error: {error}")
+                        }
+                    }
+                }
+                if ui
+                    .add_enabled(selectable, egui::Button::new("Select * in Editor"))
+                    .clicked()
+                {
+                    self.workspace
+                        .open_editor("Editor", format!("SELECT * FROM {qualified};"));
+                }
+                if ui
+                    .add_enabled(script.is_some(), egui::Button::new("Send Script to Editor"))
+                    .clicked()
+                    && let Some(sql) = script
+                {
+                    self.workspace.open_editor("Editor", sql.clone());
+                }
+                if ui.button("Describe").clicked() {
+                    self.workspace.sb_describe_tab = detail.active_tab.clone();
+                    self.workspace.sb_describe = true;
+                }
+                if let Some(drop) = drop_object_ddl(&detail.object_type, &qualified)
+                    && ui
+                        .add_enabled(!readonly, theme::destructive_button(ui, "Drop"))
+                        .clicked()
+                {
+                    self.workspace.sb_confirmation = Some((drop, qualified.clone()));
+                }
+                if ui
+                    .add_enabled(
+                        is_table && !readonly,
+                        theme::destructive_button(ui, "Truncate"),
+                    )
+                    .clicked()
+                {
+                    self.workspace.sb_confirmation =
+                        Some((format!("TRUNCATE TABLE {qualified}"), qualified.clone()));
+                }
+            });
+
+            if let Some((sql, title)) = self.workspace.sb_confirmation.clone() {
+                let mut open = true;
+                egui::Window::new(format!("Confirm {title}"))
+                    .id(ui.scope_id().with("ddl"))
+                    .open(&mut open)
+                    .show(ctx, |ui| {
+                        ui.code(&sql);
+                        if ui.button("Confirm").clicked() {
+                            self.workspace.sb_confirmation = None;
+                            self.run_schema_change(ctx, &detail, Some(sql.clone()), None);
+                        }
+                        if ui.button("Cancel").clicked() {
+                            self.workspace.sb_confirmation = None;
+                        }
+                    });
+                if !open {
+                    self.workspace.sb_confirmation = None;
+                }
+            }
+
+            let visible_tabs: Vec<&crate::models::ObjectDetailTab> = detail
+                .tabs
+                .iter()
+                .filter(|t| self.sb_prefs.is_rhs_tab_visible(&t.tab_id))
+                .collect();
+            if self.workspace.sb_active_tab != "inspection"
+                && !visible_tabs
+                    .iter()
+                    .any(|t| t.tab_id == self.workspace.sb_active_tab)
+                && let Some(first) = visible_tabs.first()
+            {
+                self.workspace.sb_active_tab = first.tab_id.clone();
+            }
+
+            egui::ScrollArea::horizontal()
+                .id_salt("schema-detail-tabs")
+                .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 2.;
-                        for tab in &detail.tabs {
+                        for tab in &visible_tabs {
                             let selected = self.workspace.sb_active_tab == tab.tab_id;
-                            if theme::modern_tab(ui, None, &tab.label, selected, None).0.clicked() {
+                            if theme::modern_tab(ui, None, &tab.label, selected, None)
+                                .0
+                                .clicked()
+                            {
                                 self.workspace.sb_active_tab.clone_from(&tab.tab_id);
                             }
                         }
                         if let Some(label) = self.workspace.sb_inspection.label
-                            && theme::modern_tab(ui, None, label, self.workspace.sb_active_tab == "inspection", None).0.clicked()
+                            && theme::modern_tab(
+                                ui,
+                                None,
+                                label,
+                                self.workspace.sb_active_tab == "inspection",
+                                None,
+                            )
+                            .0
+                            .clicked()
                         {
                             self.workspace.sb_active_tab = "inspection".into();
                         }
                     });
                 });
-                ui.separator();
-                if self.workspace.sb_active_tab == "inspection" {
-                    self.render_schema_inspection(ctx, ui);
-                } else if self.workspace.sb_active_tab == "data" {
-                    self.render_schema_data(ctx, ui, &detail, readonly);
-                } else if let Some(tab) = detail
-                    .tabs
-                    .iter()
-                    .find(|tab| tab.tab_id == self.workspace.sb_active_tab)
-                {
-                    egui::ScrollArea::both().show(ui, |ui| {
-                        render_object_detail(ui, tab, &mut self.workspace.grid_sorts)
-                    });
-                }
-                let scope = egui::Id::unique(("schema_window", &self.active_session_id));
-                if self.workspace.sb_describe {
-                    self.workspace.sb_describe = render_description(
-                        ctx,
-                        scope.with("describe"),
-                        &detail,
-                        &mut self.workspace.sb_describe_tab,
-                        &mut self.workspace.grid_sorts,
-                    );
-                }
+            ui.separator();
 
-                render_export_dialog(
-                    ctx,
-                    scope.with("export"),
-                    &mut self.workspace.sb_export_file,
-                    &mut self.workspace.status_text,
-                );
-            } else if !self.workspace.sb_inspection.label_is_absent() {
+            if self.workspace.sb_active_tab == "inspection" {
                 self.render_schema_inspection(ctx, ui);
-            } else {
-                ui.label("Select a schema object to inspect it.");
+            } else if visible_tabs.is_empty() {
+                ui.horizontal(|ui| {
+                    ui.label("All RHS tabs are hidden by configuration.");
+                    if ui.button("Configure RHS Tabs…").clicked() {
+                        self.workspace.sb_config_rhs_open = true;
+                    }
+                });
+            } else if self.workspace.sb_active_tab == "data" {
+                self.render_schema_data(ctx, ui, &detail, readonly);
+            } else if let Some(tab) = visible_tabs
+                .iter()
+                .find(|tab| tab.tab_id == self.workspace.sb_active_tab)
+            {
+                let rhs_filter = self.workspace.sb_rhs_grid_filter.clone();
+                egui::ScrollArea::both().show(ui, |ui| {
+                    render_filtered_object_detail(
+                        ui,
+                        tab,
+                        &rhs_filter,
+                        &mut self.workspace.grid_sorts,
+                    )
+                });
             }
-        });
+
+            let scope = egui::Id::unique(("schema_window", &self.active_session_id));
+            if self.workspace.sb_describe {
+                self.workspace.sb_describe = render_description(
+                    ctx,
+                    scope.with("describe"),
+                    &detail,
+                    &mut self.workspace.sb_describe_tab,
+                    &mut self.workspace.grid_sorts,
+                );
+            }
+
+            render_export_dialog(
+                ctx,
+                scope.with("export"),
+                &mut self.workspace.sb_export_file,
+                &mut self.workspace.status_text,
+            );
+        } else if !self.workspace.sb_inspection.label_is_absent() {
+            self.render_schema_inspection(ctx, ui);
+        } else {
+            ui.label("Select a schema object to inspect it.");
+        }
+    }
+
+    fn render_sb_modals(&mut self, ctx: &egui::Context) {
+        // 1. Saved Filters Manager (TFRMOBJECTS bbmLHSFilter)
+        if self.workspace.sb_filter_dialog {
+            let mut open = true;
+            let mut save_prefs = false;
+            let mut apply_filter_name: Option<String> = None;
+            let mut delete_idx: Option<usize> = None;
+            egui::Window::new("Schema Browser Saved Filters")
+                .id(egui::Id::unique("sb-saved-filters-modal"))
+                .open(&mut open)
+                .collapsible(false)
+                .default_width(440.)
+                .show(ctx, |ui| {
+                    if !self.sb_prefs.saved_filters.is_empty() {
+                        ui.strong("Saved Filters");
+                        egui::ScrollArea::vertical().max_height(130.).show(ui, |ui| {
+                            for (idx, sf) in self.sb_prefs.saved_filters.iter().enumerate() {
+                                ui.horizontal(|ui| {
+                                    let active = self
+                                        .workspace
+                                        .sb_active_filter_name
+                                        .as_deref()
+                                        .is_some_and(|n| n.eq_ignore_ascii_case(&sf.name));
+                                    let summary = format!(
+                                        "{} (pattern: {:?}{}{})",
+                                        sf.name,
+                                        sf.pattern,
+                                        if sf.invert { ", invert" } else { "" },
+                                        if sf.invalid_only { ", invalid-only" } else { "" }
+                                    );
+                                    if ui.selectable_label(active, summary).clicked() {
+                                        self.workspace.sb_filter_draft = sf.clone();
+                                    }
+                                    if ui.small_button("Apply").clicked() {
+                                        apply_filter_name = Some(sf.name.clone());
+                                    }
+                                    if ui.small_button("Delete").clicked() {
+                                        delete_idx = Some(idx);
+                                    }
+                                });
+                            }
+                        });
+                        ui.separator();
+                    }
+
+                    ui.strong("Create / Edit Filter");
+                    egui::Grid::new("sb_filter_draft_grid")
+                        .spacing([8., 6.])
+                        .show(ui, |ui| {
+                            ui.label("Filter name:");
+                            ui.add(
+                                theme::text_field(&mut self.workspace.sb_filter_draft.name)
+                                    .desired_width(240.)
+                                    .hint_text("e.g. Invalid HR Objects"),
+                            );
+                            ui.end_row();
+                            ui.label("Name pattern:");
+                            ui.add(
+                                theme::text_field(&mut self.workspace.sb_filter_draft.pattern)
+                                    .desired_width(240.)
+                                    .hint_text("Substring to match"),
+                            );
+                            ui.end_row();
+                        });
+                    ui.horizontal_wrapped(|ui| {
+                        ui.checkbox(
+                            &mut self.workspace.sb_filter_draft.case_sensitive,
+                            "Case sensitive",
+                        );
+                        ui.checkbox(&mut self.workspace.sb_filter_draft.invert, "Invert match");
+                        ui.checkbox(
+                            &mut self.workspace.sb_filter_draft.invalid_only,
+                            "Invalid objects only",
+                        );
+                    });
+                    let mut scoped_to_type = self
+                        .workspace
+                        .sb_filter_draft
+                        .object_type
+                        .as_deref()
+                        .is_some_and(|t| !t.is_empty());
+                    if ui
+                        .checkbox(
+                            &mut scoped_to_type,
+                            format!(
+                                "Limit to object type ({})",
+                                self.workspace.sb_object_type
+                            ),
+                        )
+                        .changed()
+                    {
+                        self.workspace.sb_filter_draft.object_type =
+                            scoped_to_type.then(|| self.workspace.sb_object_type.clone());
+                    }
+
+                    ui.add_space(6.);
+                    ui.horizontal(|ui| {
+                        let name = self.workspace.sb_filter_draft.name.trim().to_owned();
+                        if ui
+                            .add_enabled(!name.is_empty(), egui::Button::new("Save & Apply"))
+                            .clicked()
+                        {
+                            let mut entry = self.workspace.sb_filter_draft.clone();
+                            entry.name = name.clone();
+                            if let Some(existing) = self
+                                .sb_prefs
+                                .saved_filters
+                                .iter_mut()
+                                .find(|f| f.name.eq_ignore_ascii_case(&name))
+                            {
+                                *existing = entry;
+                            } else {
+                                self.sb_prefs.saved_filters.push(entry);
+                            }
+                            apply_filter_name = Some(name);
+                            save_prefs = true;
+                        }
+                        if ui.button("Clear Active Filter").clicked() {
+                            self.workspace.sb_active_filter_name = None;
+                        }
+                    });
+                });
+
+            if let Some(idx) = delete_idx
+                && idx < self.sb_prefs.saved_filters.len()
+            {
+                let removed = self.sb_prefs.saved_filters.remove(idx);
+                if self
+                    .workspace
+                    .sb_active_filter_name
+                    .as_deref()
+                    .is_some_and(|n| n.eq_ignore_ascii_case(&removed.name))
+                {
+                    self.workspace.sb_active_filter_name = None;
+                }
+                save_prefs = true;
+            }
+            if let Some(name) = apply_filter_name {
+                self.workspace.sb_active_filter_name = Some(name.clone());
+                if let Some(sf) = self
+                    .sb_prefs
+                    .saved_filters
+                    .iter()
+                    .find(|f| f.name.eq_ignore_ascii_case(&name))
+                    && let Some(ot) = sf.object_type.clone()
+                    && !ot.is_empty()
+                    && ot != self.workspace.sb_object_type
+                {
+                    self.select_sb_object_type(ctx, ot);
+                }
+            }
+            if save_prefs {
+                self.save_sb_prefs();
+            }
+            if !open {
+                self.workspace.sb_filter_dialog = false;
+            }
+        }
+
+        // 2. Configure LHS Object Types (TFRMOBJECTS bbConfigureLHSObjectTypes)
+        if self.workspace.sb_config_lhs_open {
+            let mut open = true;
+            let mut changed = false;
+            egui::Window::new("Configure LHS Object Types")
+                .id(egui::Id::unique("sb-config-lhs-modal"))
+                .open(&mut open)
+                .collapsible(false)
+                .default_width(360.)
+                .show(ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        if ui.button("Show All 55").clicked() {
+                            self.sb_prefs.hidden_object_types.clear();
+                            changed = true;
+                        }
+                    });
+                    ui.separator();
+                    let visible_count = self.visible_object_types().len();
+                    egui::ScrollArea::vertical().max_height(300.).show(ui, |ui| {
+                        for &t in ALL_55_OBJECT_TYPES {
+                            let mut visible = self.sb_prefs.is_object_type_visible(t);
+                            let can_toggle = !visible || visible_count > 1;
+                            if ui
+                                .add_enabled(can_toggle, egui::Checkbox::new(&mut visible, t))
+                                .changed()
+                            {
+                                self.sb_prefs.set_object_type_visible(t, visible);
+                                changed = true;
+                            }
+                        }
+                    });
+                });
+            if changed {
+                self.save_sb_prefs();
+            }
+            if !open {
+                self.workspace.sb_config_lhs_open = false;
+            }
+        }
+
+        // 3. Configure RHS Tabs (TFRMOBJECTS bbConfigureRHSTabs)
+        if self.workspace.sb_config_rhs_open {
+            let mut open = true;
+            let mut changed = false;
+            egui::Window::new("Configure RHS Tabs")
+                .id(egui::Id::unique("sb-config-rhs-modal"))
+                .open(&mut open)
+                .collapsible(false)
+                .default_width(340.)
+                .show(ctx, |ui| {
+                    if ui.button("Show All Tabs").clicked() {
+                        self.sb_prefs.hidden_rhs_tabs.clear();
+                        changed = true;
+                    }
+                    ui.separator();
+                    let mut entries: Vec<(String, String)> = COMMON_RHS_TABS
+                        .iter()
+                        .map(|(id, label)| ((*id).to_owned(), (*label).to_owned()))
+                        .collect();
+                    if let Some(detail) = &self.workspace.sb_detail {
+                        for tab in &detail.tabs {
+                            if !entries
+                                .iter()
+                                .any(|(id, _)| id.eq_ignore_ascii_case(&tab.tab_id))
+                            {
+                                entries.push((tab.tab_id.clone(), tab.label.clone()));
+                            }
+                        }
+                    }
+                    egui::ScrollArea::vertical().max_height(280.).show(ui, |ui| {
+                        for (id, label) in &entries {
+                            let mut visible = self.sb_prefs.is_rhs_tab_visible(id);
+                            if ui.checkbox(&mut visible, label).changed() {
+                                self.sb_prefs.set_rhs_tab_visible(id, visible);
+                                changed = true;
+                            }
+                        }
+                    });
+                });
+            if changed {
+                self.save_sb_prefs();
+            }
+            if !open {
+                self.workspace.sb_config_rhs_open = false;
+            }
+        }
+
+        // 4. Schema Browser Icon Legend (TFRMOBJECTS bbIconLegend)
+        if self.workspace.sb_legend_open {
+            let mut open = true;
+            egui::Window::new("Schema Browser Icon Legend")
+                .id(egui::Id::unique("sb-icon-legend-modal"))
+                .open(&mut open)
+                .collapsible(false)
+                .default_width(360.)
+                .show(ctx, |ui| {
+                    egui::Grid::new("sb_icon_legend_grid")
+                        .spacing([10., 6.])
+                        .show(ui, |ui| {
+                            for (icon, desc) in [
+                                (
+                                    schema_browser_prefs::icon_change_session(),
+                                    "Change Session for Schema Browser",
+                                ),
+                                (schema_browser_prefs::icon_back(), "Back (navigation history)"),
+                                (
+                                    schema_browser_prefs::icon_forward(),
+                                    "Forward (navigation history)",
+                                ),
+                                (
+                                    schema_browser_prefs::icon_browse_up(),
+                                    "Browse Up (Object -> Type -> Tables)",
+                                ),
+                                (schema_browser_prefs::icon_refresh_all(), "Refresh All"),
+                                (
+                                    schema_browser_prefs::icon_refresh_current(),
+                                    "Refresh current object type",
+                                ),
+                                (
+                                    schema_browser_prefs::icon_refresh_rhs(),
+                                    "Refresh RHS detail / data only",
+                                ),
+                                (
+                                    schema_browser_prefs::icon_clear_filters(),
+                                    "Clear all Schema Browser filters",
+                                ),
+                                (
+                                    schema_browser_prefs::icon_options(),
+                                    "Browser Style & Display Options",
+                                ),
+                                (toad_icons::ED_GRID, "Table / Materialized View"),
+                                (toad_icons::EDITOR, "PL/SQL Program Unit / Trigger"),
+                                (toad_icons::SB_USER, "User / Role / Profile"),
+                            ] {
+                                ui.add(toad_icons::img(icon, 16.));
+                                ui.label(desc);
+                                ui.end_row();
+                            }
+                        });
+                    ui.separator();
+                    ui.label("Objects marked [INVALID] have STATUS = 'INVALID' in Oracle.");
+                });
+            if !open {
+                self.workspace.sb_legend_open = false;
+            }
+        }
     }
 
     fn inspect_schema_object(&mut self, ctx: &egui::Context, label: &'static str, sql: String) {
@@ -516,7 +1781,18 @@ impl VoadApp {
                     theme::status_label(ui, &format!("{} row(s) · {} ms · maximum 500 rows", grid.rows.len(), grid.elapsed_ms));
                     for warning in &grid.warnings { ui.label(warning); }
                     let columns = grid.columns.iter().map(|column| column.name.clone()).collect::<Vec<_>>();
-                    render_toad_grid(ui, "schema-inspection", &columns, &grid.rows, &mut self.workspace.grid_sorts, None);
+                    let needle = self.workspace.sb_rhs_grid_filter.trim().to_lowercase();
+                    if needle.is_empty() {
+                        render_toad_grid(ui, "schema-inspection", &columns, &grid.rows, &mut self.workspace.grid_sorts, None);
+                    } else {
+                        let rows: Vec<Vec<serde_json::Value>> = grid
+                            .rows
+                            .iter()
+                            .filter(|r| row_matches_filter(r, &needle))
+                            .cloned()
+                            .collect();
+                        render_toad_grid(ui, "schema-inspection", &columns, &rows, &mut self.workspace.grid_sorts, None);
+                    }
                 }
                 Err(error) => { theme::error_banner(ui, format!("{label} — {}.{}: {error}", self.workspace.sb_schema,
                     self.workspace.sb_selected_name.as_deref().unwrap_or_default())); }
@@ -589,6 +1865,27 @@ impl VoadApp {
             let filter = ui.text_edit_singleline(&mut self.workspace.sb_where);
             refresh = ui.button("Refresh").clicked()
                 || (filter.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)));
+            if (!self.workspace.sb_where.is_empty() || !self.workspace.sb_rhs_grid_filter.is_empty())
+                && ui.button("Clear Filter").clicked()
+            {
+                self.workspace.sb_where.clear();
+                self.workspace.sb_rhs_grid_filter.clear();
+                refresh = true;
+            }
+            ui.label("Limit:");
+            let mut limit = self.options.fetch_limit.max(100);
+            egui::ComboBox::from_id_salt("sb_data_limit_cb")
+                .width(68.)
+                .selected_text(limit.to_string())
+                .show_ui(ui, |ui| {
+                    for opt in [100usize, 500, 1000, 5000] {
+                        ui.selectable_value(&mut limit, opt, opt.to_string());
+                    }
+                });
+            if limit != self.options.fetch_limit {
+                self.options.fetch_limit = limit;
+                refresh = true;
+            }
             let has_keys = self
                 .workspace
                 .sb_table_data
@@ -621,27 +1918,51 @@ impl VoadApp {
                 .iter()
                 .map(|column| column.name.clone())
                 .collect();
+            let needle = self.workspace.sb_rhs_grid_filter.trim().to_lowercase();
+            let mapped_rows: Vec<(usize, &Vec<serde_json::Value>)> = query
+                .rows
+                .iter()
+                .enumerate()
+                .filter(|(_, row)| row_matches_filter(row, &needle))
+                .collect();
+            let display_rows: Vec<Vec<serde_json::Value>> =
+                mapped_rows.iter().map(|(_, r)| (*r).clone()).collect();
+            let selected_display_row = self.workspace.sb_row.and_then(|orig_idx| {
+                mapped_rows
+                    .iter()
+                    .position(|(idx, _)| *idx == orig_idx)
+            });
+
             let mut target = format!("{}.{}", object.owner, object.name);
             ui.horizontal(|ui| {
-                ui.label(format!("{} row(s)", query.rows.len()));
+                if needle.is_empty() {
+                    ui.label(format!("{} row(s)", query.rows.len()));
+                } else {
+                    ui.label(format!(
+                        "{} / {} row(s) matching RHS filter",
+                        display_rows.len(),
+                        query.rows.len()
+                    ));
+                }
                 render_export_buttons(
                     ui,
                     &columns,
-                    &query.rows,
+                    &display_rows,
                     &mut target,
                     &mut self.workspace.sb_export_file,
                 );
             });
             egui::ScrollArea::both().show(ui, |ui| {
-                if let Some(row) = render_toad_grid(
+                if let Some(display_idx) = render_toad_grid(
                     ui,
                     "schema_data_rows",
                     &columns,
-                    &query.rows,
+                    &display_rows,
                     &mut self.workspace.grid_sorts,
-                    self.workspace.sb_row,
-                ) {
-                    self.workspace.sb_row = Some(row);
+                    selected_display_row,
+                ) && let Some((orig_idx, _)) = mapped_rows.get(display_idx)
+                {
+                    self.workspace.sb_row = Some(*orig_idx);
                 }
             });
             if let Some(action) = edit {
@@ -790,9 +2111,80 @@ impl VoadApp {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
+fn render_sb_object_row(
+    ui: &mut egui::Ui,
+    object: &SchemaObjectSummary,
+    workspace: &ConnectionWorkspace,
+    writable: bool,
+    show_icons: bool,
+    show_hints: bool,
+    clicked: &mut Option<(String, String, String)>,
+    action: &mut Option<BrowserAction>,
+) {
+    let label = if object.status.eq_ignore_ascii_case("INVALID") {
+        format!("{} [INVALID]", object.name)
+    } else {
+        object.name.clone()
+    };
+    let selected = workspace.sb_selected_name.as_deref() == Some(object.name.as_str())
+        && workspace.sb_schema == object.owner
+        && workspace.sb_object_type == object.object_type;
+    let response = ui
+        .horizontal(|ui| {
+            if show_icons {
+                ui.add(toad_icons::img(object_type_icon(&object.object_type), 13.));
+            }
+            let btn = ui.add(egui::Button::selectable(selected, &label).truncate());
+            if show_hints {
+                let hint = if object.last_ddl.is_empty() {
+                    format!(
+                        "{}.{} ({}) · Status: {}",
+                        object.owner, object.name, object.object_type, object.status
+                    )
+                } else {
+                    format!(
+                        "{}.{} ({}) · Status: {} · Last DDL: {}",
+                        object.owner,
+                        object.name,
+                        object.object_type,
+                        object.status,
+                        object.last_ddl
+                    )
+                };
+                btn.on_hover_text(hint)
+            } else {
+                btn
+            }
+        })
+        .inner;
+    let object_action =
+        schema_object_menu(&response, (&object.owner, &object.object_type, &object.name), writable);
+    if response.clicked() || object_action.is_some() {
+        *clicked = Some((
+            object.owner.clone(),
+            object.object_type.clone(),
+            object.name.clone(),
+        ));
+        *action = object_action;
+    }
+}
+
 #[cfg(test)]
 mod inspection_tests {
     use super::*;
+
+    fn sample_summary(owner: &str, kind: &str, name: &str, status: &str) -> SchemaObjectSummary {
+        SchemaObjectSummary {
+            owner: owner.into(),
+            object_type: kind.into(),
+            name: name.into(),
+            status: status.into(),
+            created: String::new(),
+            last_ddl: String::new(),
+            extra: String::new(),
+        }
+    }
 
     #[test]
     fn inspection_keeps_error_locally_and_rejects_replaced_or_closed_requests() {
@@ -827,6 +2219,205 @@ mod inspection_tests {
         workspace.close(WindowId::Tool(ActiveView::SchemaBrowser));
         workspace.sb_inspection.receive(request, Err("closed response".into()));
         assert!(workspace.sb_inspection.result.is_none());
+    }
+
+    #[tokio::test]
+    async fn schema_browser_renders_all_four_lhs_styles_and_modals_in_light_and_dark() {
+        let (mut app, ctx) = super::super::tests::make_app();
+        app.workspace.schemas = vec!["HR".into(), "SCOTT".into()];
+        app.workspace.sb_schema = "HR".into();
+        app.workspace.sb_object_type = "TABLE".into();
+        app.workspace.sb_objects = vec![
+            sample_summary("HR", "TABLE", "EMPLOYEES", "VALID"),
+            sample_summary("HR", "TABLE", "BROKEN_EMP", "INVALID"),
+        ];
+        app.workspace.sb_selected_name = Some("EMPLOYEES".into());
+        app.workspace.sb_detail = Some(ObjectDetailResponse {
+            owner: "HR".into(),
+            object_type: "TABLE".into(),
+            name: "EMPLOYEES".into(),
+            active_tab: "columns".into(),
+            tabs: vec![
+                crate::models::ObjectDetailTab {
+                    tab_id: "columns".into(),
+                    label: "Columns".into(),
+                    kind: "grid".into(),
+                    columns: vec![crate::models::ColumnMeta {
+                        name: "COLUMN_NAME".into(),
+                        data_type: "VARCHAR2".into(),
+                        nullable: false,
+                    }],
+                    rows: vec![
+                        vec![serde_json::json!("EMPLOYEE_ID")],
+                        vec![serde_json::json!("LAST_NAME")],
+                    ],
+                    text: None,
+                    kv: vec![],
+                },
+                crate::models::ObjectDetailTab {
+                    tab_id: "script".into(),
+                    label: "Script".into(),
+                    kind: "code".into(),
+                    columns: vec![],
+                    rows: vec![],
+                    text: Some("CREATE TABLE HR.EMPLOYEES (EMPLOYEE_ID NUMBER);".into()),
+                    kv: vec![],
+                },
+            ],
+        });
+
+        for style in schema_browser_prefs::LhsStyle::ALL {
+            app.sb_prefs.lhs_style = style;
+            for dark in [false, true] {
+                app.options.theme = if dark { "dark".into() } else { "light".into() };
+                theme::apply_theme(&ctx, dark);
+                for (w, h) in [(1280.0_f32, 800.0_f32), (680.0_f32, 480.0_f32)] {
+                    let raw = egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::pos2(0.0, 0.0),
+                            egui::vec2(w, h),
+                        )),
+                        ..Default::default()
+                    };
+                    let mut out = ctx.run_ui(raw, |ui| {
+                        let c = ui.ctx().clone();
+                        app.render_schema_browser(&c, ui);
+                    });
+                    assert!(!out.shapes.is_empty());
+                    out.textures_delta.clear();
+                }
+            }
+        }
+
+        // Open all 4 Toad Schema Browser modals and verify clean rendering
+        app.workspace.sb_filter_dialog = true;
+        app.workspace.sb_config_lhs_open = true;
+        app.workspace.sb_config_rhs_open = true;
+        app.workspace.sb_legend_open = true;
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let c = ui.ctx().clone();
+            app.render_schema_browser(&c, ui);
+        });
+        assert!(!out.shapes.is_empty());
+        out.textures_delta.clear();
+    }
+
+    #[tokio::test]
+    async fn schema_browser_nav_saved_filters_f12_rhs_toggle_and_clear_filters() {
+        let (mut app, ctx) = super::super::tests::make_app();
+        app.workspace.editor_tabs[0].sql = "SELECT 'keep editor' FROM DUAL".into();
+        app.workspace.sb_schema = "HR".into();
+        app.workspace.sb_object_type = "TABLE".into();
+        app.workspace.sb_objects = vec![
+            sample_summary("HR", "TABLE", "EMPLOYEES", "VALID"),
+            sample_summary("HR", "TABLE", "DEPARTMENTS", "VALID"),
+            sample_summary("HR", "TABLE", "BROKEN_EMP", "INVALID"),
+        ];
+
+        // Visit TABLE/EMPLOYEES then VIEW/EMP_VIEW, test Back / Forward / Browse Up
+        app.workspace.sb_selected_name = Some("EMPLOYEES".into());
+        app.record_sb_location();
+        app.workspace.sb_object_type = "VIEW".into();
+        app.workspace.sb_selected_name = Some("EMP_VIEW".into());
+        app.record_sb_location();
+        assert!(app.workspace.sb_nav.can_back());
+        assert!(!app.workspace.sb_nav.can_forward());
+
+        let prev = app.workspace.sb_nav.go_back().unwrap();
+        app.apply_sb_location(&ctx, prev);
+        assert_eq!(app.workspace.sb_object_type, "TABLE");
+        assert_eq!(app.workspace.sb_selected_name.as_deref(), Some("EMPLOYEES"));
+        assert!(app.workspace.sb_nav.can_forward());
+
+        let next = app.workspace.sb_nav.go_forward().unwrap();
+        app.apply_sb_location(&ctx, next);
+        assert_eq!(app.workspace.sb_object_type, "VIEW");
+        assert_eq!(app.workspace.sb_selected_name.as_deref(), Some("EMP_VIEW"));
+
+        // Browse Up from VIEW/EMP_VIEW -> VIEW/None -> TABLE/None
+        let up1 = app
+            .workspace
+            .sb_nav
+            .browse_up("HR", "VIEW", Some("EMP_VIEW"))
+            .unwrap();
+        assert_eq!(up1.object_type, "VIEW");
+        assert!(up1.object_name.is_none());
+        let up2 = app.workspace.sb_nav.browse_up("HR", "VIEW", None).unwrap();
+        assert_eq!(up2.object_type, "TABLE");
+        assert!(up2.object_name.is_none());
+        assert!(app.workspace.sb_nav.browse_up("HR", "TABLE", None).is_none());
+
+        // Saved filter: invalid-only + substring
+        app.workspace.sb_object_type = "TABLE".into();
+        app.workspace.sb_objects = vec![
+            sample_summary("HR", "TABLE", "EMPLOYEES", "VALID"),
+            sample_summary("HR", "TABLE", "DEPARTMENTS", "VALID"),
+            sample_summary("HR", "TABLE", "BROKEN_EMP", "INVALID"),
+        ];
+        app.sb_prefs.saved_filters.push(schema_browser_prefs::SavedSchemaFilter {
+            name: "Invalid Emp".into(),
+            pattern: "emp".into(),
+            case_sensitive: false,
+            invert: false,
+            invalid_only: true,
+            object_type: Some("TABLE".into()),
+        });
+        app.workspace.sb_active_filter_name = Some("Invalid Emp".into());
+        let hits = app.filtered_sb_objects();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].name, "BROKEN_EMP");
+
+        // Refresh RHS preserves LHS list and Editor draft
+        app.workspace.sb_selected_name = Some("EMPLOYEES".into());
+        app.workspace.sb_active_tab = "script".into();
+        app.refresh_sb_rhs_only(&ctx);
+        assert_eq!(app.workspace.sb_objects.len(), 3);
+        assert_eq!(app.workspace.sb_active_tab, "script");
+
+        // Clear all filters restores all objects and clears WHERE / RHS filter / sorts
+        app.workspace.sb_where = "1=1".into();
+        app.workspace.sb_rhs_grid_filter = "LAST_NAME".into();
+        app.workspace.grid_sorts.insert("schema_data_rows".into(), (0, true));
+        app.clear_all_sb_filters(&ctx);
+        assert!(app.workspace.sb_filter.is_empty());
+        assert!(app.workspace.sb_active_filter_name.is_none());
+        assert!(app.workspace.sb_where.is_empty());
+        assert!(app.workspace.sb_rhs_grid_filter.is_empty());
+        assert!(!app.workspace.grid_sorts.contains_key("schema_data_rows"));
+        assert_eq!(app.filtered_sb_objects().len(), 3);
+
+        // Configure LHS Object Types never hides all 55 types (fallback keeps TABLE)
+        for &t in ALL_55_OBJECT_TYPES {
+            app.sb_prefs.set_object_type_visible(t, false);
+        }
+        assert_eq!(app.visible_object_types(), vec!["TABLE"]);
+        app.sb_prefs.hidden_object_types.clear();
+        assert_eq!(app.visible_object_types().len(), ALL_55_OBJECT_TYPES.len());
+
+        // F12 toggles RHS visibility cleanly
+        assert!(app.sb_prefs.show_rhs);
+        ctx.run_ui(
+            egui::RawInput {
+                events: vec![egui::Event::Key {
+                    key: egui::Key::F12,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                ..Default::default()
+            },
+            |ui| {
+                let c = ui.ctx().clone();
+                app.render_schema_browser(&c, ui);
+            },
+        )
+        .textures_delta
+        .clear();
+        assert!(!app.sb_prefs.show_rhs);
+
+        // Editor draft remains completely untouched throughout all Schema Browser actions
+        assert_eq!(app.workspace.editor_tabs[0].sql, "SELECT 'keep editor' FROM DUAL");
     }
 
     #[tokio::test]

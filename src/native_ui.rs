@@ -6,6 +6,7 @@ mod database_tools;
 mod editor;
 mod editor_tools;
 mod editor_grid;
+mod find_replace;
 mod formatter_options;
 mod grid_analysis;
 mod insight_options;
@@ -16,6 +17,7 @@ mod quest_optimizer;
 mod rman;
 mod schema_actions;
 mod schema_browser;
+mod schema_browser_prefs;
 mod schema_design;
 mod session_browser;
 mod tablespaces;
@@ -283,8 +285,7 @@ struct EditorControls {
     focus_after_find: bool,
     find: String,
     replace: String,
-    match_case: bool,
-    find_selected: bool,
+    find_state: find_replace::FindDialogState,
     find_selection: editor_tools::FindSelection,
     goto: Option<String>,
     save_name: Option<String>,
@@ -513,6 +514,14 @@ struct ConnectionWorkspace {
     sb_confirmation: Option<(String, String)>,
     sb_row_edit: Option<RowEdit>,
     sb_export_file: Option<(String, String)>,
+    sb_nav: schema_browser_prefs::SchemaNavHistory,
+    sb_active_filter_name: Option<String>,
+    sb_filter_dialog: bool,
+    sb_filter_draft: schema_browser_prefs::SavedSchemaFilter,
+    sb_legend_open: bool,
+    sb_config_lhs_open: bool,
+    sb_config_rhs_open: bool,
+    sb_rhs_grid_filter: String,
     session_browser: session_browser::State,
 
     db_browser_data: Option<serde_json::Value>,
@@ -586,6 +595,9 @@ pub struct VoadApp {
     favorites: Vec<serde_json::Value>,
     options: ToadOptions,
     formatter_options: formatter_options::State,
+    find_macros: Vec<find_replace::FindReplaceMacro>,
+    sb_prefs: schema_browser_prefs::SchemaBrowserPrefs,
+    sb_prefs_path: Option<std::path::PathBuf>,
     show_about: bool,
     database_menu: database_menu::State,
     workspace: ConnectionWorkspace,
@@ -651,6 +663,14 @@ impl ConnectionWorkspace {
             sb_confirmation: None,
             sb_row_edit: None,
             sb_export_file: None,
+            sb_nav: Default::default(),
+            sb_active_filter_name: None,
+            sb_filter_dialog: false,
+            sb_filter_draft: Default::default(),
+            sb_legend_open: false,
+            sb_config_lhs_open: false,
+            sb_config_rhs_open: false,
+            sb_rhs_grid_filter: String::new(),
             session_browser: session_browser::State::default(),
             db_browser_data: None,
             db_browser_tab: String::new(),
@@ -883,6 +903,11 @@ impl VoadApp {
             favorites: store.list_favorites().unwrap_or_default(),
             options,
             formatter_options: formatter_options::State::load(&store),
+            find_macros: find_replace::load_macros_from(&find_replace::macros_file_path())
+                .unwrap_or_default(),
+            sb_prefs: schema_browser_prefs::load_prefs_from(&schema_browser_prefs::prefs_file_path())
+                .unwrap_or_default(),
+            sb_prefs_path: Some(schema_browser_prefs::prefs_file_path()),
             show_about: false,
             database_menu: Default::default(),
             workspace: ConnectionWorkspace::new("HR"),
@@ -1402,9 +1427,10 @@ impl VoadApp {
         let sessions = self.sessions.clone();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
+        let only_with_objects = self.sb_prefs.only_schemas_with_objects;
         self.rt.spawn(async move {
             if let Ok(live) = sessions.get(&sid).await {
-                if let Ok(list) = live.backend.list_schemas(false).await {
+                if let Ok(list) = live.backend.list_schemas(only_with_objects).await {
                     let _ = tx.send(AsyncMsg::Workspace(sid, WorkspaceMsg::SchemasLoaded(list)));
                     ctx.request_repaint();
                 }
@@ -3394,7 +3420,10 @@ mod tests {
             UserStore::from_connection(rusqlite::Connection::open_in_memory().unwrap()).unwrap(),
         );
         let sessions = Arc::new(SessionManager::new(store.clone()));
-        let app = VoadApp::with_context(&ctx, tokio::runtime::Handle::current(), store, sessions);
+        let mut app = VoadApp::with_context(&ctx, tokio::runtime::Handle::current(), store, sessions);
+        app.sb_prefs = schema_browser_prefs::SchemaBrowserPrefs::default();
+        app.sb_prefs_path = None;
+        app.find_macros.clear();
         (app, ctx)
     }
 

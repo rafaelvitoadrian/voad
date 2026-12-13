@@ -362,6 +362,54 @@ pub fn indexed(index: u16) -> Option<Icon> {
             "bytes://toad-index-905.png",
             include_bytes!("../../assets/toad/icons/indexed/icon_905.png"),
         ),
+        15 => (
+            "bytes://toad-index-15.png",
+            include_bytes!("../../assets/toad/icons/indexed/icon_015.png"),
+        ),
+        16 => (
+            "bytes://toad-index-16.png",
+            include_bytes!("../../assets/toad/icons/indexed/icon_016.png"),
+        ),
+        67 => (
+            "bytes://toad-index-67.png",
+            include_bytes!("../../assets/toad/icons/indexed/icon_067.png"),
+        ),
+        68 => (
+            "bytes://toad-index-68.png",
+            include_bytes!("../../assets/toad/icons/indexed/icon_068.png"),
+        ),
+        130 => (
+            "bytes://toad-index-130.png",
+            include_bytes!("../../assets/toad/icons/indexed/icon_130.png"),
+        ),
+        131 => (
+            "bytes://toad-index-131.png",
+            include_bytes!("../../assets/toad/icons/indexed/icon_131.png"),
+        ),
+        135 => (
+            "bytes://toad-index-135.png",
+            include_bytes!("../../assets/toad/icons/indexed/icon_135.png"),
+        ),
+        241 => (
+            "bytes://toad-index-241.png",
+            include_bytes!("../../assets/toad/icons/indexed/icon_241.png"),
+        ),
+        242 => (
+            "bytes://toad-index-242.png",
+            include_bytes!("../../assets/toad/icons/indexed/icon_242.png"),
+        ),
+        245 => (
+            "bytes://toad-index-245.png",
+            include_bytes!("../../assets/toad/icons/indexed/icon_245.png"),
+        ),
+        253 => (
+            "bytes://toad-index-253.png",
+            include_bytes!("../../assets/toad/icons/indexed/icon_253.png"),
+        ),
+        724 => (
+            "bytes://toad-index-724.png",
+            include_bytes!("../../assets/toad/icons/indexed/icon_724.png"),
+        ),
         906 => (
             "bytes://toad-index-906.png",
             include_bytes!("../../assets/toad/icons/indexed/icon_906.png"),

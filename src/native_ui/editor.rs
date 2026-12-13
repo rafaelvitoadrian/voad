@@ -199,9 +199,11 @@ fn editor_context_menu(
             ui.close();
         }
         ui.separator();
-        for label in ["Find…", "Find and Replace…"] {
+        for (label, replace_mode) in [("Find…", false), ("Find and Replace…", true)] {
             if ui.button(label).clicked() {
                 tab.tools.find_selection.capture(&tab.sql, editor_tools::cursor_range(ui.ctx(), editor));
+                tab.tools.find_state.replace_mode = replace_mode;
+                tab.tools.find_state.clear_prompt();
                 tab.tools.find_open = true;
                 ui.ctx().memory_mut(|memory| memory.request_focus(editor.with("find")));
                 ui.close();
@@ -695,8 +697,17 @@ impl VoadApp {
         let editor_focused = ctx.memory(|memory| memory.has_focus(editor_id));
         if tab.tools.find_open && !editor_focused {
             if key(Modifiers::NONE, Key::Escape) {
-                tab.tools.find_open = false;
-                ctx.memory_mut(|memory| memory.request_focus(editor_id));
+                if tab.tools.find_state.macro_dialog.is_some() {
+                    tab.tools.find_state.macro_dialog = None;
+                } else if tab.tools.find_state.pending_prompt.is_some() {
+                    tab.tools.find_state.clear_prompt();
+                } else {
+                    tab.tools.find_open = false;
+                    ctx.memory_mut(|memory| memory.request_focus(editor_id));
+                }
+            } else if key(Modifiers::CTRL, Key::R) {
+                tab.tools.find_state.replace_mode = true;
+                ctx.memory_mut(|memory| memory.request_focus(editor_id.with("replace")));
             }
             return;
         }
@@ -940,29 +951,51 @@ impl VoadApp {
 
         if key(Modifiers::CTRL | Modifiers::SHIFT, Key::F) {
             format_document(tab, ctx, editor_id, false, self.formatter_options.options());
-        } else if key(Modifiers::CTRL, Key::F) || key(Modifiers::CTRL, Key::R) {
-            tab.tools.find_selection.capture(&tab.sql, editor_tools::cursor_range(ctx, editor_id));
-            tab.tools.find_open = true;
-            ctx.memory_mut(|memory| memory.request_focus(editor_id.with("find")));
+        } else {
+            let open_replace = key(Modifiers::CTRL, Key::R);
+            if open_replace || key(Modifiers::CTRL, Key::F) {
+                tab.tools.find_selection.capture(&tab.sql, editor_tools::cursor_range(ctx, editor_id));
+                tab.tools.find_state.replace_mode = open_replace;
+                tab.tools.find_state.clear_prompt();
+                tab.tools.find_open = true;
+                ctx.memory_mut(|memory| memory.request_focus(editor_id.with("find")));
+            }
         }
         let backwards = key(Modifiers::SHIFT, Key::F3);
         if backwards || key(Modifiers::NONE, Key::F3) {
-            if let Some(pattern) = editor_tools::find_pattern(&tab.tools.find, tab.tools.match_case)
-            {
-                let cursor = editor_tools::cursor_range(ctx, editor_id).unwrap_or_default();
-                let scope = if tab.tools.find_selected { tab.tools.find_selection.range(&tab.sql) }
-                    else { Some(0..tab.sql.chars().count()) };
-                let found = scope.and_then(|scope| editor_tools::find_in_scope(&tab.sql, &pattern, scope,
-                    if backwards { cursor.start } else { cursor.end }, backwards));
-                if let Some(range) = found {
-                    editor_tools::set_cursor(ctx, editor_id, range);
-                } else {
-                    self.workspace.status_text = "No matches found.".into();
-                }
+            let mut opts = tab.tools.find_state.options.clone();
+            opts.direction = if backwards {
+                find_replace::FindDirection::Backward
             } else {
+                find_replace::FindDirection::Forward
+            };
+            if tab.tools.find.is_empty() {
                 tab.tools.find_selection.capture(&tab.sql, editor_tools::cursor_range(ctx, editor_id));
                 tab.tools.find_open = true;
                 ctx.memory_mut(|memory| memory.request_focus(editor_id.with("find")));
+            } else {
+                match find_replace::compile_pattern(&tab.tools.find, &opts) {
+                    Ok(pattern) => {
+                        let cursor = editor_tools::cursor_range(ctx, editor_id).unwrap_or_default();
+                        let scope = if opts.selected_only {
+                            tab.tools.find_selection.range(&tab.sql)
+                        } else {
+                            Some(0..tab.sql.chars().count())
+                        };
+                        let from = if backwards { cursor.start } else { cursor.end };
+                        let found = scope.and_then(|scope| {
+                            find_replace::find_match_in_scope(&tab.sql, &pattern, scope, from, &opts, false)
+                        });
+                        if let Some(range) = found {
+                            editor_tools::set_cursor(ctx, editor_id, range);
+                        } else {
+                            self.workspace.status_text = "No matches found.".into();
+                        }
+                    }
+                    Err(err) => {
+                        self.workspace.status_text = err;
+                    }
+                }
             }
         }
         if editor_focused && key(Modifiers::NONE, Key::F10) {
@@ -1005,95 +1038,598 @@ impl VoadApp {
         if !tab.tools.find_open {
             return;
         }
+        let title = if tab.tools.find_state.replace_mode {
+            "Find and Replace"
+        } else {
+            "Find"
+        };
+        let order = if tab.tools.find_state.options.stay_on_top {
+            egui::Order::Foreground
+        } else {
+            egui::Order::Middle
+        };
         let mut open = true;
-        egui::Window::new("Replace Text")
+        let mut close_after_action = false;
+        let max_h = (ctx.content_rect().height() - 48.).max(260.);
+        let max_w = (ctx.content_rect().width() - 32.).clamp(340., 560.);
+        egui::Window::new(title)
             .id(editor_id.with("find-dialog"))
             .open(&mut open)
+            .order(order)
             .collapsible(false)
-            .resizable(false)
-            .default_width(390.)
+            .resizable(true)
+            .default_width(max_w.min(480.))
+            .max_width(max_w)
+            .max_height(max_h)
             .show(ctx, |ui| {
-            egui::Grid::new(editor_id.with("find-fields")).spacing([10., 10.]).show(ui, |ui| {
-                ui.label("Text to find:");
-                ui.add(theme::text_field(&mut tab.tools.find)
-                    .id(editor_id.with("find")).desired_width(240.).min_size(egui::vec2(240., 28.)));
-                ui.end_row();
-                ui.label("Replace with:");
-                ui.add(theme::text_field(&mut tab.tools.replace)
-                    .id(editor_id.with("replace")).desired_width(240.).min_size(egui::vec2(240., 28.)));
-                ui.end_row();
-            });
-            ui.add_space(10.);
-            ui.checkbox(&mut tab.tools.match_case, "Case Sensitive");
-            ui.group(|ui| {
-                ui.label("Scope");
-                ui.horizontal(|ui| {
-                    ui.radio_value(&mut tab.tools.find_selected, false, "Global");
-                    ui.radio_value(&mut tab.tools.find_selected, true, "Selected text");
-                });
-            if ui.button("Use current selection").clicked() {
-                tab.tools.find_selection.capture(&tab.sql, editor_tools::cursor_range(ctx, editor_id));
-            }
-            });
-            let scope = if tab.tools.find_selected { tab.tools.find_selection.range(&tab.sql) }
-                else { Some(0..tab.sql.chars().count()) };
-            if scope.is_none() { ui.label("Select text and use current selection before searching."); }
-            let pattern = editor_tools::find_pattern(&tab.tools.find, tab.tools.match_case);
-            let cursor = editor_tools::cursor_range(ctx, editor_id).unwrap_or_default();
-            ui.add_space(10.);
-            ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(scope.is_some(), egui::Button::new("Find Next")).clicked()
-                && let Some(pattern) = &pattern
-            {
-                if let Some(range) = scope.clone().and_then(|scope| editor_tools::find_in_scope(&tab.sql, pattern, scope, cursor.end, false)) {
-                    editor_tools::set_cursor(ctx, editor_id, range);
-                } else {
-                    self.workspace.status_text = "No matches found.".into();
-                }
-            }
-            if ui.add_enabled(scope.is_some(), egui::Button::new("Find Previous")).clicked()
-                && let Some(range) = pattern.as_ref().and_then(|pattern| {
-                    scope.clone().and_then(|scope| editor_tools::find_in_scope(&tab.sql, pattern, scope, cursor.start, true))
-                })
-            {
-                editor_tools::set_cursor(ctx, editor_id, range);
-            }
-            if ui.add_enabled(scope.is_some(), egui::Button::new("Replace")).clicked()
-                && let Some(pattern) = &pattern
-            {
-                let range = scope.clone().and_then(|scope| editor_tools::find_in_scope(&tab.sql, pattern, scope, cursor.start, false));
-                if let Some(range) = range {
-                    let scope = scope.clone().unwrap();
-                    let removed = range.end - range.start;
-                    let end = replace_find_text(tab, ctx, editor_id, range, &tab.tools.replace.clone());
-                    if tab.tools.find_selected {
-                        tab.tools.find_selection.updated(&tab.sql, scope.start..scope.end - removed + tab.tools.replace.chars().count());
+                egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| {
+                    // Toad TFORMFINDDIALOG BarManager: Save / Load / Edit Macros + Find/Replace mode switch
+                    ui.horizontal_wrapped(|ui| {
+                        if toad_icons::toolbar_button(ui, find_replace::macro_icon_save(), "Save Find/Replace macro (Toad Save...)", true).clicked() {
+                            tab.tools.find_state.macro_dialog = Some(find_replace::MacroDialogMode::Save);
+                            tab.tools.find_state.macro_error = None;
+                        }
+                        if toad_icons::toolbar_button(ui, find_replace::macro_icon_load(), "Load Find/Replace macro (Toad Load...)", true).clicked() {
+                            tab.tools.find_state.macro_dialog = Some(find_replace::MacroDialogMode::Load);
+                            tab.tools.find_state.macro_error = None;
+                        }
+                        if toad_icons::toolbar_button(ui, find_replace::macro_icon_edit(), "Edit saved Find/Replace macros", true).clicked() {
+                            tab.tools.find_state.macro_dialog = Some(find_replace::MacroDialogMode::Edit);
+                            tab.tools.find_state.macro_error = None;
+                        }
+                        theme::toolbar_separator(ui);
+                        if ui.selectable_label(!tab.tools.find_state.replace_mode, "Find").clicked() {
+                            tab.tools.find_state.replace_mode = false;
+                            tab.tools.find_state.clear_prompt();
+                        }
+                        if ui.selectable_label(tab.tools.find_state.replace_mode, "Replace").clicked() {
+                            tab.tools.find_state.replace_mode = true;
+                        }
+                    });
+                    ui.separator();
+
+                    // Find & Replace input fields with Toad dropdown history
+                    let field_w = (ui.available_width() - 140.).clamp(160., 300.);
+                    egui::Grid::new(editor_id.with("find-fields"))
+                        .spacing([8., 6.])
+                        .num_columns(3)
+                        .show(ui, |ui| {
+                            ui.label("Text to find:");
+                            let find_resp = ui.add(
+                                theme::text_field(&mut tab.tools.find)
+                                    .id(editor_id.with("find"))
+                                    .desired_width(field_w)
+                                    .min_size(egui::vec2(field_w, 26.)),
+                            );
+                            if find_resp.changed() {
+                                tab.tools.find_state.clear_prompt();
+                            }
+                            if !tab.tools.find_state.find_history.is_empty() {
+                                ui.menu_button("▾", |ui| {
+                                    for item in tab.tools.find_state.find_history.clone() {
+                                        if ui.button(&item).clicked() {
+                                            tab.tools.find = item;
+                                            tab.tools.find_state.clear_prompt();
+                                            ui.close();
+                                        }
+                                    }
+                                });
+                            } else {
+                                ui.label("");
+                            }
+                            ui.end_row();
+
+                            if tab.tools.find_state.replace_mode {
+                                ui.label("Replace with:");
+                                let rep_resp = ui.add(
+                                    theme::text_field(&mut tab.tools.replace)
+                                        .id(editor_id.with("replace"))
+                                        .desired_width(field_w)
+                                        .min_size(egui::vec2(field_w, 26.)),
+                                );
+                                if rep_resp.changed() {
+                                    tab.tools.find_state.clear_prompt();
+                                }
+                                if !tab.tools.find_state.replace_history.is_empty() {
+                                    ui.menu_button("▾", |ui| {
+                                        for item in tab.tools.find_state.replace_history.clone() {
+                                            if ui.button(&item).clicked() {
+                                                tab.tools.replace = item;
+                                                tab.tools.find_state.clear_prompt();
+                                                ui.close();
+                                            }
+                                        }
+                                    });
+                                } else {
+                                    ui.label("");
+                                }
+                                ui.end_row();
+                            }
+                        });
+
+                    ui.add_space(6.);
+
+                    // Options / Direction / Scope / Origin groups matching TFORMFINDDIALOG.dfm
+                    let opts = &mut tab.tools.find_state.options;
+                    ui.columns(2, |cols| {
+                        cols[0].group(|ui| {
+                            ui.strong("Options");
+                            ui.checkbox(&mut opts.case_sensitive, "Case sensitive");
+                            ui.checkbox(&mut opts.whole_words, "Whole words only");
+                            ui.checkbox(&mut opts.regex, "Regular expressions");
+                            ui.checkbox(&mut opts.wrap_around, "Wrap around");
+                            ui.checkbox(&mut opts.prompt_on_replace, "Prompt on replace");
+                            ui.checkbox(&mut opts.replace_template, "Replace with template")
+                                .on_hover_text("Expand capture groups ($0, $1, \\1) and escapes (\\n, \\t) in replacement.");
+                        });
+                        cols[1].vertical(|ui| {
+                            ui.group(|ui| {
+                                ui.strong("Direction");
+                                ui.horizontal(|ui| {
+                                    ui.radio_value(&mut opts.direction, find_replace::FindDirection::Forward, "Forward");
+                                    ui.radio_value(&mut opts.direction, find_replace::FindDirection::Backward, "Backward");
+                                });
+                            });
+                            ui.add_space(4.);
+                            ui.group(|ui| {
+                                ui.strong("Scope");
+                                ui.horizontal(|ui| {
+                                    ui.radio_value(&mut opts.selected_only, false, "Global");
+                                    ui.radio_value(&mut opts.selected_only, true, "Selected text");
+                                });
+                                if ui.small_button("Use current selection").clicked() {
+                                    tab.tools.find_selection.capture(&tab.sql, editor_tools::cursor_range(ctx, editor_id));
+                                }
+                            });
+                            ui.add_space(4.);
+                            ui.group(|ui| {
+                                ui.strong("Origin");
+                                ui.horizontal(|ui| {
+                                    ui.radio_value(&mut opts.origin, find_replace::FindOrigin::FromCursor, "From cursor");
+                                    ui.radio_value(&mut opts.origin, find_replace::FindOrigin::EntireScope, "Entire scope");
+                                });
+                            });
+                        });
+                    });
+
+                    ui.add_space(4.);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.checkbox(&mut tab.tools.find_state.options.stay_on_top, "Stay on top");
+                        ui.checkbox(&mut tab.tools.find_state.options.display_count, "Display count");
+                    });
+
+                    let scope = if tab.tools.find_state.options.selected_only {
+                        tab.tools.find_selection.range(&tab.sql)
+                    } else {
+                        Some(0..tab.sql.chars().count())
+                    };
+                    if scope.is_none() {
+                        theme::error_banner(ui, "Select text and click 'Use current selection' before searching Selected text.");
                     }
-                    editor_tools::set_cursor(ctx, editor_id, end..end);
-                }
-            }
-            if ui.add_enabled(scope.is_some(), egui::Button::new("Replace All")).clicked()
-                && let Some(pattern) = pattern
-                && let Some(scope) = scope
-            {
-                let selected = &tab.sql[editor_tools::char_to_byte(&tab.sql, scope.start)..editor_tools::char_to_byte(&tab.sql, scope.end)];
-                let count = pattern.find_iter(selected).count();
-                let replacement = pattern.replace_all(selected, regex::NoExpand(&tab.tools.replace)).into_owned();
-                if count > 0 {
-                    let end = replace_find_text(tab, ctx, editor_id, scope.clone(), &replacement);
-                    if tab.tools.find_selected { tab.tools.find_selection.updated(&tab.sql, scope.start..end); }
-                }
-                self.workspace.status_text = format!("{count} match(es) replaced.");
-            }
-            if ui.button("Close").clicked() {
-                tab.tools.find_open = false;
-                tab.tools.focus_after_find = true;
-                ctx.request_repaint();
-            }
+
+                    let compiled = if tab.tools.find.is_empty() {
+                        Err(String::new())
+                    } else {
+                        find_replace::compile_pattern(&tab.tools.find, &tab.tools.find_state.options)
+                    };
+                    if let Err(err) = &compiled
+                        && !err.is_empty()
+                    {
+                        theme::error_banner(ui, err);
+                    }
+                    let pattern = compiled.ok();
+
+                    if tab.tools.find_state.options.display_count
+                        && let (Some(pat), Some(sc)) = (&pattern, &scope)
+                    {
+                        let count = find_replace::find_all_in_scope(
+                            &tab.sql,
+                            pat,
+                            sc.clone(),
+                            tab.tools.find_state.options.whole_words,
+                        )
+                        .len();
+                        ui.label(
+                            egui::RichText::new(format!("Matches in scope: {count}"))
+                                .small()
+                                .color(theme::ThemeTokens::of(ui).text_muted),
+                        );
+                    }
+
+                    // Interactive Prompt-on-Replace confirmation bar (TREPLACEFORM CBPromptOnReplace)
+                    if let Some(prompt) = tab.tools.find_state.pending_prompt.clone() {
+                        ui.add_space(4.);
+                        ui.group(|ui| {
+                            ui.strong("Confirm Replace");
+                            ui.label(format!(
+                                "Replace {:?} with {:?}?",
+                                prompt.matched_text, prompt.replacement
+                            ));
+                            ui.horizontal_wrapped(|ui| {
+                                let advance_prompt = |tab: &mut EditorTab,
+                                                      ctx: &egui::Context,
+                                                      editor_id: egui::Id,
+                                                      pat: &regex::Regex,
+                                                      sc: &std::ops::Range<usize>,
+                                                      next_from: usize,
+                                                      replaced_so_far: usize,
+                                                      status: &mut String| {
+                                    let mut step_opts = tab.tools.find_state.options.clone();
+                                    step_opts.wrap_around = false;
+                                    if let Some(next_range) = find_replace::find_match_in_scope(
+                                        &tab.sql,
+                                        pat,
+                                        sc.clone(),
+                                        next_from,
+                                        &step_opts,
+                                        false,
+                                    ) {
+                                        let b0 = editor_tools::char_to_byte(&tab.sql, next_range.start);
+                                        let b1 = editor_tools::char_to_byte(&tab.sql, next_range.end);
+                                        let matched_text = tab.sql[b0..b1].to_owned();
+                                        let rep = find_replace::expand_replacement(
+                                            pat,
+                                            &matched_text,
+                                            &tab.tools.replace,
+                                            tab.tools.find_state.options.replace_template,
+                                        );
+                                        editor_tools::set_cursor(ctx, editor_id, next_range.clone());
+                                        tab.tools.find_state.pending_prompt = Some(find_replace::PendingReplacePrompt {
+                                            range: next_range,
+                                            matched_text,
+                                            replacement: rep,
+                                            step_all: true,
+                                            replaced_so_far,
+                                        });
+                                    } else {
+                                        tab.tools.find_state.clear_prompt();
+                                        let msg = format!("{replaced_so_far} match(es) replaced.");
+                                        tab.tools.find_state.status_message = msg.clone();
+                                        *status = msg;
+                                    }
+                                };
+
+                                if ui.button("Yes").clicked() {
+                                    let removed = prompt.range.end - prompt.range.start;
+                                    let end = replace_find_text(tab, ctx, editor_id, prompt.range.clone(), &prompt.replacement);
+                                    let inserted = prompt.replacement.chars().count();
+                                    let updated_scope = if tab.tools.find_state.options.selected_only {
+                                        scope.clone().map(|sc| {
+                                            let new_end = sc.end.saturating_sub(removed) + inserted;
+                                            tab.tools.find_selection.updated(&tab.sql, sc.start..new_end);
+                                            sc.start..new_end
+                                        })
+                                    } else {
+                                        Some(0..tab.sql.chars().count())
+                                    };
+                                    editor_tools::set_cursor(ctx, editor_id, end..end);
+                                    let count = prompt.replaced_so_far + 1;
+                                    if prompt.step_all
+                                        && let (Some(pat), Some(sc)) = (&pattern, &updated_scope)
+                                    {
+                                        let next_from = if tab.tools.find_state.options.direction
+                                            == find_replace::FindDirection::Backward
+                                        {
+                                            prompt.range.start
+                                        } else {
+                                            end
+                                        };
+                                        advance_prompt(
+                                            tab,
+                                            ctx,
+                                            editor_id,
+                                            pat,
+                                            sc,
+                                            next_from,
+                                            count,
+                                            &mut self.workspace.status_text,
+                                        );
+                                    } else {
+                                        tab.tools.find_state.clear_prompt();
+                                        let msg = format!("{count} match(es) replaced.");
+                                        tab.tools.find_state.status_message = msg.clone();
+                                        self.workspace.status_text = msg;
+                                    }
+                                }
+                                if ui.button("No (Skip)").clicked() {
+                                    if prompt.step_all
+                                        && let (Some(pat), Some(sc)) = (&pattern, &scope)
+                                    {
+                                        let next_from = if tab.tools.find_state.options.direction
+                                            == find_replace::FindDirection::Backward
+                                        {
+                                            prompt.range.start
+                                        } else {
+                                            prompt.range.end
+                                        };
+                                        advance_prompt(
+                                            tab,
+                                            ctx,
+                                            editor_id,
+                                            pat,
+                                            sc,
+                                            next_from,
+                                            prompt.replaced_so_far,
+                                            &mut self.workspace.status_text,
+                                        );
+                                    } else {
+                                        tab.tools.find_state.clear_prompt();
+                                        tab.tools.find_state.status_message = "Skipped match.".into();
+                                    }
+                                }
+                                if ui.button("All").clicked()
+                                    && let (Some(pat), Some(sc)) = (&pattern, &scope)
+                                {
+                                    let rem_scope = if tab.tools.find_state.options.direction
+                                        == find_replace::FindDirection::Backward
+                                    {
+                                        sc.start..prompt.range.end.min(sc.end)
+                                    } else {
+                                        prompt.range.start.max(sc.start)..sc.end
+                                    };
+                                    let (rem_count, replaced_str) = find_replace::replace_all_in_scope(
+                                        &tab.sql,
+                                        pat,
+                                        rem_scope.clone(),
+                                        &tab.tools.replace,
+                                        &tab.tools.find_state.options,
+                                    );
+                                    if rem_count > 0 {
+                                        let end = replace_find_text(tab, ctx, editor_id, rem_scope.clone(), &replaced_str);
+                                        if tab.tools.find_state.options.selected_only {
+                                            let delta_removed = rem_scope.end - rem_scope.start;
+                                            let new_end = sc.end.saturating_sub(delta_removed) + (end - rem_scope.start);
+                                            tab.tools.find_selection.updated(&tab.sql, sc.start..new_end);
+                                        }
+                                    }
+                                    tab.tools.find_state.clear_prompt();
+                                    let total = prompt.replaced_so_far + rem_count;
+                                    let msg = format!("{total} match(es) replaced.");
+                                    tab.tools.find_state.status_message = msg.clone();
+                                    self.workspace.status_text = msg;
+                                }
+                                if ui.button("Cancel").clicked() {
+                                    tab.tools.find_state.clear_prompt();
+                                    tab.tools.find_state.status_message = "Replace cancelled.".into();
+                                }
+                            });
+                        });
+                    }
+
+                    // Action buttons matching TFORMFINDDIALOG.dfm & TREPLACEFORM.dfm
+                    let cursor = editor_tools::cursor_range(ctx, editor_id).unwrap_or_default();
+                    let can_search = scope.is_some() && pattern.is_some();
+                    ui.add_space(6.);
+                    ui.horizontal_wrapped(|ui| {
+                        let find_clicked = ui.add_enabled(can_search, egui::Button::new("Find")).clicked();
+                        let find_next_clicked = ui.add_enabled(can_search, egui::Button::new("Find Next")).clicked();
+                        if (find_clicked || find_next_clicked)
+                            && let (Some(pat), Some(sc)) = (&pattern, &scope)
+                        {
+                            tab.tools.find_state.record_find_history(&tab.tools.find);
+                            tab.tools.find_state.clear_prompt();
+                            let from = if tab.tools.find_state.options.direction
+                                == find_replace::FindDirection::Backward
+                            {
+                                cursor.start
+                            } else {
+                                cursor.end
+                            };
+                            if let Some(range) = find_replace::find_match_in_scope(
+                                &tab.sql,
+                                pat,
+                                sc.clone(),
+                                from,
+                                &tab.tools.find_state.options,
+                                find_clicked,
+                            ) {
+                                editor_tools::set_cursor(ctx, editor_id, range);
+                                tab.tools.find_state.status_message = "Match found.".into();
+                                self.workspace.status_text = "Match found.".into();
+                                if !tab.tools.find_state.options.stay_on_top {
+                                    close_after_action = true;
+                                }
+                            } else {
+                                tab.tools.find_state.status_message = "No matches found.".into();
+                                self.workspace.status_text = "No matches found.".into();
+                            }
+                        }
+
+                        if ui.add_enabled(can_search, egui::Button::new("Find All")).clicked()
+                            && let (Some(pat), Some(sc)) = (&pattern, &scope)
+                        {
+                            tab.tools.find_state.record_find_history(&tab.tools.find);
+                            tab.tools.find_state.clear_prompt();
+                            let hits = find_replace::find_all_in_scope(
+                                &tab.sql,
+                                pat,
+                                sc.clone(),
+                                tab.tools.find_state.options.whole_words,
+                            );
+                            let msg = format!("{} match(es) found.", hits.len());
+                            tab.tools.find_state.find_all_results = hits;
+                            tab.tools.find_state.status_message = msg.clone();
+                            self.workspace.status_text = msg;
+                        }
+
+                        if tab.tools.find_state.replace_mode {
+                            if ui.add_enabled(can_search, egui::Button::new("Replace")).clicked()
+                                && let (Some(pat), Some(sc)) = (&pattern, &scope)
+                            {
+                                tab.tools.find_state.record_find_history(&tab.tools.find);
+                                tab.tools.find_state.record_replace_history(&tab.tools.replace);
+                                let from = if tab.tools.find_state.options.direction
+                                    == find_replace::FindDirection::Backward
+                                {
+                                    cursor.end
+                                } else {
+                                    cursor.start
+                                };
+                                if let Some(range) = find_replace::find_match_in_scope(
+                                    &tab.sql,
+                                    pat,
+                                    sc.clone(),
+                                    from,
+                                    &tab.tools.find_state.options,
+                                    false,
+                                ) {
+                                    let b0 = editor_tools::char_to_byte(&tab.sql, range.start);
+                                    let b1 = editor_tools::char_to_byte(&tab.sql, range.end);
+                                    let matched_text = tab.sql[b0..b1].to_owned();
+                                    let rep = find_replace::expand_replacement(
+                                        pat,
+                                        &matched_text,
+                                        &tab.tools.replace,
+                                        tab.tools.find_state.options.replace_template,
+                                    );
+                                    if tab.tools.find_state.options.prompt_on_replace {
+                                        editor_tools::set_cursor(ctx, editor_id, range.clone());
+                                        tab.tools.find_state.pending_prompt = Some(find_replace::PendingReplacePrompt {
+                                            range,
+                                            matched_text,
+                                            replacement: rep,
+                                            step_all: false,
+                                            replaced_so_far: 0,
+                                        });
+                                    } else {
+                                        let removed = range.end - range.start;
+                                        let end = replace_find_text(tab, ctx, editor_id, range, &rep);
+                                        if tab.tools.find_state.options.selected_only {
+                                            tab.tools.find_selection.updated(
+                                                &tab.sql,
+                                                sc.start..sc.end.saturating_sub(removed) + rep.chars().count(),
+                                            );
+                                        }
+                                        editor_tools::set_cursor(ctx, editor_id, end..end);
+                                        tab.tools.find_state.status_message = "1 match replaced.".into();
+                                        self.workspace.status_text = "1 match replaced.".into();
+                                    }
+                                } else {
+                                    tab.tools.find_state.status_message = "No matches found.".into();
+                                    self.workspace.status_text = "No matches found.".into();
+                                }
+                            }
+
+                            if ui.add_enabled(can_search, egui::Button::new("Replace All")).clicked()
+                                && let (Some(pat), Some(sc)) = (&pattern, &scope)
+                            {
+                                tab.tools.find_state.record_find_history(&tab.tools.find);
+                                tab.tools.find_state.record_replace_history(&tab.tools.replace);
+                                if tab.tools.find_state.options.prompt_on_replace {
+                                    let from = if tab.tools.find_state.options.direction
+                                        == find_replace::FindDirection::Backward
+                                    {
+                                        cursor.end
+                                    } else {
+                                        cursor.start
+                                    };
+                                    if let Some(range) = find_replace::find_match_in_scope(
+                                        &tab.sql,
+                                        pat,
+                                        sc.clone(),
+                                        from,
+                                        &tab.tools.find_state.options,
+                                        true,
+                                    ) {
+                                        let b0 = editor_tools::char_to_byte(&tab.sql, range.start);
+                                        let b1 = editor_tools::char_to_byte(&tab.sql, range.end);
+                                        let matched_text = tab.sql[b0..b1].to_owned();
+                                        let rep = find_replace::expand_replacement(
+                                            pat,
+                                            &matched_text,
+                                            &tab.tools.replace,
+                                            tab.tools.find_state.options.replace_template,
+                                        );
+                                        editor_tools::set_cursor(ctx, editor_id, range.clone());
+                                        tab.tools.find_state.pending_prompt = Some(find_replace::PendingReplacePrompt {
+                                            range,
+                                            matched_text,
+                                            replacement: rep,
+                                            step_all: true,
+                                            replaced_so_far: 0,
+                                        });
+                                    } else {
+                                        tab.tools.find_state.status_message = "0 match(es) replaced.".into();
+                                        self.workspace.status_text = "0 match(es) replaced.".into();
+                                    }
+                                } else {
+                                    let (count, replacement) = find_replace::replace_all_in_scope(
+                                        &tab.sql,
+                                        pat,
+                                        sc.clone(),
+                                        &tab.tools.replace,
+                                        &tab.tools.find_state.options,
+                                    );
+                                    if count > 0 {
+                                        let end = replace_find_text(tab, ctx, editor_id, sc.clone(), &replacement);
+                                        if tab.tools.find_state.options.selected_only {
+                                            tab.tools.find_selection.updated(&tab.sql, sc.start..end);
+                                        }
+                                    }
+                                    let msg = format!("{count} match(es) replaced.");
+                                    tab.tools.find_state.status_message = msg.clone();
+                                    self.workspace.status_text = msg;
+                                }
+                            }
+                        }
+
+                        if ui.button("Close").clicked() {
+                            close_after_action = true;
+                        }
+                    });
+
+                    if !tab.tools.find_state.status_message.is_empty() {
+                        ui.add_space(4.);
+                        ui.label(
+                            egui::RichText::new(&tab.tools.find_state.status_message)
+                                .small()
+                                .color(theme::ThemeTokens::of(ui).text_muted),
+                        );
+                    }
+
+                    // Find All jump list
+                    if !tab.tools.find_state.find_all_results.is_empty() {
+                        ui.add_space(6.);
+                        ui.separator();
+                        ui.horizontal(|ui| {
+                            ui.strong(format!("Find All Results ({})", tab.tools.find_state.find_all_results.len()));
+                            if ui.small_button("Clear").clicked() {
+                                tab.tools.find_state.find_all_results.clear();
+                            }
+                        });
+                        egui::ScrollArea::vertical()
+                            .id_salt(editor_id.with("find-all-list"))
+                            .max_height(130.)
+                            .show(ui, |ui| {
+                                for hit in tab.tools.find_state.find_all_results.clone() {
+                                    let label = format!("Ln {}, Col {}: {}", hit.line, hit.col, hit.preview);
+                                    if ui.selectable_label(false, label).clicked() {
+                                        editor_tools::set_cursor(ctx, editor_id, hit.range);
+                                        if !tab.tools.find_state.options.stay_on_top {
+                                            close_after_action = true;
+                                        }
+                                    }
+                                }
+                            });
+                    }
+                });
             });
-        });
-        if !open {
+
+        // Nested Macro Save / Load / Edit modal
+        find_replace::render_macro_dialog(
+            ctx,
+            editor_id.with("find-dialog"),
+            &mut tab.tools.find_state,
+            &mut tab.tools.find,
+            &mut tab.tools.replace,
+            &mut self.find_macros,
+            &mut self.workspace.status_text,
+        );
+
+        if !open || close_after_action {
             tab.tools.find_open = false;
+            tab.tools.find_state.clear_prompt();
+            tab.tools.find_state.macro_dialog = None;
             tab.tools.focus_after_find = true;
             ctx.request_repaint();
         }
@@ -2607,5 +3143,163 @@ mod find_replace_tests {
         assert_eq!(undone.0.as_sorted_char_range().start.0, start);
         assert_eq!(undone.0.as_sorted_char_range().end.0, end);
         assert_eq!(undoer.redo(&undone).unwrap().1, current.1);
+    }
+
+    #[tokio::test]
+    async fn ctrl_f_opens_find_mode_and_ctrl_r_opens_replace_mode() {
+        let (mut app, ctx) = super::super::tests::make_app();
+        app.show_login_modal = false;
+        app.workspace.editor_tabs[0].sql = "SELECT emp_id FROM employees".into();
+
+        ctx.run_ui(egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: egui::Key::F,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::CTRL,
+            }],
+            ..Default::default()
+        }, |ui| app.editor_shortcuts(ui.ctx())).textures_delta.clear();
+        assert!(app.workspace.editor_tabs[0].tools.find_open);
+        assert!(!app.workspace.editor_tabs[0].tools.find_state.replace_mode);
+
+        ctx.run_ui(egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: egui::Key::R,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::CTRL,
+            }],
+            ..Default::default()
+        }, |ui| app.editor_shortcuts(ui.ctx())).textures_delta.clear();
+        assert!(app.workspace.editor_tabs[0].tools.find_open);
+        assert!(app.workspace.editor_tabs[0].tools.find_state.replace_mode);
+    }
+
+    #[tokio::test]
+    async fn escape_closes_nested_macro_and_prompt_before_find_dialog() {
+        let (mut app, ctx) = super::super::tests::make_app();
+        app.show_login_modal = false;
+        let tab = &mut app.workspace.editor_tabs[0];
+        tab.tools.find_open = true;
+        tab.tools.find_state.macro_dialog = Some(find_replace::MacroDialogMode::Save);
+        tab.tools.find_state.pending_prompt = Some(find_replace::PendingReplacePrompt {
+            range: 0..3,
+            matched_text: "foo".into(),
+            replacement: "bar".into(),
+            step_all: false,
+            replaced_so_far: 0,
+        });
+
+        let esc = || egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..Default::default()
+        };
+
+        // 1st Escape closes macro dialog, keeping prompt and find dialog open
+        ctx.run_ui(esc(), |ui| app.editor_shortcuts(ui.ctx())).textures_delta.clear();
+        assert!(app.workspace.editor_tabs[0].tools.find_state.macro_dialog.is_none());
+        assert!(app.workspace.editor_tabs[0].tools.find_state.pending_prompt.is_some());
+        assert!(app.workspace.editor_tabs[0].tools.find_open);
+
+        // 2nd Escape clears pending prompt, keeping find dialog open
+        ctx.run_ui(esc(), |ui| app.editor_shortcuts(ui.ctx())).textures_delta.clear();
+        assert!(app.workspace.editor_tabs[0].tools.find_state.pending_prompt.is_none());
+        assert!(app.workspace.editor_tabs[0].tools.find_open);
+
+        // 3rd Escape closes find dialog
+        ctx.run_ui(esc(), |ui| app.editor_shortcuts(ui.ctx())).textures_delta.clear();
+        assert!(!app.workspace.editor_tabs[0].tools.find_open);
+    }
+
+    #[tokio::test]
+    async fn f3_and_shift_f3_respect_whole_words_regex_wrap_and_report_invalid_regex() {
+        let (mut app, ctx) = super::super::tests::make_app();
+        app.show_login_modal = false;
+        let id = app.editor_id();
+        app.workspace.editor_tabs[0].sql = "emp employee emp".into();
+        app.workspace.editor_tabs[0].tools.find = "emp".into();
+        app.workspace.editor_tabs[0].tools.find_state.options.whole_words = true;
+        app.workspace.editor_tabs[0].tools.find_state.options.wrap_around = false;
+        editor_tools::set_cursor(&ctx, id, 0..0);
+
+        let press = |key, modifiers| egui::RawInput {
+            events: vec![egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            }],
+            ..Default::default()
+        };
+
+        // 1st F3 selects first whole-word "emp" (0..3)
+        ctx.run_ui(press(egui::Key::F3, egui::Modifiers::NONE), |ui| app.editor_shortcuts(ui.ctx())).textures_delta.clear();
+        assert_eq!(editor_tools::cursor_range(&ctx, id), Some(0..3));
+
+        // 2nd F3 skips "employee" and selects second whole-word "emp" (13..16)
+        ctx.run_ui(press(egui::Key::F3, egui::Modifiers::NONE), |ui| app.editor_shortcuts(ui.ctx())).textures_delta.clear();
+        assert_eq!(editor_tools::cursor_range(&ctx, id), Some(13..16));
+
+        // 3rd F3 with wrap_around=false reports no matches
+        ctx.run_ui(press(egui::Key::F3, egui::Modifiers::NONE), |ui| app.editor_shortcuts(ui.ctx())).textures_delta.clear();
+        assert_eq!(app.workspace.status_text, "No matches found.");
+
+        // Shift+F3 steps backward back to first whole-word "emp" (0..3)
+        ctx.run_ui(press(egui::Key::F3, egui::Modifiers::SHIFT), |ui| app.editor_shortcuts(ui.ctx())).textures_delta.clear();
+        assert_eq!(editor_tools::cursor_range(&ctx, id), Some(0..3));
+
+        // Negative: invalid regex sets error status without panicking or changing SQL
+        app.workspace.editor_tabs[0].tools.find = "([unclosed".into();
+        app.workspace.editor_tabs[0].tools.find_state.options.regex = true;
+        ctx.run_ui(press(egui::Key::F3, egui::Modifiers::NONE), |ui| app.editor_shortcuts(ui.ctx())).textures_delta.clear();
+        assert!(app.workspace.status_text.contains("Invalid regular expression"));
+        assert_eq!(app.workspace.editor_tabs[0].sql, "emp employee emp");
+    }
+
+    #[tokio::test]
+    async fn find_replace_dialog_renders_in_light_and_dark_at_normal_and_small_viewports() {
+        let (mut app, ctx) = super::super::tests::make_app();
+        app.workspace.editor_tabs[0].sql = "SELECT col_1, col_2 FROM dual;".into();
+        app.workspace.editor_tabs[0].tools.find = "col_(\\d+)".into();
+        app.workspace.editor_tabs[0].tools.replace = "c_$1".into();
+        app.workspace.editor_tabs[0].tools.find_open = true;
+        app.workspace.editor_tabs[0].tools.find_state.replace_mode = true;
+        app.workspace.editor_tabs[0].tools.find_state.options.regex = true;
+        app.workspace.editor_tabs[0].tools.find_state.options.replace_template = true;
+        app.workspace.editor_tabs[0].tools.find_state.options.display_count = true;
+        app.workspace.editor_tabs[0].tools.find_state.macro_dialog = Some(find_replace::MacroDialogMode::Save);
+        app.workspace.editor_tabs[0].tools.find_state.pending_prompt = Some(find_replace::PendingReplacePrompt {
+            range: 7..12,
+            matched_text: "col_1".into(),
+            replacement: "c_1".into(),
+            step_all: true,
+            replaced_so_far: 0,
+        });
+        for dark in [false, true] {
+            app.options.theme = if dark { "dark".into() } else { "light".into() };
+            theme::apply_theme(&ctx, dark);
+            for (w, h) in [(1280.0_f32, 800.0_f32), (680.0_f32, 480.0_f32)] {
+                let raw = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(w, h))),
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(raw, |ui| {
+                    let c = ui.ctx().clone();
+                    app.render_editor_find(&c, ui);
+                });
+                assert!(!out.shapes.is_empty());
+                out.textures_delta.clear();
+            }
+        }
     }
 }

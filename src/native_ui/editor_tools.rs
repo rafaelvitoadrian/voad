@@ -1,6 +1,7 @@
 use std::ops::Range;
 
 use eframe::egui;
+#[cfg(test)]
 use regex::{Regex, RegexBuilder};
 
 pub fn char_to_byte(text: &str, index: usize) -> usize {
@@ -78,6 +79,7 @@ pub fn word_range(sql: &str, position: usize, qualified: bool) -> Range<usize> {
     position.saturating_sub(prefix)..position + suffix
 }
 
+#[cfg(test)]
 pub fn find_pattern(needle: &str, case_sensitive: bool) -> Option<Regex> {
     if needle.is_empty() {
         return None;
@@ -88,6 +90,7 @@ pub fn find_pattern(needle: &str, case_sensitive: bool) -> Option<Regex> {
         .ok()
 }
 
+#[cfg(test)]
 pub fn find_next(text: &str, pattern: &Regex, from: usize) -> Option<Range<usize>> {
     let byte = char_to_byte(text, from);
     let found = pattern.find_at(text, byte).or_else(|| pattern.find(text))?;
@@ -116,6 +119,7 @@ impl FindSelection {
     }
 }
 
+#[cfg(test)]
 pub(super) fn find_in_scope(text: &str, pattern: &Regex, scope: Range<usize>, from: usize, backwards: bool) -> Option<Range<usize>> {
     if scope.start > scope.end || scope.end > text.chars().count() { return None; }
     let start = char_to_byte(text, scope.start);
@@ -126,6 +130,7 @@ pub(super) fn find_in_scope(text: &str, pattern: &Regex, scope: Range<usize>, fr
     Some(scope.start + found.start..scope.start + found.end)
 }
 
+#[cfg(test)]
 pub(super) fn find_previous(text: &str, pattern: &Regex, from: usize) -> Option<Range<usize>> {
     let byte = char_to_byte(text, from);
     let found = pattern
