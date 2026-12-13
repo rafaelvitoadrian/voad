@@ -321,17 +321,17 @@ impl VoadApp {
             return;
         }
         let mut close = false;
-        let response = egui::Modal::new(egui::Id::unique("save-workspace")).show(ctx, |ui| {
+        let response = crate::native_ui::design::modal(ctx, egui::Id::unique("save-workspace"), |ui| {
             ui.heading("Save Workspace");
             ui.label("Name:");
             ui.add(
-                egui::TextEdit::singleline(&mut self.workspace.toolbar_layout_name)
+                theme::text_field(&mut self.workspace.toolbar_layout_name)
                     .desired_width(240.),
             );
             let name = self.workspace.toolbar_layout_name.trim().to_owned();
             ui.horizontal(|ui| {
                 if ui
-                    .add_enabled(!name.is_empty(), egui::Button::new("Save"))
+                    .add_enabled(!name.is_empty(), theme::primary_button(ui,"Save"))
                     .clicked()
                 {
                     self.workspace.status_text =

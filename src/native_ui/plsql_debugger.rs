@@ -277,7 +277,7 @@ impl VoadApp {
         if state.parameter_dialog {
             let mut editing = true;
             let mut saved = false;
-            egui::Window::new("Debugger Parameters")
+            crate::native_ui::design::window("Debugger Parameters")
                 .id(egui::Id::unique("debugger-params"))
                 .open(&mut editing)
                 .show(ctx, |ui| {
@@ -326,7 +326,7 @@ impl VoadApp {
         if state.owner.is_empty() {
             state.owner.clone_from(&self.workspace.editor_schema);
         }
-        egui::Window::new("PL/SQL Debugger")
+        crate::native_ui::design::window("PL/SQL Debugger")
             .id(egui::Id::unique("plsql-debugger"))
             .open(&mut open)
             .default_size([610., 380.])

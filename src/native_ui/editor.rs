@@ -335,7 +335,7 @@ impl VoadApp {
         }
         let mut discard = false;
         let mut cancel = false;
-        let response = egui::Modal::new(egui::Id::unique("confirm-close-editor")).show(ctx, |ui| {
+        let response = crate::native_ui::design::modal(ctx, egui::Id::unique("confirm-close-editor"), |ui| {
             ui.heading("Close modified worksheet?");
             ui.label("Closing discards unsaved changes in the selected worksheets.");
             ui.horizontal(|ui| {
@@ -433,7 +433,7 @@ impl VoadApp {
         });
     }
 
-    fn render_results_header(&mut self, ui: &mut egui::Ui, index: usize, compact: bool) -> bool {
+    fn render_results_header(&mut self, ui: &mut egui::Ui, index: usize) -> bool {
         let tab = &mut self.workspace.editor_tabs[index];
         let fill = theme::ThemeTokens::of(ui).bg_chrome;
         egui::Frame::new()
@@ -441,19 +441,11 @@ impl VoadApp {
             .inner_margin(egui::Margin::symmetric(5, 0))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    if compact {
-                        let tabs_width = (ui.available_width() - 59.).max(20.);
-                        ui.allocate_ui(egui::vec2(tabs_width, theme::CONTROL_HEIGHT), |ui| {
-                            ui.set_max_width(tabs_width);
-                            Self::render_results_tabs(ui, tab);
-                        });
-                    } else {
-                        ui.add(
-                            egui::Label::new(
-                                egui::RichText::new(tab.bottom_tab.label()).font(theme::heading_font(12.))
-                            ).sense(egui::Sense::click())
-                        ).context_menu(|ui| desktop_menu(ui, tab));
-                    }
+                    let tabs_width = (ui.available_width() - 59.).max(20.);
+                    ui.allocate_ui(egui::vec2(tabs_width, theme::CONTROL_HEIGHT), |ui| {
+                        ui.set_max_width(tabs_width);
+                        Self::render_results_tabs(ui, tab);
+                    });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.small_button("×").on_hover_text("Close Results").clicked() {
                             tab.tools.results_pane = ResultsPane::Hidden;
@@ -680,13 +672,7 @@ impl VoadApp {
     fn editor_save_file(&mut self) {
         let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
         if let Some(path) = &tab.tools.file_path {
-            match editor_tools::save_document(path, &tab.sql, tab.kind == DocumentKind::Hex) {
-                Ok(()) => {
-                    tab.tools.saved_sql = tab.sql.clone();
-                    self.workspace.status_text = "SQL file saved.".into();
-                }
-                Err(e) => self.workspace.status_text = e.to_string(),
-            }
+            self.workspace.status_text = self.files.start(tab,path.clone(),true,false);
         } else {
             tab.tools.file_dialog = Some((true, String::new()));
         }
@@ -698,10 +684,7 @@ impl VoadApp {
         for tab in &mut workspace.editor_tabs {
             if tab.sql == tab.tools.saved_sql { continue; }
             if let Some(path) = &tab.tools.file_path {
-                match editor_tools::save_document(path, &tab.sql, tab.kind == DocumentKind::Hex) {
-                    Ok(()) => tab.tools.saved_sql.clone_from(&tab.sql),
-                    Err(error) => workspace.status_text = format!("Could not save {path}. {error}"),
-                }
+                workspace.status_text = self.files.start(tab,path.clone(),true,false);
             } else {
                 workspace.pending_editor_saves.push_back(tab.id);
             }
@@ -1129,7 +1112,7 @@ impl VoadApp {
         let mut close_after_action = false;
         let max_h = (ctx.content_rect().height() - 48.).max(260.);
         let max_w = (ctx.content_rect().width() - 32.).clamp(340., 560.);
-        egui::Window::new(title)
+        crate::native_ui::design::window(title)
             .id(editor_id.with("find-dialog"))
             .open(&mut open)
             .order(order)
@@ -2061,14 +2044,7 @@ impl VoadApp {
             if toad_icons::toolbar_button(ui, toad_icons::ED_RELOAD_FILE, "Reload File", can_reload).clicked()
                 && let Some(path) = &tab.tools.file_path
             {
-                self.workspace.status_text = match editor_tools::load_document(path, tab.kind == DocumentKind::Hex) {
-                    Ok(sql) => {
-                        tab.tools.saved_sql = sql.clone();
-                        tab.sql = sql;
-                        "File reloaded.".into()
-                    }
-                    Err(error) => error.to_string(),
-                };
+                self.workspace.status_text = self.files.start(tab,path.clone(),false,false);
             }
             ui.separator();
             if toad_icons::split_button(ui, toad_icons::FORMAT, "Format SQL (Ctrl+Shift+F)", has_sql, |ui| {
@@ -2272,6 +2248,8 @@ impl VoadApp {
         let side_results = has_sql && !fullscreen && !full_grid && tab.tools.results_pane == ResultsPane::Docked
             && matches!(dock, ResultsDock::Top | ResultsDock::Left | ResultsDock::Right);
         let editor_tab_id = tab.id;
+        tab.tools.outline.sync(ctx, &tab.sql, !fullscreen && !full_grid && tab.tools.navigator_open,
+            self.editor_prefs.folding_enabled, !tab.tools.folded_lines.is_empty());
         if has_sql && !fullscreen && !full_grid && tab.tools.results_pane == ResultsPane::Collapsed {
             egui::Panel::right("editor_results_rail").exact_size(29.).show(ui, |ui| {
                 if pane_rail(ui, tab.bottom_tab.icon(), tab.bottom_tab.label(), "Restore Results") {
@@ -2320,8 +2298,11 @@ impl VoadApp {
                                 let sql = &self.workspace.editor_tabs
                                     [self.workspace.active_editor_idx]
                                     .sql;
-                                let nav = sql_engine::build_navigator_tree(sql);
-                                if nav.is_empty() {
+                                let index = &self.workspace.editor_tabs[tab_idx].tools.outline;
+                                let nav = &index.nodes;
+                                if index.loading() {
+                                    ui.spinner();
+                                } else if nav.is_empty() {
                                     ui.weak("No objects detected yet.");
                                 } else {
                                     for n in nav {
@@ -2357,7 +2338,7 @@ impl VoadApp {
             let editor_id = self.editor_id();
             let mut action = None;
             let split_height = (ui.available_height() * 0.52).max(48.);
-            let split_max = (ui.available_height() - 158.).max(38.);
+            let split_max = (ui.available_height() - if ui.available_height() < 315. { 84. } else { 158. }).max(38.);
             let split_name = egui::IdSalt::new("editor_statement_split");
             let split = egui::Panel::top(split_name).resizable(true)
                 .default_size(split_height.min(split_max)).size_range(38.0..=split_max);
@@ -2398,14 +2379,10 @@ impl VoadApp {
                     if !ed_prefs.folding_enabled && !tab.tools.folded_lines.is_empty() {
                         tab.tools.folded_lines.clear();
                     }
-                    let fold_regions = if ed_prefs.folding_enabled {
-                        editor_prefs::detect_fold_regions(&tab.sql)
-                    } else {
-                        Vec::new()
-                    };
+                    let fold_regions = &tab.tools.outline.folds;
                     let has_folds = !tab.tools.folded_lines.is_empty() && !fold_regions.is_empty();
                     let folded_view = has_folds.then(|| {
-                        editor_prefs::build_folded_view(&tab.sql, &fold_regions, &tab.tools.folded_lines)
+                        editor_prefs::build_folded_view(&tab.sql, fold_regions, &tab.tools.folded_lines)
                     });
                     let mut folded_buf = folded_view
                         .as_ref()
@@ -2415,27 +2392,12 @@ impl VoadApp {
                     let executable = tab.kind.executable();
                     let text_area_w = (editor_width - gutter_width - ui.spacing().item_spacing.x - 16.).max(80.);
                     let wrap_w = ed_prefs.word_wrap.then_some((text_area_w - 20.).max(80.));
-                    let prefs_for_layout = ed_prefs.clone();
+                    let mut prefs_for_layout = ed_prefs.clone();
+                    if !executable {
+                        prefs_for_layout.lexer.language = editor_prefs::LexerLanguage::PlainText;
+                    }
                     let mut syntax = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _wrap: f32| {
-                        ui.fonts_mut(|fonts| {
-                            if executable {
-                                fonts.layout_job(editor_grid::sql_colors_with_prefs(
-                                    text.as_str(),
-                                    dark,
-                                    &prefs_for_layout,
-                                    wrap_w,
-                                ))
-                            } else {
-                                let mut plain_prefs = prefs_for_layout.clone();
-                                plain_prefs.lexer.language = editor_prefs::LexerLanguage::PlainText;
-                                fonts.layout_job(editor_grid::sql_colors_with_prefs(
-                                    text.as_str(),
-                                    dark,
-                                    &plain_prefs,
-                                    wrap_w,
-                                ))
-                            }
-                        })
+                        worksheet::layout(ui, text.as_str(), dark, &prefs_for_layout, wrap_w)
                     };
                     let background = ui.painter().add(egui::Shape::Noop);
                     let active_line = ui.painter().add(egui::Shape::Noop);
@@ -2444,30 +2406,20 @@ impl VoadApp {
                         && ui.input(|input| !input.events.is_empty()))
                     .then(|| tab.sql.clone());
 
-                    let edit = if folded_view.is_some() {
-                        egui::TextEdit::multiline(&mut folded_buf)
-                            .id(editor_id)
-                            .code_editor()
-                            .lock_focus(true)
-                            .desired_width(text_area_w)
-                            .min_size(egui::vec2(0., (editor_h - 6.).max(24.)))
-                            .layouter(&mut syntax)
-                            .margin(egui::Margin::symmetric(10, 6))
-                            .background_color(egui::Color32::TRANSPARENT)
-                            .show(ui)
-                    } else {
-                        egui::TextEdit::multiline(&mut tab.sql)
-                            .id(editor_id)
-                            .code_editor()
-                            .lock_focus(true)
-                            .desired_width(text_area_w)
-                            .min_size(egui::vec2(0., (editor_h - 6.).max(24.)))
-                            .layouter(&mut syntax)
-                            .margin(egui::Margin::symmetric(10, 6))
-                            .background_color(egui::Color32::TRANSPARENT)
-                            .show(ui)
-                    };
+                    let buffer = if folded_view.is_some() { &mut folded_buf } else { &mut tab.sql };
+                    let selection = worksheet::Highlight::begin(ui,editor_id,buffer);
+                    let mut edit = egui::TextEdit::multiline(buffer)
+                        .id(editor_id)
+                        .code_editor()
+                        .lock_focus(true)
+                        .desired_width(text_area_w)
+                        .min_size(egui::vec2(0., (editor_h - 6.).max(24.)))
+                        .layouter(&mut syntax)
+                        .margin(egui::Margin::symmetric(10, 6))
+                        .background_color(egui::Color32::TRANSPARENT)
+                        .show(ui);
 
+                    if let Some(selection) = selection { selection.finish(ui, &mut edit); }
                     if edit.response.changed()
                         && let Some(view) = &folded_view
                     {
@@ -2597,7 +2549,7 @@ impl VoadApp {
                                 );
                             }
                             if ed_prefs.folding_enabled
-                                && fold_regions.iter().any(|r| r.start_line == src_line)
+                                && tab.tools.outline.folds.iter().any(|r| r.start_line == src_line)
                             {
                                 let is_folded = tab.tools.folded_lines.contains(&src_line);
                                 let glyph = ed_prefs.folding_style.glyph(is_folded);
@@ -2935,7 +2887,7 @@ impl VoadApp {
             .map(|(index, tab)| (index, tab.id, tab.title.clone())).collect::<Vec<_>>();
         for (index, id, title) in floating {
             let mut open = true;
-            egui::Window::new(format!("{title} · Results"))
+            crate::native_ui::design::window(format!("{title} · Results"))
                 .id(egui::Id::unique(("floating-results", self.active_session_id.clone(), id)))
                 .default_size([560., 260.]).min_size([260., 140.]).open(&mut open)
                 .show(ctx, |ui| self.render_results(ctx, ui, index));
@@ -2950,11 +2902,7 @@ impl VoadApp {
         let editor_id = if tab_idx == self.workspace.active_editor_idx { self.editor_id() }
             else { egui::Id::unique(("sql_editor", self.active_session_id.as_deref(), Some(editor))) };
         let running = self.workspace.query_viewer.is_running(editor);
-        let compact_results = ui.available_height() < 184.;
-        if self.render_results_header(ui, tab_idx, compact_results) { return; }
-        if !compact_results {
-            Self::render_results_tabs(ui, &mut self.workspace.editor_tabs[tab_idx]);
-        }
+        if self.render_results_header(ui, tab_idx) { return; }
         ui.add(egui::Separator::default().spacing(1.));
         let active_bottom=self.workspace.editor_tabs[tab_idx].bottom_tab;
         if active_bottom==EditorBottomTab::DataGrid {
@@ -3159,7 +3107,7 @@ impl VoadApp {
             self.workspace.editor_tabs[index].tools.script_prompt.take()
         {
             let (mut run, mut open) = (false, true);
-            egui::Window::new("Script Variables")
+            crate::native_ui::design::window("Script Variables")
                 .id(editor_id.with("substitutions"))
                 .open(&mut open)
                 .show(ctx, |ui| {
@@ -3182,7 +3130,7 @@ impl VoadApp {
         if let Some((sql, mut inputs)) = pending_bind {
             let (mut accept, mut abort) = (false, false);
             let mut open = true;
-            egui::Window::new("Variables")
+            crate::native_ui::design::window("Variables")
                 .id(editor_id.with("bindings"))
                 .collapsible(false)
                 .open(&mut open)
@@ -3240,7 +3188,7 @@ impl VoadApp {
         if let Some(mut name) = self.workspace.editor_tabs[index].tools.quick_describe.take() {
             let mut open = true;
             let mut submit = None;
-            egui::Window::new("Quick Describe").id(editor_id.with("quick-describe"))
+            crate::native_ui::design::window("Quick Describe").id(editor_id.with("quick-describe"))
                 .collapsible(false).open(&mut open).show(ctx, |ui| {
                     let label = ui.label("Object name");
                     ui.add(theme::text_field(&mut name).desired_width(310.).hint_text("SCHEMA.OBJECT"))
@@ -3264,7 +3212,7 @@ impl VoadApp {
         if let Some(mut name) = tab.tools.rename.take() {
             let mut open = true;
             let mut rename = false;
-            egui::Window::new("Rename Tab")
+            crate::native_ui::design::window("Rename Tab")
                 .id(editor_id.with("rename")).open(&mut open).collapsible(false)
                 .show(ctx, |ui| {
                     let edit = ui.text_edit_singleline(&mut name);
@@ -3280,7 +3228,7 @@ impl VoadApp {
         if let Some((saving, mut path)) = tab.tools.file_dialog.take() {
             let mut open = true;
             let mut submit = false;
-            egui::Window::new(if saving {
+            crate::native_ui::design::window(if saving {
                 "Save SQL File"
             } else {
                 "Open SQL File"
@@ -3293,37 +3241,11 @@ impl VoadApp {
                         .hint_text("Path to SQL file")
                         .desired_width(380.),
                 );
-                submit = ui.button(if saving { "Save" } else { "Open" }).clicked()
-                    && !path.trim().is_empty();
+                submit = ui.add_enabled(tab.tools.file_job.is_none() && !path.trim().is_empty(),
+                    theme::primary_button(ui, if saving { "Save" } else { "Open" })).clicked();
             });
             if submit {
-                let is_hex = tab.kind == DocumentKind::Hex;
-                let result = if saving {
-                    editor_tools::save_document(&path, &tab.sql, is_hex).map(|_| None)
-                } else {
-                    editor_tools::load_document(&path, is_hex).map(Some)
-                };
-                match result {
-                    Ok(data) => {
-                        if let Some(sql) = data {
-                            tab.sql = sql;
-                        }
-                        tab.tools.file_path = Some(path.clone());
-                        tab.tools.saved_sql = tab.sql.clone();
-                        if let Some(name) = std::path::Path::new(&path).file_name() {
-                            tab.title = name.to_string_lossy().into_owned();
-                        }
-                        self.workspace.status_text = if saving {
-                            "SQL file saved.".into()
-                        } else {
-                            "SQL file opened.".into()
-                        };
-                    }
-                    Err(error) => {
-                        self.workspace.status_text = error.to_string();
-                        tab.tools.file_dialog = Some((saving, path));
-                    }
-                }
+                self.workspace.status_text = self.files.start(tab,path,saving,true);
             } else if open {
                 tab.tools.file_dialog = Some((saving, path));
             }
@@ -3331,7 +3253,7 @@ impl VoadApp {
         if let Some(mut line) = tab.tools.goto.take() {
             let mut open = true;
             let mut submit = false;
-            egui::Window::new("Goto Line")
+            crate::native_ui::design::window("Goto Line")
                 .id(editor_id.with("goto"))
                 .open(&mut open)
                 .collapsible(false)
@@ -3363,7 +3285,7 @@ impl VoadApp {
         if let Some(mut name) = tab.tools.save_name.take() {
             let mut open = true;
             let mut save = false;
-            egui::Window::new("Save Named SQL")
+            crate::native_ui::design::window("Save Named SQL")
                 .id(editor_id.with("save"))
                 .open(&mut open)
                 .collapsible(false)
@@ -3507,7 +3429,7 @@ impl VoadApp {
         }
         if let Some(value) = tab.tools.long_value.as_ref() {
             let mut open = true;
-            egui::Window::new("Long Text / CLOB")
+            crate::native_ui::design::window("Long Text / CLOB")
                 .id(editor_id.with("cell"))
                 .open(&mut open)
                 .default_width(640.0)
@@ -3533,7 +3455,7 @@ impl VoadApp {
         if let Some(mut snippet) = self.workspace.snippet_draft.take() {
             let mut open = true;
             let mut save = false;
-            egui::Window::new("Add Snippet")
+            crate::native_ui::design::window("Add Snippet")
                 .open(&mut open)
                 .default_width(420.0)
                 .show(ctx, |ui| {
@@ -3635,13 +3557,9 @@ impl VoadApp {
         let snapshots = self.collect_recovery_snapshots();
         self.last_autosave = Instant::now();
         if let Some(path) = &self.recovery_path {
-            match editor_prefs::save_recovery_to(path, &snapshots) {
-                Ok(()) => {
-                    self.workspace.status_text =
-                        format!("Backed up {} editor tab(s) for recovery.", snapshots.len());
-                }
-                Err(err) => self.workspace.status_text = err,
-            }
+            if self.show_recovery_modal { self.pending_recovery.clone_from(&snapshots); }
+            self.files.recovery(path.clone(),Some(snapshots),true);
+            self.workspace.status_text = "Saving editor backup…".into();
         } else {
             self.pending_recovery = snapshots;
             self.workspace.status_text = "Backed up editor tabs in memory.".into();
@@ -3659,7 +3577,7 @@ impl VoadApp {
         self.last_autosave = Instant::now();
         if let Some(path) = &self.recovery_path {
             let snapshots = self.collect_recovery_snapshots();
-            let _ = editor_prefs::save_recovery_to(path, &snapshots);
+            self.files.recovery(path.clone(),Some(snapshots),false);
         }
     }
 
@@ -3783,7 +3701,7 @@ impl VoadApp {
         let mut changed = false;
         let max_w = (ctx.content_rect().width() - 32.).clamp(340., 560.);
         let max_h = (ctx.content_rect().height() - 48.).max(260.);
-        egui::Window::new("Configure Lexers / Styling")
+        crate::native_ui::design::window("Configure Lexers / Styling")
             .id(egui::Id::unique("editor-lexer-modal"))
             .open(&mut open)
             .collapsible(false)
@@ -3813,7 +3731,7 @@ impl VoadApp {
         let mut discard_all = false;
         let mut backup_now = false;
         let max_w = (ctx.content_rect().width() - 32.).clamp(340., 520.);
-        egui::Window::new("Editor Autosave & Recovery")
+        crate::native_ui::design::window("Editor Autosave & Recovery")
             .id(egui::Id::unique("editor-recovery-modal"))
             .open(&mut open)
             .collapsible(false)
@@ -3878,9 +3796,6 @@ impl VoadApp {
 
         if backup_now {
             self.backup_editors_now();
-            if let Some(path) = &self.recovery_path {
-                self.pending_recovery = editor_prefs::load_recovery_from(path).unwrap_or_default();
-            }
         }
         if let Some(idx) = restore_idx
             && idx < self.pending_recovery.len()
@@ -3890,7 +3805,7 @@ impl VoadApp {
             if self.pending_recovery.is_empty()
                 && let Some(path) = &self.recovery_path
             {
-                let _ = editor_prefs::clear_recovery_at(path);
+                self.files.recovery(path.clone(),None,false);
             }
         } else if restore_all {
             let items = std::mem::take(&mut self.pending_recovery);
@@ -3899,14 +3814,14 @@ impl VoadApp {
                 self.restore_recovery_snapshot(snap);
             }
             if let Some(path) = &self.recovery_path {
-                let _ = editor_prefs::clear_recovery_at(path);
+                self.files.recovery(path.clone(),None,false);
             }
             self.workspace.status_text = format!("Restored {n} recovered editor tab(s).");
             self.show_recovery_modal = false;
         } else if discard_all {
             self.pending_recovery.clear();
             if let Some(path) = &self.recovery_path {
-                let _ = editor_prefs::clear_recovery_at(path);
+                self.files.recovery(path.clone(),None,false);
             }
             self.workspace.status_text = "Discarded editor recovery snapshots.".into();
             self.show_recovery_modal = false;

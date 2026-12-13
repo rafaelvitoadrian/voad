@@ -487,6 +487,7 @@ pub(super) fn relation_names(sql: &str, caret_byte: usize) -> Vec<String> {
 }
 
 pub(super) fn routine_call(sql: &str, caret: usize) -> Option<(Vec<String>, usize)> {
+    if !sql[..caret].contains('(') { return None; }
     let tokens = tokenize(&sql[..caret]);
     let open = tokens
         .iter()

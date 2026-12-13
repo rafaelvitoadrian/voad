@@ -217,7 +217,7 @@ impl VoadApp {
         if self.database_menu.file_dialog {
             let mut open = true;
             let mut enable = false;
-            egui::Window::new("Spool SQL to File")
+            crate::native_ui::design::window("Spool SQL to File")
                 .open(&mut open)
                 .resizable(true)
                 .show(ctx, |ui| {
@@ -259,7 +259,7 @@ impl VoadApp {
         }
         if self.database_menu.screen {
             let mut open = true;
-            egui::Window::new("Spool SQL")
+            crate::native_ui::design::window("Spool SQL")
                 .open(&mut open)
                 .default_size([680., 400.])
                 .show(ctx, |ui| {

@@ -5,6 +5,7 @@ use eframe::egui;
 use regex::{Regex, RegexBuilder};
 
 pub fn char_to_byte(text: &str, index: usize) -> usize {
+    if text.is_ascii() { return index.min(text.len()); }
     text.char_indices()
         .nth(index)
         .map_or(text.len(), |(byte, _)| byte)
@@ -372,7 +373,8 @@ pub(super) fn completion_request(
 ) -> Option<(Range<usize>, String, crate::db::editor::Scope)> {
     use crate::db::editor::Scope;
     let byte = char_to_byte(sql, caret);
-    if caret > sql.chars().count() || crate::sql_engine::code_tokens(sql).any(|token| {
+    let needs_scan = sql[..byte].contains(['\'', '"']) || sql[..byte].contains("/*") || sql[..byte].contains("--");
+    if caret > sql.chars().count() || needs_scan && crate::sql_engine::code_tokens(sql).take_while(|token| token.start() < byte).any(|token| {
         let text = token.as_str();
         token.start() < byte && (
             (byte <= token.end() && text.starts_with("--"))

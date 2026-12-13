@@ -1,6 +1,6 @@
 # Database Login
 
-Click **New Connection**. Select a saved login to restore its user, connection settings and masked password. **Save Pwd** enables password storage. If the record has no stored credential, enter the password and use **Connect**, or use **Edit Login Record → Post**. Clear **Save Pwd** to remove the encrypted credential from the local store. A record migrated without its encryption context needs its password entered once again. **Auto Connect** uses the encrypted password at startup.
+Click **New connection**. Choose **Manage connections** for the administration toolbar and table. Select a saved login to restore its user, connection settings and masked password. **Save Pwd** enables password storage. If the record has no stored credential, enter the password and use **Connect**, or use **Edit Login Record → Post**. Clear **Save Pwd** to remove the encrypted credential from the local store. A record migrated without its encryption context needs its password entered once again. **Auto Connect** uses the encrypted password at startup.
 
 The toolbar provides **Add Login Record**, **Add Login Records** (the adjacent dropdown), **Edit**, **Delete**, **Test Connections**, **Connection Bar Button Order**, **Import**, **Export**, **TNSPing**, **TNSNames Editor** and **Refresh**. Drag a login column header onto the strip above the grid to group it. Double-click a connection to open it. Test authenticates without opening a workspace or changing history. Portable exports can include passwords encrypted with an explicit passphrase.
 
@@ -12,3 +12,42 @@ The toolbar provides **Add Login Record**, **Add Login Records** (the adjacent d
 The toolbar icons are from the Toad 14 DFM asset archive. The supplied newer Windows screenshots guide the layout. Native Oracle Thin is the available client. The OCI client picker, integrated SSH tunneling and the original Toad Automation Designer format are outside the current implementation.
 
 Run `cargo test` for storage and form validation. The opt-in `oracle_login_check_save_reopen_and_connect` test authenticates against Oracle XE, reopens the SQLite store, authenticates using the restored password, rejects invalid credentials and SID, and validates the effect of removing the saved password. Set `VOAD_TEST_LOGIN_TNS_ALIAS` and `VOAD_TEST_LOGIN_LDAP_ALIAS` to include alias resolution in that test.
+
+## Redesain desktop
+
+Login memakai satu dialog yang mengisi viewport. Pilih profil di daftar kiri atau klik ganda untuk menyambung. Klik kanan untuk menguji, menyalin identitas, mengedit atau menghapus profil. Tombol tambah membuka formulir profil. **Manage connections** membuka tabel pengelolaan dengan pengelompokan, sortir, kolom, urutan, simpan sandi, impor, ekspor dan toolbar asli. **Back** mengembalikan formulir.
+
+**Use Direct** mengisi parameter dari alias TNS yang dikenal. **Advanced** membuka warna dan editor jaringan. **Test** menguji koneksi tanpa membuat sesi kerja. **Connect** membuka ruang kerja pada sesi tujuan. Pilihan tema monitor, matahari, atau bulan mengikuti sistem atau menyimpan pilihan eksplisit.
+
+Dialog memakai `design.rs` untuk token, tombol, input, kartu profil, navigasi, daftar virtual, tabel, modal dan pesan status. `sky.rs` mendekode atlas orisinal di thread terpisah. `sky.frag` membelokkan sampel latar di tepi dialog melalui glow. Atur variabel lingkungan `VOAD_DISABLE_GLASS=1` untuk menguji fallback solid. Teks tetap dirender egui. Font Inter dan lisensinya berada di `assets/fonts`.
+
+Referensi alur Toad 14 memakai `TFRMLOGIN.dfm`, SHA-256 `4e7b533d1a0c9485e613251d05266147a577d0d26b1ee1e92f6f4a21666eaecc`. Referensi visual yang ditinjau di 21st adalah [Liquid Glass Login](https://21st.dev/@aakashmehra/components/liquid-glass-login), [Liquid Glass Sign-in](https://21st.dev/@ham7a311/components/liquid-glass-sign-in) dan [Segmented Tabs](https://21st.dev/@micka_design/components/tabs-base). Implementasi Rust, simbol VOAD dan latar dibuat khusus untuk aplikasi.
+
+### Waktu respons layar pembuka
+
+Build release Linux di Xvfb dengan rendering perangkat lunak. Waktu diukur dari pengiriman input XTest hingga perubahan pertama yang melewati ambang piksel di area terkait. Polling berselang 1 ms mencakup waktu tangkap layar. Ini pendekatan untuk UI native. Angka tidak mengukur refresh monitor fisik atau waktu penyelesaian operasi jaringan. Ukuran utama 1440 × 900, ukuran kecil 680 × 460. Hasil adalah maksimum sampel terbatas. Tanda — berarti tidak ada sampel awal untuk tindakan itu.
+
+| Interaksi | Awal (ms) | Revisi (ms) | n awal / revisi |
+| --- | ---: | ---: | ---: |
+| Login Direct | 24,11 | 28,70 | 3 / 3 |
+| Login LDAP | 26,69 | 67,36 | 3 / 4 |
+| Login TNS | 53,89 | 37,05 | 4 / 4 |
+| Login fokus pencarian | 24,37 | 28,37 | 1 / 1 |
+| Login filter kosong | 57,17 | 31,31 | 3 / 3 |
+| Login hapus filter | 66,08 | 71,65 | 3 / 3 |
+| Pilih SYS | — | 31,27 | 0 / 1 |
+| Pilih HR | — | 86,33 | 0 / 1 |
+| Tema ke gelap | 80,12 | 74,89 | 1 / 1 |
+| Tema ke terang | 46,49 | 86,66 | 1 / 1 |
+| Login tambah profil | 64,23 | 64,25 | 1 / 1 |
+| Batal tambah profil | 52,87 | 67,73 | 1 / 1 |
+| Manage connections | — | 144,66 | 0 / 1 |
+| Kembali ke login | — | 71,56 | 0 / 1 |
+| Validasi LDAP kosong | — | 80,26 | 0 / 1 |
+| Test HR | — | 54,78 | 0 / 1 |
+| Opsi lanjutan | — | 27,09 | 0 / 1 |
+| Tutup opsi lanjutan | — | 29,25 | 0 / 1 |
+| Tema ke gelap kecil | — | 31,05 | 0 / 1 |
+| Connect Sandbox HR | 125,8 | 52,44 | 1 / 1 |
+
+Connect Sandbox HR dimulai dari toolbar pada versi awal dan dari profil tersimpan pada revisi. Hasil keduanya mewakili jalur berbeda. Uji koneksi lokal mencapai Editor 1 dengan sesi HR@ORCL_SANDBOX.

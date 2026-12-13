@@ -467,10 +467,7 @@ fn row_at(y: f32, count: usize) -> Option<usize> {
 
 pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editable: bool) {
     let Some(result) = &tab.last_query else {
-        let response = ui.add(
-            egui::Label::new("Execute a statement to show rows.")
-                .sense(Sense::focusable_noninteractive()),
-        );
+        let response = design::empty(ui, "Query results", "Press F9 to run a statement and view its rows.");
         if std::mem::take(&mut tab.tools.focus_results) {
             response.request_focus();
         }
@@ -1453,7 +1450,7 @@ impl VoadApp {
             return;
         };
         let (mut open, mut post, mut cancel) = (true, false, false);
-        egui::Window::new(format!("{} row", draft.action))
+        crate::native_ui::design::window(format!("{} row", draft.action))
             .id(self.editor_id().with("row_draft"))
             .open(&mut open)
             .show(ctx, |ui| {

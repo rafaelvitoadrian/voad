@@ -1,9 +1,11 @@
+mod landing;
+use super::design;
 use super::{AsyncMsg, VoadApp, egui, theme, tns, toad_icons};
 use crate::models::{
     ConnectAs, ConnectMethod, ConnectRequest, DirectProtocol, DirectTargetType, SavedConnection,
     TnsEntry,
 };
-use egui_extras::{Column, TableBuilder};
+use egui_extras::Column;
 use std::collections::BTreeSet;
 
 const HEADERS: [&str; 7] = [
@@ -30,12 +32,83 @@ pub(super) struct LoginUi {
     pub testing: bool,
     pub status_is_error: bool,
     initialized: bool,
+    manage: bool,
+    reveal: bool,
+    advanced: bool,
+    pub(super) matches: Option<(String, Vec<usize>)>,
+    table: Option<ProfileTable>,
     auto_queue: std::collections::VecDeque<String>,
     aliases: Vec<TnsEntry>,
     more: bool,
     sort: Option<(usize, bool)>,
     group: Option<usize>,
     dialog: Option<LoginDialog>,
+}
+
+struct ProfileTable {
+    query: String,
+    sort: Option<(usize, bool)>,
+    group: Option<usize>,
+    entries: Vec<ProfileRow>,
+}
+enum ProfileRow {
+    Group(String),
+    Record(usize),
+}
+impl LoginUi {
+    pub(super) fn invalidate(&mut self) {
+        self.matches = None;
+        self.table = None;
+    }
+
+    pub(super) fn dismiss(&mut self) {
+        self.manage = false;
+        self.reveal = false;
+        self.dialog = None;
+    }
+
+    fn index_table(&mut self, rows: &[SavedConnection], query: &str) {
+        let sort = self.sort;
+        let group = self.group;
+        if self
+            .table
+            .as_ref()
+            .is_some_and(|t| t.query == query && t.sort == sort && t.group == group)
+        {
+            return;
+        }
+        let mut indices = landing::indices(rows, query);
+        if let Some((column, asc)) = sort {
+            if asc {
+                indices.sort_by_cached_key(|&i| value(&rows[i], column).to_lowercase());
+            } else {
+                indices.sort_by_cached_key(|&i| {
+                    std::cmp::Reverse(value(&rows[i], column).to_lowercase())
+                });
+            }
+        }
+        if let Some(column) = group {
+            indices.sort_by_cached_key(|&i| value(&rows[i], column).to_lowercase());
+        }
+        let mut entries = Vec::with_capacity(indices.len());
+        let mut previous = None;
+        for i in indices {
+            if let Some(column) = group {
+                let label = value(&rows[i], column);
+                if previous != Some(label) {
+                    entries.push(ProfileRow::Group(label.to_owned()));
+                    previous = Some(label);
+                }
+            }
+            entries.push(ProfileRow::Record(i));
+        }
+        self.table = Some(ProfileTable {
+            query: query.into(),
+            sort,
+            group,
+            entries,
+        });
+    }
 }
 
 enum LoginRowAction {
@@ -231,106 +304,7 @@ fn login_form(ui: &mut egui::Ui, req: &mut ConnectRequest, aliases: &[TnsEntry],
         }
     });
     box_frame(ui).show(ui, |ui| {
-        match req.method {
-            ConnectMethod::Tns => {
-                ui.label("Database:");
-                ui.horizontal(|ui| {
-                    ui.add(
-                        theme::text_field(&mut req.database)
-                            .desired_width((ui.available_width() - 26.).max(30.)),
-                    );
-                    egui::ComboBox::from_id_salt("tns-aliases")
-                        .width(16.)
-                        .selected_text("")
-                        .show_ui(ui, |ui| {
-                            for entry in aliases {
-                                ui.selectable_value(
-                                    &mut req.database,
-                                    entry.alias.clone(),
-                                    &entry.alias,
-                                );
-                            }
-                        });
-                });
-                if let Some(entry) = aliases
-                    .iter()
-                    .find(|entry| entry.alias.eq_ignore_ascii_case(&req.database))
-                    && ui.link("Send to Direct tab").clicked()
-                {
-                    req.host.clone_from(&entry.host);
-                    req.port = entry.port;
-                    req.service_name.clone_from(&entry.service_name);
-                    req.sid.clone_from(&entry.sid);
-                    req.target_type = if entry.service_name.is_empty() {
-                        DirectTargetType::Sid
-                    } else {
-                        DirectTargetType::ServiceName
-                    };
-                    req.protocol = if entry.protocol.eq_ignore_ascii_case("TCPS") {
-                        DirectProtocol::TCPS
-                    } else {
-                        DirectProtocol::TCP
-                    };
-                    req.method = ConnectMethod::Direct;
-                }
-            }
-            ConnectMethod::Direct => {
-                ui.horizontal_top(|ui| {
-                    let host_width = (ui.available_width() - 73.).max(66.);
-                    ui.vertical(|ui| {
-                        ui.label("Host:");
-                        ui.add(theme::text_field(&mut req.host).desired_width(host_width));
-                    });
-                    ui.vertical(|ui| {
-                        ui.label("Port:");
-                        ui.add_sized(
-                            [60., theme::CONTROL_HEIGHT],
-                            egui::DragValue::new(&mut req.port).range(1..=65535),
-                        );
-                    });
-                });
-                ui.horizontal(|ui| {
-                    ui.radio_value(
-                        &mut req.target_type,
-                        DirectTargetType::ServiceName,
-                        "Service Name:",
-                    );
-                    ui.radio_value(&mut req.target_type, DirectTargetType::Sid, "SID:");
-                });
-                let target = if req.target_type == DirectTargetType::ServiceName {
-                    &mut req.service_name
-                } else {
-                    &mut req.sid
-                };
-                ui.horizontal(|ui| {
-                    ui.add(
-                        theme::text_field(target)
-                            .desired_width((ui.available_width() - 37.).max(55.)),
-                    );
-                    if ui.link(if *more { "less" } else { "more" }).clicked() {
-                        *more = !*more;
-                    }
-                });
-                if *more {
-                    ui.horizontal(|ui| {
-                        ui.label("Protocol:");
-                        ui.selectable_value(&mut req.protocol, DirectProtocol::TCP, "TCP");
-                        ui.selectable_value(&mut req.protocol, DirectProtocol::TCPS, "TCPS");
-                    });
-                    text(ui, "Instance Name:", &mut req.instance_name, false);
-                    if req.protocol == DirectProtocol::TCPS {
-                        text(ui, "Wallet Path:", &mut req.wallet_path, false);
-                    }
-                }
-            }
-            ConnectMethod::Ldap => {
-                text(ui, "Database:", &mut req.ldap_descriptor, false);
-                ui.label("Alias from ldap.ora or host:port/service");
-            }
-            ConnectMethod::Sandbox => {
-                ui.label("ORCL_SANDBOX");
-            }
-        }
+        connection_fields(ui, req, aliases, more);
     });
     ui.add_space(6.);
     ui.label("Connect as:");
@@ -342,6 +316,161 @@ fn login_form(ui: &mut egui::Ui, req: &mut ConnectRequest, aliases: &[TnsEntry],
         )
         .on_disabled_hover_text("SSH tunneling is unavailable in the native Thin client.");
     });
+}
+
+fn connection_fields(
+    ui: &mut egui::Ui,
+    req: &mut ConnectRequest,
+    aliases: &[TnsEntry],
+    more: &mut bool,
+) {
+    match req.method {
+        ConnectMethod::Tns => {
+            let entry = aliases
+                .iter()
+                .find(|entry| entry.alias.eq_ignore_ascii_case(&req.database));
+            let mut send = false;
+            let palette = design::Surface::new(ui.visuals().dark_mode);
+            let h = ui.spacing().interact_size.y;
+            ui.scope(|ui| {
+                ui.spacing_mut().interact_size.y = 16.;
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new("Database")
+                            .font(design::small())
+                            .color(palette.muted),
+                    );
+                    if entry.is_some() {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            send = ui
+                                .link(egui::RichText::new("Use Direct").font(design::small()))
+                                .on_hover_text("Send to Direct tab")
+                                .clicked();
+                        });
+                    }
+                });
+            });
+            let response = ui.add_sized(
+                [ui.available_width(), h],
+                theme::text_field(&mut req.database)
+                    .margin(egui::Margin {
+                        left: 12,
+                        right: 36,
+                        top: 4,
+                        bottom: 4,
+                    })
+                    .hint_text("TNS alias"),
+            );
+            let bounds = egui::Rect::from_center_size(
+                response.rect.right_center() - egui::vec2(h * 0.5, 0.),
+                egui::Vec2::splat(h.min(32.)),
+            );
+            let mut dropdown = design::area(ui, "tns-list", bounds);
+            dropdown.spacing_mut().interact_size = bounds.size();
+            let arrow = palette.icon_button(
+                &mut dropdown,
+                design::Glyph::Down,
+                "Choose TNS alias",
+                false,
+            );
+            egui::Popup::menu(&arrow).show(|ui| {
+                if aliases.is_empty() {
+                    ui.label("No TNS aliases found.");
+                }
+                egui::ScrollArea::vertical()
+                    .max_height(180.)
+                    .show(ui, |ui| {
+                        for entry in aliases {
+                            if ui
+                                .selectable_value(
+                                    &mut req.database,
+                                    entry.alias.clone(),
+                                    &entry.alias,
+                                )
+                                .clicked()
+                            {
+                                ui.close();
+                            }
+                        }
+                    });
+            });
+            if let Some(entry) = entry
+                && send
+            {
+                req.host.clone_from(&entry.host);
+                req.port = entry.port;
+                req.service_name.clone_from(&entry.service_name);
+                req.sid.clone_from(&entry.sid);
+                req.target_type = if entry.service_name.is_empty() {
+                    DirectTargetType::Sid
+                } else {
+                    DirectTargetType::ServiceName
+                };
+                req.protocol = if entry.protocol.eq_ignore_ascii_case("TCPS") {
+                    DirectProtocol::TCPS
+                } else {
+                    DirectProtocol::TCP
+                };
+                req.method = ConnectMethod::Direct;
+            }
+        }
+        ConnectMethod::Direct => {
+            ui.horizontal_top(|ui| {
+                let host_width = (ui.available_width() - 73.).max(66.);
+                ui.vertical(|ui| {
+                    ui.label(egui::RichText::new("Host").font(design::small()).weak());
+                    ui.add(theme::text_field(&mut req.host).desired_width(host_width));
+                });
+                ui.vertical(|ui| {
+                    ui.label(egui::RichText::new("Port").font(design::small()).weak());
+                    ui.add_sized(
+                        [60., theme::CONTROL_HEIGHT],
+                        egui::DragValue::new(&mut req.port).range(1..=65535),
+                    );
+                });
+            });
+            ui.horizontal(|ui| {
+                ui.radio_value(
+                    &mut req.target_type,
+                    DirectTargetType::ServiceName,
+                    "Service Name:",
+                );
+                ui.radio_value(&mut req.target_type, DirectTargetType::Sid, "SID:");
+            });
+            let target = if req.target_type == DirectTargetType::ServiceName {
+                &mut req.service_name
+            } else {
+                &mut req.sid
+            };
+            ui.horizontal(|ui| {
+                ui.add(
+                    theme::text_field(target).desired_width((ui.available_width() - 37.).max(55.)),
+                );
+                if ui.link(if *more { "less" } else { "more" }).clicked() {
+                    *more = !*more;
+                }
+            });
+            if *more {
+                ui.horizontal(|ui| {
+                    ui.label("Protocol:");
+                    ui.selectable_value(&mut req.protocol, DirectProtocol::TCP, "TCP");
+                    ui.selectable_value(&mut req.protocol, DirectProtocol::TCPS, "TCPS");
+                });
+                text(ui, "Instance Name:", &mut req.instance_name, false);
+                if req.protocol == DirectProtocol::TCPS {
+                    text(ui, "Wallet Path:", &mut req.wallet_path, false);
+                }
+            }
+        }
+        ConnectMethod::Ldap => {
+            ui.label(egui::RichText::new("Database").font(design::small()).weak());
+            ui.add(theme::text_field(&mut req.ldap_descriptor).desired_width(f32::INFINITY));
+            ui.label("Alias from ldap.ora or host:port/service");
+        }
+        ConnectMethod::Sandbox => {
+            ui.label("ORCL_SANDBOX");
+        }
+    }
 }
 
 fn roles(ui: &mut egui::Ui, role: &mut ConnectAs) {
@@ -418,6 +547,22 @@ fn value(row: &SavedConnection, column: usize) -> &str {
     }
 }
 
+fn row_menu(ui: &mut egui::Ui) -> Option<LoginRowAction> {
+    for (label, action) in [
+        ("Connect", LoginRowAction::Connect),
+        ("Test Connection", LoginRowAction::Test),
+        ("Edit Login Record…", LoginRowAction::Edit),
+        ("Delete Login Record…", LoginRowAction::Delete),
+        ("Copy User and Database", LoginRowAction::Copy),
+    ] {
+        if ui.button(label).clicked() {
+            ui.close();
+            return Some(action);
+        }
+    }
+    None
+}
+
 fn validate(req: &ConnectRequest) -> anyhow::Result<()> {
     anyhow::ensure!(!req.user.trim().is_empty(), "User is required.");
     match req.method {
@@ -460,6 +605,7 @@ impl VoadApp {
     }
 
     pub(super) fn refresh_logins(&mut self) {
+        self.login_ui.invalidate();
         match self.store.list_connections() {
             Ok(rows) => self.saved_connections = rows,
             Err(e) => self.set_login_status(e.to_string(), true),
@@ -468,6 +614,7 @@ impl VoadApp {
     }
 
     pub(super) fn select_login(&mut self, id: &str) {
+        self.login_ui.reveal = false;
         self.set_login_status(String::new(), false);
         match self.store.get_connection(id) {
             Ok(Some(record)) => self.login_req = record.into(),
@@ -584,7 +731,7 @@ impl VoadApp {
             .transpose()
     }
 
-    pub(super) fn render_database_login(&mut self, ctx: &egui::Context) {
+    pub(super) fn process_auto_login(&mut self, ctx: &egui::Context) {
         if !self.login_ui.initialized {
             self.login_ui.initialized = true;
             self.refresh_logins();
@@ -616,127 +763,6 @@ impl VoadApp {
                 self.launch_login(ctx, self.login_req.clone());
             }
         }
-        if !self.show_login_modal {
-            return;
-        }
-        let mut open = true;
-        let size = ctx.content_rect().size();
-        let width = (size.x - 32.).clamp(300., 920.);
-        let height = (size.y - 40.).clamp(270., 625.);
-        egui::Window::new("Toad for Oracle Database Login")
-            .id(egui::Id::unique("database-login"))
-            .title_bar(false)
-            .fixed_size(egui::vec2(width, height))
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .show(ctx, |ui| {
-                ui.set_width(width);
-                ui.spacing_mut().item_spacing = egui::vec2(6., 4.);
-                ui.horizontal(|ui| {
-                    ui.add(toad_icons::img(toad_icons::NEW_CONN, 16.));
-                    ui.heading("Database Login");
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .add(egui::Button::new("×").frame(false))
-                            .on_hover_text("Close")
-                            .clicked()
-                        {
-                            open = false;
-                        }
-                    });
-                });
-                ui.add_enabled_ui(!self.connecting && self.login_ui.dialog.is_none(), |ui| {
-                    self.login_toolbar(ctx, ui);
-                    ui.separator();
-                    let feedback = if self.login_ui.status_is_error { 35. } else { 0. };
-                    let body_height = (ui.available_height() - 44. - feedback).max(140.);
-                    if width >= 700. {
-                        ui.horizontal_top(|ui| {
-                            ui.allocate_ui_with_layout(
-                                egui::vec2(width - 240., body_height),
-                                egui::Layout::top_down(egui::Align::Min),
-                                |ui| {
-                                    ui.set_width(width - 240.);
-                                    self.login_table(ctx, ui, body_height - 12.);
-                                },
-                            );
-                            ui.allocate_ui_with_layout(
-                                egui::vec2(230., body_height),
-                                egui::Layout::top_down(egui::Align::Min),
-                                |ui| {
-                                    ui.set_width(230.);
-                                    self.login_details(ui, body_height);
-                                },
-                            );
-                        });
-                    } else {
-                        let table_height = (body_height * 0.3).max(75.);
-                        self.login_table(ctx, ui, table_height);
-                        self.login_details(ui, (body_height - table_height - 14.).max(64.));
-                    }
-                });
-                ui.separator();
-                if self.login_ui.status_is_error {
-                    theme::inline_error(ui, &self.login_status);
-                }
-                ui.horizontal(|ui| {
-                    let status = if self.login_ui.status_is_error || self.login_status.is_empty() {
-                        "Oracle Home: Voad Thin"
-                    } else {
-                        &self.login_status
-                    };
-                    let status_width = ui.available_width() - 170.;
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(status_width.max(60.), 22.),
-                        egui::Layout::left_to_right(egui::Align::Center),
-                        |ui| {
-                            ui.set_min_width(status_width.max(60.));
-                            ui.add(egui::Label::new(status).truncate())
-                                .on_hover_text(status);
-                        },
-                    );
-                    let enter = ui.input(|i| i.key_pressed(egui::Key::Enter))
-                        && !ctx.egui_wants_keyboard_input();
-                    if ui
-                        .add_enabled(
-                            !self.connecting && self.login_ui.dialog.is_none(),
-                            theme::primary_button(ui, "Connect").min_size(egui::vec2(83., theme::CONTROL_HEIGHT)),
-                        )
-                        .clicked()
-                        || (enter && self.login_ui.dialog.is_none())
-                    {
-                        self.launch_login(ctx, self.login_req.clone());
-                    }
-                    if ui
-                        .add_enabled(
-                            !self.connecting,
-                            egui::Button::new("Close").min_size(egui::vec2(65., theme::CONTROL_HEIGHT)),
-                        )
-                        .clicked()
-                    {
-                        self.show_login_modal = false;
-                    }
-                });
-            });
-        self.show_login_modal &= open;
-        if self.show_login_modal {
-            self.render_login_dialog(ctx);
-        }
-    }
-
-    fn login_details(&mut self, ui: &mut egui::Ui, height: f32) {
-        egui::ScrollArea::vertical().id_salt("login-fields")
-            .max_height(height).auto_shrink([false, true])
-            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
-            .show(ui, |ui| {
-                login_form(ui, &mut self.login_req, &self.login_ui.aliases, &mut self.login_ui.more);
-                ui.label("Color:");
-                color_picker(ui, &mut self.login_req.color);
-                let kind = if self.login_req.method == ConnectMethod::Ldap { "ldap" } else { "sqlnet" };
-                if ui.button(if kind == "ldap" { "LDAP Editor" } else { "SQLNET Editor" }).clicked() {
-                    self.open_login_network_editor(kind);
-                }
-            });
     }
 
     fn open_login_network_editor(&mut self, kind: &str) {
@@ -835,44 +861,13 @@ impl VoadApp {
     }
 
     fn login_table(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, height: f32) {
-        let filter = self.login_filter.to_lowercase();
-        let mut records: Vec<_> = self
-            .saved_connections
-            .iter()
-            .filter(|r| {
-                [&r.user, &r.database, &r.alias]
-                    .iter()
-                    .any(|s| s.to_lowercase().contains(&filter))
-            })
-            .collect();
-        if let Some((column, asc)) = self.login_ui.sort {
-            records.sort_by(|a, b| {
-                let ordering = value(a, column)
-                    .to_lowercase()
-                    .cmp(&value(b, column).to_lowercase());
-                if asc { ordering } else { ordering.reverse() }
-            });
-        }
-        if let Some(column) = self.login_ui.group {
-            records.sort_by_key(|r| value(r, column).to_lowercase());
-        }
+        self.login_ui.index_table(&self.saved_connections,&self.login_filter);
+        let entries = &self.login_ui.table.as_ref().expect("indexed login table").entries;
         let mut picked = None;
         let mut connect = false;
         let mut row_action = None;
         let mut flags = None;
         let mut drop_rect = None;
-        let mut entries = Vec::new();
-        let mut previous_group = None;
-        for record in records {
-            if let Some(column) = self.login_ui.group {
-                let label = value(record, column);
-                if previous_group != Some(label) {
-                    entries.push((Some(label), None));
-                }
-                previous_group = Some(label);
-            }
-            entries.push((None, Some(record)));
-        }
         box_frame(ui).inner_margin(1).show(ui, |ui| {
             ui.horizontal(|ui| {
                 let label = self.login_ui.group.map_or("Drag a column header here to group", |idx| HEADERS[idx]);
@@ -890,7 +885,7 @@ impl VoadApp {
                 egui::ScrollArea::horizontal().id_salt("login-columns")
                     .auto_shrink([false, true]).show(ui, |ui| {
                     ui.set_min_width(785.);
-                    TableBuilder::new(ui).striped(true)
+                    design::table(ui)
                         .column(Column::exact(17.))
                         .column(Column::initial(90.).at_least(54.).resizable(true))
                         .column(Column::initial(160.).at_least(115.).resizable(true))
@@ -899,7 +894,7 @@ impl VoadApp {
                         .column(Column::exact(72.))
                         .column(Column::initial(110.).resizable(true))
                         .column(Column::exact(63.))
-                        .min_scrolled_height(height - 22.).max_scroll_height(height - 22.)
+                        .min_scrolled_height((height - 84.).max(48.)).max_scroll_height((height - 84.).max(48.)).auto_shrink([false,false])
                         .header(28., |mut row| {
                             row.col(|ui| { ui.label("="); });
                             for (column, label) in HEADERS.iter().enumerate() {
@@ -918,7 +913,10 @@ impl VoadApp {
                                 });
                             }
                         }).body(|body| body.rows(25., entries.len(), |mut row| {
-                            let (group, record) = entries[row.index()];
+                            let (group, record) = match &entries[row.index()] {
+                                ProfileRow::Group(name) => (Some(name.as_str()), None),
+                                ProfileRow::Record(i) => (None, self.saved_connections.get(*i)),
+                            };
                             let selected = record.is_some_and(|r| Some(&r.id) == self.login_req.connection_id.as_ref());
                             row.set_selected(selected);
                             row.col(|ui| {
@@ -947,18 +945,7 @@ impl VoadApp {
                                             if response.clicked() { picked = Some(r.id.clone()); }
                                             if response.double_clicked() { picked = Some(r.id.clone()); connect = true; }
                                             response.context_menu(|ui| {
-                                                for (label, action) in [
-                                                    ("Connect", LoginRowAction::Connect),
-                                                    ("Test Connection", LoginRowAction::Test),
-                                                    ("Edit Login Record…", LoginRowAction::Edit),
-                                                    ("Delete Login Record…", LoginRowAction::Delete),
-                                                    ("Copy User and Database", LoginRowAction::Copy),
-                                                ] {
-                                                    if ui.button(label).clicked() {
-                                                        row_action = Some((r.id.clone(), action));
-                                                        ui.close();
-                                                    }
-                                                }
+                                                if let Some(action)=row_menu(ui){row_action=Some((r.id.clone(),action));}
                                             });
                                         }
                                     } else if column == 0 {
@@ -977,20 +964,7 @@ impl VoadApp {
             }
         }
         if let Some((id, action)) = row_action {
-            self.select_login(&id);
-            match action {
-                LoginRowAction::Connect => self.launch_login(ctx, self.login_req.clone()),
-                LoginRowAction::Test => self.test_login(ctx, self.login_req.clone()),
-                LoginRowAction::Edit => {
-                    let details = self.saved_connections.iter().find(|r| r.id == id)
-                        .map(|r| LoginDetails::read(&r.custom_notes)).unwrap_or_default();
-                    self.login_ui.dialog = Some(LoginDialog::Record(Box::new(Record {
-                        req: self.login_req.clone(), more: false, connect: false, details,
-                    })));
-                }
-                LoginRowAction::Delete => self.login_ui.dialog = Some(LoginDialog::Delete(id)),
-                LoginRowAction::Copy => ctx.copy_text(format!("{}@{}", self.login_req.user, self.login_req.database)),
-            }
+            self.login_row_action(ctx, &id, action);
         }
         if let Some((id, save, auto)) = flags {
             match self.store.update_login_flags(&id, save, auto) {
@@ -1012,12 +986,40 @@ impl VoadApp {
         }
     }
 
+    fn login_row_action(&mut self, ctx: &egui::Context, id: &str, action: LoginRowAction) {
+        self.select_login(id);
+        match action {
+            LoginRowAction::Connect => self.launch_login(ctx, self.login_req.clone()),
+            LoginRowAction::Test => self.test_login(ctx, self.login_req.clone()),
+            LoginRowAction::Edit => {
+                let details = self
+                    .saved_connections
+                    .iter()
+                    .find(|r| r.id == id)
+                    .map(|r| LoginDetails::read(&r.custom_notes))
+                    .unwrap_or_default();
+                self.login_ui.dialog = Some(LoginDialog::Record(Box::new(Record {
+                    req: self.login_req.clone(),
+                    more: false,
+                    connect: false,
+                    details,
+                })));
+            }
+            LoginRowAction::Delete => {
+                self.login_ui.dialog = Some(LoginDialog::Delete(id.to_owned()))
+            }
+            LoginRowAction::Copy => ctx.copy_text(format!(
+                "{}@{}",
+                self.login_req.user, self.login_req.database
+            )),
+        }
+    }
     fn render_login_dialog(&mut self, ctx: &egui::Context) {
         let Some(mut dialog) = self.login_ui.dialog.take() else {
             return;
         };
         let mut keep = true;
-        let response = egui::Modal::new(egui::Id::unique("login-subdialog")).show(ctx, |ui| {
+        let response = design::modal(ctx, egui::Id::unique("login-subdialog"), |ui| {
             egui::ScrollArea::vertical().max_height((ctx.content_rect().height() - 42.).max(180.))
                 .show(ui, |ui| {
             match &mut dialog {

@@ -283,7 +283,7 @@ impl VoadApp {
         let mut start = None;
         let mut edited = false;
         ui.horizontal_wrapped(|ui| {
-            ui.strong(definition.title);
+            ui.heading(definition.title);
             theme::toolbar_separator(ui);
             let primary = if diagnostic || matches!(form.operation.as_str(), "Inspect" | "Refresh")
             {
@@ -305,8 +305,7 @@ impl VoadApp {
                 form.refresh = !form.running && connected.is_some();
             }
             if form.running {
-                ui.spinner();
-                ui.label("Running…");
+                design::Surface::new(ui.visuals().dark_mode).message(ui,"Running…",false,true);
                 if ui.button("Cancel").clicked()
                     && let Some(cancel) = &form.cancel
                 {

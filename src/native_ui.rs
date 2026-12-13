@@ -3,6 +3,8 @@ mod data_exchange;
 mod database_menu;
 mod database_menu_data;
 mod database_tools;
+mod design;
+mod desktop_io;
 mod editor;
 mod editor_grid;
 mod editor_prefs;
@@ -21,11 +23,13 @@ mod schema_browser;
 mod schema_browser_prefs;
 mod schema_design;
 mod session_browser;
+mod sky;
 mod tablespaces;
 mod team_coding;
 mod theme;
 mod toolbar;
 mod workflows;
+mod worksheet;
 
 use crate::db::SessionManager;
 use crate::models::{
@@ -282,6 +286,8 @@ impl EditorTab {
 
 #[derive(Default)]
 struct EditorControls {
+    outline: worksheet::Outline,
+    file_job: Option<desktop_io::Pending>,
     find_open: bool,
     focus_after_find: bool,
     find: String,
@@ -575,6 +581,7 @@ pub struct VoadApp {
     tx: mpsc::UnboundedSender<AsyncMsg>,
     rx: mpsc::UnboundedReceiver<AsyncMsg>,
     dark_mode: bool,
+    sky: sky::Sky,
     quest_preferences: quest_optimizer::Preferences,
     quest_handoff: Option<quest_optimizer::Handoff>,
     insight_options: insight_options::Options,
@@ -607,6 +614,7 @@ pub struct VoadApp {
     show_recovery_modal: bool,
     show_lexer_modal: bool,
     lexer_selected_token: editor_prefs::TokenKind,
+    files: desktop_io::Files,
     last_autosave: Instant,
     options_editor_open: bool,
     show_about: bool,
@@ -856,8 +864,8 @@ impl VoadApp {
         let insight_options = store.load_tool_setting("insight_options");
         let insight_aliases = store.load_tool_setting("insight_aliases");
         let options = store.get_options().unwrap_or_default();
-        let dark_mode = options.theme != "light";
-        theme::apply_theme(ctx, dark_mode);
+        let dark_mode = design::is_dark(&options.theme, ctx.system_theme());
+        theme::apply_preference(ctx, &options.theme, dark_mode);
         let recall_items = store.list_sql_recall(false, None).unwrap_or_default();
 
         let default_req = ConnectRequest {
@@ -892,6 +900,7 @@ impl VoadApp {
             tx,
             rx,
             dark_mode,
+            sky: sky::Sky::default(),
             insight_aliases,
             insight_options,
             quest_preferences,
@@ -928,6 +937,7 @@ impl VoadApp {
             show_recovery_modal: false,
             show_lexer_modal: false,
             lexer_selected_token: editor_prefs::TokenKind::Keyword,
+            files: desktop_io::Files::new(ctx),
             last_autosave: Instant::now(),
             options_editor_open: false,
             show_about: false,
@@ -1016,6 +1026,8 @@ impl VoadApp {
                         info.user, info.database, info.server_version, info.current_schema
                     );
                     self.saved_connections = self.store.list_connections().unwrap_or_default();
+                    self.login_ui.invalidate();
+                    self.login_ui.dismiss();
                     self.sort_login_connections();
                     self.load_schemas(ctx, sid);
                 }
@@ -1718,14 +1730,61 @@ impl VoadApp {
         };
     }
 
-    fn render_menu_bar(&mut self, ctx: &egui::Context, root_ui: &mut egui::Ui) {
-        egui::Panel::top("menu_bar").show(root_ui, |ui| {
-            egui::MenuBar::new().ui(ui, |ui| {
-                if ui.available_width() < 920. {
-                    ui.spacing_mut().button_padding.x = 4.;
-                    ui.spacing_mut().item_spacing.x = 3.;
+    fn theme_picker(&mut self, ui:&mut egui::Ui, t:design::Surface) {
+        use egui::{vec2,Sense};
+        use design::{self as d,Glyph};
+            let (track, _) = ui.allocate_exact_size(vec2(112., 38.), Sense::hover());
+            ui.painter().rect_filled(track, 13, t.track);
+            let mut switch = d::area(ui, "theme", track.shrink(3.));
+            switch.spacing_mut().item_spacing.x = 5.;
+            switch.horizontal(|ui| {
+                for (choice, glyph, label) in [
+                    ("system", Glyph::Monitor, "Use system theme"),
+                    ("light", Glyph::Sun, "Light theme"),
+                    ("dark", Glyph::Moon, "Dark theme"),
+                ] {
+                    let active = if matches!(self.options.theme.as_str(), "light" | "dark") {
+                        self.options.theme.as_str()
+                    } else {
+                        "system"
+                    };
+                    if t.icon_button(ui, glyph, label, choice == active).clicked()
+                        && choice != active
+                    {
+                        self.options.theme = choice.into();
+                        self.dark_mode = d::is_dark(choice, ui.ctx().system_theme());
+                        theme::apply_preference(ui.ctx(), choice, self.dark_mode);
+                        if let Err(e) = self.store.save_options(&self.options) {
+                            self.workspace.status_text = format!("Unable to save theme. {e}");
+                            self.set_login_status(self.workspace.status_text.clone(), true);
+                        }
+                        ui.ctx().request_repaint();
+                    }
                 }
-                ui.add(toad_icons::img(toad_icons::LOGO, 16.0));
+            });
+    }
+
+    fn render_menu_bar(&mut self, ctx: &egui::Context, root_ui: &mut egui::Ui) {
+        let narrow = root_ui.available_width() < 975.;
+        let t = design::Surface::new(self.dark_mode);
+        let edge = if narrow { 3 } else { 10 };
+        let mut glass = root_ui.max_rect().shrink2(egui::vec2(edge as f32,5.));
+        glass.set_height(if narrow { 38. } else { 50. });
+        self.sky.show(root_ui,glass,self.dark_mode,design::RADIUS+6,t.base);
+        let frame = egui::Frame::new().outer_margin(egui::Margin::symmetric(edge,5))
+            .inner_margin(egui::Margin::symmetric(if narrow { 8 } else { 14 },if narrow { 5 } else { 6 }));
+        egui::Panel::top("menu_bar").frame(frame).show(root_ui, |ui| {
+            egui::MenuBar::new().ui(ui, |ui| {
+                if narrow {
+                    ui.spacing_mut().button_padding.x = 2.;
+                    ui.spacing_mut().item_spacing.x = 2.;
+                }
+                if !narrow {
+                    let (mark,_) = ui.allocate_exact_size(egui::vec2(40.,38.),egui::Sense::hover());
+                    design::draw(ui.painter(),mark.center(),design::Glyph::Logo,t.ink);
+                    ui.label(egui::RichText::new("VOAD").font(design::title(17.)));
+                    theme::toolbar_separator(ui);
+                }
 
                 ui.menu_button("File", |ui| {
                     if ui.button("New Connection...").clicked() {
@@ -1889,22 +1948,20 @@ impl VoadApp {
                 });
 
                 theme::toolbar_separator(ui);
-                let jump_width = (ui.available_width() - 59.).clamp(48., 180.);
+                let jump_width = (ui.available_width() - if narrow { 42. } else { 124. }).clamp(44., 220.);
                 let jump_resp = ui.add(theme::text_field(&mut self.jump_query)
-                    .desired_width(jump_width).hint_text("Jump Search...(Ctrl+J)"));
+                    .desired_width(jump_width).hint_text(if narrow { "Jump" } else { "Jump Search    Ctrl+J" }));
                 if !self.workspace.database_tools.has_modal() && ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::J)) {
                     jump_resp.request_focus();
                 }
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let label = if self.dark_mode { "Dark" } else { "Light" };
-                    if ui.small_button(label).on_hover_text("Switch color theme").clicked() {
-                        self.dark_mode = !self.dark_mode;
-                        self.options.theme = if self.dark_mode { "dark" } else { "light" }.into();
-                        theme::apply_theme(ctx, self.dark_mode);
-                        if let Err(error) = self.store.save_options(&self.options) {
-                            self.workspace.status_text = format!("Could not save theme. {error}");
-                        }
+                    if narrow {
+                        let glyph = if self.dark_mode { design::Glyph::Moon } else { design::Glyph::Sun };
+                        let button = t.icon_button(ui, glyph, "Choose a theme", false);
+                        egui::Popup::menu(&button).show(|ui| self.theme_picker(ui,t));
+                    } else {
+                        self.theme_picker(ui,t);
                     }
                 });
             });
@@ -1951,7 +2008,11 @@ impl VoadApp {
     }
 
     fn render_toolbar_and_conn_bar(&mut self, ctx: &egui::Context, root_ui: &mut egui::Ui) {
-        egui::Panel::top("main_toolbar").show(root_ui, |ui| {
+        let compact = root_ui.available_height() < 555. || root_ui.available_width() < 790.;
+        let panel = theme::sheet(root_ui,compact).fill(theme::ThemeTokens::of(root_ui).bg_sidebar)
+            .inner_margin(egui::Margin::symmetric(if compact { 6 } else { 12 }, if compact { 2 } else { 5 }));
+        egui::Panel::top("main_toolbar").frame(panel).show(root_ui, |ui| {
+            if !compact {
             let toolbar_frame = egui::Frame::new()
                 .fill(theme::ThemeTokens::of(ui).bg_sidebar)
                 .inner_margin(egui::Margin::symmetric(1, 1));
@@ -1961,15 +2022,22 @@ impl VoadApp {
             });
             ui.add(egui::Separator::default().spacing(1.));
 
+            }
             // Row 2: Connection Bar (like Toad's `VITO@192.168.100.106:1521/TOBA` bar)
             ui.horizontal(|ui| {
+                if compact {
+                    ui.menu_button("Toolbar", |ui| {
+                        ui.set_width(420.);
+                        self.render_standard_toolbar(ctx,ui);
+                    });
+                }
                 if self.active_sessions.is_empty() {
                     let palette = theme::ThemeTokens::of(ui);
                     let (dot, _) = ui.allocate_exact_size(egui::vec2(8., 16.), egui::Sense::hover());
                     ui.painter().circle_filled(dot.center(), 3., palette.destructive);
                     theme::status_label(ui, "Disconnected");
                 } else {
-                    let tabs_width = (ui.available_width() - 186.).max(150.);
+                    let tabs_width = (ui.available_width() - 238.).max(100.);
                     egui::ScrollArea::horizontal()
                         .id_salt("connections")
                         .max_width(tabs_width)
@@ -2022,7 +2090,7 @@ impl VoadApp {
                         req.database = "ORCL_SANDBOX".into();
                         self.connect_request(ctx, req);
                     }
-                    if ui.small_button("+ New Conn").clicked() {
+                    if ui.add(theme::primary_button(ui,"+ New connection")).clicked() {
                         self.show_login_modal = true;
                     }
                 });
@@ -2188,6 +2256,10 @@ impl VoadApp {
                             .into_iter().map(|value| serde_json::Value::from(value.as_str())).collect()
                     }).collect::<Vec<_>>();
                     render_toad_grid(ui, "hc_grid", &columns, &rows, &mut self.workspace.grid_sorts, None);
+                } else if self.workspace.busy {
+                    ui.spinner();
+                } else {
+                    design::empty(ui, "No results yet", "Run DB Health Check to see findings and recommendations.");
                 }
             }
             ActiveView::ObjectSearch => {
@@ -2808,15 +2880,10 @@ impl VoadApp {
         }
     }
 
-    fn render_modals(&mut self, ctx: &egui::Context) {
-        self.render_database_menu_windows(ctx);
-        self.render_workspace_save_dialog(ctx);
-        self.render_editor_close_dialog(ctx);
-        self.render_database_login(ctx);
-
+    fn render_network_editor(&mut self, ctx: &egui::Context) {
         if self.show_tns_editor {
             let mut open = self.show_tns_editor;
-            egui::Window::new("Oracle Network File Editor")
+            crate::native_ui::design::window("Oracle Network File Editor")
                 .open(&mut open)
                 .default_width(640.0)
                 .show(ctx, |ui| {
@@ -2851,10 +2918,18 @@ impl VoadApp {
             self.show_tns_editor = open;
         }
 
+    }
+
+    fn render_modals(&mut self, ctx: &egui::Context) {
+        self.render_database_menu_windows(ctx);
+        self.render_workspace_save_dialog(ctx);
+        self.render_editor_close_dialog(ctx);
+        self.render_network_editor(ctx);
+
         if self.workspace.show_recall_modal {
             let mut open = self.workspace.show_recall_modal;
             let mut close_now = false;
-            egui::Window::new("SQL Recall (F8)")
+            crate::native_ui::design::window("SQL Recall (F8)")
                 .open(&mut open)
                 .default_width(640.0)
                 .show(ctx, |ui| {
@@ -2887,14 +2962,14 @@ impl VoadApp {
 
         if self.show_about {
             let mut open = self.show_about;
-            egui::Window::new("About Voad Native").open(&mut open).show(ctx, |ui| {
+            crate::native_ui::design::window("About VOAD").open(&mut open).show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.add(toad_icons::img(toad_icons::LOGO, 48.0));
                     ui.vertical(|ui| {
-                        ui.heading(format!("Voad v{}", env!("CARGO_PKG_VERSION")));
-                        ui.label("100% Pure Native Rust Desktop Oracle IDE (eframe/egui — Zero WebView, Zero Ports)");
-                        ui.label(format!("Runtime Mode: {}", crate::paths::runtime_mode_label()));
-                        ui.label(format!("Data Dir: {}", crate::paths::voad_data_dir().display()));
+                        ui.heading(format!("VOAD for Oracle  {}", env!("CARGO_PKG_VERSION")));
+                        ui.label("SQL and PL/SQL development for Oracle databases");
+                        ui.label(format!("Runtime mode: {}", crate::paths::runtime_mode_label()));
+                        ui.label(format!("Data folder: {}", crate::paths::voad_data_dir().display()));
                     });
                 });
             });
@@ -2904,6 +2979,10 @@ impl VoadApp {
 }
 
 impl eframe::App for VoadApp {
+    fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
+        if let Some(gl) = gl { self.sky.destroy(gl); }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.render_ui(ui);
     }
@@ -2913,6 +2992,18 @@ impl VoadApp {
     fn render_ui(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         self.poll_async(&ctx);
+        self.files.poll(&mut self.workspace);
+        let dark = design::is_dark(&self.options.theme, ctx.system_theme());
+        if dark != self.dark_mode {
+            self.dark_mode = dark;
+            theme::apply_preference(&ctx, &self.options.theme, dark);
+        }
+        self.process_auto_login(&ctx);
+        if self.show_login_modal {
+            self.render_database_login(ui);
+            self.render_network_editor(&ctx);
+            return;
+        }
         self.mdi_window_shortcuts(&ctx);
         if ui.available_size().y < 600. {
             ui.spacing_mut().item_spacing.y = 2.;
@@ -2931,7 +3022,7 @@ impl VoadApp {
             self.window_title=title;
         }
 
-        let status_frame = egui::Frame::side_top_panel(ui.style())
+        let status_frame = egui::Frame::side_top_panel(ui.style()).fill(theme::ThemeTokens::of(ui).bg_sidebar)
             .inner_margin(egui::Margin::symmetric(8, 0));
         egui::Panel::bottom("status_bar").exact_size(24.).frame(status_frame).show(ui, |ui| {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -2971,7 +3062,7 @@ impl VoadApp {
                         theme::toolbar_separator(ui);
                     }
                 }
-                if self.connecting || self.workspace.busy {
+                if self.connecting || self.workspace.busy || self.workspace.editor_tabs.iter().any(|tab|tab.tools.file_job.is_some()) {
                     ui.add(egui::Spinner::new().size(13.));
                 }
                 theme::status_label(ui, &self.workspace.status_text);
@@ -2982,7 +3073,7 @@ impl VoadApp {
             self.active_session_id.clone(),
             format!("{:?}", self.workspace.active_window),
         );
-        egui::CentralPanel::default().frame(theme::content_frame(ui)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(theme::sheet(ui,ui.available_height()<380.)).show(ui, |ui| {
             ui.push_id(scope, |ui| match self.workspace.view() {
                 Some(ActiveView::Editor) => self.render_editor_view(&ctx, ui),
                 Some(ActiveView::SchemaBrowser) => self.render_schema_browser(&ctx, ui),
@@ -2998,7 +3089,7 @@ impl VoadApp {
                 }
                 Some(_) => self.render_secondary_views(&ctx, ui),
                 None => {
-                    ui.label("Open a window from the toolbar.");
+                    design::empty(ui,"No active window","Open an editor or a database tool from the toolbar.");
                 }
             });
         });
@@ -3130,7 +3221,7 @@ fn render_export_dialog(
     let Some((path, data)) = export else { return };
     let mut open = true;
     let mut saved = false;
-    egui::Window::new("Export Data Grid")
+    crate::native_ui::design::window("Export Data Grid")
         .id(id)
         .open(&mut open)
         .show(ctx, |ui| {
@@ -3170,7 +3261,7 @@ fn render_description(
     sorts: &mut HashMap<String, (usize, bool)>,
 ) -> bool {
     let mut open = true;
-    egui::Window::new(format!("Describe {}.{}", detail.owner, detail.name))
+    crate::native_ui::design::window(format!("Describe {}.{}", detail.owner, detail.name))
         .id(id)
         .open(&mut open)
         .default_width(680.0)
@@ -3749,6 +3840,7 @@ mod tests {
         for dark in [true, false] {
             theme::apply_theme(&ctx, dark);
             app.dark_mode = dark;
+            app.options.theme = if dark { "dark" } else { "light" }.into();
             for size in [egui::vec2(680., 480.), egui::vec2(1440., 900.)] {
                 for view in views {
                     app.switch_view(&ctx, view);

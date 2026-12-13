@@ -119,3 +119,13 @@ Sebelum menyatakan selesai, pastikan menu menuju alat yang tepat, ikon dan tampi
 Perbarui inventaris, audit dan MEMORY ketika ada temuan atau aturan baru. Pisahkan dengan jelas: ditemukan pada referensi, diterapkan pada kode, diuji di Desktop, diverifikasi di Oracle, dan belum diverifikasi. Jangan melaporkan seluruh view/edisi Oracle/opsi wizard telah diuji dari satu screenshot atau hasil XE yang kosong.
 
 Ikuti otorisasi GitHub pengguna dan kebijakan rilis di AGENTS. Jangan mengulang rilis yang sudah selesai. Untuk rilis aplikasi, verifikasi CI, catatan perubahan, checksum aset, dependensi DLL dan tanda tangan sebelum menyatakan rilis terverifikasi. Perubahan skill/dokumentasi saja cukup commit dan push tanpa menaikkan versi aplikasi atau membuat rilis binary, kecuali pengguna memintanya.
+
+## 10. Redesain desktop VOAD bertahap
+
+Arahan visual terbaru memakai referensi 21st dan aset orisinal. Gunakan tema sistem, terang dengan langit berawan, gelap dengan ruang angkasa berbintang, dan tombol utama berbentuk pil berkontras tinggi. Gunakan token serta komponen bersama. Batasi displacement kaca pada elemen penting, pertahankan fallback tanpa shader dan keterbacaan teks. Pertahankan alur Toad, data, pintasan, framework native dan ikon tindakan yang sudah dipetakan.
+
+Target setiap interaksi dari input sampai frame visual berikutnya maksimal 200 ms. Ukur sebelum dan sesudah pada perangkat dan data yang sebanding. Catat operasi yang belum diverifikasi.
+
+Pengguna menyetujui review dan pratinjau Database Login terang serta gelap. Lanjutkan seluruh layar tanpa meminta persetujuan ulang. Lihat [laporan desktop](docs/desktop_redesign.md) dan [tabel pengukuran](docs/desktop_timings.tsv).
+
+Sebelum menulis UI baca seluruh SKILL.md dari impeccable, ui-ux-pro-max, animate-expo dan no-ai-design-slop. Pertahankan token, palet dan font yang sudah ada. Gunakan ui-ux-pro-max untuk memilih sistem hanya jika belum ada. Gunakan impeccable untuk hierarki, tata letak, komponen dan teks. Ikuti prinsip animate-expo untuk gerak yang berguna di desktop tanpa menambah dependensi Expo. Audit layar dengan no-ai-design-slop sebelum menyatakan selesai.

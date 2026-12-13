@@ -140,7 +140,7 @@ impl State {
         if let Some((saving, mut filename)) = self.file_dialog.clone() {
             let mut confirm = false;
             let mut cancel = false;
-            let response = egui::Modal::new(ui.scope_id().with("formatter-file")).show(ui.ctx(), |ui| {
+            let response = crate::native_ui::design::modal(ui.ctx(), ui.scope_id().with("formatter-file"), |ui| {
                     ui.strong(if saving { "Save Formatter Profiles As" } else { "Load Formatter Profiles" });
                     ui.label("VOAD profile filename (.json)");
                     ui.add(theme::text_field(&mut filename).desired_width(320.).min_size(egui::vec2(280., 28.)));

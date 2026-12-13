@@ -5,7 +5,7 @@ use db::{
     SqlInspection, TraceStats,
 };
 use eframe::egui::{Align, Id, Key};
-use egui_extras::{Column, TableBuilder};
+use egui_extras::Column;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -1152,8 +1152,7 @@ impl VoadApp {
                 }
             }
             egui::ScrollArea::horizontal().show(ui, |ui| {
-                let mut table = TableBuilder::new(ui)
-                    .striped(true)
+                let mut table = design::table(ui)
                     .resizable(true)
                     .cell_layout(egui::Layout::left_to_right(Align::Center))
                     .id_salt("classic_session_tree")
@@ -1980,7 +1979,7 @@ impl VoadApp {
         if let Some(id) = state.confirm_tuning.clone() {
             let mut open = true;
             let mut approved = false;
-            egui::Window::new("SQL Tuning Advisor").id(egui::Id::unique("tuning-confirm"))
+            crate::native_ui::design::window("SQL Tuning Advisor").id(egui::Id::unique("tuning-confirm"))
                 .open(&mut open).resizable(false).show(ctx, |ui| {
                     ui.label(format!("Analyze Oracle SQL ID {id}"));
                     ui.label("Requires Oracle Tuning Pack and the ADVISOR privilege.");
@@ -2002,7 +2001,7 @@ impl VoadApp {
         }
         if let Some((id, result)) = &state.tuning {
             let mut open = true;
-            egui::Window::new(format!("SQL Tuning Advisor · {id}")).id(egui::Id::unique("tuning-report"))
+            crate::native_ui::design::window(format!("SQL Tuning Advisor · {id}")).id(egui::Id::unique("tuning-report"))
                 .open(&mut open).default_size([660., 420.]).show(ctx, |ui| {
                     match result {
                         Some(Ok(report)) => {
@@ -2025,7 +2024,7 @@ impl VoadApp {
         if let Some(mut pending) = state.pending.take() {
             let mut open = true;
             let mut clicked = false;
-            egui::Window::new(pending.action.label())
+            crate::native_ui::design::window(pending.action.label())
                 .id(Id::unique("session_batch_confirmation"))
                 .open(&mut open)
                 .collapsible(false)
@@ -2078,7 +2077,7 @@ impl VoadApp {
         }
         if !state.action_results.is_empty() {
             let mut open = true;
-            egui::Window::new("Session Action Results")
+            crate::native_ui::design::window("Session Action Results")
                 .open(&mut open)
                 .show(ctx, |ui| {
                     egui::ScrollArea::both().max_height(220.).show(ui, |ui| {
@@ -2108,7 +2107,7 @@ impl VoadApp {
                 .and_then(|data| db::read_table(&data["sessions"]))
                 .map(|(cols, _)| cols)
                 .unwrap_or_default();
-            egui::Window::new("Visible Columns")
+            crate::native_ui::design::window("Visible Columns")
                 .open(&mut state.show_columns)
                 .show(ctx, |ui| {
                     egui::ScrollArea::vertical()
@@ -2130,7 +2129,7 @@ impl VoadApp {
                 });
         }
         if state.show_details {
-            egui::Window::new("Configure Detail Tabs")
+            crate::native_ui::design::window("Configure Detail Tabs")
                 .open(&mut state.show_details)
                 .show(ctx, |ui| {
                     let mut move_tab = None;
@@ -2175,7 +2174,7 @@ impl VoadApp {
         }
         if state.filter_window {
             let mut open = true;
-            egui::Window::new("Session Browser Filters")
+            crate::native_ui::design::window("Session Browser Filters")
                 .open(&mut open)
                 .default_width(640.)
                 .show(ctx, |ui| {
@@ -2227,7 +2226,7 @@ impl VoadApp {
             let mut open = true;
             let mut save = false;
             let mut filter_error = None;
-            egui::Window::new("Edit Session Filter")
+            crate::native_ui::design::window("Edit Session Filter")
                 .open(&mut open)
                 .default_width(680.)
                 .show(ctx, |ui| {
@@ -2392,7 +2391,7 @@ impl VoadApp {
         }
         if let Some(event) = &state.advice {
             let mut open = true;
-            egui::Window::new("Wait Event Advice")
+            crate::native_ui::design::window("Wait Event Advice")
                 .open(&mut open)
                 .show(ctx, |ui| {
                     ui.strong(event);

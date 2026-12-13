@@ -390,7 +390,7 @@ fn render_change(ctx: &egui::Context, id: &str, form: &mut Form, read_only: bool
     let change = form.parameters.edit.as_mut()?;
     let mut start = None;
     let mut cancel = false;
-    let response = egui::Modal::new(egui::Id::unique(("change-parameter", id))).show(ctx, |ui| {
+    let response = crate::native_ui::design::modal(ctx, egui::Id::unique(("change-parameter", id)), |ui| {
         ui.set_width((ctx.content_rect().width() - 24.).clamp(240., 662.));
         egui::ScrollArea::vertical()
             .max_height((ctx.content_rect().height() - 150.).max(140.))

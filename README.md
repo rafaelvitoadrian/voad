@@ -4,7 +4,7 @@ Voad is a native Rust desktop client for Oracle Database with a SQL and PL/SQL e
 
 **[Download the latest release](https://github.com/rafaelvitoadrian/voad/releases/latest)**
 
-![Voad SQL Editor showing employee records in the Data Grid, with Schema Browser and Session Browser open in the same workspace](docs/screenshots/editor.png)
+![Voad SQL Editor showing department salary aggregates in the Data Grid](docs/screenshots/editor.png)
 
 *SQL Editor and Data Grid with sample records from the built-in sandbox.*
 
@@ -58,7 +58,7 @@ The sandbox runs locally with sample data. To connect to a real Oracle instance,
 
 ## Screenshots
 
-Captured in Voad v1.4.6 on Linux using the built-in sandbox and example connection settings.
+Captured during development of Voad v1.4.18 on Linux using the built-in sandbox and example connection settings.
 
 ### Schema Browser
 
@@ -66,11 +66,11 @@ Captured in Voad v1.4.6 on Linux using the built-in sandbox and example connecti
 
 ### Session Browser
 
-![Session Browser showing sessions grouped by program and the selected session's current SQL statement](docs/screenshots/session-browser.png)
+![Session Browser showing sessions grouped by program and the selected session's details](docs/screenshots/session-browser.png)
 
 ### Database Login
 
-![Voad Database Login on the Direct tab with example host db.example.com, port 1521, and service FREEPDB1](docs/screenshots/login.png)
+![Voad Database Login with the saved HR sandbox profile and TNS settings](docs/screenshots/login.png)
 
 ## Build from source
 

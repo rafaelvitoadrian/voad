@@ -179,7 +179,7 @@ impl Analysis {
             return;
         }
         let mut open = self.open;
-        egui::Window::new("Grid Analysis").id(id).default_width(560.).open(&mut open).show(ui.ctx(), |ui| {
+        crate::native_ui::design::window("Grid Analysis").id(id).default_width(560.).open(&mut open).show(ui.ctx(), |ui| {
             ui.horizontal_wrapped(|ui| {
                 for (mode, label) in [(Mode::Range, "Selected range"), (Mode::Group, "Group by"), (Mode::Pivot, "Pivot counts")] {
                     if ui.selectable_value(&mut self.mode, mode, label).clicked() { self.result = None; self.error = None; }
@@ -326,7 +326,7 @@ impl PrintPreview {
             content.result = Some(result);
             content.print = None;
         }
-        egui::Window::new("Print Preview")
+        crate::native_ui::design::window("Print Preview")
             .id(id)
             .default_size([670., 470.])
             .open(&mut open)

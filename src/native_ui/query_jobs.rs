@@ -278,7 +278,7 @@ impl Viewer {
     pub(super) fn render(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) -> Option<usize> {
         ui.horizontal(|ui| {
             ui.add(
-                egui::TextEdit::singleline(&mut self.filter)
+                theme::text_field(&mut self.filter)
                     .hint_text("SQL contains…")
                     .desired_width(180.),
             );
@@ -310,11 +310,10 @@ impl Viewer {
                 })
                 .map(|(i, _)| i)
                 .collect();
-            let mut table = egui_extras::TableBuilder::new(ui)
+            let mut table = design::table(ui)
                 .id_salt("editor_jobs")
                 .resizable(true)
-                .max_scroll_height(100.)
-                .striped(true);
+                .max_scroll_height(100.);
             for width in widths {
                 table = table.column(egui_extras::Column::initial(width).clip(true));
             }

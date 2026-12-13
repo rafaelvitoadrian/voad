@@ -411,7 +411,7 @@ pub fn render_macro_dialog(
     };
     let mut open = true;
     let mut close_now = false;
-    egui::Window::new(title)
+    crate::native_ui::design::window(title)
         .id(dialog_id.with("macro-window"))
         .open(&mut open)
         .collapsible(false)

@@ -104,7 +104,7 @@ impl VoadApp {
         };
         let mut open = true;
         let preferences = &self.quest_preferences;
-        egui::Window::new("Quest SQL Optimizer")
+        crate::native_ui::design::window("Quest SQL Optimizer")
             .id(egui::Id::unique("quest-optimizer-handoff"))
             .open(&mut open)
             .default_width(570.)

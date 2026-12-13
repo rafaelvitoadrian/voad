@@ -1,3 +1,4 @@
+use super::design::{self, Surface};
 use eframe::egui;
 use eframe::egui::{
     Color32, Context, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin, Stroke,
@@ -19,7 +20,6 @@ pub(super) struct ThemeTokens {
     pub text_muted_on_chrome: Color32,
     pub border_hairline: Color32,
     pub border_input: Color32,
-    pub on_info: Color32,
     pub string_literal: Color32,
     pub info: Color32,
     pub selection: Color32,
@@ -32,55 +32,29 @@ pub(super) struct ThemeTokens {
 impl ThemeTokens {
     pub(super) fn new(dark: bool) -> Self {
         let rgb = Color32::from_rgb;
-        let gray = Color32::from_gray;
-        if dark {
-            Self {
-                bg_content: rgb(19, 20, 22),
-                bg_gutter: rgb(23, 23, 25),
-                bg_sidebar: rgb(25, 25, 28),
-                bg_editor_toolbar: rgb(25, 25, 28),
-                bg_chrome: rgb(27, 27, 30),
-                bg_popover: rgb(30, 30, 32),
-                bg_muted: rgb(42, 42, 45),
-                bg_hover: rgb(46, 47, 51),
-                text_primary: rgb(215, 215, 219),
-                text_muted: rgb(151, 152, 157),
-                text_muted_on_chrome: rgb(151, 152, 157),
-                border_hairline: Color32::from_rgba_unmultiplied(110, 110, 114, 72),
-                border_input: Color32::from_rgba_unmultiplied(110, 110, 114, 87),
-                on_info: rgb(19, 20, 22),
-                string_literal: rgb(243, 163, 160),
-                info: rgb(96, 165, 250),
-                selection: rgb(34, 49, 66),
-                stripe: rgb(23, 24, 27),
-                success: rgb(74, 222, 128),
-                warning: rgb(251, 191, 36),
-                destructive: rgb(243, 98, 95),
-            }
-        } else {
-            Self {
-                bg_content: Color32::WHITE,
-                bg_gutter: gray(243),
-                bg_sidebar: gray(250),
-                bg_editor_toolbar: gray(250),
-                bg_chrome: gray(245),
-                bg_popover: Color32::WHITE,
-                bg_muted: gray(245),
-                bg_hover: gray(245),
-                text_primary: gray(10),
-                text_muted: gray(115),
-                text_muted_on_chrome: gray(107),
-                border_hairline: gray(229),
-                border_input: gray(229),
-                on_info: Color32::WHITE,
-                string_literal: rgb(159, 18, 57),
-                info: rgb(37, 99, 235),
-                selection: rgb(223, 234, 254),
-                stripe: gray(249),
-                success: rgb(22, 163, 74),
-                warning: rgb(217, 119, 6),
-                destructive: rgb(231, 0, 11),
-            }
+        let surface = Surface::new(dark);
+        let tone = |night, day| if dark { night } else { day };
+        Self {
+            bg_content: tone(rgb(15, 24, 40), Color32::WHITE),
+            bg_gutter: tone(rgb(21, 34, 54), rgb(241, 247, 255)),
+            bg_sidebar: surface.base,
+            bg_editor_toolbar: surface.base,
+            bg_chrome: tone(rgb(23, 37, 58), rgb(226, 238, 253)),
+            bg_popover: tone(rgb(23, 35, 56), rgb(249, 252, 255)),
+            bg_muted: tone(rgb(36, 53, 78), rgb(241, 247, 255)),
+            bg_hover: tone(rgb(47, 70, 102), rgb(213, 231, 255)),
+            text_primary: surface.ink,
+            text_muted: surface.muted,
+            text_muted_on_chrome: surface.muted,
+            border_hairline: surface.line,
+            border_input: tone(rgb(67, 89, 119), rgb(187, 207, 232)),
+            string_literal: tone(rgb(255, 175, 188), rgb(159, 18, 57)),
+            info: surface.accent,
+            selection: tone(rgb(34, 66, 107), rgb(204, 226, 255)),
+            stripe: tone(rgb(19, 31, 51), rgb(244, 248, 255)),
+            success: tone(rgb(94, 226, 180), rgb(15, 129, 86)),
+            warning: tone(rgb(255, 206, 120), rgb(164, 85, 9)),
+            destructive: surface.danger,
         }
     }
 
@@ -111,6 +85,20 @@ pub(super) fn text_field(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> 
     egui::TextEdit::singleline(text).align(egui::Align2::LEFT_CENTER)
 }
 const TAB_HEIGHT: f32 = 28.;
+
+pub(super) fn sheet(ui: &Ui, compact: bool) -> egui::Frame {
+    let t = ThemeTokens::of(ui);
+    egui::Frame::new()
+        .fill(t.bg_content)
+        .stroke(Stroke::new(1., t.border_hairline))
+        .corner_radius(if compact {
+            design::RADIUS
+        } else {
+            design::RADIUS + 5
+        })
+        .inner_margin(Margin::same(if compact { 4 } else { 10 }))
+        .outer_margin(Margin::symmetric(if compact { 3 } else { 10 }, 3))
+}
 
 pub(super) fn content_frame(ui: &Ui) -> egui::Frame {
     egui::Frame::central_panel(ui.style()).fill(ThemeTokens::of(ui).bg_content)
@@ -171,7 +159,9 @@ pub(super) fn tab_menu(ui: &mut Ui, symbol: &str, label: &str, contents: impl Fn
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let response = response.on_hover_text(label);
     egui::Popup::menu(&response).show(|ui| {
-        egui::ScrollArea::vertical().max_height(320.).show(ui, contents);
+        egui::ScrollArea::vertical()
+            .max_height(320.)
+            .show(ui, contents);
     });
 }
 
@@ -185,17 +175,17 @@ pub(super) fn modern_tab(
     let palette = ThemeTokens::of(ui);
     let tab = egui::Frame::new()
         .fill(if active {
-            palette.bg_content
+            palette.selection
         } else {
             Color32::TRANSPARENT
         })
-        .corner_radius(4)
+        .corner_radius(design::RADIUS)
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.;
                 ui.spacing_mut().button_padding.x = 10.;
                 let label = egui::RichText::new(text).color(if active {
-                    palette.text_primary
+                    palette.info
                 } else {
                     palette.text_muted_on_chrome
                 });
@@ -226,8 +216,10 @@ pub(super) fn modern_tab(
                 let close = close_label.is_some_and(|label| {
                     let response = ui.add_sized(
                         [26., TAB_HEIGHT],
-                        egui::Button::new(egui::RichText::new("×").color(palette.text_muted_on_chrome))
-                            .frame_when_inactive(false),
+                        egui::Button::new(
+                            egui::RichText::new("×").color(palette.text_muted_on_chrome),
+                        )
+                        .frame_when_inactive(false),
                     );
                     response
                         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
@@ -238,22 +230,11 @@ pub(super) fn modern_tab(
             })
             .inner
         });
-    if active {
-        let rect = tab.response.rect;
-        ui.painter().hline(
-            (rect.left() + 4.)..=(rect.right() - 4.),
-            rect.bottom() - 1.,
-            Stroke::new(2., palette.info),
-        );
-    }
     tab.inner
 }
 
 pub(super) fn primary_button(ui: &Ui, label: &str) -> egui::Button<'static> {
-    let palette = ThemeTokens::of(ui);
-    egui::Button::new(egui::RichText::new(label).color(palette.on_info))
-        .fill(palette.info)
-        .stroke(Stroke::new(1., palette.info))
+    Surface::new(ui.visuals().dark_mode).action(label, true, CONTROL_HEIGHT)
 }
 
 pub(super) fn destructive_button(ui: &Ui, label: &str) -> egui::Button<'static> {
@@ -306,11 +287,42 @@ pub(super) fn install_fonts(ctx: &Context) {
         .entry(FontFamily::Proportional)
         .or_default()
         .push(BOLD_FONT.into());
+    for (key, data) in [
+        (
+            "Inter",
+            include_bytes!("../../assets/fonts/Inter-Regular.otf").as_slice(),
+        ),
+        (
+            "Inter Semibold",
+            include_bytes!("../../assets/fonts/Inter-SemiBold.otf").as_slice(),
+        ),
+    ] {
+        fonts
+            .font_data
+            .insert(key.into(), FontData::from_static(data).into());
+        let mut fallback = fonts.families[&FontFamily::Proportional].clone();
+        fallback.insert(0, key.into());
+        fonts
+            .families
+            .insert(FontFamily::Name(key.into()), fallback);
+    }
+    fonts
+        .families
+        .entry(FontFamily::Proportional)
+        .or_default()
+        .insert(0, "Inter".into());
     ctx.set_fonts(fonts);
 }
 
 pub(super) fn heading_font(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Name(BOLD_FONT.into()))
+    design::title(size)
+}
+
+pub(super) fn apply_preference(ctx: &Context, choice: &str, dark: bool) {
+    apply_theme(ctx, dark);
+    if !matches!(choice, "light" | "dark") {
+        ctx.send_viewport_cmd(ViewportCommand::SetTheme(SystemTheme::SystemDefault));
+    }
 }
 
 pub(super) fn apply_theme(ctx: &Context, dark: bool) {
@@ -322,8 +334,8 @@ pub(super) fn apply_theme(ctx: &Context, dark: bool) {
     };
     let border = Stroke::new(1., palette.border_hairline);
     let shadow_alpha = if dark { 105 } else { 47 };
-    visuals.window_corner_radius = CornerRadius::same(6);
-    visuals.menu_corner_radius = CornerRadius::same(6);
+    visuals.window_corner_radius = CornerRadius::same(design::RADIUS + 6);
+    visuals.menu_corner_radius = CornerRadius::same(design::RADIUS);
     visuals.window_shadow = Shadow {
         offset: [0, 7],
         blur: 20,
@@ -368,7 +380,11 @@ pub(super) fn apply_theme(ctx: &Context, dark: bool) {
             palette.bg_muted,
             Stroke::new(1., palette.border_input),
         ),
-        (&mut visuals.widgets.hovered, palette.bg_hover, border),
+        (
+            &mut visuals.widgets.hovered,
+            palette.bg_hover,
+            Stroke::new(1., palette.info),
+        ),
         (
             &mut visuals.widgets.active,
             palette.selection,
@@ -376,7 +392,7 @@ pub(super) fn apply_theme(ctx: &Context, dark: bool) {
         ),
         (&mut visuals.widgets.open, palette.bg_hover, border),
     ] {
-        widget.corner_radius = CornerRadius::same(4);
+        widget.corner_radius = CornerRadius::same(design::RADIUS - 3);
         widget.expansion = 0.;
         widget.bg_fill = fill;
         widget.weak_bg_fill = fill;
@@ -388,6 +404,7 @@ pub(super) fn apply_theme(ctx: &Context, dark: bool) {
     ctx.set_theme(theme);
     ctx.set_visuals_of(theme, visuals);
     ctx.style_mut_of(theme, |style| {
+        style.animation_time = design::motion();
         style.spacing.button_padding = vec2(8., 5.);
         style.spacing.item_spacing = vec2(6., 4.);
         style.spacing.interact_size.y = CONTROL_HEIGHT;
@@ -399,7 +416,7 @@ pub(super) fn apply_theme(ctx: &Context, dark: bool) {
         }
         style
             .text_styles
-            .insert(egui::TextStyle::Heading, heading_font(14.));
+            .insert(egui::TextStyle::Heading, heading_font(16.));
         style
             .text_styles
             .insert(egui::TextStyle::Small, FontId::proportional(11.));
@@ -440,7 +457,7 @@ mod tests {
             assert_ne!(style.visuals.table.stripe_fill, Some(palette.bg_content));
             assert_eq!(
                 style.visuals.widgets.inactive.corner_radius,
-                CornerRadius::same(4)
+                CornerRadius::same(design::RADIUS - 3)
             );
             assert_eq!(style.spacing.button_padding, vec2(8., 5.));
             assert_eq!(style.spacing.interact_size.y, CONTROL_HEIGHT);

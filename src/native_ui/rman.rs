@@ -102,7 +102,7 @@ impl VoadApp {
             .filter(|name| !name.trim().is_empty());
         let mut run = false;
         let mut open = true;
-        egui::Window::new("Run RMAN on local instance")
+        crate::native_ui::design::window("Run RMAN on local instance")
             .id(egui::Id::unique("rman-confirm"))
             .open(&mut open)
             .resizable(false)

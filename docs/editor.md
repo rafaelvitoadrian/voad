@@ -1,6 +1,6 @@
 # Editor
 
-Open **Database → Editor**. The Editor uses the native egui layout and Toad Classic icon assets. Use the **Light** or **Dark** control in the menu bar to change the theme. The connection bar switches workspaces. Right-click a worksheet tab and open **New Tab** to choose SQL, PL/SQL, Text, or Hex. Each Editor document has its own text, results, selection, and pending job. Drag the divider to resize Results. The title bar minimizes Results to a right-side tab or closes the pane. Click the right-side tab or use **Editor → Desktop** to reopen it. Closing or minimizing Results preserves fetched rows and the pending job.
+Open **Database → Editor**. The Editor uses the native egui layout and Toad Classic icon assets. Choose **System**, **Light** or **Dark** in the menu bar to change the theme. On narrow windows, use the compact theme switch. The connection bar switches workspaces. Right-click a worksheet tab and open **New Tab** to choose SQL, PL/SQL, Text, or Hex. Each Editor document has its own text, results, selection, and pending job. Drag the divider to resize Results. The title bar minimizes Results to a right-side tab or closes the pane. Click the right-side tab or use **Editor → Desktop** to reopen it. Closing or minimizing Results preserves fetched rows and the pending job.
 
 | Action | Workflow |
 | --- | --- |

@@ -1075,33 +1075,19 @@ impl VoadApp {
         let mut action = None;
         let show_icons = self.sb_prefs.show_lhs_item_images;
         let show_hints = self.sb_prefs.show_lhs_item_hints;
-        egui::ScrollArea::vertical()
-            .id_salt("sb_lhs_objects_list")
-            .show(ui, |ui| {
-                if self.workspace.sb_favorites_only {
-                    self.render_sb_favorites_items(
-                        ui,
-                        writable,
-                        show_icons,
-                        show_hints,
-                        &mut clicked,
-                        &mut action,
-                    );
-                } else {
-                    for object in filtered_objects {
-                        render_sb_object_row(
-                            ui,
-                            object,
-                            &self.workspace,
-                            writable,
-                            show_icons,
-                            show_hints,
-                            &mut clicked,
-                            &mut action,
-                        );
-                    }
+        if self.workspace.sb_favorites_only {
+            egui::ScrollArea::vertical().id_salt("sb_lhs_favorite_list").show(ui, |ui| {
+                self.render_sb_favorites_items(ui, writable, show_icons, show_hints, &mut clicked, &mut action);
+            });
+        } else if filtered_objects.is_empty() {
+            design::Surface::new(ui.visuals().dark_mode).message(ui, "No matching objects", false, self.workspace.busy);
+        } else {
+            design::list(ui,"sb_lhs_objects_list",theme::CONTROL_HEIGHT,filtered_objects.len(),|ui,range| {
+                for object in &filtered_objects[range] {
+                    render_sb_object_row(ui, object, &self.workspace, writable, show_icons, show_hints, &mut clicked, &mut action);
                 }
             });
+        }
         if let Some((owner, kind, name)) = clicked {
             self.handle_sb_object_click(ctx, owner, kind, name, action);
         }
@@ -1326,7 +1312,7 @@ impl VoadApp {
 
             if let Some((sql, title)) = self.workspace.sb_confirmation.clone() {
                 let mut open = true;
-                egui::Window::new(format!("Confirm {title}"))
+                crate::native_ui::design::window(format!("Confirm {title}"))
                     .id(ui.scope_id().with("ddl"))
                     .open(&mut open)
                     .show(ctx, |ui| {
@@ -1435,7 +1421,7 @@ impl VoadApp {
         } else if !self.workspace.sb_inspection.label_is_absent() {
             self.render_schema_inspection(ctx, ui);
         } else {
-            ui.label("Select a schema object to inspect it.");
+            design::empty(ui, "Object details", "Select a schema object to inspect it.");
         }
     }
 
@@ -1446,7 +1432,7 @@ impl VoadApp {
             let mut save_prefs = false;
             let mut apply_filter_name: Option<String> = None;
             let mut delete_idx: Option<usize> = None;
-            egui::Window::new("Schema Browser Saved Filters")
+            crate::native_ui::design::window("Schema Browser Saved Filters")
                 .id(egui::Id::unique("sb-saved-filters-modal"))
                 .open(&mut open)
                 .collapsible(false)
@@ -1602,7 +1588,7 @@ impl VoadApp {
         if self.workspace.sb_config_lhs_open {
             let mut open = true;
             let mut changed = false;
-            egui::Window::new("Configure LHS Object Types")
+            crate::native_ui::design::window("Configure LHS Object Types")
                 .id(egui::Id::unique("sb-config-lhs-modal"))
                 .open(&mut open)
                 .collapsible(false)
@@ -1642,7 +1628,7 @@ impl VoadApp {
         if self.workspace.sb_config_rhs_open {
             let mut open = true;
             let mut changed = false;
-            egui::Window::new("Configure RHS Tabs")
+            crate::native_ui::design::window("Configure RHS Tabs")
                 .id(egui::Id::unique("sb-config-rhs-modal"))
                 .open(&mut open)
                 .collapsible(false)
@@ -1688,7 +1674,7 @@ impl VoadApp {
         // 4. Schema Browser Icon Legend (TFRMOBJECTS bbIconLegend)
         if self.workspace.sb_legend_open {
             let mut open = true;
-            egui::Window::new("Schema Browser Icon Legend")
+            crate::native_ui::design::window("Schema Browser Icon Legend")
                 .id(egui::Id::unique("sb-icon-legend-modal"))
                 .open(&mut open)
                 .collapsible(false)
@@ -2019,7 +2005,7 @@ impl VoadApp {
         if let Some(mut draft) = self.workspace.sb_row_edit.take() {
             let mut open = true;
             let mut apply = false;
-            egui::Window::new(format!("{} row in {}", draft.action, object.name))
+            crate::native_ui::design::window(format!("{} row in {}", draft.action, object.name))
                 .id(egui::Id::unique(("schema_edit", &self.active_session_id)))
                 .open(&mut open)
                 .show(ctx, |ui| {

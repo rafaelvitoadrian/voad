@@ -5,7 +5,7 @@
 ---
 
 ## 1. Project Identity & User Preferences
-- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.17`)
+- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.18`)
 - **Goal**: 100% feature & visual parity with **Toad for Oracle 2020 R2 (14.0.75.662 x64)** in **100% Pure Native Rust Desktop** (`eframe` / `egui` / `glow`).
 - **User Rights**: User explicitly stated they have full rights & authorization to replicate Toad including its visual theme and icon assets.
 - **Hard Architecture Requirements**:
@@ -140,3 +140,15 @@ Tugas pengguna mengotorisasi perubahan formatter di `src/sql_engine/`, bukan bac
 Pengguna menjawab tidak tersedia runtime, profil asli atau pasangan input/output tambahan QPS 5.439. Jangan mengubah checklist kesetaraan penuh QPS menjadi selesai. Seluruh aturan, grammar, alignment/wrapping, profil QPS, MRU, batch Format Files dan UI formatter eksternal Toad belum direplikasi. Profil JSON VOAD bukan format QPS; versi/field/nilai tidak dikenal ditolak. Audit membedakan implementasi native, uji Oracle, Desktop dan kesetaraan yang belum dibuktikan.
 
 Verifikasi formatter: 358 tes aplikasi, 1 tes Oracle formatter opt-in terpisah, replay 4/4 dan check/Clippy/Windows tanpa warning baru. Desktop: profil/create/apply/format-selection/undo/file save/invalid load/restart/rename/delete/cancel; Light/Dark normal dan680×478, modal file/Escape, footer scroll dan kembali ke Editor tanpa worksheet baru. Session Browser profile cache disambungkan pada kode, belum diuji pergantian profil secara manual pada tugas ini. Backend/driver/store tidak berubah.
+
+## Pratinjau Database Login sebelum persetujuan kedua
+
+Basis main v1.4.17, 3faac4e0af60d8f9fafeb8e0082518a6ae78ef82. Pengguna menyetujui review awal. Gunakan 21st untuk inspirasi visual dan tinggalkan OAuth Appllama. Pencarian tidak menghasilkan Wabi persis. Lihat docs/database_login.md untuk sumber, perubahan alur login, fallback dan pengukuran. Perubahan lokal belum dirilis. Setelah persetujuan kedua, lanjutkan ke semua layar, pertahankan fitur, data, native egui/glow, ukur ulang kinerja dan dokumentasikan pemakaian komponen. Editor dokumen 50.000 baris masih prioritas utama, maksimum awal 665,79 ms. Kesetaraan QPS 5.439 tetap terbuka.
+
+Build release Linux sukses. 380 tes lulus, 19 diabaikan, replay DFM 4/4, check Linux dan Windows GNU serta Clippy berhasil dengan peringatan yang sudah ada. Pengujian Xvfb Sandbox mencakup tema, pencarian, TNS/Direct/LDAP, opsi, validasi, pengelolaan profil, uji HR dan sambung ke Editor 1, serta fallback solid. Maksimum 144,66 ms dalam 32 sampel pada 20 interaksi login. Windows interaktif, Oracle nyata dan seluruh alur lintas layar belum diverifikasi pada tahap ini.
+
+## v1.4.18 — persetujuan kedua dan desktop
+
+Pengguna menyetujui pratinjau Database Login. Tahap berikutnya menggunakan desain yang sama untuk seluruh shell native, editor, browser, jendela, modal, tabel dan alat. Empat skill desain dibaca sebelum pekerjaan lanjutan. Ikuti SKILL.md bagian 10. Lihat [laporan dan batas pengujian](docs/desktop_redesign.md) serta [tabel per interaksi](docs/desktop_timings.tsv).
+
+Pemeriksaan Linux dan Windows GNU, build Linux dan Clippy berhasil dengan peringatan lama. 384 tes lulus, 19 dilewati. Replay 4/4. Ada 491 sampel visual pascaperubahan dari sejumlah build pengembangan, maksimum 190,44 ms. Uji salin SQL 50.000 baris cocok byte per byte. Tetap uji Windows interaktif, Oracle, jalur berat lain dan dialog khusus. Kesetaraan penuh QPS 5.439 tetap terbuka.

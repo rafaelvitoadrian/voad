@@ -1,0 +1,323 @@
+Interaksi	n awal	Median awal (ms)	Maks awal (ms)	n baru	Median baru (ms)	Maks baru (ms)	Baru >200 ms
+Login TNS	4	35.16	53.89	4	28.48	37.05	0
+Login Direct	3	22.78	24.11	3	25.40	28.70	0
+Login LDAP	3	24.95	26.69	4	32.65	67.36	0
+Login urut pengguna	1	47.85	47.85	2	87.98	102.03	0
+Login fokus pencarian	1	24.37	24.37	1	28.37	28.37	0
+Login filter kosong	3	50.81	57.17	3	30.62	31.31	0
+Login hapus filter	3	46.16	66.08	3	30.76	71.65	0
+Tutup login	1	25.44	25.44	1	59.36	59.36	0
+Connect Sandbox HR	1	125.80	125.80	1	52.44	52.44	0
+Menu File	1	29.47	29.47	1	55.56	55.56	0
+Tutup File	1	29.55	29.55	1	54.34	54.34	0
+Menu Edit	1	38.21	38.21	1	71.86	71.86	0
+Tutup Edit	1	32.71	32.71	1	48.40	48.40	0
+Menu Search	1	32.52	32.52	1	49.59	49.59	0
+Tutup Search	1	31.25	31.25	1	47.00	47.00	0
+Menu Session	1	49.49	49.49	1	48.69	48.69	0
+Tutup Session	1	30.60	30.60	1	52.17	52.17	0
+Menu Editor	1	36.11	36.11	1	65.82	65.82	0
+Tutup Editor	1	29.27	29.27	1	57.04	57.04	0
+Menu Team Coding	1	36.55	36.55	1	65.83	65.83	0
+Tutup Team Coding	1	29.63	29.63	1	78.32	78.32	0
+Menu Utilities	1	33.46	33.46	1	94.20	94.20	0
+Tutup Utilities	1	31.62	31.62	1	53.26	53.26	0
+Menu Window	1	34.45	34.45	1	58.84	58.84	0
+Tutup Window	1	30.84	30.84	1	56.87	56.87	0
+Menu Help	1	28.62	28.62	1	51.01	51.01	0
+Tutup Help	1	29.05	29.05	1	57.96	57.96	0
+Menu Database	2	33.47	34.53	1	54.09	54.09	0
+Database/Administer/ASM Manager	1	12.83	12.83	1	25.63	25.63	0
+Tutup tab alat	125	15.46	40.86	123	26.98	54.18	0
+Tutup Database	1	44.41	44.41	1	54.20	54.20	0
+Database/Administer/Audit Objects	1	11.70	11.70	1	22.06	22.06	0
+Database/Administer/Audit SQL / Sys Privs	1	7.94	7.94	1	20.64	20.64	0
+Database/Administer/Multiple Object Privileges	1	11.03	11.03	1	25.56	25.56	0
+Database/Administer/NLS Parameters	1	9.81	9.81	1	21.17	21.17	0
+Database/Administer/Oracle Parameters	1	10.74	10.74	1	22.85	22.85	0
+Database/Administer/Redo Log Manager	1	9.56	9.56	1	20.86	20.86	0
+Database/Administer/Tablespaces	1	10.18	10.18	1	27.80	27.80	0
+Database/Compare/Data	1	9.29	9.29	1	21.18	21.18	0
+Database/Compare/Multiple Tables	1	14.39	14.39	1	23.91	23.91	0
+Database/Compare/Databases	1	9.52	9.52	1	21.07	21.07	0
+Database/Compare/Data Duplicates	1	9.41	9.41	1	21.47	21.47	0
+Database/Compare/Schemas	1	14.63	14.63	1	23.69	23.69	0
+Database/Compare/Single Objects	1	9.72	9.72	1	20.23	20.23	0
+Database/Create/Constraint	1	8.59	8.59	1	19.98	19.98	0
+Database/Create/DB Link	1	9.35	9.35	1	23.69	23.69	0
+Database/Create/Index	1	11.22	11.22	1	20.29	20.29	0
+Database/Create/Table	1	9.28	9.28	1	22.09	22.09	0
+Database/Create/Tablespace	1	8.15	8.15	1	23.91	23.91	0
+Database/Create/User	1	10.72	10.72	1	26.24	26.24	0
+Database/Create/View	1	10.28	10.28	1	22.37	22.37	0
+Database/Create/Scheduler/Chain	1	11.62	11.62	1	28.04	28.04	0
+Database/Create/Scheduler/DBMS Job	1	9.82	9.82	1	21.45	21.45	0
+Database/Create/Scheduler/Job	1	9.52	9.52	1	20.77	20.77	0
+Database/Create/Scheduler/Job Class	1	9.75	9.75	1	20.50	20.50	0
+Database/Create/Scheduler/Program	1	15.76	15.76	1	23.51	23.51	0
+Database/Create/Scheduler/Schedule	1	9.50	9.50	1	19.02	19.02	0
+Database/Create/Scheduler/Window	1	9.88	9.88	1	19.94	19.94	0
+Database/Create/Scheduler/Window Group	1	9.30	9.30	1	22.43	22.43	0
+Database/Create/Schema/Analytic View	1	9.36	9.36	1	21.46	21.46	0
+Database/Create/Schema/Attribute Dimension	1	9.42	9.42	1	27.56	27.56	0
+Database/Create/Schema/Audit Policy	1	10.02	10.02	1	25.05	25.05	0
+Database/Create/Schema/Cluster	1	10.69	10.69	1	24.89	24.89	0
+Database/Create/Schema/Collection...	1	9.94	9.94	1	21.84	21.84	0
+Database/Create/Schema/Context	1	8.03	8.03	1	21.31	21.31	0
+Database/Create/Schema/Dimension	1	9.29	9.29	1	21.19	21.19	0
+Database/Create/Schema/Hierarchy	1	10.38	10.38	1	18.64	18.64	0
+Database/Create/Schema/In Memory Join Group	1	14.32	14.32	1	24.69	24.69	0
+Database/Create/Schema/Materialized View	1	22.75	22.75	1	21.23	21.23	0
+Database/Create/Schema/Materialized View Log	1	7.83	7.83	1	21.68	21.68	0
+Database/Create/Schema/Object...	1	8.67	8.67	1	26.53	26.53	0
+Database/Create/Non-Schema/CDB Resource Plan	1	11.83	11.83	1	20.20	20.20	0
+Database/Create/Non-Schema/Credential	1	10.22	10.22	1	21.03	21.03	0
+Database/Create/Non-Schema/Directory	1	9.87	9.87	1	22.25	22.25	0
+Database/Create/Non-Schema/Edition	1	8.47	8.47	1	21.33	21.33	0
+Database/Create/Non-Schema/Flashback Archive	1	8.99	8.99	1	21.45	21.45	0
+Database/Create/Non-Schema/Library	1	8.87	8.87	1	22.66	22.66	0
+Database/Create/Non-Schema/Pluggable Database...	1	10.30	10.30	1	24.09	24.09	0
+Database/Create/Non-Schema/Profile	1	10.81	10.81	1	29.12	29.12	0
+Database/Create/Non-Schema/Resource Consumer Group	1	8.67	8.67	1	22.00	22.00	0
+Database/Create/Non-Schema/Resource Plan	1	8.33	8.33	1	19.73	19.73	0
+Database/Create/Non-Schema/Role	1	7.95	7.95	1	18.23	18.23	0
+Database/Create/Non-Schema/Rollback Segment	1	10.18	10.18	1	27.41	27.41	0
+Database/Diagnose/Alert Log Viewer	1	10.43	10.43	1	24.69	24.69	0
+Database/Diagnose/DB Health Check	1	12.51	12.51	1	22.46	22.46	0
+Database/Diagnose/LogMiner	1	8.96	8.96	1	21.86	21.86	0
+Database/Diagnose/Log Switch Frequency Map	1	12.02	12.02	1	24.66	24.66	0
+Database/Diagnose/Segment Advisor (OEM)	1	11.63	11.63	1	19.69	19.69	0
+Database/Diagnose/Spotlight Cloud	1	10.50	10.50	1	19.16	19.16	0
+Database/Diagnose/Tablespace Map	1	8.75	8.75	1	21.28	21.28	0
+Database/Diagnose/TKProf Wizard	1	8.39	8.39	1	24.73	24.73	0
+Database/Diagnose/Trace File Browser	1	9.48	9.48	1	20.52	20.52	0
+Database/Diagnose/Undo Advisor (OEM)	1	10.93	10.93	1	21.06	21.06	0
+Database/Export/Data Pump Export	1	10.79	10.79	1	22.58	22.58	0
+Database/Export/Data Subset Wizard	1	8.96	8.96	1	17.87	17.87	0
+Database/Export/Export DDL	1	9.94	9.94	1	21.04	21.04	0
+Database/Export/Export File Browser	1	10.49	10.49	1	19.35	19.35	0
+Database/Export/Export Utility Wizard	1	9.58	9.58	1	19.66	19.66	0
+Database/Export/Generate Database Script	1	9.52	9.52	1	19.66	19.66	0
+Database/Export/Generate Schema Script	1	9.00	9.00	1	22.47	22.47	0
+Database/Export/Table as Flat File...	1	9.29	9.29	1	19.90	19.90	0
+Database/Import/Data Pump Import	1	9.26	9.26	1	23.64	23.64	0
+Database/Import/Generate Data	1	11.40	11.40	1	19.43	19.43	0
+Database/Import/Import Table Data	1	9.75	9.75	1	23.70	23.70	0
+Database/Import/Import Utility Wizard	1	8.36	8.36	1	19.48	19.48	0
+Database/Import/SQL*Loader Wizard	1	10.82	10.82	1	24.64	24.64	0
+Database/Import/Data Pump Job Manager	1	8.48	8.48	1	21.88	21.88	0
+Database/Monitor/ADDM/AWR Reports (OEM)	1	9.99	9.99	1	19.41	19.41	0
+Database/Monitor/ASH Browser (OEM)	1	8.55	8.55	1	23.94	23.94	0
+Database/Monitor/AWR Browser (OEM)	1	9.50	9.50	1	20.43	20.43	0
+Database/Monitor/Database Browser	1	10.15	10.15	1	22.48	22.48	0
+Database/Monitor/Database Monitor	1	10.26	10.26	1	23.71	23.71	0
+Database/Monitor/Database Probe	1	11.70	11.70	1	43.35	43.35	0
+Database/Monitor/Index Monitoring	1	9.96	9.96	1	23.38	23.38	0
+Database/Monitor/Instance Manager	1	10.30	10.30	1	26.68	26.68	0
+Database/Monitor/Session Browser	1	18.69	18.69	1	56.49	56.49	0
+Database/Monitor/SGA Trace/Optimization	1	19.80	19.80	1	21.07	21.07	0
+Database/Monitor/StatsPack Browser	1	12.18	12.18	1	24.65	24.65	0
+Database/Monitor/SQL Tracker	1	9.18	9.18	1	20.63	20.63	0
+Database/Optimize/Analyze Objects	1	8.80	8.80	1	21.06	21.06	0
+Database/Optimize/Auto Optimize SQL	1	9.34	9.34	1	23.39	23.39	0
+Database/Optimize/DBMS Auto Index	1	8.34	8.34	1	22.08	22.08	0
+Database/Optimize/DBMS Redefinition Wizard	1	19.18	19.18	1	18.94	18.94	0
+Database/Optimize/Estimate Table/Index Size	1	11.73	11.73	1	18.64	18.64	0
+Database/Optimize/Oracle Tuning Advisor (OEM)	1	9.26	9.26	1	20.23	20.23	0
+Database/Optimize/Pinned Code	1	9.27	9.27	1	18.91	18.91	0
+Database/Optimize/Profiler Analysis	1	10.54	10.54	1	26.23	26.23	0
+Database/Optimize/Rebuild Multiple Objects	1	10.04	10.04	1	17.95	17.95	0
+Database/Optimize/Rebuild Table	1	9.16	9.16	1	77.59	77.59	0
+Database/Report/Code Road Map	1	9.46	9.46	1	22.27	22.27	0
+Database/Report/ER Diagram	1	10.59	10.59	1	22.02	22.02	0
+Database/Report/Code Analysis Metrics History	1	8.09	8.09	1	20.20	20.20	0
+Database/Report/HTML Schema Doc Generator	1	9.02	9.02	1	18.76	18.76	0
+Database/Report/HTML Database Doc Generator	1	15.10	15.10	1	23.92	23.92	0
+Database/Report/Master Detail Browser	1	14.62	14.62	1	30.33	30.33	0
+Database/Report/Query Builder	1	11.33	11.33	1	24.44	24.44	0
+Database/Report/Reports Manager	1	9.12	9.12	1	25.31	25.31	0
+Database/Report/Sensitive Data Protection Search	1	9.55	9.55	1	23.22	23.22	0
+Database/Create/Schema/Policy	1	9.79	9.79	1	19.52	19.52	0
+Database/Create/Schema/Policy Group	1	10.26	10.26	1	21.62	21.62	0
+Database/Create/Schema/Queue	1	9.76	9.76	1	22.63	22.63	0
+Database/Create/Schema/Queue Table	1	12.48	12.48	1	24.98	24.98	0
+Database/Create/Schema/Refresh Group	1	9.84	9.84	1	21.21	21.21	0
+Database/Create/Schema/Redaction Policy	1	9.53	9.53	1	23.29	23.29	0
+Database/Create/Schema/Sequence	1	11.00	11.00	1	20.03	20.03	0
+Database/Create/Schema/Synonym...	1	12.71	12.71	1	23.51	23.51	0
+Database/Create/Schema/Transformation	1	11.30	11.30	1	26.04	26.04	0
+Database/Create/Schema/Trigger	1	9.80	9.80	1	24.40	24.40	0
+Database/Create/Schema/Zone Map	1	9.10	9.10	1	24.66	24.66	0
+Database/Create/Non-Schema/Unified Audit Policy	1	9.75	9.75	1	24.79	24.79	0
+Database/Monitor/Top Session Finder	1	10.23	10.23	1	21.91	21.91	0
+Database/Optimize/Repair Chained Rows	1	14.59	14.59	1	20.95	20.95	0
+Database/Optimize/Resource Plan Scheduling	1	8.51	8.51	1	21.46	21.46	0
+Database/Editor	1	16.31	16.31	1	31.29	31.29	0
+Tutup tab editor	1	14.18	14.18	1	28.27	28.27	0
+Database/Schema Browser	1	14.85	14.85	1	27.46	27.46	0
+Tutup Schema Browser	2	15.58	19.24	2	54.41	83.58	0
+Database/Diagnose/Code Analysis	1	24.60	24.60	1	48.63	48.63	0
+Database/Optimize/Explain Plan	1	35.26	35.26	1	48.17	48.17	0
+Tutup Quest	2	48.99	55.88	1	74.39	74.39	0
+Database/Optimize/Advanced SQL Optimization...	1	23.96	23.96	1	56.98	56.98	0
+Database/Spool SQL/Spool SQL to Screen	1	50.30	50.30	1	81.27	81.27	0
+Tutup Spool SQL	1	38.11	38.11	1	55.89	55.89	0
+Database/Spool SQL/Spool SQL to File	1	45.46	45.46	1	57.62	57.62	0
+Batal Spool SQL to File	1	39.98	39.98	1	48.56	48.56	0
+Fokus editor	1	18.59	18.59	1	26.34	26.34	0
+Ketik SQL pendek	3	20.30	26.36	3	24.48	26.58	0
+Backspace SQL pendek	3	17.84	20.31	3	23.12	24.05	0
+Statement	1	28.65	28.65	1	27.54	27.54	0
+Script	1	18.58	18.58	1	34.21	34.21	0
+Explain	1	32.93	32.93	1	58.87	58.87	0
+Verifikasi	1	38.43	38.43	1	53.14	53.14	0
+Panel Data Grid	1	17.77	17.77	1	28.14	28.14	0
+Panel Trace	1	17.97	17.97	1	30.28	30.28	0
+Panel DBMS Output	1	20.40	20.40	1	29.90	29.90	0
+Panel Query Viewer	1	24.10	24.10	1	31.90	31.90	0
+Panel Explain Plan	1	25.08	25.08	1	40.85	40.85	0
+Panel Script Output	1	15.75	15.75	1	25.22	25.22	0
+Panel Code Analysis	1	18.44	18.44	1	24.09	24.09	0
+Aktifkan split	1	23.25	23.25	1	34.20	34.20	0
+Tutup split	1	19.20	19.20	1	25.21	25.21	0
+Alih hasil	1	18.01	18.01	1	47.86	47.86	0
+Pulihkan hasil	1	18.98	18.98	1	27.58	27.58	0
+Find	1	24.86	24.86	1	36.27	36.27	0
+Tutup Find	1	31.74	31.74	1	23.72	23.72	0
+Replace	1	19.46	19.46	1	39.60	39.60	0
+Tutup Replace	1	21.44	21.44	1	34.64	34.64	0
+SQL Recall	1	54.64	54.64	1	57.84	57.84	0
+Tutup SQL Recall	1	36.77	36.77	1	61.45	61.45	0
+Panel Messages	1	18.17	18.17	1	26.53	26.53	0
+Object Search	1	7.57	7.57	1	22.49	22.49	0
+Tutup tab utilitas	5	20.11	23.12	5	24.34	43.49	0
+Team Coding	1	17.60	17.60	1	24.74	24.74	0
+Automation Designer	1	11.86	11.86	1	22.12	22.12	0
+utPLSQL	1	9.36	9.36	1	20.98	20.98	0
+Options	1	12.39	12.39	1	23.06	23.06	0
+Tab SQL baru	1	17.65	17.65	1	34.28	34.28	0
+Tempel SQL 10000	1	133.19	133.19	1	41.29	41.29	0
+Ketik SQL 10000	3	73.51	76.63	3	27.28	35.63	0
+Backspace SQL 10000	3	75.76	77.10	3	38.20	158.58	0
+Pilih semua 10000	1	189.36	189.36	1	28.55	28.55	0
+Tempel SQL 50000	1	581.20	581.20	1	44.11	44.11	0
+Ketik SQL 50000	3	360.30	485.29	3	42.88	79.83	0
+Backspace SQL 50000	3	467.12	498.71	3	39.65	46.30	0
+Sisip karakter 50000	3	516.91	557.18	3	48.37	96.95	0
+Hapus karakter 50000	3	495.11	552.10	3	46.76	47.44	0
+Pilih semua 50000	1	665.79	665.79	1	36.51	36.51	0
+Kosongkan SQL 50000	1	131.97	131.97	1	29.44	29.44	0
+Tutup editor uji	1	19.00	19.00	1	32.22	32.22	0
+Tema ke terang	1	46.49	46.49	2	88.42	90.19	0
+Buka koneksi terang	1	25.59	25.59	1	67.26	67.26	0
+Login tambah profil	1	64.23	64.23	1	64.25	64.25	0
+Batal tambah profil	1	52.87	52.87	1	67.73	67.73	0
+Login ubah	1	47.61	47.61	1	66.71	66.71	0
+Batal ubah	1	71.19	71.19	1	42.24	42.24	0
+Login kolom	1	33.82	33.82	1	46.38	46.38	0
+Batal kolom	1	57.38	57.38	1	77.25	77.25	0
+Login konfirmasi hapus	1	24.82	24.82	1	33.86	33.86	0
+Batal konfirmasi hapus	1	43.99	43.99	1	98.95	98.95	0
+Login urutan	1	24.78	24.78	1	37.17	37.17	0
+Batal urutan	1	50.49	50.49	1	73.38	73.38	0
+Login ekspor	1	28.92	28.92	1	39.09	39.09	0
+Batal ekspor	1	45.11	45.11	1	75.44	75.44	0
+Login impor	1	31.23	31.23	1	31.77	31.77	0
+Batal impor	1	62.28	62.28	1	57.78	57.78	0
+Login grup pengguna	1	23.11	23.11	1	29.74	29.74	0
+Login grup database	1	29.69	29.69	1	28.75	28.75	0
+Login grup tanpa grup	1	26.10	26.10	1	33.13	33.13	0
+Menu tambah massal	1	68.85	68.85	1	65.47	65.47	0
+Login tambah massal	1	25.17	25.17	1	42.85	42.85	0
+Batal massal	1	28.59	28.59	1	45.63	45.63	0
+Tutup koneksi terang	1	50.08	50.08	1	70.69	70.69	0
+Tema ke gelap	1	80.12	80.12	1	74.89	74.89	0
+Buka koneksi gelap	1	22.70	22.70	1	52.90	52.90	0
+Login gulir kecil	1	22.46	22.46	1	28.66	28.66	0
+Tutup login kecil	1	17.59	17.59	1	26.13	26.13	0
+Toolbar Options	1	57.09	57.09	1	38.03	38.03	0
+Toolbar DB Health Check	1	9.44	9.44	1	20.75	20.75	0
+Tutup tab toolbar	7	16.86	24.73	8	31.37	63.27	0
+Toolbar ER Diagram	1	25.40	25.40	1	24.80	24.80	0
+Toolbar Create Object	1	15.01	15.01	1	23.32	23.32	0
+Toolbar Compare	1	13.51	13.51	1	24.74	24.74	0
+Toolbar Import Export	1	11.33	11.33	1	19.38	19.38	0
+Toolbar Diagnose	1	12.34	12.34	1	22.37	22.37	0
+Toolbar Database Browser	1	12.41	12.41	1	20.31	20.31	0
+Jump Search klik	1	15.97	15.97	1	26.36	26.36	0
+Jump Search filter	1	13.77	13.77	1	29.95	29.95	0
+Jump Search hapus	1	35.74	35.74	1	29.73	29.73	0
+Jump Search Ctrl ditahan	1	31.78	31.78	1	52.80	52.80	0
+Pindah panel hasil F2	1	29.92	29.92	1	23.87	23.87	0
+Pulihkan panel hasil F2	1	13.55	13.55	1	27.54	27.54	0
+Toolbar Session Browser	1	15.94	15.94	1	22.67	22.67	0
+Session pilih baris	1	22.18	22.18	1	24.60	24.60	0
+Session Locks	1	12.14	12.14	1	22.93	22.93	0
+Session RBS	1	12.54	12.54	1	23.47	23.47	0
+Session Waits	1	12.52	12.52	1	23.08	23.08	0
+Session Sessions	1	19.30	19.30	1	31.01	31.01	0
+Session buka filter	1	16.32	16.32	1	56.09	56.09	0
+Session tutup filter	1	47.74	47.74	1	48.57	48.57	0
+Tutup Session Browser	1	12.11	12.11	1	34.14	34.14	0
+Toolbar Schema Browser	1	15.81	15.81	1	27.23	27.23	0
+Schema fokus filter	1	11.64	11.64	1	25.23	25.23	0
+Schema kosong	1	13.20	13.20	1	30.48	30.48	0
+Schema pulihkan	1	34.62	34.62	1	23.77	23.77	0
+Schema pilih EMPLOYEES	1	39.21	39.21	1	46.92	46.92	0
+Schema EMPLOYEES Indexes	1	16.54	16.54	1	28.73	28.73	0
+Schema EMPLOYEES Constraints	1	14.81	14.81	1	27.45	27.45	0
+Schema EMPLOYEES Triggers	1	16.65	16.65	1	25.45	25.45	0
+Schema EMPLOYEES Data	1	13.69	13.69	1	29.91	29.91	0
+Schema EMPLOYEES Script	1	14.61	14.61	1	43.76	43.76	0
+Schema EMPLOYEES Partitioning	1	13.89	13.89	1	29.69	29.69	0
+Schema EMPLOYEES Grants	1	13.54	13.54	1	30.22	30.22	0
+Schema EMPLOYEES Synonyms	1	12.60	12.60	1	27.40	27.40	0
+Schema EMPLOYEES Stats	1	14.85	14.85	1	32.13	32.13	0
+Schema EMPLOYEES Referential	1	13.29	13.29	1	23.08	23.08	0
+Schema EMPLOYEES Used By	1	21.14	21.14	1	25.25	25.25	0
+Schema EMPLOYEES Policies	1	12.72	12.72	1	27.64	27.64	0
+Schema EMPLOYEES Auditing	1	16.08	16.08	1	36.10	36.10	0
+Schema EMPLOYEES Columns	1	15.33	15.33	1	35.04	35.04	0
+Schema Describe	1	36.21	36.21	1	64.45	64.45	0
+Schema tutup Describe	1	43.20	43.20	1	65.28	65.28	0
+Schema menu konteks	1	29.23	29.23	1	62.08	62.08	0
+Schema tutup konteks	1	31.45	31.45	1	81.11	81.11	0
+Network Editor	1	50.71	50.71	1	32.94	32.94	0
+Network SQLNET	1	16.30	16.30	1	30.46	30.46	0
+Network LDAP	1	17.67	17.67	1	33.49	33.49	0
+Network TNSNames	1	20.01	20.01	1	32.22	32.22	0
+Tutup Network	1	46.46	46.46	1	59.63	59.63	0
+About	1	30.31	30.31	1	61.87	61.87	0
+Tutup About	1	28.52	28.52	1	62.29	62.29	0
+Workspace menu	1	14.01	14.01	1	36.37	36.37	0
+Tutup workspace menu	1	26.20	26.20	1	190.44	190.44	0
+Save Workspace	2	35.13	46.26	2	54.18	73.77	0
+Editor menu konteks	1	26.69	26.69	1	63.11	63.11	0
+Editor tutup konteks	1	29.80	29.80	1	31.66	31.66	0
+Eksekusi ulang F9	1	15.79	15.79	1	27.23	27.23	0
+Grid konteks	2	44.05	52.70	2	68.36	108.34	0
+Grid filter	2	15.65	16.97	1	31.07	31.07	0
+Grid ekspor	2	16.19	16.85	1	27.51	27.51	0
+Grid Analysis	1	36.52	36.52	1	56.73	56.73	0
+Grid Group by	1	17.77	17.77	1	53.38	53.38	0
+Grid Pivot counts	1	17.91	17.91	1	33.16	33.16	0
+Grid Selected range	1	17.30	17.30	1	27.08	27.08	0
+Tutup analisis	1	35.78	35.78	1	73.29	73.29	0
+Print Preview	1	40.26	40.26	1	54.71	54.71	0
+Tutup preview	1	45.72	45.72	1	58.92	58.92	0
+Grid tutup konteks	1	14.67	14.67	1	31.99	31.99	0
+Grid tutup filter	1	32.66	32.66	1	81.84	81.84	0
+Grid tutup ekspor	1	36.34	36.34	1	54.05	54.05	0
+Batal workspace	1	21.65	21.65	1	35.48	35.48	0
+Jalankan kueri departemen	0			2	43.64	52.70	0
+Kembali ke login	0			1	71.56	71.56	0
+Manage connections	0			1	144.66	144.66	0
+Opsi lanjutan	0			1	27.09	27.09	0
+Pilih HR	0			1	86.33	86.33	0
+Pilih SQL contoh	0			2	27.12	27.37	0
+Pilih SYS	0			1	31.27	31.27	0
+Tema ke gelap kecil	0			1	31.05	31.05	0
+Tempel kueri	0			2	30.78	32.13	0
+Test HR	0			1	54.78	54.78	0
+Tutup opsi lanjutan	0			1	29.25	29.25	0
+Validasi LDAP kosong	0			1	80.26	80.26	0
