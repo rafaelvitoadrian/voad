@@ -1,5 +1,7 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
+> [Bukti v1.4.24](docs/voad_1_4_24.md) · [b844cd0](https://github.com/rafaelvitoadrian/voad/commit/b844cd03368cf12e2d02f086a709a40eb15db150). Lulus 408 tes reguler, delapan tes XE dan 34 tes otomatis Windows. CI, Release, checksum, tanda tangan, timestamp, impor DLL dan ClamAV terverifikasi. Jangan ulangi rilis ini.
+
 > **v1.4.24** — [Checklist](todo.md). Gunakan status Fetch untuk kegagalan setelah halaman pertama. Grid parsial hanya-baca, pembatalan terpisah dari error. F5 dan batch harus berhenti jika sesi terputus. Jika balasan COMMIT hilang, periksa database melalui koneksi baru. Session Browser menahan teks selama F6 untuk target yang sama dan menggabungkan F5 identik. Uji XE memakai loopback, tabel sekali pakai dan koneksi monitor terisolasi. Lanjutkan uji jaringan diam, input Windows fisik, RAC dan QPS 5.439.
 
 > [Bukti v1.4.23](docs/voad_1_4_23.md) · [f69a67a](https://github.com/rafaelvitoadrian/voad/commit/f69a67a8cdd518c446e83f7eb95f3238f7d1451c). Lulus 406 tes reguler, tujuh tes XE dan 32 tes otomatis Windows. CI, Release, checksum, tanda tangan, timestamp, impor DLL dan ClamAV terverifikasi. Jangan ulangi rilis ini.

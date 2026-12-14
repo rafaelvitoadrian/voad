@@ -6,11 +6,13 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai v1.4.24. Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.24](docs/voad_1_4_24.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
 
 ## Implementasi v1.4.24
 
-Fokus Q3, Q5, S2 dan E2. Bedakan hasil parsial, pembatalan dan hasil transaksi yang belum diketahui. Lihat [Editor](docs/editor.md#fetch-and-cancellation) dan [Session Browser](docs/session_browser.md#layout-and-refresh). Berikutnya uji jaringan yang diam tanpa menutup soket, perpindahan antar-monitor Windows, refresh pada RAC dan alur alat yang belum memakai tab adaptif. QPS 5.439 tetap terbuka.
+[Hasil, gambar dan waktu](docs/voad_1_4_24.md) · [Kode b844cd0](https://github.com/rafaelvitoadrian/voad/commit/b844cd03368cf12e2d02f086a709a40eb15db150) · [Windows](https://github.com/rafaelvitoadrian/voad/actions/runs/49209645780)
+
+Fokus Q3, Q5, L3, S2 dan E2. Bedakan hasil parsial, pembatalan dan hasil transaksi yang belum diketahui. Lihat [Editor](docs/editor.md#fetch-and-cancellation) dan [Session Browser](docs/session_browser.md#layout-and-refresh). Berikutnya uji jaringan yang diam tanpa menutup soket, perpindahan antar-monitor Windows, refresh pada RAC dan alur alat yang belum memakai tab adaptif. QPS 5.439 tetap terbuka.
 
 ## Implementasi v1.4.23
 
@@ -132,6 +134,7 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
 - [ ] **SB1** Telusuri 55 tipe Schema Browser dari klik biasa dan Inspect secara terpisah. Pulihkan tab awal, urutan dan aksi khusus per tipe. Bedakan kosong, gagal dan privilege kurang. Reproduksi LONG / buffer underflow sebelum menutup isu.
   - [x] Uji daftar 55 tipe di XE serta detail tabel dan indeks yang tercantum di laporan v1.4.19.
 - [ ] **Perf1** Ukur input sampai frame tersaji ≤200 ms per interaksi saat fetch, refresh dan resize. Batasi kerja per frame, antrean halaman, format SQL, penyimpanan preferensi dan biaya daftar besar berdasarkan profil. Catat memori serta waktu database terpisah.
+  - [x] Bandingkan [54 sampel per versi](docs/voad_1_4_24.md) pada paket Linux v1.4.23 dan v1.4.24. Periksa 20 pasangan F9 gagal dan sukses, F5, kedua grid dan sepuluh gerakan pemisah Session Browser.
   - [x] Ukur ulang [47 sampel di v1.4.22](docs/voad_1_4_22.md) dan periksa gambar setelah 20 pasangan F9 gagal dan berhasil.
   - [x] Bandingkan [47 sampel per versi](docs/voad_1_4_21.md) untuk dock, F9, input dan tema di Linux v1.4.20 dan v1.4.21.
   - [x] Bandingkan 52 sampel per versi pada paket Linux, termasuk p95 F9 gagal dan sukses.

@@ -1,0 +1,24 @@
+test db::release_tests::oracle_editor_fetch_cancel_and_session_reuse ... Oracle returned all 1450 rows across 24 fetches
+ok
+test db::release_tests::oracle_editor_lost_write_reply_never_replays_or_resolves_on_another_session ... Dropped editor reply: outcome unknown, observer rows=0
+Dropped read reply: outcome unknown, observer rows=0
+Fetch interrupted after 65 rows
+Dropped fetch reply: outcome unknown, observer rows=0
+Dropped script reply: outcome unknown, observer rows=0
+Dropped batch reply: outcome unknown, observer rows=0
+Dropped rollback reply: outcome unknown, observer rows=0
+Dropped commit reply: outcome unknown, observer rows=1
+Dropped block reply: outcome unknown, observer rows=2
+Dropped exit_commit reply: outcome unknown, observer rows=3
+ok
+test db::release_tests::oracle_editor_script_stop_fetch_and_readonly_worker ... ok
+test db::release_tests::oracle_schema_browser_index_and_table_tabs ... ok
+test db::release_tests::oracle_session_browser_blocker_waiter_flow ... Oracle cancelled the blocked SQL while the row lock was held
+ok
+test native_ui::query_jobs::tests::oracle_editor_escape_tracks_server_outcome_during_row_lock ... Still pending after 500ms=true, server outcome=Finished
+ok
+test native_ui::query_jobs::tests::oracle_editor_owner_errors_empty_rows_and_recovery ... ok
+test native_ui::session_browser::tests::oracle_session_resize_during_refresh ... Session Browser scale=1.25 split=0.565 pending=true sql_visible=true
+XE refresh finished on the original session, new statement visible
+ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 424 filtered out; finished in 34.13s
