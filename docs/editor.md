@@ -36,6 +36,8 @@ An ordinary F9 SELECT opens **Data Grid** in the originating worksheet when the 
 
 To put the grid on the right while keeping errors below the SQL, select **Data Grid → Desktop → Dock Data Grid tab → Right**. Use **Desktop → Dock Results** to move the whole group. These settings switch the position of one result area. A saved workspace retains the dock preferences.
 
+When a connection drops before the first result, **Messages → Errors → Connection** shows the full warning. Text wraps to the available width. A connection failure has no SQL line marker. If the transaction outcome is unknown, reconnect and check the affected data before deciding whether to repeat the statement. A failure after a partial page stays under **Fetch** with the row count.
+
 An execution failure opens **Messages → Errors**. Double-click **Execution** or the message to return to the statement when a source location is available. VOAD converts Oracle parse offsets from UTF-8 bytes into worksheet positions, including partial selections. If the driver supplies no valid parse position, the marker points to the first SQL token after comments. Editing the source clears its link. Successful F9 timing appears in the status area.
 
 The foreground progress dialog blocks conflicting input until the job ends. Use **Stop** to request cancellation. For threaded reads choose **Editor → Escape during threaded query** to select **Prompt**, **Always cancel** or **Never cancel**. A locking SELECT stays on the workspace connection. A cancellation request does not roll back your transaction.

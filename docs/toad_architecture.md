@@ -160,6 +160,8 @@ Buka Database → Monitor → Session Browser. Sumber utama `TSESSIONBROWSERFORM
 
 ### Layout dan interaksi
 
+**Perubahan sejak matriks awal, v1.4.28.** Di Sessions, VOAD memakai pemisah tersendiri untuk Open Cursors dan Waits. Pada TSESSIONBROWSERFORM, dfsSplitter1 dan dfsSplitter8 masing-masing berukuran 10 dengan alTop. Subtab PageControl4 di atas dan PageControl12 di bawah memakai PageControl1Change (0x5d49e20). Perubahan baris Open Cursors menuju 0x5d771b0, Full SQL in Grid menuju 0x5d70790. Copy dan Load in Editor memakai indeks 96 dan 2. Lihat [petunjuk](session_browser.md#layout-and-refresh). Pergantian panel saat pendek dan pencarian subtab adalah adaptasi VOAD. Splitter di Locks utama, detail Locks dan Waits utama masih perlu dikerjakan.
+
 | Bukti Toad | VOAD 1.4.18 | Perbaikan dan verifikasi |
 |---|---|---|
 | `PageControl3` (3) → `tsSessions` → `dfsSplitter2` (5) alLeft dan `Panel1.PageControl1` (7) alClient. `tbFlipFormLayout` (368), ikon 118, `tbFlipFormLayoutClick`. Bantuan menempatkan daftar kiri, detail kanan, lalu Flip ke atas/bawah | `session_browser.rs:34,841–858,945` memilih vertical=true sehingga daftar di atas. Flip mengganti menjadi daftar kiri. Keduanya sudah resizable. Default 52% tinggi atau 55% lebar, minimum 130 atau 300, batas maksimum bisa selebar atau setinggi ruang tersedia | S1–S2. Terapkan dua minimum berdasarkan tinggi header, toolbar dan isi. Tampilkan handle dan preview dock. Simpan rasio tersendiri untuk masing-masing orientasi. Tambahan drag bebas dan sisi terbalik adalah permintaan VOAD. DFM ini hanya membuktikan splitter dan Flip. |

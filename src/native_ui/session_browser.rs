@@ -18,6 +18,8 @@ struct Preferences {
     vertical: bool,
     details_left: bool,
     split: [f32;2],
+    cursor_split: f32,
+    wait_split: f32,
     detail_labels: BTreeMap<String,String>,
     group: String,
     hidden_columns: BTreeSet<String>,
@@ -39,6 +41,8 @@ impl Default for Preferences {
             vertical: false,
             details_left: false,
             split: [0.5;2],
+            cursor_split: 0.5,
+            wait_split: 0.5,
             detail_labels: BTreeMap::new(),
             group: "PROGRAM".into(),
             hidden_columns: BTreeSet::new(),
@@ -217,6 +221,8 @@ pub(super) struct State {
     cursor: Option<String>,
     cursor_session: Option<SessionKey>,
     cursor_full_grid: bool,
+    cursor_sql: bool,
+    total_waits: bool,
     sql_running: bool,
     sql: Option<Result<SqlInspection, String>>,
     formatted_statement: Option<String>,
@@ -295,6 +301,8 @@ impl Default for State {
             cursor: None,
             cursor_session: None,
             cursor_full_grid: false,
+            cursor_sql: false,
+            total_waits: false,
             sql: None,
             sql_running: false,
             formatted_statement: None,
@@ -340,6 +348,7 @@ impl State {
         self.details_id += 1;
         self.detail_running = false;
         self.details.clear();
+        self.cursor_sql = false;
         self.cursor = None;
         self.cursor_session = None;
         self.clear_sql();
@@ -425,6 +434,21 @@ impl State {
                 if id == self.details_id && section == self.detail && self.prefs.fetch_details =>
             {
                 self.detail_running = false;
+                // Never keep a previous inspection actionable after its exact
+                // cursor disappeared, even if another session has the same SQL.
+                if section == "open_cursors"
+                    && let (Some(key), Some(id)) = (self.cursor_session, self.cursor.as_deref())
+                    && !result.iter().any(|(session, data)| {
+                        *session == key && data.as_ref().is_ok_and(|value| {
+                            cursor_present(&value["open_cursors"], id)
+                        })
+                    })
+                {
+                    self.cursor = None;
+                    self.cursor_session = None;
+                    self.cursor_sql = false;
+                    self.clear_sql();
+                }
                 self.details = result;
             }
             Message::Sql(id, result) if id == self.sql_id && self.prefs.fetch_details => {
@@ -1778,7 +1802,7 @@ impl VoadApp {
             ui.label("Select one or more sessions.");
             return;
         }
-        if state.detail_running {
+        if state.detail_running && state.details.is_empty() {
             ui.spinner();
         }
         if state.detail == "locks" {
@@ -1810,86 +1834,88 @@ impl VoadApp {
                 return;
             }
         }
-        if section == "waits" {
-            unit_picker(ui, "detail_wait_units", &mut state.wait_unit);
-        }
         let selected = successful_details(ui, &state.details);
         if selected.is_empty() {
             return;
         }
         if section == "open_cursors" {
             let (cols, rows) = merge_details(&selected, "open_cursors", true);
-            let cursor = state.cursor.as_deref();
-            let selected_row = rows.iter().position(|row| {
-                db::cell(&cols, row, "SQL_ID").and_then(Value::as_str) == cursor
-                    && cursor.is_some()
-                    && SessionKey::read(&cols, row) == state.cursor_session
+            let selected_row = state.cursor.as_deref().and_then(|cursor| {
+                rows.iter().position(|row| {
+                    db::cell(&cols, row, "SQL_ID").and_then(Value::as_str) == Some(cursor)
+                        && SessionKey::read(&cols, row) == state.cursor_session
+                })
             });
-            if ui
-                .checkbox(&mut state.cursor_full_grid, "Full SQL in Grid")
-                .changed()
-            {
+            let mut reload = false;
+            let [grid, sql] = layout::detail_panes(
+                ui, "cursor-split", &mut state.prefs.cursor_split, &mut state.cursor_sql,
+                ["Cursors", "SQL"], |ui| {
+                    reload = ui.checkbox(&mut state.cursor_full_grid, "Full SQL in Grid")
+                        .on_hover_text("Requires an extra join in the query. May be slower.")
+                        .changed();
+                },
+            );
+            if reload {
                 self.load_session_detail(ctx);
                 return;
             }
-            let clicked = egui::ScrollArea::horizontal()
-                .show(ui, |ui| {
-                    standard_grid(
-                        ui,
-                        "open_cursors",
-                        &cols,
-                        &rows,
-                        &mut self.workspace.grid_sorts,
-                        selected_row,
-                        125.0,
-                    )
-                })
-                .inner;
-            let cursor = clicked.row.and_then(|i| {
-                Some((
-                    SessionKey::read(&cols, &rows[i])?,
-                    db::cell(&cols, &rows[i], "SQL_ID")?.as_str()?.to_owned(),
-                ))
-            });
-            if let Some(cursor) = cursor {
-                self.inspect_session_sql(ctx, Some(cursor));
+            if let Some(mut grid) = grid {
+                // The selection belongs to the session and SQL ID, never a cached row number.
+                editor_grid::prepare_table(&grid, "open_cursors", &cols, &rows, &[], selected_row.is_none());
+                let height = editor_grid::pane_body_height(&grid);
+                let clicked = standard_grid(
+                    &mut grid, "open_cursors", &cols, &rows, &mut self.workspace.grid_sorts,
+                    selected_row, height,
+                );
+                if let Some(index) = clicked.row
+                    && let Some(key) = SessionKey::read(&cols, &rows[index])
+                    && let Some(id) = db::cell(&cols, &rows[index], "SQL_ID").and_then(Value::as_str)
+                {
+                    state.cursor_sql = true;
+                    self.inspect_session_sql(ctx, Some((key, id.to_owned())));
+                }
             }
-            self.render_sql_inspection(ctx, ui, true);
+            if let Some(mut sql) = sql {
+                self.render_sql_inspection(ctx, &mut sql, true);
+            }
+            return;
+        }
+        if section == "waits" {
+            let mut unit = state.wait_unit;
+            let panes = layout::detail_panes(
+                ui, "wait-split", &mut state.prefs.wait_split, &mut state.total_waits,
+                ["Current Waits", "Total Waits"], |ui| unit_picker(ui, "detail_wait_units", &mut unit),
+            );
+            state.wait_unit = unit;
+            let split = panes.iter().all(Option::is_some);
+            for (mut pane, (key, title, grid_id)) in panes.into_iter().zip([
+                ("current_waits", "Current Waits", "current_wait"),
+                ("waits", "Total Waits", "session_detail"),
+            ]) {
+                let Some(pane) = pane.as_mut() else { continue };
+                if split {
+                    pane.strong(title);
+                }
+                let (mut cols, mut rows) = merge_details(&selected, key, true);
+                apply_wait_unit(&mut cols, &mut rows, unit);
+                let height = editor_grid::pane_body_height(pane);
+                if let Some(index) = standard_grid(
+                    pane, grid_id, &cols, &rows, &mut self.workspace.grid_sorts, None, height,
+                ).row && key == "current_waits" {
+                    state.advice = db::cell(&cols, &rows[index], "EVENT").map(db::text);
+                }
+            }
             return;
         }
         let multi = state.multi;
         let include_stats = state.include_statistics;
-        let time_unit = state.wait_unit;
         let section = section.to_owned();
-        let mut wait_advice = None;
         egui::ScrollArea::both().show(ui, |ui| {
-            let max_height = if section == "waits" {
-                125.0
-            } else {
-                (ui.available_height() - 23.).max(85.)
-            };
-            if section == "waits" {
-                ui.strong("Current Waits");
-                let (cols, rows) = merge_details(&selected, "current_waits", true);
-                if let Some(index) = standard_grid(
-                    ui,
-                    "current_wait",
-                    &cols,
-                    &rows,
-                    &mut self.workspace.grid_sorts,
-                    None,
-                    max_height,
-                )
-                .row
-                {
-                    wait_advice = db::cell(&cols, &rows[index], "EVENT").map(db::text);
-                }
-                ui.strong("Total Waits");
-            }
+            let max_height = (ui.available_height() - 23.).max(85.);
             if !multi && matches!(section.as_str(), "session_kv" | "process_kv" | "io") {
                 render_single_details(ui, selected[0].1, &section, &mut self.workspace.grid_sorts);
             } else {
-                let (mut cols, mut rows) = merge_details(&selected, &section, true);
+                let (cols, mut rows) = merge_details(&selected, &section, true);
                 if section == "statistics" {
                     let class = cols.iter().position(|c| c == "CLASS");
                     let classes: BTreeSet<_> = class
@@ -1920,9 +1946,6 @@ impl VoadApp {
                         rows.retain(|row| db::text(&row[i]) == state.stats_class);
                     }
                 }
-                if section == "waits" {
-                    apply_wait_unit(&mut cols, &mut rows, time_unit);
-                }
                 standard_grid(
                     ui,
                     "session_detail",
@@ -1948,9 +1971,6 @@ impl VoadApp {
                 );
             }
         });
-        if wait_advice.is_some() {
-            state.advice = wait_advice;
-        }
     }
 
     fn render_sql_inspection(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, cursor: bool) {
@@ -1963,39 +1983,59 @@ impl VoadApp {
             state.formatted_statement = None;
             state.formatted_options = Some(formatter.clone());
         }
-        let pages = |ui: &mut egui::Ui, tab: &mut SqlTab| {
-            ui.selectable_value(
-                &mut *tab,
-                SqlTab::Statement,
-                if cursor {
-                    "Full Statement"
-                } else {
-                    "Statement"
-                },
-            );
-            ui.selectable_value(&mut *tab, SqlTab::Plan, "Explain Plan");
-            ui.selectable_value(tab, SqlTab::Information, "Information");
-        };
+        let pages = [
+            (SqlTab::Statement, if cursor { "Full Statement" } else { "Statement" }),
+            (SqlTab::Plan, "Explain Plan"),
+            (SqlTab::Information, "Information"),
+        ];
         let has_sql = matches!(&state.sql, Some(Ok(data)) if !data.text.is_empty());
-        let inline = has_sql
-            && ui.available_width() >= 420.
-            && (ui.available_width() < 920. || ui.available_height() < 205.);
-        if !inline {
-            ui.horizontal_wrapped(|ui| pages(ui, &mut state.sql_tab));
+        let compact = ui.available_width() < 920. || ui.available_height() < 205.;
+        // Toad PageControl12 sits below the statement, PageControl4 above the cursor text.
+        let area = ui.available_rect_before_wrap();
+        let mut bar = area;
+        let mut body = area;
+        let gap = ui.spacing().item_spacing.y;
+        let height = theme::CONTROL_HEIGHT.min(area.height());
+        if cursor {
+            bar.max.y = area.top() + height;
+            body.min.y = (bar.bottom() + gap).min(area.bottom());
+        } else {
+            bar.min.y = area.bottom() - height;
+            body.max.y = (bar.top() - gap).max(area.top());
         }
+        ui.allocate_rect(area, egui::Sense::hover());
+        let mut child = |id, rect| {
+            let mut part = ui.new_child(egui::UiBuilder::new().id_salt(id).max_rect(rect));
+            part.set_clip_rect(ui.clip_rect().intersect(rect));
+            part
+        };
+        let mut body = child("sql-body", body);
+        let mut bar = child("sql-pages", bar);
+        let reserve = if has_sql && (compact || state.sql_running) {
+            theme::CONTROL_HEIGHT * 4.
+        } else {
+            0.
+        };
+        let mut tabs = bar.max_rect();
+        tabs.max.x -= reserve;
+        let mut tab_ui = bar.new_child(egui::UiBuilder::new().id_salt("choices").max_rect(tabs));
+        theme::choice_tabs(&mut tab_ui, &pages, &mut state.sql_tab, "SQL tabs");
+        let ui = &mut body;
         let inspection = match state.sql.as_ref() {
             Some(Ok(data)) => data,
             Some(Err(error)) => {
-                theme::error_banner(ui, error);
+                egui::ScrollArea::vertical().min_scrolled_height(0.).show(ui, |ui| {
+                    theme::error_banner(ui, error);
+                });
                 return;
             }
             None => {
-                ui.label(if !state.sql_running && !cursor {
-                    "Refresh with F6 to load the current statement."
+                ui.label(if state.sql_running {
+                    "Loading statement…"
                 } else if cursor {
                     "Select an open cursor."
                 } else {
-                    "Loading statement…"
+                    "Refresh with F6 to load the current statement."
                 });
                 return;
             }
@@ -2008,7 +2048,6 @@ impl VoadApp {
         let mut estimate = false;
         let mut quest = false;
         let mut copy = false;
-        let compact = inline || ui.available_width() < 920. || ui.available_height() < 165.;
         let mut more = |ui: &mut egui::Ui, tab: &mut SqlTab| {
             if !inspection.sql_id.is_empty() {
                 ui.label(format!(
@@ -2049,22 +2088,22 @@ impl VoadApp {
                     .clicked();
             }
         };
-        ui.horizontal_wrapped(|ui| {
-            if inline {
-                pages(ui, &mut state.sql_tab);
-            }
+        if state.sql_running || compact {
+            let mut actions = bar.max_rect();
+            actions.min.x = tabs.right() + gap;
+            let mut tools = bar.new_child(egui::UiBuilder::new().id_salt("actions").max_rect(actions));
             if state.sql_running {
-                ui.add_enabled(false, egui::Button::new("Refreshing…"))
+                tools.add_enabled(false, egui::Button::new("Refreshing…"))
                     .on_disabled_hover_text("Showing the last statement while Oracle responds");
-            } else if compact {
-                ui.menu_button("SQL actions", |ui| {
+            } else {
+                tools.menu_button("SQL actions", |ui| {
                     ui.set_width(310.);
                     ui.horizontal_wrapped(|ui| more(ui, &mut state.sql_tab));
                 });
-            } else {
-                more(ui, &mut state.sql_tab);
             }
-        });
+        } else {
+            ui.horizontal_wrapped(|ui| more(ui, &mut state.sql_tab));
+        }
         let text = &inspection.text;
         let shown = if state.prefs.format_sql && (copy || state.sql_tab == SqlTab::Statement) {
             state.formatted_statement.get_or_insert_with(|| {
@@ -2080,7 +2119,8 @@ impl VoadApp {
         match state.sql_tab {
             SqlTab::Statement => {
                 egui::ScrollArea::both()
-                    .max_height(ui.available_height().max(1.))
+                    .id_salt("statement-text")
+                    .min_scrolled_height(0.)
                     .show(ui, |ui| {
                         ui.add(
                             egui::TextEdit::multiline(&mut shown.as_str())
@@ -2090,7 +2130,7 @@ impl VoadApp {
                     });
             }
             SqlTab::Plan => {
-                egui::ScrollArea::both().show(ui, |ui| {
+                egui::ScrollArea::both().id_salt("statement-plan").min_scrolled_height(0.).show(ui, |ui| {
                     ui.strong("Actual Cursor Plan");
                     if inspection.plan.is_empty() {
                         ui.label("No cursor plan available.");
@@ -2113,7 +2153,7 @@ impl VoadApp {
                         &rows,
                         &mut self.workspace.grid_sorts,
                         None,
-                        (ui.available_height() - 12.).max(70.),
+                        editor_grid::pane_body_height(ui),
                     );
                 }
             }
@@ -2765,6 +2805,21 @@ fn render_single_details(
     }
 }
 
+// A refresh may contain full SQL for hundreds of cursors. Validate the
+// selection without copying the grid and all its statement text.
+fn cursor_present(table: &Value, id: &str) -> bool {
+    let Some(index) = table["columns"].as_array().and_then(|columns| {
+        columns.iter().position(|c| {
+            c.as_str().or_else(|| c["name"].as_str()) == Some("SQL_ID")
+        })
+    }) else {
+        return false;
+    };
+    table["rows"].as_array().is_some_and(|rows| {
+        rows.iter().any(|row| row[index].as_str() == Some(id))
+    })
+}
+
 fn successful_details<'a>(
     ui: &mut egui::Ui,
     details: &'a DetailResult,
@@ -3040,6 +3095,82 @@ mod tests {
         assert!(state.action_targets(SessionAction::CancelSql).is_empty());
     }
 
+    #[test]
+    fn cursor_refresh_requires_original_session_and_sql_id() {
+        let key = SessionKey { instance: 1, container: 3, sid: 108, serial: 42 };
+        let other = SessionKey { serial: 43, ..key };
+        let mut state = State {
+            detail: "open_cursors".into(),
+            cursor_session: Some(key),
+            cursor: Some("abc".into()),
+            cursor_sql: true,
+            sql: Some(Ok(SqlInspection::default())),
+            ..State::default()
+        };
+        let detail = |id| Ok(json!({"open_cursors":db::table(&["SQL_ID"],vec![vec![json!(id)]])}));
+        let mut status = String::new();
+        let old = state.sql_id;
+        state.receive(Message::Details(0, "open_cursors".into(), vec![(key, detail("abc"))]), &mut status);
+        assert!(state.sql.is_some() && state.cursor_sql);
+        state.details_id += 1;
+        state.receive(Message::Details(0, "open_cursors".into(), vec![]), &mut status);
+        assert_eq!(state.cursor_session, Some(key));
+        state.receive(Message::Details(1, "open_cursors".into(), vec![
+            (other, detail("abc")), (key, detail("xyz")),
+        ]), &mut status);
+        state.receive(Message::Sql(old, Ok(SqlInspection::default())), &mut status);
+        assert!(state.cursor_session.is_none() && state.cursor.is_none());
+        assert!(state.sql.is_none() && !state.cursor_sql);
+    }
+
+    #[tokio::test]
+    async fn detail_panes_keep_selected_cursor_and_both_waits_reachable() {
+        let (mut app, ctx) = super::super::tests::make_app();
+        app.show_login_modal = false;
+        app.workspace.open_tool(ActiveView::SessionBrowser);
+        let key = SessionKey { instance: 1, container: 3, sid: 108, serial: 42 };
+        let state = &mut app.workspace.session_browser;
+        state.prefs.auto_refresh = false;
+        state.select([key], false);
+        state.cursor = Some("abc".to_owned());
+        state.cursor_session = Some(key);
+        state.sql = Some(Ok(SqlInspection { text: "SELECT 8765 FROM dual".into(), ..Default::default() }));
+        state.details = vec![(key,Ok(json!({
+            "open_cursors":db::table(&["SQL_ID"],vec![vec![json!("abc")]]),
+            "current_waits":db::table(&["EVENT"],vec![vec![json!("waiting_now")]]),
+            "waits":db::table(&["EVENT"],vec![vec![json!("wait_total")]]),
+        })))];
+        for (detail, first, second) in [
+            ("open_cursors", "abc", "8765"),
+            ("waits", "waiting_now", "wait_total"),
+        ] {
+            app.workspace.session_browser.detail = detail.to_owned();
+            for (stacked, size) in [(false,[680.,480.]), (true,[680.,480.]), (true,[1440.,900.])] {
+                for ratio in [0., 0.5, 1.] {
+                    for lower in [false, true] {
+                        let state = &mut app.workspace.session_browser;
+                        state.prefs.vertical = stacked;
+                        state.prefs.cursor_split = ratio;
+                        state.prefs.wait_split = ratio;
+                        state.cursor_sql = lower;
+                        state.total_waits = lower;
+                        refresh_frame(&mut app, &ctx, size, 1., vec![]);
+                        let frame = refresh_frame(&mut app, &ctx, size, 1., vec![]);
+                        let compact = stacked && size[0] == 680.;
+                        let visible = |needle: &str| frame.shapes.iter().any(|shape|
+                            matches!(&shape.shape,egui::Shape::Text(t) if t.galley.text().contains(needle)
+                                && shape.clip_rect.contains(t.visual_bounding_rect().center())));
+                        for (check, label) in [(!compact || !lower,first), (!compact || lower,second)] {
+                            if check {
+                                assert!(visible(label), "{label}, {stacked}, {size:?}, {lower}, {ratio}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
 fn refresh_frame(
     app: &mut VoadApp,
     ctx: &egui::Context,
@@ -3229,6 +3360,45 @@ async fn oracle_session_resize_during_refresh() -> anyhow::Result<()> {
             .contains("8642")
     );
     println!("XE refresh finished on the original session, new statement visible");
+
+    let state = &mut app.workspace.session_browser;
+    state.detail = "open_cursors".into();
+    state.reset_details();
+    for full in [false, true] {
+        app.workspace.session_browser.cursor_full_grid = full;
+        app.load_session_detail(&ctx);
+        timeout(Duration::from_secs(20), async {
+            while app.workspace.session_browser.detail_running {
+                app.poll_async(&ctx);
+                sleep(Duration::from_millis(5)).await;
+            }
+        }).await?;
+        let state = &app.workspace.session_browser;
+        let data = state.details.iter().find(|(session, _)| *session == key)
+            .expect("selected session").1.as_ref().unwrap();
+        let (cols, rows) = db::read_table(&data["open_cursors"]).unwrap();
+        let id = rows.iter().find_map(|row| {
+            if db::cell(&cols, row, "SQL_TEXT")?.as_str()?.contains("8642") {
+                db::cell(&cols, row, "SQL_ID")?.as_str()
+            } else {
+                None
+            }
+        }).expect("monitored cursor").to_owned();
+        if !full {
+            app.inspect_session_sql(&ctx, Some((key, id.clone())));
+            timeout(Duration::from_secs(20), async {
+                while app.workspace.session_browser.sql_running {
+                    app.poll_async(&ctx);
+                    sleep(Duration::from_millis(5)).await;
+                }
+            }).await?;
+        }
+        let state = &app.workspace.session_browser;
+        assert_eq!(state.cursor_session, Some(key));
+        assert_eq!(state.cursor.as_deref(), Some(id.as_str()));
+        assert!(state.sql.as_ref().unwrap().as_ref().unwrap().text.contains("8642"));
+        println!("XE Open Cursors, full={full}, selection and text retained");
+    }
     Ok(())
 }
 

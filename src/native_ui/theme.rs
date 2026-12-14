@@ -197,12 +197,25 @@ pub(super) fn fitting_tabs(
 }
 
 pub(super) fn object_tabs(ui: &mut Ui, entries: &[(&str, &str)], current: &mut String) {
+    let mut key = current.as_str();
+    choice_tabs(ui, entries, &mut key, "All tabs");
+    if key != current {
+        *current = key.to_owned();
+    }
+}
+
+pub(super) fn choice_tabs<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    entries: &[(T, &str)],
+    current: &mut T,
+    menu: &str,
+) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.;
         let width = (ui.available_width() - 34.).max(0.);
         let selected = entries
             .iter()
-            .position(|(k, _)| *k == current)
+            .position(|(k, _)| *k == *current)
             .unwrap_or_default();
         let labels = entries.iter().map(|(_, name)| *name).collect::<Vec<_>>();
         ui.allocate_ui_with_layout(
@@ -212,21 +225,21 @@ pub(super) fn object_tabs(ui: &mut Ui, entries: &[(&str, &str)], current: &mut S
                 ui.set_width(width);
                 for i in fitting_tabs(ui, &labels, selected, false) {
                     let (key, label) = entries[i];
-                    if modern_tab(ui, None, label, key == current, None)
+                    if modern_tab(ui, None, label, key == *current, None)
                         .0
                         .clicked()
                     {
-                        *current = key.into();
+                        *current = key;
                     }
                 }
             },
         );
-        tab_menu(ui, "⌄", "All tabs", |ui| {
+        tab_menu(ui, "⌄", menu, |ui| {
             let choices = entries
                 .iter()
-                .map(|&(key, name)| (key, name.to_owned(), None, key == current));
+                .map(|&(key, name)| (key, name.to_owned(), None, key == *current));
             if let Some(key) = pick_tab(ui, choices) {
-                *current = key.into();
+                *current = key;
             }
         });
     });

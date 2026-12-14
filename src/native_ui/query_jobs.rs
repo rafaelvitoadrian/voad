@@ -354,6 +354,7 @@ impl Viewer {
                         } else {
                             None
                         };
+                        let disconnected = crate::db::oracle_thin::session_lost(&error);
                         let mut error = crate::db::editor::execution_error(&error);
                         if let Some(tab) = tab {
                             tab.tools.grid_reload = None;
@@ -367,6 +368,8 @@ impl Viewer {
                                     result.message.clone_from(&error);
                                 }
                                 tab.diagnostic("Fetch", error.clone(), None);
+                            } else if disconnected {
+                                tab.diagnostic("Connection", error.clone(), None);
                             } else {
                                 let source = job
                                     .source
@@ -809,6 +812,37 @@ mod tests {
         app.show_login_modal = false;
         frame(&mut app, &ctx, None);
         (app, ctx)
+    }
+
+    #[tokio::test]
+    async fn native_connection_warning_wraps_without_a_sql_marker() {
+        let (mut app, ctx) = sandbox().await;
+        let sql = "COMMIT";
+        app.workspace.editor_tabs[0].sql = sql.into();
+        app.launch_editor_job(&ctx, sql.into(), vec![], false, Default::default());
+        let w = &mut app.workspace;
+        let id = w.editor_tabs[0].tools.query_id;
+        let warning = "Execute statement: COMMIT timed out after 60 seconds. Connection closed. Transaction outcome unknown. Disconnect and reconnect, then verify the data before retrying.";
+        let error = anyhow::Error::from(oracle_rs::Error::ConnectionClosed).context(warning);
+        w.query_viewer.receive(
+            &mut w.editor_tabs, &mut String::new(), id, Event::Done(Err(error)), Some(1),
+        );
+        let tab = &mut w.editor_tabs[0];
+        assert_eq!(tab.bottom_tab, EditorBottomTab::Messages);
+        let entry = &tab.tools.diagnostics[0];
+        assert_eq!(entry.operation, "Connection");
+        assert!(entry.source.is_none() && entry.message.contains(warning));
+        let text = entry.message.clone();
+        for size in [egui::vec2(1440., 900.), egui::vec2(680., 480.)] {
+            for _ in 0..2 {
+                sized_frame(&mut app, &ctx, None, size);
+            }
+            let output = sized_frame(&mut app, &ctx, None, size);
+            assert!(output.shapes.iter().any(|s| {
+                matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == text
+                    && s.clip_rect.contains_rect(t.visual_bounding_rect()))
+            }), "full transaction guidance clipped at {size:?}");
+        }
     }
 
     const LATE_ERROR: &str = "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM t WHERE n < 700) SELECT CASE WHEN n = 620 THEN abs(-9223372036854775808) ELSE n END AS probe FROM t";

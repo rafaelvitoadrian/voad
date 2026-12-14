@@ -202,7 +202,7 @@ impl std::fmt::Display for SessionLoss {
 
 impl std::error::Error for SessionLoss {}
 
-pub(super) fn session_lost(error: &anyhow::Error) -> bool {
+pub(crate) fn session_lost(error: &anyhow::Error) -> bool {
     error.is::<SessionLoss>() || error.downcast_ref::<oracle_rs::Error>().is_some_and(lost_connection)
 }
 

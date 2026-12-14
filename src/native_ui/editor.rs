@@ -3007,7 +3007,12 @@ impl VoadApp {
                 ("grids", "Grids"), ("environment", "Environment"),
             ], &mut tab.tools.script_tab);
         }
-        egui::ScrollArea::both().id_salt("editor_bottom_scroll").show(ui,|ui|match active_bottom {
+        let scroll = if active_bottom == EditorBottomTab::Messages {
+            egui::ScrollArea::vertical().id_salt(("editor_messages", editor))
+        } else {
+            egui::ScrollArea::both().id_salt("editor_bottom_scroll")
+        };
+        scroll.show(ui,|ui|match active_bottom {
                 EditorBottomTab::DataGrid|EditorBottomTab::QueryViewer=>{},
                 EditorBottomTab::Messages => {
                     diagnostics::render(ui, &mut self.workspace.editor_tabs[tab_idx], editor_id);

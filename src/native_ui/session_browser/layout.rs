@@ -55,6 +55,8 @@ impl Preferences {
             }
             if ui.button("Reset split").clicked() {
                 self.split = [0.5; 2];
+                self.cursor_split = 0.5;
+                self.wait_split = 0.5;
                 ui.close();
             }
         });
@@ -105,43 +107,11 @@ impl VoadApp {
         handle.min[axis] = a.max[axis];
         handle.max[axis] = b.min[axis];
         ui.allocate_rect(area, egui::Sense::hover());
-        let res = ui
-            .interact(
-                handle,
-                ui.scope_id().with("sessions-divider"),
-                egui::Sense::click_and_drag(),
-            )
-            .on_hover_cursor(if stacked {
-                egui::CursorIcon::ResizeVertical
-            } else {
-                egui::CursorIcon::ResizeHorizontal
-            })
-            .on_hover_text("Drag to resize · Double-click to reset");
-        if res.double_clicked() {
-            prefs.split[axis] = 0.5;
-        } else if res.dragged()
-            && let Some(pos) = res.interact_pointer_pos()
-        {
-            let first = pos[axis] - area.min[axis] - grip * 0.5;
-            prefs.split[axis] = dragged_fraction(length, first, stacked, reverse);
-            ctx.request_repaint();
+        if let Some(next) = resize_grip(ui, handle, "sessions-divider", axis) {
+            prefs.split[axis] = next.map_or(0.5, |pos| {
+                dragged_fraction(length, pos - area.min[axis], stacked, reverse)
+            });
         }
-        let tokens = theme::ThemeTokens::of(ui);
-        ui.painter().rect_filled(handle, 0., tokens.bg_sidebar);
-        let bar = if stacked {
-            egui::vec2(48., 3.)
-        } else {
-            egui::vec2(3., 48.)
-        };
-        ui.painter().rect_filled(
-            egui::Rect::from_center_size(handle.center(), bar),
-            2.,
-            if res.hovered() || res.dragged() {
-                tokens.info
-            } else {
-                tokens.text_muted_on_chrome
-            },
-        );
         let (master, detail) = if reverse { (b, a) } else { (a, b) };
         for (is_list, rect) in [(true, master), (false, detail)] {
             let mut pane = ui.new_child(
@@ -377,6 +347,107 @@ impl State {
     }
 }
 
+// No event, reset, or a new leading edge in screen coordinates.
+fn resize_grip(
+    ui: &mut egui::Ui,
+    handle: egui::Rect,
+    id: &str,
+    axis: usize,
+) -> Option<Option<f32>> {
+    let res = ui
+        .interact(
+            handle,
+            ui.scope_id().with(id),
+            egui::Sense::click_and_drag(),
+        )
+        .on_hover_cursor(if axis == 1 {
+            egui::CursorIcon::ResizeVertical
+        } else {
+            egui::CursorIcon::ResizeHorizontal
+        })
+        .on_hover_text("Drag to resize · Double-click to reset");
+    let tokens = theme::ThemeTokens::of(ui);
+    ui.painter().rect_filled(handle, 0., tokens.bg_sidebar);
+    let bar = if axis == 1 {
+        egui::vec2(48., 3.)
+    } else {
+        egui::vec2(3., 48.)
+    };
+    ui.painter().rect_filled(
+        egui::Rect::from_center_size(handle.center(), bar),
+        2.,
+        if res.hovered() || res.dragged() {
+            tokens.info
+        } else {
+            tokens.text_muted_on_chrome
+        },
+    );
+    if res.double_clicked() {
+        Some(None)
+    } else if res.dragged() {
+        ui.ctx().request_repaint();
+        res.interact_pointer_pos()
+            .map(|pos| Some(pos[axis] - handle.size()[axis] * 0.5))
+    } else {
+        None
+    }
+}
+
+// Keep the same targets as the master/detail grip. The two detail views
+// have independent fractions, even when the outer dock changes sides.
+const DETAIL_GRIP: f32 = 10.;
+
+pub(super) fn detail_panes(
+    ui: &mut egui::Ui,
+    id: &'static str,
+    ratio: &mut f32,
+    second: &mut bool,
+    labels: [&str; 2],
+    controls: impl FnOnce(&mut egui::Ui),
+) -> [Option<egui::Ui>; 2] {
+    let row = theme::CONTROL_HEIGHT + ui.spacing().item_spacing.y;
+    let minimum = row * 3.;
+    let compact = ui.available_height() < row + 2. * minimum + DETAIL_GRIP;
+    ui.horizontal(|ui| {
+        if compact {
+            for (index, label) in labels.iter().enumerate() {
+                if theme::modern_tab(ui, None, label, *second == (index == 1), None)
+                    .0
+                    .clicked()
+                {
+                    *second = index == 1;
+                }
+            }
+        }
+        controls(ui);
+    });
+    let area = ui.available_rect_before_wrap();
+    ui.allocate_rect(area, egui::Sense::hover());
+    let mut bounds = [area; 2];
+    if !compact {
+        let height = area.height() - DETAIL_GRIP;
+        let min = minimum.min(height * 0.5);
+        let extent = |h: f32| h.clamp(min, height - min);
+        let mut grip = area;
+        grip.min.y += extent(*ratio * height);
+        grip.max.y = grip.min.y + DETAIL_GRIP;
+        if let Some(next) = resize_grip(ui, grip, id, 1) {
+            *ratio = next.map_or(0.5, |pos| extent(pos - area.top()) / height);
+        }
+        bounds[0].max.y = grip.top();
+        bounds[1].min.y = grip.bottom();
+    }
+    std::array::from_fn(|index| {
+        if compact && (*second != (index == 1)) {
+            return None;
+        }
+        let rect = bounds[index];
+        let mut child = ui.new_child(egui::UiBuilder::new().id_salt((id, index)).max_rect(rect));
+        child.set_clip_rect(rect.intersect(ui.clip_rect()));
+        Some(child)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -425,6 +496,74 @@ mod tests {
         render(&mut state, Key::Escape, egui::Modifiers::NONE);
         assert!(state.detail_draft.is_none() && !state.show_details);
         assert_eq!(state.prefs.detail_order, original);
+    }
+
+    #[test]
+    fn detail_grip_clamps_resets_and_persists_independently() {
+        let ctx = egui::Context::default();
+        let mut prefs: Preferences = serde_json::from_str(r#"{"vertical":true}"#).unwrap();
+        assert_eq!([prefs.cursor_split, prefs.wait_split], [0.5; 2]);
+        let mut now = 1.;
+        let mut frame = |ratio: &mut f32, events| {
+            now += 0.06;
+            let mut handle = egui::Pos2::ZERO;
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    time: Some(now),
+                    events,
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(640., 540.),
+                    )),
+                    ..Default::default()
+                },
+                |ui| {
+                    let [Some(a), Some(b)] =
+                        detail_panes(ui, "detail", ratio, &mut false, ["A", "B"], |_| {})
+                    else {
+                        panic!("expected two panes")
+                    };
+                    let a = a.clip_rect();
+                    let b = b.clip_rect();
+                    assert_eq!(b.top() - a.bottom(), DETAIL_GRIP);
+                    assert!(
+                        a.height() >= 3. * theme::CONTROL_HEIGHT
+                            && b.height() >= 3. * theme::CONTROL_HEIGHT
+                    );
+                    handle = a.center_bottom() + egui::vec2(0., DETAIL_GRIP / 2.);
+                },
+            );
+            out.textures_delta.clear();
+            handle
+        };
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let p = frame(&mut prefs.cursor_split, vec![]);
+        frame(
+            &mut prefs.cursor_split,
+            vec![egui::Event::PointerMoved(p), button(p, true)],
+        );
+        let q = p + egui::vec2(0., 400.);
+        frame(&mut prefs.cursor_split, vec![egui::Event::PointerMoved(q)]);
+        frame(&mut prefs.cursor_split, vec![button(q, false)]);
+        let restored: Preferences =
+            serde_json::from_str(&serde_json::to_string(&prefs).unwrap()).unwrap();
+        assert!(restored.cursor_split > 0.6 && restored.cursor_split < 0.9);
+        assert_eq!(restored.wait_split, 0.5);
+        assert_eq!(restored.split, [0.5; 2]);
+        let p = frame(&mut prefs.cursor_split, vec![]);
+        for _ in 0..2 {
+            frame(
+                &mut prefs.cursor_split,
+                vec![egui::Event::PointerMoved(p), button(p, true)],
+            );
+            frame(&mut prefs.cursor_split, vec![button(p, false)]);
+        }
+        assert_eq!(prefs.cursor_split, 0.5);
     }
 
     #[test]

@@ -236,6 +236,11 @@ pub(super) fn prepare_table(
     });
 }
 
+/// The table height parameter excludes the fixed header.
+pub(super) fn pane_body_height(ui: &egui::Ui) -> f32 {
+    (ui.available_height() - HEADER_HEIGHT - ui.spacing().item_spacing.y).max(ROW_HEIGHT)
+}
+
 pub(super) fn render_table(
     ui: &mut egui::Ui,
     name: &str,
@@ -272,12 +277,13 @@ pub(super) fn render_table(
     view.rows.sync(rows, "", sort);
     let width = ui.available_width();
     let height = height
-        .clamp(55., 520.)
+        .clamp(ROW_HEIGHT, 520.)
         .min((rows.len().max(2) as f32 * ROW_HEIGHT + 18.).max(55.));
     let (header, _) = ui.allocate_exact_size(Vec2::new(width, HEADER_HEIGHT), Sense::hover());
     let scroll = egui::ScrollArea::both()
         .id_salt(id)
         .max_width(width)
+        .min_scrolled_height(ROW_HEIGHT)
         .max_height(height)
         .content_margin(0)
         .auto_shrink([false, false])

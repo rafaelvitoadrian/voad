@@ -12,7 +12,11 @@ In an 11g non-CDB, VOAD uses container 0 alongside the instance, SID and serial 
 
 On a short window, open **Options** for refresh, detail fetching and RAC settings. With **Details → Dock below**, drag the horizontal divider to adjust the list and detail heights. Both panes retain space at 680 × 480. The compact **Current Statement** view puts **SQL actions** beside the statement tabs. Widen or expand the window to expose more actions directly.
 
-New profiles place the session list on the left. Use **Details → Dock left**, **Dock right** or **Dock below** to move the details. Drag the divider or double-click it to reset the current orientation. **Reset split** resets both orientations. On short windows a side dock leaves more room for the selected SQL.
+New profiles place the session list on the left. Use **Details → Dock left**, **Dock right** or **Dock below** to move the details. Drag the divider or double-click it to reset the current orientation. **Reset split** resets both orientations and both internal dividers. On short windows a side dock leaves more room for the selected SQL.
+
+In **Sessions → Open Cursors**, select a cursor and drag the divider above **Full Statement**. In **Sessions → Waits**, drag between **Current Waits** and **Total Waits**. Each divider keeps its own ratio. Double-click to reset just that divider. If the detail pane is too short, switch between **Cursors** and **SQL**, or between the two wait tables. A cursor selection opens SQL in the short layout. If a refresh loses the selected session or SQL ID, select another cursor.
+
+**Current Statement** keeps statement tabs below the text. **Open Cursors** places them above it. Use the arrow to search for Explain Plan or Information when the width is limited. The same SQL ID can have multiple child cursors in a session. Selecting a specific child by address still needs verification.
 
 Open **…** next to the detail tabs. Edit labels in **New name**, use **First**, **Up**, **Down** or **Last**, and uncheck **Show** to hide a tab. At least one tab must remain visible. **OK** applies the draft. **Cancel** or Escape discards it. If the active tab becomes hidden, the first visible tab takes its place. On narrow panels use the arrow menu for hidden tabs and **SQL actions** for statement tools.
 

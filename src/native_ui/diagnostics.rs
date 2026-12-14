@@ -122,10 +122,12 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, editor: egui::Id) {
     if n > 0 {
         ui.strong("Errors");
         egui::Grid::new(("execution-errors", tab.id))
-            .min_col_width(108.)
+            .num_columns(2)
+            .min_col_width(0.)
+            .max_col_width(ui.available_width())
             .striped(true)
             .show(ui, |ui| {
-                ui.strong("Type");
+                ui.add_sized([108., 0.], egui::Label::new(egui::RichText::new("Type").strong()).halign(egui::Align::Min));
                 ui.strong("Message");
                 ui.end_row();
                 let title = format!("Error ({n} item{})", if n == 1 { "" } else { "s" });
@@ -144,6 +146,7 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, editor: egui::Id) {
                         );
                         let message = ui.add(
                             egui::Label::new(&entry.message)
+                                .wrap()
                                 .sense(egui::Sense::click())
                                 .selectable(true),
                         );
@@ -180,7 +183,7 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, editor: egui::Id) {
     if !tab.messages.is_empty() {
         ui.strong("Output");
         for message in &tab.messages {
-            ui.monospace(message);
+            ui.add(egui::Label::new(egui::RichText::new(message).monospace()).wrap());
         }
     }
 }
