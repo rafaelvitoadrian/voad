@@ -170,7 +170,27 @@ fn oracle_value_to_json(v: &Value) -> serde_json::Value {
     serde_json::Value::String(format!("{:?}", v))
 }
 
-const UNKNOWN_TX: &str = "Connection lost. Transaction outcome unknown. Disconnect and reconnect, then verify the data before retrying.";
+/// A new connection cannot continue the same script or resolve its transaction.
+#[derive(Debug)]
+enum SessionLoss {
+    Disconnected,
+    UnknownTransaction,
+}
+
+impl std::fmt::Display for SessionLoss {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Disconnected => "Oracle connection lost.",
+            Self::UnknownTransaction => "Connection lost. Transaction outcome unknown. Disconnect and reconnect, then verify the data before retrying.",
+        })
+    }
+}
+
+impl std::error::Error for SessionLoss {}
+
+pub(super) fn session_lost(error: &anyhow::Error) -> bool {
+    error.is::<SessionLoss>() || error.downcast_ref::<oracle_rs::Error>().is_some_and(lost_connection)
+}
 
 fn lost_connection(error: &oracle_rs::Error) -> bool {
     error.is_connection_error() || matches!(error,
@@ -260,7 +280,7 @@ impl OracleThinBackend {
     }
 
     fn ensure_transaction(&self, conn: &Connection) -> Result<()> {
-        anyhow::ensure!(!conn.is_closed() || !self.write_pending.load(Ordering::Relaxed), UNKNOWN_TX);
+        anyhow::ensure!(!conn.is_closed() || !self.write_pending.load(Ordering::Relaxed), SessionLoss::UnknownTransaction);
         Ok(())
     }
 
@@ -271,8 +291,9 @@ impl OracleThinBackend {
                 conn.mark_closed();
                 if write || self.write_pending.load(Ordering::Relaxed) {
                     self.write_pending.store(true, Ordering::Relaxed);
-                    return result.context(UNKNOWN_TX);
+                    return result.context(SessionLoss::UnknownTransaction);
                 }
+                return result.context(SessionLoss::Disconnected);
             }
         } else if write {
             let complete = matches!(sql.trim_end_matches(';').trim(), "COMMIT" | "ROLLBACK");
@@ -469,6 +490,8 @@ impl OracleBackend for OracleThinBackend {
                 Ok(qr) => {
                     out_text.push_str(&format!("[Statement {}] {}\n", idx + 1, qr.message));
                     results.push(ScriptStatementResult {
+                        partial: false,
+                        cancelled: false,
                         index: idx + 1,
                         sql: stmt.clone(),
                         ok: true,
@@ -482,9 +505,12 @@ impl OracleBackend for OracleThinBackend {
                 }
                 Err(e) => {
                     errors += 1;
-                    let msg = format!("ERROR: {e}");
+                    let lost = session_lost(&e);
+                    let msg = format!("ERROR: {}", super::editor::execution_error(&e));
                     out_text.push_str(&format!("[Statement {}] {}\n", idx + 1, msg));
                     results.push(ScriptStatementResult {
+                        partial: false,
+                        cancelled: false,
                         index: idx + 1,
                         sql: stmt.clone(),
                         ok: false,
@@ -495,6 +521,10 @@ impl OracleBackend for OracleThinBackend {
                         columns: Vec::new(),
                         rows: Vec::new(),
                     });
+                    if lost {
+                        out_text.push_str("Script stopped after losing the Oracle connection.\n");
+                        break;
+                    }
                 }
             }
         }

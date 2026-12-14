@@ -1285,7 +1285,10 @@ async fn oracle_editor_lost_write_reply_never_replays_or_resolves_on_another_ses
         .execute_statement(&format!("CREATE TABLE {table} (n NUMBER)"), 1)
         .await?;
     let run = async {
-        for (mode, expected) in [("editor", 0), ("read", 0), ("rollback", 0), ("commit", 1), ("block", 2)] {
+        for (mode, expected) in [
+            ("editor", 0), ("read", 0), ("fetch", 0), ("script", 0), ("batch", 0),
+            ("rollback", 0), ("commit", 1), ("block", 2), ("exit_commit", 3),
+        ] {
             let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
             let local = listener.local_addr()?.port();
             let armed = std::sync::Arc::new(AtomicBool::new(false));
@@ -1328,11 +1331,52 @@ async fn oracle_editor_lost_write_reply_never_replays_or_resolves_on_another_ses
             )
             .await?;
             let insert = format!("INSERT INTO {table} VALUES (1)");
-            if matches!(mode, "commit" | "rollback" | "read") {
+            if matches!(mode, "commit" | "rollback" | "read" | "fetch" | "exit_commit") {
                 db.execute_statement(&insert, 1).await?;
             }
-            armed.store(true, Ordering::SeqCst);
+            armed.store(mode != "fetch", Ordering::SeqCst);
             let error = match mode {
+                "fetch" => {
+                    let (_tx, cancel) = tokio::sync::watch::channel(false);
+                    let mut rows = 0;
+                    let error = db.execute_editor(
+                        "SELECT level FROM dual CONNECT BY level <= 1450",
+                        &editor::Settings::default(), cancel, &mut |page| {
+                            rows += page.rows.len();
+                            if rows >= 65 && page.more {
+                                armed.store(true, Ordering::SeqCst);
+                            }
+                        },
+                    ).await.err().expect("fetch must fail");
+                    let message = editor::execution_error(&error);
+                    assert!((65..1450).contains(&rows), "{rows}");
+                    assert!(message.contains("Fetch next page"), "{message}");
+                    println!("Fetch interrupted after {rows} rows");
+                    Some(error)
+                }
+                "batch" => {
+                    let report = db.execute_script(&format!("{insert}; COMMIT;"), 1).await?;
+                    assert_eq!(report.statements.len(), 1);
+                    assert!(report.script_output.contains("Script stopped"));
+                    Some(anyhow::anyhow!("{}", report.statements[0].message))
+                }
+                "script" | "exit_commit" => {
+                    let (_tx, cancel) = tokio::sync::watch::channel(false);
+                    let script = if mode == "script" {
+                        format!("{insert};\nPROMPT UNREACHABLE\nCOMMIT;")
+                    } else {
+                        "WHENEVER SQLERROR EXIT COMMIT\nSET UNKNOWN ON\nPROMPT UNREACHABLE".into()
+                    };
+                    let (report, cancelled) = editor::run_script(
+                        &db, &script,
+                        &editor::Settings::default(), cancel,
+                    ).await;
+                    assert!(!cancelled);
+                    assert_eq!(report.error_count, 1, "{}", report.script_output);
+                    assert!(!report.script_output.contains("UNREACHABLE"));
+                    assert_eq!(report.statements.len(), 1);
+                    Some(anyhow::anyhow!("{}", report.statements[0].message))
+                }
                 "read" => db.execute_statement("SELECT 1 FROM dual", 1).await.err(),
                 "rollback" => db.rollback().await.err(),
                 "commit" => db.commit().await.err(),

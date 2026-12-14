@@ -171,7 +171,7 @@ pub(super) struct State {
     details_id: u64,
     sql_id: u64,
     probe_id: u64,
-    snapshot_running: bool,
+    snapshot_request: Option<SnapshotRequest>,
     detail_running: bool,
     action_running: bool,
     refresh_at: Option<Instant>,
@@ -249,7 +249,7 @@ impl Default for State {
             details_id: 0,
             sql_id: 0,
             probe_id: 0,
-            snapshot_running: false,
+            snapshot_request: None,
             detail_running: false,
             action_running: false,
             refresh_at: None,
@@ -373,7 +373,7 @@ impl State {
         // Let Oracle finish the in-flight read. Ignore its result so the
         // shared socket stays synchronized for the next command.
         self.snapshot_id += 1;
-        self.snapshot_running = false;
+        self.snapshot_request = None;
         self.reset_details();
         self.refresh_at = Some(Instant::now() + Duration::from_secs(self.prefs.seconds));
     }
@@ -381,7 +381,7 @@ impl State {
     pub(super) fn receive(&mut self, message: Message, status: &mut String) -> Refresh {
         match message {
             Message::Snapshot(id, result) if id == self.snapshot_id => {
-                self.snapshot_running = false;
+                self.snapshot_request = None;
                 self.refresh_error = None;
                 match result {
                     Ok(value) => {
@@ -452,7 +452,7 @@ impl State {
     }
 
     fn action_targets(&self, action: SessionAction) -> Vec<(SessionKey, Option<String>)> {
-        if self.snapshot_stale || self.snapshot_running || self.action_running {
+        if self.snapshot_stale || self.snapshot_request.is_some() || self.action_running {
             return vec![];
         }
         let Some(data) = &self.snapshot else {
@@ -542,9 +542,15 @@ impl VoadApp {
             return;
         };
         let state = &mut self.workspace.session_browser;
-        state.snapshot_id += 1;
-        state.snapshot_running = true;
+        let request = state.request();
         state.quick_due = None;
+        // Repeated F5 should not queue identical reads behind a slow Oracle call.
+        // A different page, filter, RAC mode or navigation target still supersedes it.
+        if state.snapshot_request.as_ref() == Some(&request) {
+            return;
+        }
+        state.snapshot_id += 1;
+        state.snapshot_request = Some(request.clone());
         let seconds = if state.top == "waits" && state.wait_mode == WaitSummary::Recent {
             state.prefs.seconds.clamp(1, 10)
         } else {
@@ -552,7 +558,6 @@ impl VoadApp {
         };
         state.refresh_at = Some(Instant::now() + Duration::from_secs(seconds));
         let request_id = state.snapshot_id;
-        let request = state.request();
         let (manager, tx, ctx) = (self.sessions.clone(), self.tx.clone(), ctx.clone());
         self.rt.spawn(async move {
             let start=Instant::now();
@@ -642,9 +647,19 @@ impl VoadApp {
         if !state.valid_selection(key) {
             return;
         }
-        state.cursor = cursor.as_ref().map(|(_, id)| id.clone());
-        state.cursor_session = cursor.as_ref().map(|(key, _)| *key);
-        state.clear_sql();
+        // Selection and detail changes already clear the previous inspection.
+        // Keep the last successful text in place only while refreshing that same target.
+        let cursor_id = cursor.as_ref().map(|(_, id)| id.clone());
+        let cursor_session = cursor.as_ref().map(|(key, _)| *key);
+        if state.cursor != cursor_id || state.cursor_session != cursor_session
+            || !matches!(state.sql, Some(Ok(_))) {
+            state.clear_sql();
+        } else {
+            state.sql_id += 1;
+            state.estimated_plan = None;
+        }
+        state.cursor = cursor_id;
+        state.cursor_session = cursor_session;
         state.sql_running = true;
         let generation = state.sql_id;
         let rac = state.rac;
@@ -805,7 +820,7 @@ impl VoadApp {
             let state = &mut self.workspace.session_browser;
             if ui
                 .add_enabled(
-                    state.snapshot_running || state.detail_running || state.sql_running,
+                    state.snapshot_request.is_some() || state.detail_running || state.sql_running,
                     egui::Button::image(toad_icons::img(toad_icons::SB_CANCEL, 16.0)),
                 )
                 .on_hover_text("Cancel refresh")
@@ -859,7 +874,7 @@ impl VoadApp {
         ui.separator();
         let recent = state.top == "waits" && state.wait_mode == WaitSummary::Recent;
         if (state.prefs.auto_refresh || recent)
-            && !state.snapshot_running
+            && state.snapshot_request.is_none()
             && self.active_session_id.is_some()
         {
             let wait = state.refresh_at.map_or(Duration::ZERO, |due| {
@@ -874,7 +889,9 @@ impl VoadApp {
         if refresh {
             self.load_sessions(ctx);
         }
-        if details || change_fetch {
+        let reading_detail = self.workspace.session_browser.detail_running
+            || self.workspace.session_browser.sql_running;
+        if (details && !reading_detail) || change_fetch {
             self.load_session_detail(ctx);
         }
         let top = self.workspace.session_browser.top.clone();
@@ -1164,7 +1181,7 @@ impl VoadApp {
         }
         if let Some(error) = state.refresh_error.as_deref() {
             theme::error_banner(ui, error);
-        } else if state.snapshot_running && table.is_none() {
+        } else if state.snapshot_request.is_some() && table.is_none() {
             ui.label("Refreshing Sessions…");
         }
         let mut select = None;
@@ -1414,7 +1431,7 @@ impl VoadApp {
             {
                 state.collapsed.insert(g);
             }
-        } else if !state.snapshot_running && state.refresh_error.is_none() {
+        } else if state.snapshot_request.is_none() && state.refresh_error.is_none() {
             ui.label("Connect to Oracle, then refresh Sessions.");
         }
         if let Some((keys, additive)) = select {
@@ -2036,7 +2053,10 @@ impl VoadApp {
             if inline {
                 pages(ui, &mut state.sql_tab);
             }
-            if compact {
+            if state.sql_running {
+                ui.add_enabled(false, egui::Button::new("Refreshing…"))
+                    .on_disabled_hover_text("Showing the last statement while Oracle responds");
+            } else if compact {
                 ui.menu_button("SQL actions", |ui| {
                     ui.set_width(310.);
                     ui.horizontal_wrapped(|ui| more(ui, &mut state.sql_tab));
@@ -3020,6 +3040,198 @@ mod tests {
         assert!(state.action_targets(SessionAction::CancelSql).is_empty());
     }
 
+fn refresh_frame(
+    app: &mut VoadApp,
+    ctx: &egui::Context,
+    size: [f32; 2],
+    scale: f32,
+    events: Vec<egui::Event>,
+) -> egui::FullOutput {
+    let mut raw = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size.into())),
+        events,
+        ..Default::default()
+    };
+    raw.viewports
+        .get_mut(&egui::ViewportId::ROOT)
+        .unwrap()
+        .native_pixels_per_point = Some(scale);
+    let mut out = ctx.run_ui(raw, |ui| app.render_ui(ui));
+    out.textures_delta.clear();
+    out
+}
+
+// Use the painted grip as the pointer target. Check the visible SQL, not just preferences.
+fn drag_while_refreshing(app: &mut VoadApp, ctx: &egui::Context, scale: f32, needle: &str) {
+    let small = [680., 480.];
+    let mut render = |size, events| refresh_frame(app, ctx, size, scale, events);
+    for _ in 0..2 {
+        render(small, vec![]);
+    }
+    let out = render(small, vec![]);
+    let point = out
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Rect(rect) if rect.rect.size() == egui::vec2(48., 3.) => {
+                Some(rect.rect.center())
+            }
+            _ => None,
+        })
+        .expect("horizontal splitter");
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    render(
+        small,
+        vec![egui::Event::PointerMoved(point), button(point, true)],
+    );
+    let dest = point + egui::vec2(0., 110.);
+    render(small, vec![egui::Event::PointerMoved(dest)]);
+    render([900., 600.], vec![egui::Event::PointerMoved(dest)]);
+    render(small, vec![egui::Event::PointerMoved(dest)]);
+    render(small, vec![button(dest, false)]);
+    let final_frame = render(small, vec![]);
+    let state = &app.workspace.session_browser;
+    assert!(state.prefs.split[1] > 0.51, "grip failed at {scale}x");
+    assert!(state.snapshot_request.is_some() && state.sql_running);
+    for text in [needle, "Current Statement", "Refreshing"] {
+        assert!(final_frame.shapes.iter().any(|s| matches!(&s.shape,egui::Shape::Text(t)
+                if t.galley.text().contains(text) && s.clip_rect.contains(t.visual_bounding_rect().center()))),"{text} at {scale}x");
+    }
+    println!(
+        "Session Browser scale={scale} split={:.3} pending=true sql_visible=true",
+        state.prefs.split[1]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires the disposable VOAD_TEST_ORACLE fixture"]
+async fn oracle_session_resize_during_refresh() -> anyhow::Result<()> {
+    use crate::db::editor;
+    use tokio::time::{sleep, timeout};
+    let (mut app, ctx) = super::super::tests::make_app();
+    let request = super::super::tests::oracle_request;
+    let monitor = app.sessions.connect(request()?).await?;
+    let target = app.sessions.connect(request()?).await?;
+    let reader = app.sessions.get(&monitor.session_id).await?;
+    let source = app.sessions.get(&target.session_id).await?;
+    let sid = source
+        .backend
+        .execute_statement(
+            "SELECT TO_NUMBER(SYS_CONTEXT('USERENV','SID')) FROM dual",
+            1,
+        )
+        .await?
+        .rows[0][0]
+        .as_i64()
+        .unwrap();
+    source
+        .backend
+        .execute_statement("SELECT 7623 AS probe FROM dual", 1)
+        .await?;
+    app.select_connection(Some(monitor.session_id.clone()), "VOAD_QA");
+    app.active_sessions.push(monitor);
+    app.show_login_modal = false;
+    app.workspace.open_tool(ActiveView::SessionBrowser);
+    let state = &mut app.workspace.session_browser;
+    state.prefs.auto_refresh = false;
+    state.prefs.vertical = true;
+    state.prefs.fetch_details = true;
+    state.detail = "current_statement".into();
+    let snapshot = reader.backend.browser_snapshot(&state.request()).await?;
+    state.receive(Message::Snapshot(0, Ok(snapshot)), &mut String::new());
+    let (cols, rows) = state.session_table.as_deref().unwrap();
+    let key = rows
+        .iter()
+        .filter_map(|r| SessionKey::read(cols, r))
+        .find(|k| k.sid == sid)
+        .unwrap();
+    state.select([key], false);
+    let initial = reader.backend.browser_sql(key, false, None).await?;
+    assert!(initial.text.contains("7623"));
+    state.sql = Some(Ok(initial));
+    source
+        .backend
+        .execute_statement("SELECT 8642 AS probe FROM dual", 1)
+        .await?;
+
+    // Pause a read while it owns the monitor socket until both refresh commands
+    // have run on the UI. No server-side lock or change to the monitored session.
+    let (started, ready) = tokio::sync::oneshot::channel();
+    let (release, wait) = std::sync::mpsc::channel();
+    let hold = tokio::spawn(async move {
+        let mut signal = Some(started);
+        let (_tx, cancel) = tokio::sync::watch::channel(false);
+        reader
+            .backend
+            .execute_editor(
+                "SELECT 1 FROM dual",
+                &editor::Settings::default(),
+                cancel,
+                &mut move |_| {
+                    if let Some(signal) = signal.take() {
+                        let _ = signal.send(());
+                        let _ = wait.recv_timeout(Duration::from_secs(15));
+                    }
+                },
+            )
+            .await
+    });
+    timeout(Duration::from_secs(10), ready).await??;
+    let key_event = |key| {
+        [true, false]
+            .map(|pressed| egui::Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            })
+            .to_vec()
+    };
+    let before = app.workspace.session_browser.sql_id;
+    for _ in 0..2 {
+        for key in [Key::F5, Key::F6] {
+            refresh_frame(&mut app, &ctx, [680., 480.], 1., key_event(key));
+        }
+    }
+    assert_eq!(app.workspace.session_browser.snapshot_id, 1);
+    assert_eq!(app.workspace.session_browser.sql_id, before + 1);
+    drag_while_refreshing(&mut app, &ctx, 1.25, "7623");
+    release.send(())?;
+    hold.await??;
+    timeout(Duration::from_secs(25), async {
+        loop {
+            app.poll_async(&ctx);
+            let state = &app.workspace.session_browser;
+            if state.snapshot_request.is_none() && !state.sql_running {
+                break;
+            }
+            sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await?;
+    let state = &app.workspace.session_browser;
+    assert!(state.refresh_error.is_none());
+    assert_eq!(state.selection.first(), Some(&key));
+    assert!(
+        state
+            .sql
+            .as_ref()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .text
+            .contains("8642")
+    );
+    println!("XE refresh finished on the original session, new statement visible");
+    Ok(())
+}
+
     #[tokio::test]
     async fn native_compact_stacked_sessions_and_sql_remain_visible() {
         let (mut app, ctx) = super::super::tests::make_app();
@@ -3085,6 +3297,13 @@ mod tests {
                     assert!(found, "{needle} clipped at {split}");
                 }
             }
+        }
+        for scale in [1., 1.25, 1.5, 2.] {
+            let state = &mut app.workspace.session_browser;
+            state.prefs.split[1] = 0.5;
+            state.snapshot_request = Some(state.request());
+            state.sql_running = true;
+            drag_while_refreshing(&mut app, &ctx, scale, "704");
         }
     }
 

@@ -13,6 +13,15 @@ pub(super) fn min_results_height(compact: bool) -> f32 {
 const HEADER_HEIGHT: f32 = 28.;
 const ROW_SELECTOR: f32 = 24.;
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum FetchState {
+    #[default]
+    Complete,
+    Fetching,
+    Stopped,
+    Failed,
+}
+
 #[derive(Default)]
 pub(super) struct GridView {
     rows: RowOrder,
@@ -813,10 +822,19 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
 
     ui.horizontal(|ui| {
         let displayed = view.rows.position(*row).map_or(0, |position| position + 1);
-        ui.label(format!("{} msecs", result.elapsed_ms));
-        ui.separator();
-        ui.label(if tools.grid_more {
-            format!("Row {displayed} of {count} fetched so far (more rows exist)")
+        let interruption = match tools.grid_fetch {
+            FetchState::Failed => Some("Fetch failed"),
+            FetchState::Stopped => Some("Fetch stopped"),
+            _ => None,
+        };
+        if let Some(reason) = interruption {
+            let palette = ThemeTokens::of(ui);
+            let color = if tools.grid_fetch == FetchState::Failed { palette.destructive } else { palette.text_primary };
+            ui.colored_label(color, "Partial").on_hover_text(format!("{reason} · {count} rows received"));
+            ui.separator();
+        }
+        let position = if tools.grid_fetch == FetchState::Fetching {
+            format!("Row {displayed} of {count} so far")
         } else if !filter.is_empty() {
             format!(
                 "Row {displayed} of {} matching ({count} fetched)",
@@ -824,7 +842,15 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
             )
         } else {
             format!("Row {displayed} of {count}")
-        });
+        };
+        let status = format!("{} msecs · {position}", result.elapsed_ms);
+        if interruption.is_some() && ui.available_width() < 240. {
+            ui.add(egui::Label::new(format!("{count} rows")).truncate()).on_hover_text(status);
+        } else {
+            ui.label(format!("{} msecs", result.elapsed_ms));
+            ui.separator();
+            ui.add(egui::Label::new(position).truncate()).on_hover_text(status);
+        }
     });
     if tools.grid_analysis.open {
         let headers = result.columns.iter().map(|c| c.name.clone()).collect::<Vec<_>>();

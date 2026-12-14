@@ -1,5 +1,7 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
+> **v1.4.24** — [Checklist](todo.md). Gunakan status Fetch untuk kegagalan setelah halaman pertama. Grid parsial hanya-baca, pembatalan terpisah dari error. F5 dan batch harus berhenti jika sesi terputus. Jika balasan COMMIT hilang, periksa database melalui koneksi baru. Session Browser menahan teks selama F6 untuk target yang sama dan menggabungkan F5 identik. Uji XE memakai loopback, tabel sekali pakai dan koneksi monitor terisolasi. Lanjutkan uji jaringan diam, input Windows fisik, RAC dan QPS 5.439.
+
 > [Bukti v1.4.23](docs/voad_1_4_23.md) · [f69a67a](https://github.com/rafaelvitoadrian/voad/commit/f69a67a8cdd518c446e83f7eb95f3238f7d1451c). Lulus 406 tes reguler, tujuh tes XE dan 32 tes otomatis Windows. CI, Release, checksum, tanda tangan, timestamp, impor DLL dan ClamAV terverifikasi. Jangan ulangi rilis ini.
 
 > **v1.4.23** — [Checklist aktif](todo.md). Panel atas dan bawah memakai ukuran terpisah di jendela pendek. Gunakan `theme::pick_tab` untuk pencarian dan pertahankan ID saat memfilter. Jangan ulangi operasi tulis setelah balasan Oracle hilang. Pesan “Transaction outcome unknown” berarti sambung ulang secara manual dan periksa dampak di database sebelum mencoba lagi. Uji XE dengan relay lokal dan tabel sekali pakai ada di `oracle_editor_lost_write_reply_never_replays_or_resolves_on_another_session`. Lanjutkan uji Windows interaktif, DPI, refresh saat resize, putus ketika fetch dan QPS 5.439.
@@ -25,7 +27,7 @@
 ---
 
 ## 1. Project Identity & User Preferences
-- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.21`)
+- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.24`)
 - **Goal**: 100% feature & visual parity with **Toad for Oracle 2020 R2 (14.0.75.662 x64)** in **100% Pure Native Rust Desktop** (`eframe` / `egui` / `glow`).
 - **User Rights**: User explicitly stated they have full rights & authorization to replicate Toad including its visual theme and icon assets.
 - **Hard Architecture Requirements**:

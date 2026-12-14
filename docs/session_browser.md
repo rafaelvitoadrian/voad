@@ -12,6 +12,8 @@ Open **…** next to the detail tabs. Edit labels in **New name**, use **First**
 
 Use **⌄** to filter the main pages or details by name. Press ↑ or ↓ to select a match and Enter to open it. In **Configure Detail Tabs**, click an original name. Ctrl+↑ and Ctrl+↓ move the selected row one place. Ctrl+T and Ctrl+B move it to the first or last position. **Only Session** keeps just the Session page visible. **Show all** restores visibility without changing labels or order. The active tab appears in bold. Moving a row selects it for the next move and scrolls it into view.
 
+While a monitor read is pending, pressing F5 again with the same request reuses the in-flight refresh. A changed filter or page starts a new request. F6 keeps the last successful statement visible for the same target with **Refreshing…** in place of the actions. Selecting a different session clears the previous SQL. The divider can still be dragged while Oracle responds.
+
 Stopping a refresh invalidates pending read results. A read can finish on the server. **Cancel SQL** targets a selected Oracle session and requires the appropriate privileges.
 
 | View | Workflow |

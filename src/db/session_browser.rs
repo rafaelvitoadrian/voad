@@ -124,7 +124,7 @@ impl Preset {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct SnapshotRequest {
     pub rac: bool,
     pub top: String,
@@ -225,7 +225,7 @@ impl Default for Condition {
         }
     }
 }
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct SavedFilter {
     pub name: String,
     pub any: bool,

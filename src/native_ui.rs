@@ -326,7 +326,7 @@ struct EditorControls {
     long_value: Option<String>,
     export_file: Option<(String, String)>,
     insert_target: String,
-    grid_more: bool,
+    grid_fetch: editor_grid::FetchState,
     grid_row: usize,
     grid_col: usize,
     grid_filter: String,
@@ -343,7 +343,7 @@ struct EditorControls {
     parameters: Vec<crate::db::editor::RoutineParameter>,
     recall_preview: Option<(usize, String)>,
     navigator_open: bool,
-    script_tab: usize,
+    script_tab: String,
     saved_sql: String,
     file_path: Option<String>,
     file_dialog: Option<(bool,String)>,
@@ -3698,6 +3698,17 @@ pub fn run_native_desktop(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    pub(super) fn oracle_request() -> anyhow::Result<ConnectRequest> {
+        let mut req = login::blank_login(false);
+        req.method = ConnectMethod::Direct;
+        req.host = std::env::var("VOAD_TEST_ORACLE_HOST")?;
+        req.port = std::env::var("VOAD_TEST_ORACLE_PORT")?.parse()?;
+        req.service_name = std::env::var("VOAD_TEST_ORACLE_SERVICE")?;
+        req.user = std::env::var("VOAD_TEST_ORACLE_USER")?;
+        req.password = std::env::var("VOAD_TEST_ORACLE_PASSWORD")?;
+        Ok(req)
+    }
 
     pub(super) fn make_app() -> (VoadApp, egui::Context) {
         let ctx = egui::Context::default();

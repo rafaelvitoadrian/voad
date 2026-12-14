@@ -1,4 +1,4 @@
-# VOAD · progres v1.4.23 dan pekerjaan berikutnya
+# VOAD · progres v1.4.24 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
@@ -6,7 +6,11 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai v1.4.23. Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai v1.4.24. Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+
+## Implementasi v1.4.24
+
+Fokus Q3, Q5, S2 dan E2. Bedakan hasil parsial, pembatalan dan hasil transaksi yang belum diketahui. Lihat [Editor](docs/editor.md#fetch-and-cancellation) dan [Session Browser](docs/session_browser.md#layout-and-refresh). Berikutnya uji jaringan yang diam tanpa menutup soket, perpindahan antar-monitor Windows, refresh pada RAC dan alur alat yang belum memakai tab adaptif. QPS 5.439 tetap terbuka.
 
 ## Implementasi v1.4.23
 
@@ -72,12 +76,15 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
   - [x] Uji Query Viewer, Auto Trace, DML dan PL/SQL di XE. Uji tab pilihan manual saat halaman kedua dan ketiga tiba di sandbox.
   - [x] Buka Data Grid otomatis pada worksheet asal untuk SELECT berisi data maupun hasil kosong dengan header.
 - [ ] **Q3** Ganti log campuran dengan diagnostik terstruktur. Gagal F9 membuka Messages → Errors → Error (n) → Execution dengan Type, Message, kode dan pesan Oracle. Tandai baris SQL yang tepat dan arahkan klik ganda ke sumber. Sukses, durasi, pembatalan dan refresh alat lain tidak masuk Errors. Uji gagal → sukses → gagal, karakter Unicode, seleksi parsial dan [ORA-00903 di baris kedua](docs/toad_rea_flow.md#error).
+  - [x] Bedakan kegagalan fetch setelah 500 baris dari kesalahan sintaks. Tampilkan Fetch tanpa penanda baris SQL yang keliru, pertahankan grid parsial hanya-baca dan hapus status parsial setelah F9 berhasil.
   - [x] Uji ORA-00904 dalam seleksi parsial dengan komentar dan karakter multibyte di XE. Cocokkan baris dan indeks karakter sumber.
   - [x] Uji ORA-00903 di baris kedua, sukses, lalu gagal kembali di XE. Pisahkan Errors dari status sukses.
 - [ ] **Q4** Uji [dialog modal foreground dan jalur latar](docs/toad_rea_flow.md#blocking) lintas dokumen, alat dan koneksi. Bedakan penolakan busy dari antrean. Cegah Run ganda dan tindakan transaksi yang berkonflik sampai selesai. Tampilkan antrean, Fetching dan Cancel pending. Repaint, Stop dan operasi independen tetap merespons. Pisahkan jeda UI, antrean koneksi dan lock Oracle.
   - [x] Verifikasi dua transaksi di XE dengan blocking_session, penolakan F9 ganda dan Commit selama menunggu lock. Uji antrean terpisah di sandbox.
   - [x] Blokir F9 ganda saat foreground dan verifikasi dua worksheet sandbox bisa membaca secara independen saat threaded aktif.
 - [ ] **Q5** Bedakan Esc di popup, Stop job, pembatalan refresh dan Cancel SQL sesi lain. Terapkan Prompt / Always / Never sesuai konteks. Uji batal saat antre, execute, fetch dan putus koneksi. Jangan mengulang DML/DDL atau menganggap transaksi sudah rollback.
+  - [x] Putuskan balasan setelah 65 baris fetch saat INSERT belum di-commit di XE. Tolak tindakan transaksi lanjutan. Hentikan F5 dan batch saat koneksi hilang. Uji kehilangan balasan COMMIT saat WHENEVER SQLERROR EXIT serta jumlah baris dari koneksi pengamat.
+  - [x] Tandai grid parsial saat Stop di tengah fetch tanpa menambahkan Errors. Abaikan halaman yang terlambat.
   - [x] Esc menutup menu tab hasil sebelum Editor memproses pintasan dokumen. Uji regresi Find dan dialog bertumpuk serta paket Linux.
   - [x] Putuskan balasan INSERT F9, SELECT saat ada transaksi, ROLLBACK, COMMIT dan PL/SQL pada XE. Cek baris dari sesi kedua. Blokir transaksi lanjutan dan eksekusi ulang otomatis pada sesi yang hasilnya tidak pasti.
   - [x] Batalkan DELETE sebelum dijalankan di sandbox. Di XE, cocokkan hasil UPDATE yang selesai setelah Esc dengan data sesi dan pastikan kueri berikutnya berfungsi.
@@ -95,11 +102,13 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
 - [ ] **L2** Pisahkan Window Bar alat dari dokumen Editor. Dua worksheet tidak boleh muncul dua kali sebagai dua baris identik. Pertahankan nama, ikon, dirty/recovered, close, urutan, navigasi keyboard dan restore. Ukur tinggi isi sebelum/sesudah pada gambar kerja yang sama.
   - [x] Tampilkan dua worksheet dalam satu grup Editor tanpa menggandakan tab di Window Bar.
 - [ ] **L3** Pakai satu komponen tab adaptif untuk koneksi, alat, worksheet, hasil, browser dan dialog. Tab aktif terlihat, label panjang punya tooltip, tombol tutup tidak terpotong, overflow dapat dicari dengan keyboard. Pertahankan tema VOAD, kurangi bingkai bertumpuk dan hindari scrollbar yang memakan satu baris penuh.
+  - [x] Pakai tab adaptif pada Script Output. Di 680 × 480, cari Grids dengan keyboard dan Enter, lalu bedakan hasil parsial dan hasil lengkap menurut baris skrip.
   - [x] Satukan pemilih tab koneksi, jendela, worksheet, hasil, halaman objek dan Session Browser. Uji filter, ID asal, panah, Enter dan pencarian tanpa kecocokan.
   - [x] Pertahankan tab aktif dan sediakan pencarian tab pada bilah adaptif yang sudah dimigrasikan.
 - [ ] **S1** Pulihkan default daftar kiri dan detail kanan pada profil baru. Sediakan Flip atas–bawah, pilihan sisi detail kiri/kanan dan pemindahan dock yang jelas. Bedakan fitur tambahan VOAD dari perilaku Toad yang terbukti. Jangan menimpa layout tersimpan.
   - [x] Uji posisi detail kiri, kanan dan bawah serta posisi kanan pada profil baru.
 - [ ] **S2** Perbaiki splitter dua arah dengan area tarik terlihat, kursor resize, batas minimum kedua panel, reset dan simpan rasio per orientasi. Uji drag sampai batas dan resize saat refresh. Current Statement tetap memperlihatkan SQL, subtab dan aksi lewat overflow.
+  - [x] Tekan F5/F6 berulang saat koneksi monitor XE sibuk. Ubah ukuran sambil menyeret pemisah bawah. Pertahankan SQL yang sedang ditinjau dan periksa SQL baru pada SID serta serial yang sama. Uji input egui pada skala 100, 125, 150 dan 200 persen.
   - [x] Periksa Current Statement dan SQL actions dengan detail kiri, kanan dan bawah di 680 × 480. Uji F5, resize sesudah refresh dan F6 di sandbox.
   - [x] Uji tarik dua arah, reset dan penyimpanan rasio di Linux. Pastikan baris sesi dan SQL terlihat di kedua batas pada 680 × 480.
 - [ ] **S3** Lengkapi Configure Detail Tabs dengan grid nama awal/nama baru/visibilitas, urut, naik/turun/awal/akhir, semua/default, pulihkan per aspek, OK/Cancel dan scroll. Bedakan tab aktif dan tab wajib. Uji buka ulang, batal dan keyboard pada jendela pendek.
@@ -115,6 +124,7 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
   - [x] Uji dan perbaiki rasio dock atas dan bawah pada 680 × 480 dengan 75 baris komentar. Pertahankan grid dan jumlah baris. Uji tinggi panel atas yang diubah pengguna saat kembali ke 1440 × 900. [Kondisi awal](docs/qa/1.4.22/compact.png).
   - [x] Pulihkan dock panel hasil dan verifikasi grid setelah panel tersembunyi, diciutkan atau mengambang.
 - [ ] **E2** Cocokkan seleksi/caret F9, snippet Shift+F9, bind IN/OUT, compile, verify, Explain, `EDIT`, debugger dan F5. Skrip punya Output, Errors dan grid per SELECT. Uji substitusi, lokasi error per file, Stop, History dan sesi skrip.
+  - [x] Pakai tab adaptif Script Output. Bedakan grid parsial pada SELECT pertama dari grid lengkap SELECT berikutnya, termasuk saat dock kanan di jendela pendek.
   - [x] Uji bind bertipe, penghentian skrip dan pemulihan setelah error pada Oracle XE.
 - [ ] **E3** Audit sesi utama/terpisah/threaded untuk Explain, opsi commit per tab/semua, startup script dan Query Builder. Lengkapi Query Viewer sebagai panel dan jendela, filter, SQL/Error, kembali ke pemilik dan pembatalan tepat sasaran.
 - [ ] **S4** Verifikasi empat halaman utama, sebelas detail dan subtab dengan nol/satu/banyak sesi, refresh F5/F6, filter, RAC, privilege terbatas, dan SID digunakan ulang. Ikuti [peta refresh dan tiga engine](docs/toad_rea_flow.md#sesi). Bedakan hasil yang diabaikan, pembatalan refresh dan Cancel SQL. Pisahkan hasil cursor aktual dari Explain estimasi. Jangan jalankan tindakan administratif pada sesi pengguna.

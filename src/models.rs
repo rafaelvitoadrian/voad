@@ -266,6 +266,10 @@ pub struct QueryResult {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ScriptStatementResult {
+    #[serde(default)]
+    pub partial: bool,
+    #[serde(default)]
+    pub cancelled: bool,
     pub index: usize,
     pub sql: String,
     pub ok: bool,

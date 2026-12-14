@@ -1010,6 +1010,8 @@ impl OracleBackend for OracleSandbox {
                     out_text.push('\n');
                     dbms_all.extend(qr.dbms_output);
                     results.push(ScriptStatementResult {
+                        partial: false,
+                        cancelled: false,
                         index: i + 1,
                         sql: stmt.clone(),
                         ok: true,
@@ -1026,6 +1028,8 @@ impl OracleBackend for OracleSandbox {
                     let msg = format!("ERROR at line {}: {}", i + 1, e);
                     out_text.push_str(&format!("-- Statement {} FAILED: {}\n\n", i + 1, msg));
                     results.push(ScriptStatementResult {
+                        partial: false,
+                        cancelled: false,
                         index: i + 1,
                         sql: stmt.clone(),
                         ok: false,

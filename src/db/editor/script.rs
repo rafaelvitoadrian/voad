@@ -157,6 +157,7 @@ pub async fn run_script(
         let offset = report.script_output.len();
         let mut rows = Vec::new();
         let mut cols = Vec::new();
+        let mut more = false;
         let mut outcome = Outcome::default();
         let mut exit = false;
         let result: anyhow::Result<()> = async {
@@ -256,6 +257,7 @@ pub async fn run_script(
                             if !page.columns.is_empty() {
                                 cols = page.columns;
                             }
+                            more = page.more;
                             rows.extend(page.rows);
                         })
                         .await?;
@@ -294,18 +296,39 @@ pub async fn run_script(
         }
         .await;
         cancelled = outcome.cancelled;
+        let partial = more && (result.is_err() || cancelled);
+        if partial {
+            let _ = writeln!(report.script_output, "Line {} · Partial result · {} rows received.", unit.line, rows.len());
+        }
+        let lost = result.as_ref().err().is_some_and(crate::db::oracle_thin::session_lost);
         let rejected_packet = result.as_ref().err().is_some_and(|error| matches!(
             error.downcast_ref::<oracle_rs::Error>(),
             Some(oracle_rs::Error::OracleError { code: 3137, .. })
         ));
-        let error = result
+        let mut error = result
             .err()
             .map(|error| format!("Line {} · {}", unit.line, execution_error(&error)));
+        // Never run an exit transaction on a replacement connection. Keep both
+        // diagnostics if the exit action itself loses its reply.
+        if !lost && !rejected_packet
+            && let (Some(message), Some(action)) = (&mut error, &on_error)
+        {
+            let transaction = match action.split_whitespace().last() {
+                Some("COMMIT") => backend.commit().await,
+                Some("ROLLBACK") => backend.rollback().await,
+                _ => Ok(String::new()),
+            };
+            if let Err(failure) = transaction {
+                let _ = write!(message, "\nWHENEVER {action} · {}", execution_error(&failure));
+            }
+        }
         if let Some(error) = &error {
             report.error_count += 1;
             let _ = writeln!(report.script_output, "{error}");
         }
-        if rejected_packet {
+        if lost {
+            let _ = writeln!(report.script_output, "Script stopped after losing the Oracle connection.");
+        } else if rejected_packet {
             let _ = writeln!(report.script_output, "Script stopped after the TTC protocol error.");
         }
         if let Some(path) = &spool {
@@ -330,6 +353,8 @@ pub async fn run_script(
         }
         if !cols.is_empty() || error.is_some() || !outcome.message.is_empty() {
             report.statements.push(ScriptStatementResult {
+                partial,
+                cancelled,
                 index: unit.line,
                 sql: unit.text,
                 ok: error.is_none() && !cancelled,
@@ -341,21 +366,7 @@ pub async fn run_script(
                 rows,
             });
         }
-        if rejected_packet {
-            break;
-        }
-        if error.is_some()
-            && let Some(action) = &on_error
-        {
-            if action.ends_with("ROLLBACK") {
-                let _ = backend.rollback().await;
-            }
-            if action.ends_with("COMMIT") {
-                let _ = backend.commit().await;
-            }
-            break;
-        }
-        if exit || cancelled {
+        if lost || rejected_packet || (error.is_some() && on_error.is_some()) || exit || cancelled {
             break;
         }
     }

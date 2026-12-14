@@ -46,6 +46,10 @@ Progress appears in the status bar so the worksheet tabs and SQL stay in place. 
 
 ## Fetch and cancellation
 
+When the next batch fails, **Messages → Errors → Fetch** shows the number of rows received and the original error. A fetch error does not point at a syntax position. **Data Grid** retains the received rows with a **Partial** label. These rows are read-only. A stopped fetch also shows **Partial** without creating an execution error. A fresh run replaces this state.
+
+In **Script Output**, use **⌄** to find Output, Errors, Grids or Environment. Each grid identifies its source line. A partial grid stays separate from later SELECTs. F5 and batch execution stop on connection loss, even if the script normally continues on SQL errors. A failed exit Commit or Rollback is reported with the original error. Confirm the effect on another connection before retrying.
+
 In ORCL_SANDBOX the Editor streams regular SQLite SELECT results in batches of up to 500 rows. Stop interrupts a running aggregate as well as a fetch. Cancelling a queued read leaves the current owner of the connection alone. Threaded reads of a file-backed sandbox use separate read-only connections and see committed data. Virtual Oracle views and writes keep their existing execution paths.
 
 The Data Grid draws rows and columns within the viewport. The header and row selector remain visible as you scroll. SQL `NULL` is shown in muted italics. An empty string has a blank cell. Click a header to sort, drag its edge to resize, or double-click the edge to fit a sample of loaded data. Use the arrow keys and Page Up/Down to select cells, and Ctrl+Home/End to reach the first or last loaded cell. Double-click a cell to see the full value. Right-click a cell to copy it, copy its row, inspect the full value, filter, export the dataset or edit an editable row. Right-click a column header to sort or clear the sort.

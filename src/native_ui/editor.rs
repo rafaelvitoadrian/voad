@@ -2997,6 +2997,16 @@ impl VoadApp {
             if let Some(editor)=self.workspace.query_viewer.render(ctx,ui) {self.workspace.activate(WindowId::Editor(editor));}
             return;
         }
+        if active_bottom == EditorBottomTab::ScriptOutput {
+            let tab = &mut self.workspace.editor_tabs[tab_idx];
+            if tab.tools.script_tab.is_empty() {
+                tab.tools.script_tab = "output".into();
+            }
+            theme::object_tabs(ui, &[
+                ("output", "Output"), ("errors", "Errors"),
+                ("grids", "Grids"), ("environment", "Environment"),
+            ], &mut tab.tools.script_tab);
+        }
         egui::ScrollArea::both().id_salt("editor_bottom_scroll").show(ui,|ui|match active_bottom {
                 EditorBottomTab::DataGrid|EditorBottomTab::QueryViewer=>{},
                 EditorBottomTab::Messages => {
@@ -3020,22 +3030,34 @@ impl VoadApp {
                 }
                 EditorBottomTab::ScriptOutput => {
                     let tab=&mut self.workspace.editor_tabs[tab_idx];
-                    ui.horizontal(|ui| {for (i, label) in ["Output","Errors","Grids","Environment"].into_iter().enumerate(){
-                        ui.selectable_value(&mut tab.tools.script_tab,i,label);
-                    }});
-                    if let Some(report)=&mut tab.last_script {match tab.tools.script_tab {
-                        0=>{ ui.monospace(&report.script_output); },
-                        1=>{ for entry in report.statements.iter().filter(|entry|!entry.ok) {
-                            if ui.button(&entry.message).clicked() && let Some(i)=editor_tools::goto_line(&tab.sql,entry.index) {
-                                editor_tools::set_cursor(ctx,editor_id,i..i);
+                    if let Some(report)=&mut tab.last_script {match tab.tools.script_tab.as_str() {
+                        "output"=>{ ui.monospace(&report.script_output); },
+                        "errors"=>{
+                            if report.error_count == 0 {
+                                ui.weak("No errors");
                             }
-                        }},
-                        2=>{for entry in report.statements.iter().filter(|entry|!entry.columns.is_empty()){
-                            ui.collapsing(format!("Line {} · {} rows",entry.index,entry.row_count),|ui|{
-                                let cols=entry.columns.iter().map(|col|col.name.clone()).collect::<Vec<_>>();
-                                render_toad_grid(ui,&format!("script_{}",entry.index),&cols,&entry.rows,&mut self.workspace.grid_sorts,None);
-                            });
-                        }},
+                            for entry in report.statements.iter().filter(|entry| !entry.ok && !entry.cancelled) {
+                                if ui.button(&entry.message).clicked() && let Some(i)=editor_tools::goto_line(&tab.sql,entry.index) {
+                                    editor_tools::set_cursor(ctx,editor_id,i..i);
+                                }
+                            }
+                        },
+                        "grids"=>{
+                            if !report.statements.iter().any(|s| !s.columns.is_empty()) {
+                                ui.weak("No result grids");
+                            }
+                            for (index, entry) in report.statements.iter().enumerate().filter(|(_,entry)|!entry.columns.is_empty()){
+                                let prefix = if entry.partial { "Partial · " } else { "" };
+                                let unit = if entry.row_count == 1 { "row" } else { "rows" };
+                                let title = format!("{prefix}Line {} · {} {unit}",entry.index,entry.row_count);
+                                ui.push_id((tab.id, index), |ui| {
+                                    ui.collapsing(title,|ui|{
+                                        let cols=entry.columns.iter().map(|col|col.name.clone()).collect::<Vec<_>>();
+                                        render_toad_grid(ui,&format!("script_{}_{}",tab.id,index),&cols,&entry.rows,&mut self.workspace.grid_sorts,None);
+                                    });
+                                });
+                            }
+                        },
                         _=>{
                             let rows = report.environment.iter().map(|(name, value)| {
                                 vec![serde_json::json!(name), serde_json::json!(value)]

@@ -1,3 +1,4 @@
+use super::editor_grid::FetchState;
 use super::*;
 use crate::db::editor::{Outcome, Page, Settings};
 use chrono::{DateTime, Local};
@@ -280,7 +281,11 @@ impl Viewer {
                         });
                         tab.reveal_query(true, job.trace);
                     }
-                    tab.tools.grid_more = page.more;
+                    tab.tools.grid_fetch = if page.more {
+                        FetchState::Fetching
+                    } else {
+                        FetchState::Complete
+                    };
                 }
             }
             Event::Done(result) => {
@@ -298,8 +303,13 @@ impl Viewer {
                         };
                         job.rows = job.rows.max(outcome.rows_affected);
                         if let Some(tab) = tab {
-                            tab.tools.grid_more = false;
                             if let Some(result) = &mut tab.last_query {
+                                if tab.tools.grid_fetch == FetchState::Fetching {
+                                    // Stop can race with a final page that the UI already discarded.
+                                    tab.tools.grid_fetch = FetchState::Stopped;
+                                    result.editable_table = None;
+                                    tab.tools.grid_reload = None;
+                                }
                                 result.elapsed_ms = outcome.elapsed_ms;
                                 result.message = outcome.message.clone();
                                 result.dbms_output = outcome.dbms_output;
@@ -344,17 +354,28 @@ impl Viewer {
                         } else {
                             None
                         };
-                        let error = crate::db::editor::execution_error(&error);
-                        job.error = error.clone();
+                        let mut error = crate::db::editor::execution_error(&error);
                         if let Some(tab) = tab {
-                            tab.tools.grid_more = false;
                             tab.tools.grid_reload = None;
-                            let source = job
-                                .source
-                                .filter(|at| at.still_matches(&tab.sql, &job.sql))
-                                .map(|at| at.with_offset(&tab.sql, &job.sql, offset));
-                            tab.diagnostic("Execution", error.clone(), source);
+                            if tab.tools.grid_fetch == FetchState::Fetching {
+                                tab.tools.grid_fetch = FetchState::Failed;
+                                error =
+                                    format!("Partial result · {} rows received. {error}", job.rows);
+                                if let Some(result) = &mut tab.last_query {
+                                    result.editable_table = None;
+                                    result.elapsed_ms = job.elapsed_ms;
+                                    result.message.clone_from(&error);
+                                }
+                                tab.diagnostic("Fetch", error.clone(), None);
+                            } else {
+                                let source = job
+                                    .source
+                                    .filter(|at| at.still_matches(&tab.sql, &job.sql))
+                                    .map(|at| at.with_offset(&tab.sql, &job.sql, offset));
+                                tab.diagnostic("Execution", error.clone(), source);
+                            }
                         }
+                        job.error.clone_from(&error);
                         error
                     }
                 };
@@ -376,7 +397,7 @@ impl Viewer {
                         job.error = report
                             .statements
                             .iter()
-                            .filter(|s| !s.ok)
+                            .filter(|s| !s.ok && !s.cancelled)
                             .map(|s| s.message.as_str())
                             .collect::<Vec<_>>()
                             .join("\n");
@@ -644,7 +665,7 @@ impl VoadApp {
         tab.last_query = None;
         tab.tools.dismiss_completion();
 
-        tab.tools.grid_more = false;
+        tab.tools.grid_fetch = FetchState::Complete;
         tab.tools.grid_row = 0;
         tab.tools.grid_col = 0;
         tab.tools.grid_jump = None;
@@ -729,6 +750,7 @@ impl VoadApp {
 
 #[cfg(test)]
 mod tests {
+    use super::super::tests::oracle_request;
     use super::*;
     use serde_json::json;
 
@@ -787,6 +809,79 @@ mod tests {
         app.show_login_modal = false;
         frame(&mut app, &ctx, None);
         (app, ctx)
+    }
+
+    const LATE_ERROR: &str = "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM t WHERE n < 700) SELECT CASE WHEN n = 620 THEN abs(-9223372036854775808) ELSE n END AS probe FROM t";
+
+    #[tokio::test]
+    async fn interrupted_fetch_marks_only_its_grid_until_a_fresh_run() {
+        let (mut app, ctx) = sandbox().await;
+        app.workspace.editor_tabs[0].sql = LATE_ERROR.into();
+        frame(&mut app, &ctx, Some(egui::Key::F9));
+        finish_job(&mut app, &ctx, 1).await;
+        let tab = &mut app.workspace.editor_tabs[0];
+        assert_eq!(tab.bottom_tab, EditorBottomTab::Messages);
+        assert_eq!(tab.tools.diagnostics.len(), 1);
+        assert_eq!(tab.last_query.as_ref().unwrap().rows.len(), 500);
+        assert_eq!(tab.tools.diagnostics[0].operation, "Fetch");
+        assert!(tab.tools.diagnostics[0].source.is_none());
+        assert!(tab.tools.diagnostics[0].message.contains("500 rows"));
+        tab.reveal(EditorBottomTab::DataGrid);
+        let partial = |output: egui::FullOutput| {
+            output.shapes.iter().any(|s| {
+            matches!(&s.shape, egui::Shape::Text(t) if t.galley.text().contains("Partial") && s.clip_rect.contains_rect(t.visual_bounding_rect()))
+        })
+        };
+        for _ in 0..2 {
+            frame(&mut app, &ctx, None);
+        }
+        assert!(partial(sized_frame(
+            &mut app,
+            &ctx,
+            None,
+            egui::vec2(680., 480.)
+        )));
+        app.workspace.editor_tabs[0].sql = "SELECT 706 FROM DUAL".into();
+        frame(&mut app, &ctx, Some(egui::Key::F9));
+        finish_job(&mut app, &ctx, 1).await;
+        assert!(!partial(frame(&mut app, &ctx, None)));
+        let tab = &app.workspace.editor_tabs[0];
+        assert_eq!(tab.last_query.as_ref().unwrap().rows[0][0], 706);
+        assert!(tab.tools.diagnostics.is_empty());
+    }
+
+    #[tokio::test]
+    async fn script_keeps_the_partial_grid_separate_from_the_next_select() {
+        let (mut app, ctx) = sandbox().await;
+        let tab = &mut app.workspace.editor_tabs[0];
+        tab.sql = format!("{LATE_ERROR};\nSELECT 812 FROM dual;");
+        tab.tools.results_dock = ResultsDock::Right;
+        frame(&mut app, &ctx, Some(egui::Key::F5));
+        finish_job(&mut app, &ctx, 1).await;
+        let tab = &mut app.workspace.editor_tabs[0];
+        assert_eq!(tab.bottom_tab, EditorBottomTab::ScriptOutput);
+        let report = tab.last_script.as_ref().unwrap();
+        assert_eq!(report.error_count, 1);
+        assert_eq!(report.statements.len(), 2);
+        let first = &report.statements[0];
+        assert!(first.partial && !first.cancelled && !first.ok);
+        assert_eq!(first.row_count, 500);
+        assert!(!report.statements[1].partial && report.statements[1].ok);
+        assert_eq!(report.statements[1].rows[0][0], 812);
+        tab.tools.script_tab = "grids".into();
+        for _ in 0..3 {
+            sized_frame(&mut app, &ctx, None, egui::vec2(680., 480.));
+        }
+        let out = sized_frame(&mut app, &ctx, None, egui::vec2(680., 480.));
+        for label in ["Grids", "Partial · Line 1 · 500 rows", "Line 2 · 1 row"] {
+            assert!(
+                out.shapes
+                    .iter()
+                    .any(|s| matches!(&s.shape,egui::Shape::Text(t)
+                if t.galley.text()==label && s.clip_rect.contains_rect(t.visual_bounding_rect()))),
+                "{label} not visible"
+            );
+        }
     }
 
     #[tokio::test]
@@ -1155,17 +1250,6 @@ mod tests {
         );
     }
 
-    fn oracle_request() -> anyhow::Result<ConnectRequest> {
-        let mut req = login::blank_login(false);
-        req.method = ConnectMethod::Direct;
-        req.host = std::env::var("VOAD_TEST_ORACLE_HOST")?;
-        req.port = std::env::var("VOAD_TEST_ORACLE_PORT")?.parse()?;
-        req.service_name = std::env::var("VOAD_TEST_ORACLE_SERVICE")?;
-        req.user = std::env::var("VOAD_TEST_ORACLE_USER")?;
-        req.password = std::env::var("VOAD_TEST_ORACLE_PASSWORD")?;
-        Ok(req)
-    }
-
     #[tokio::test]
     #[ignore = "requires the disposable VOAD_TEST_ORACLE fixture"]
     async fn oracle_editor_escape_tracks_server_outcome_during_row_lock() -> anyhow::Result<()> {
@@ -1433,7 +1517,7 @@ mod tests {
             rows: 0,
             error: String::new(),
             cancel,
-            editable_table: None,
+            editable_table: Some("EMPLOYEES".into()),
         });
         let mut tabs = vec![EditorTab::new(1, "Editor 1".into(), String::new())];
         tabs[0].tools.query_id = 7;
@@ -1499,6 +1583,16 @@ mod tests {
         );
         assert_eq!(viewer.confirm_stop, None);
         assert_eq!(viewer.jobs[0].status, Status::Cancelled);
+        assert_eq!(tabs[0].tools.grid_fetch, FetchState::Stopped);
+        assert!(tabs[0].tools.diagnostics.is_empty());
+        assert!(
+            tabs[0]
+                .last_query
+                .as_ref()
+                .unwrap()
+                .editable_table
+                .is_none()
+        );
         assert_eq!(
             tabs[0].last_query.as_ref().unwrap().rows,
             vec![vec![json!(1)]]
