@@ -197,6 +197,7 @@ pub(super) struct State {
     show_columns: bool,
     show_details: bool,
     detail_draft: Option<Preferences>,
+    detail_row: String,
     collapsed: BTreeSet<String>,
     multi: bool,
     include_statistics: bool,
@@ -274,6 +275,7 @@ impl Default for State {
             show_columns: false,
             show_details: false,
             detail_draft: None,
+            detail_row: String::new(),
             collapsed: BTreeSet::new(),
             multi: true,
             include_statistics: false,
@@ -757,21 +759,14 @@ impl VoadApp {
 
     fn session_pages(ui: &mut egui::Ui, state: &mut State, refresh: &mut bool) {
         ui.spacing_mut().item_spacing.x = 2.;
-        for &(id, label) in SESSION_TOP_TABS {
-            if theme::modern_tab(ui, None, label, state.top == id, None)
-                .0
-                .clicked()
-                && state.top != id
-            {
-                state.top = id.into();
-                *refresh = true;
-            }
-        }
+        let before = state.top.clone();
+        theme::object_tabs(ui, SESSION_TOP_TABS, &mut state.top);
+        *refresh |= before != state.top;
     }
 
     pub(super) fn render_session_browser(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
-        let mut refresh = ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::F5));
-        let details = ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::F6));
+        let mut refresh = !self.workspace.session_browser.show_details && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::F5));
+        let details = !self.workspace.session_browser.show_details && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::F6));
         let mut change_fetch = false;
         let short = ui.available_height() < 390.;
         let connection = self
@@ -1743,12 +1738,9 @@ impl VoadApp {
             });
         }, |ui,current| {
             theme::tab_menu(ui,"⌄","All detail tabs",|ui|{
-                let filter=theme::tab_filter(ui);
-                for &(key,label) in &choices {
-                    if label.to_lowercase().contains(&filter) && ui.selectable_label(current==key,label).clicked() {
-                        *current=key.into();
-                        ui.close();
-                    }
+                let items = choices.iter().map(|&(key,label)| (key,label.to_owned(),None,current==key));
+                if let Some(key) = theme::pick_tab(ui, items) {
+                    *current = key.into();
                 }
             });
             if ui.small_button("⋯").on_hover_text("Configure detail tabs").clicked(){state.show_details=true;}

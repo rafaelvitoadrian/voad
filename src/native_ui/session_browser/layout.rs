@@ -181,21 +181,48 @@ impl State {
         false
     }
 
+    pub(in crate::native_ui) fn configuring_tabs(&self) -> bool {
+        self.show_details
+    }
+
     pub(super) fn configure_tabs(&mut self, ctx: &egui::Context) -> bool {
         if !self.show_details {
             return false;
         }
+        if self.detail_draft.is_none() {
+            self.detail_row.clone_from(&self.detail);
+        }
+        let selected = &mut self.detail_row;
         let draft = self.detail_draft.get_or_insert_with(|| self.prefs.clone());
         let mut ok = false;
         let mut cancel = false;
         design::window("Configure Detail Tabs")
             .open(&mut self.show_details)
-            .default_width(555.)
+            .default_width(580.)
+            .collapsible(false)
             .resizable(true)
             .show(ctx, |ui| {
+                ctx.memory_mut(|m| m.set_modal_layer(ui.layer_id()));
                 ui.horizontal_wrapped(|ui| {
                     if ui.button("Show all").clicked() {
                         draft.hidden_details.clear();
+                    }
+                    if ui
+                        .button("Only Session")
+                        .on_hover_text("Show only the default Session tab")
+                        .clicked()
+                    {
+                        draft.hidden_details = draft
+                            .detail_order
+                            .iter()
+                            .filter(|key| *key != SESSION_DETAIL_TABS[0].0)
+                            .cloned()
+                            .collect();
+                    }
+                    if ui.button("Alphabetize").clicked() {
+                        let mut sorted = draft.detail_order.clone();
+                        sorted.sort_by_cached_key(|id| draft.caption(id).to_lowercase());
+                        draft.detail_order = sorted;
                     }
                     if ui.button("Reset names").clicked() {
                         draft.detail_labels.clear();
@@ -208,15 +235,43 @@ impl State {
                     }
                 });
                 ui.separator();
-                let mut movement = None;
                 let last = draft.detail_order.len() - 1;
+                let mut movement = draft
+                    .detail_order
+                    .iter()
+                    .position(|id| id == selected)
+                    .and_then(|row| {
+                        ctx.input_mut(|i| {
+                            for (key, dest) in [
+                                (Key::ArrowUp, row.saturating_sub(1)),
+                                (Key::ArrowDown, (row + 1).min(last)),
+                                (Key::T, 0),
+                                (Key::B, last),
+                            ] {
+                                if i.consume_key(egui::Modifiers::CTRL, key) {
+                                    return Some((row, dest));
+                                }
+                            }
+                            None
+                        })
+                    });
+                let reveal = ui.scope_id().with("moved-detail");
+                let scroll = ui
+                    .data_mut(|d| d.remove_temp::<bool>(reveal))
+                    .unwrap_or_default();
                 let visible_count = draft
                     .detail_order
                     .iter()
                     .filter(|id| !draft.hidden_details.contains(*id))
                     .count();
                 egui::ScrollArea::both()
-                    .max_height((ctx.content_rect().height() - 180.).clamp(95., 370.))
+                    .max_height(
+                        (ui.available_height()
+                            .min(ctx.content_rect().height() - 130.)
+                            - 50.)
+                            .clamp(75., 370.),
+                    )
+                    .auto_shrink([false, true])
                     .show(ui, |ui| {
                         egui::Grid::new("detail-settings")
                             .striped(true)
@@ -239,26 +294,41 @@ impl State {
                                         )
                                         .changed()
                                     {
+                                        selected.clone_from(id);
                                         if show {
                                             draft.hidden_details.remove(id);
                                         } else {
                                             draft.hidden_details.insert(id.clone());
                                         }
                                     }
-                                    if self.detail == *id {
-                                        ui.strong(original).on_hover_text("Active tab");
+                                    let name = if self.detail == *id {
+                                        egui::RichText::new(original).strong()
                                     } else {
-                                        ui.label(original);
+                                        original.into()
+                                    };
+                                    let row =
+                                        ui.selectable_label(*selected == *id, name).on_hover_text(
+                                            "Ctrl+↑ / ↓ to move · Ctrl+T / B for first or last",
+                                        );
+                                    if row.clicked() {
+                                        selected.clone_from(id);
                                     }
-                                    ui.add(
+                                    if scroll && *selected == *id {
+                                        row.scroll_to_me(None);
+                                    }
+                                    let rename = ui.add_sized(
+                                        [144., theme::CONTROL_HEIGHT],
                                         theme::text_field(
                                             draft.detail_labels.entry(id.clone()).or_default(),
                                         )
                                         .id(ui.scope_id().with(("rename", id)))
-                                        .desired_width(122.)
+                                        .desired_width(144.)
                                         .hint_text(original)
                                         .char_limit(64),
                                     );
+                                    if rename.gained_focus() || rename.clicked() {
+                                        selected.clone_from(id);
+                                    }
                                     ui.horizontal(|ui| {
                                         for (label, target) in [
                                             ("First", 0),
@@ -283,7 +353,10 @@ impl State {
                     });
                 if let Some((from, to)) = movement {
                     let value = draft.detail_order.remove(from);
+                    selected.clone_from(&value);
                     draft.detail_order.insert(to, value);
+                    ui.data_mut(|d| d.insert_temp(reveal, true));
+                    ctx.request_repaint();
                 }
                 ui.separator();
                 ui.horizontal(|ui| {
@@ -307,6 +380,53 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn keyboard_moves_only_the_draft_and_escape_discards_it() {
+        let mut state = State {
+            show_details: true,
+            detail: "io".into(),
+            ..Default::default()
+        };
+        let ctx = egui::Context::default();
+        let render = |state: &mut State, key: Key, modifiers| {
+            let events = vec![egui::Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed: true,
+                repeat: false,
+                modifiers,
+            }];
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    events,
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(680., 480.),
+                    )),
+                    ..Default::default()
+                },
+                |_| {
+                    state.configure_tabs(&ctx);
+                },
+            );
+            output.textures_delta.clear();
+        };
+        let original = state.prefs.detail_order.clone();
+        for (key, row) in [
+            (Key::T, 0),
+            (Key::ArrowDown, 1),
+            (Key::B, 10),
+            (Key::ArrowUp, 9),
+        ] {
+            render(&mut state, key, egui::Modifiers::CTRL);
+            assert_eq!(state.detail_draft.as_ref().unwrap().detail_order[row], "io");
+            assert_eq!(state.prefs.detail_order, original);
+        }
+        render(&mut state, Key::Escape, egui::Modifiers::NONE);
+        assert!(state.detail_draft.is_none() && !state.show_details);
+        assert_eq!(state.prefs.detail_order, original);
+    }
+
     #[test]
     fn layout_migrates_and_guards_both_panes() {
         let old: Preferences = serde_json::from_str(r#"{"vertical":true}"#).unwrap();

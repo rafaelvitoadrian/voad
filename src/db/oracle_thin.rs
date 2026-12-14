@@ -11,11 +11,12 @@ use crate::models::{
     ScriptStatementResult,
 };
 use crate::sql_engine::split_statements;
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, Context as _, Result};
 use async_trait::async_trait;
 use chrono::Utc;
 use oracle_rs::{Config, Connection, Value};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 use uuid::Uuid;
@@ -76,6 +77,8 @@ impl OracleConnectParams {
 pub struct OracleThinBackend {
     params: OracleConnectParams,
     conn: Mutex<Connection>,
+    // Accessed only under conn. A replacement session cannot resolve the old transaction.
+    write_pending: AtomicBool,
     editor_catalog: Mutex<Option<Connection>>,
     pub server_version: String,
     pub instance_name: String,
@@ -167,13 +170,12 @@ fn oracle_value_to_json(v: &Value) -> serde_json::Value {
     serde_json::Value::String(format!("{:?}", v))
 }
 
-fn is_socket_dead_error(msg: &str) -> bool {
-    let m = msg.to_lowercase();
-    m.contains("connection closed")
-        || m.contains("broken pipe")
-        || m.contains("reset by peer")
-        || m.contains("unexpected eof")
-        || m.contains("not connected")
+const UNKNOWN_TX: &str = "Connection lost. Transaction outcome unknown. Disconnect and reconnect, then verify the data before retrying.";
+
+fn lost_connection(error: &oracle_rs::Error) -> bool {
+    error.is_connection_error() || matches!(error,
+        oracle_rs::Error::ConnectionNotReady |
+        oracle_rs::Error::OracleError { code: 28 | 1012 | 3113 | 3114 | 3135 | 12537 | 12547 | 12570 | 12571, .. })
 }
 
 impl OracleThinBackend {
@@ -248,6 +250,7 @@ impl OracleThinBackend {
         Ok(Self {
             params,
             conn: Mutex::new(conn),
+            write_pending: AtomicBool::new(false),
             editor_catalog: Mutex::new(None),
             server_version,
             instance_name,
@@ -256,7 +259,30 @@ impl OracleThinBackend {
         })
     }
 
+    fn ensure_transaction(&self, conn: &Connection) -> Result<()> {
+        anyhow::ensure!(!conn.is_closed() || !self.write_pending.load(Ordering::Relaxed), UNKNOWN_TX);
+        Ok(())
+    }
+
+    fn record_result<T>(&self, conn: &Connection, sql: &str, result: Result<T>) -> Result<T> {
+        let write = !crate::db::editor::independent_read(sql);
+        if let Err(ref error) = result {
+            if conn.is_closed() || error.downcast_ref::<oracle_rs::Error>().is_some_and(lost_connection) {
+                conn.mark_closed();
+                if write || self.write_pending.load(Ordering::Relaxed) {
+                    self.write_pending.store(true, Ordering::Relaxed);
+                    return result.context(UNKNOWN_TX);
+                }
+            }
+        } else if write {
+            let complete = matches!(sql.trim_end_matches(';').trim(), "COMMIT" | "ROLLBACK");
+            self.write_pending.store(!complete, Ordering::Relaxed);
+        }
+        result
+    }
+
     async fn reconnect_locked(&self, guard: &mut Connection) -> Result<()> {
+        self.ensure_transaction(guard)?;
         let cfg = self.params.build_config()?;
         let new_conn = Connection::connect_with_config(cfg).await.map_err(|e| {
             anyhow!(
@@ -277,34 +303,24 @@ impl OracleThinBackend {
 
     async fn query_raw(&self, sql: &str, max_rows: usize) -> Result<(Vec<ColumnMeta>, Vec<Vec<serde_json::Value>>)> {
         let mut conn = self.conn.lock().await;
-        let res = match conn.query(sql, &[]).await {
-            Ok(qr) => Ok(qr),
-            Err(e) => {
-                let msg = e.to_string();
-                if msg.contains("without providing error details") {
-                    // Oracle closed socket after SQL error; reconnect so future queries stay healthy
-                    let _ = self.reconnect_locked(&mut conn).await;
-                    Err(anyhow!("ORA error: {msg}"))
-                } else if is_socket_dead_error(&msg) {
-                    // Socket was already stale/dead before this query; reconnect and retry once
-                    self.reconnect_locked(&mut conn).await?;
-                    conn.query(sql, &[]).await.map_err(|e2| {
-                        let m2 = e2.to_string();
-                        anyhow!("ORA error: {m2}")
-                    })
-                } else {
-                    Err(anyhow!("ORA error: {msg}"))
+        if conn.is_closed() {
+            self.reconnect_locked(&mut conn).await?;
+        }
+        let qr = match conn.query(sql, &[]).await {
+            Ok(qr) => {
+                if !crate::db::editor::independent_read(sql) {
+                    self.write_pending.store(true, Ordering::Relaxed);
                 }
+                qr
             }
-        };
-        let qr = match res {
-            Ok(qr) => qr,
-            Err(e) => {
-                if is_socket_dead_error(&e.to_string()) {
-                    let _ = self.reconnect_locked(&mut conn).await;
-                }
-                return Err(e);
+            Err(error) if lost_connection(&error)
+                && !matches!(error, oracle_rs::Error::ConnectionClosedByServer(_))
+                && !self.write_pending.load(Ordering::Relaxed)
+                && crate::db::editor::independent_read(sql) => {
+                self.reconnect_locked(&mut conn).await?;
+                conn.query(sql, &[]).await?
             }
+            Err(error) => return self.record_result(&conn, sql, Err(error.into())),
         };
         let columns: Vec<ColumnMeta> = qr
             .columns
@@ -415,29 +431,12 @@ impl OracleBackend for OracleThinBackend {
             })
         } else {
             let mut conn = self.conn.lock().await;
-            let res = match conn.execute(trimmed, &[]).await {
-                Ok(r) => r,
-                Err(e) => {
-                    let msg = e.to_string();
-                    if msg.contains("without providing error details") {
-                        let _ = self.reconnect_locked(&mut conn).await;
-                        return Err(anyhow!("{msg}"));
-                    } else if is_socket_dead_error(&msg) {
-                        self.reconnect_locked(&mut conn).await?;
-                        match conn.execute(trimmed, &[]).await {
-                            Ok(r2) => r2,
-                            Err(e2) => {
-                                if is_socket_dead_error(&e2.to_string()) {
-                                    let _ = self.reconnect_locked(&mut conn).await;
-                                }
-                                return Err(anyhow!("{e2}"));
-                            }
-                        }
-                    } else {
-                        return Err(anyhow!("{msg}"));
-                    }
-                }
-            };
+            if conn.is_closed() {
+                self.reconnect_locked(&mut conn).await?;
+            }
+            // The server may have applied this statement before its reply was lost.
+            let result = conn.execute(trimmed, &[]).await.map_err(Into::into);
+            let res = self.record_result(&conn, &upper, result)?;
             let elapsed = start.elapsed().as_millis() as u64;
             let affected = res.rows_affected;
             let stype = upper.split_whitespace().next().unwrap_or("SQL").to_string();
@@ -515,6 +514,7 @@ impl OracleBackend for OracleThinBackend {
         let clean = sql.trim().trim_end_matches(';');
         {
             let conn = self.conn.lock().await;
+            self.ensure_transaction(&conn)?;
             conn.execute(&format!("EXPLAIN PLAN SET STATEMENT_ID = '{}' FOR {}", stmt_id, clean), &[])
                 .await
                 .map_err(|e| anyhow!("EXPLAIN PLAN failed: {e}"))?;
@@ -577,12 +577,16 @@ impl OracleBackend for OracleThinBackend {
     }
 
     async fn commit(&self) -> Result<String> {
-        self.conn.lock().await.commit().await.map_err(|e| anyhow!("{e}"))?;
+        let conn = self.conn.lock().await;
+        self.ensure_transaction(&conn)?;
+        self.record_result(&conn, "COMMIT", conn.commit().await.map_err(Into::into))?;
         Ok("Commit complete.".into())
     }
 
     async fn rollback(&self) -> Result<String> {
-        self.conn.lock().await.rollback().await.map_err(|e| anyhow!("{e}"))?;
+        let conn = self.conn.lock().await;
+        self.ensure_transaction(&conn)?;
+        self.record_result(&conn, "ROLLBACK", conn.rollback().await.map_err(Into::into))?;
         Ok("Rollback complete.".into())
     }
 

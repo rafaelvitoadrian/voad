@@ -2,13 +2,15 @@
 
 Connect to Oracle and choose **Database → Monitor → Session Browser**. Open a second connection to see its independent set of window tabs and session selections. The title bar shows the selected connection and window name.
 
-## Layout and refresh in v1.4.20
+## Layout and refresh
 
 On a short window, open **Options** for refresh, detail fetching and RAC settings. With **Details → Dock below**, drag the horizontal divider to adjust the list and detail heights. Both panes retain space at 680 × 480. The compact **Current Statement** view puts **SQL actions** beside the statement tabs. Widen or expand the window to expose more actions directly.
 
 New profiles place the session list on the left. Use **Details → Dock left**, **Dock right** or **Dock below** to move the details. Drag the divider or double-click it to reset the current orientation. **Reset split** resets both orientations. On short windows a side dock leaves more room for the selected SQL.
 
 Open **…** next to the detail tabs. Edit labels in **New name**, use **First**, **Up**, **Down** or **Last**, and uncheck **Show** to hide a tab. At least one tab must remain visible. **OK** applies the draft. **Cancel** or Escape discards it. If the active tab becomes hidden, the first visible tab takes its place. On narrow panels use the arrow menu for hidden tabs and **SQL actions** for statement tools.
+
+Use **⌄** to filter the main pages or details by name. Press ↑ or ↓ to select a match and Enter to open it. In **Configure Detail Tabs**, click an original name. Ctrl+↑ and Ctrl+↓ move the selected row one place. Ctrl+T and Ctrl+B move it to the first or last position. **Only Session** keeps just the Session page visible. **Show all** restores visibility without changing labels or order. The active tab appears in bold. Moving a row selects it for the next move and scrolls it into view.
 
 Stopping a refresh invalidates pending read results. A read can finish on the server. **Cancel SQL** targets a selected Oracle session and requires the appropriate privileges.
 

@@ -222,31 +222,100 @@ pub(super) fn object_tabs(ui: &mut Ui, entries: &[(&str, &str)], current: &mut S
             },
         );
         tab_menu(ui, "⌄", "All tabs", |ui| {
-            let needle = tab_filter(ui);
-            for &(key, label) in entries {
-                if label.to_lowercase().contains(&needle)
-                    && ui.selectable_label(key == current, label).clicked()
-                {
-                    *current = key.into();
-                    ui.close();
-                }
+            let choices = entries
+                .iter()
+                .map(|&(key, name)| (key, name.to_owned(), None, key == current));
+            if let Some(key) = pick_tab(ui, choices) {
+                *current = key.into();
             }
         });
     });
 }
 
-pub(super) fn tab_filter(ui: &mut Ui) -> String {
+#[derive(Clone, Default)]
+struct TabSearch {
+    last_frame: u64,
+    query: String,
+    index: usize,
+    refocus: bool,
+}
+
+pub(super) fn pick_tab<T>(
+    ui: &mut Ui,
+    choices: impl Iterator<Item = (T, String, Option<crate::toad_icons::Icon>, bool)>,
+) -> Option<T> {
+    use egui::{Key, Modifiers};
     let id = ui.scope_id().with("tab-search");
-    let mut text = ui
-        .data_mut(|d| d.get_temp::<String>(id))
-        .unwrap_or_default();
-    ui.add(
-        text_field(&mut text)
-            .desired_width(178.)
-            .hint_text("Find tab…"),
+    let frame = ui.ctx().cumulative_frame_nr();
+    let saved = ui
+        .data_mut(|d| d.get_temp::<TabSearch>(id))
+        .filter(|s| frame.saturating_sub(s.last_frame) <= 1);
+    let opening = saved.is_none();
+    let mut search = saved.unwrap_or_default();
+    search.last_frame = frame;
+    let field = id.with("query");
+    // The click opening the popup may clear focus after its sizing pass.
+    if opening || search.refocus {
+        search.refocus = opening;
+        ui.memory_mut(|m| m.request_focus(field));
+    }
+    let focused = ui.memory(|m| m.has_focus(field));
+    let pressed = |key| focused && ui.input_mut(|i| i.consume_key(Modifiers::NONE, key));
+    let (up, down, enter) = (
+        pressed(Key::ArrowUp),
+        pressed(Key::ArrowDown),
+        pressed(Key::Enter),
     );
-    ui.data_mut(|d| d.insert_temp(id, text.clone()));
-    text.to_lowercase()
+    let changed = ui
+        .add(
+            text_field(&mut search.query)
+                .id(field)
+                .desired_width(206.)
+                .hint_text("Find tab…"),
+        )
+        .changed();
+    let query = search.query.trim().to_lowercase();
+    let matches = choices
+        .filter(|(_, label, _, _)| label.to_lowercase().contains(&query))
+        .collect::<Vec<_>>();
+    if opening || changed {
+        search.index = if query.is_empty() {
+            matches.iter().position(|entry| entry.3).unwrap_or(0)
+        } else {
+            0
+        };
+    }
+    if up {
+        search.index = search.index.saturating_sub(1);
+    }
+    if down {
+        search.index += 1;
+    }
+    search.index = search.index.min(matches.len().saturating_sub(1));
+    if matches.is_empty() {
+        ui.weak("No matching tabs");
+    }
+    ui.set_max_width(320.);
+    let mut picked = None;
+    for (i, (key, label, icon, active)) in matches.into_iter().enumerate() {
+        let highlighted = if focused { i == search.index } else { active };
+        let button = match icon {
+            Some(icon) => egui::Button::image_and_text(crate::toad_icons::img(icon, 16.), &label),
+            None => egui::Button::new(&label),
+        };
+        let response = ui
+            .add(button.selected(highlighted).truncate())
+            .on_hover_text(label);
+        if highlighted && (up || down || changed) {
+            response.scroll_to_me(None);
+        }
+        if response.clicked() || (enter && highlighted) {
+            picked = Some(key);
+            ui.close();
+        }
+    }
+    ui.data_mut(|d| d.insert_temp(id, search));
+    picked
 }
 
 pub(super) fn tab_menu(ui: &mut Ui, symbol: &str, label: &str, contents: impl FnOnce(&mut Ui)) {
@@ -256,7 +325,11 @@ pub(super) fn tab_menu(ui: &mut Ui, symbol: &str, label: &str, contents: impl Fn
     );
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let response = response.on_hover_text(label);
-    egui::Popup::menu(&response).show(|ui| {
+    let mut menu = egui::Popup::menu(&response);
+    if symbol == "⌄" {
+        menu = menu.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+    }
+    menu.show(|ui| {
         egui::ScrollArea::vertical()
             .max_height(320.)
             .show(ui, contents);
@@ -271,6 +344,10 @@ pub(super) fn modern_tab(
     close_label: Option<&str>,
 ) -> (egui::Response, bool) {
     let palette = ThemeTokens::of(ui);
+    let mut budget = ui.clip_rect().width();
+    if close_label.is_none() {
+        budget = budget.min(ui.available_width());
+    }
     let tab = egui::Frame::new()
         .fill(if active {
             palette.selection
@@ -294,7 +371,7 @@ pub(super) fn modern_tab(
                     None => egui::Button::new(label),
                 };
                 let close_width = if close_label.is_some() { 26. } else { 0. };
-                let available = (ui.clip_rect().width() - close_width).clamp(24., 196.);
+                let available = (budget - close_width).clamp(24., 196.);
                 let width = ui.fonts_mut(|fonts| {
                     fonts
                         .layout_no_wrap(
@@ -541,6 +618,47 @@ pub(super) fn apply_theme(ctx: &Context, dark: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keyboard_search_filters_and_selects_the_original_tab_id() {
+        use egui::{Event, Key, Modifiers};
+        let ctx = Context::default();
+        let key = |key| Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        let render = |events| {
+            let mut chosen = None;
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    chosen = pick_tab(
+                        ui,
+                        [
+                            (7, "Session".into(), None, true),
+                            (9, "SQL α".into(), None, false),
+                            (12, "SQL β".into(), None, false),
+                        ]
+                        .into_iter(),
+                    );
+                },
+            );
+            output.textures_delta.clear();
+            chosen
+        };
+        render(vec![]);
+        render(vec![Event::Text("sql".into())]);
+        render(vec![key(Key::ArrowDown)]);
+        assert_eq!(render(vec![key(Key::Enter)]), Some(12));
+        render(vec![Event::Text("missing".into())]);
+        assert_eq!(render(vec![key(Key::Enter)]), None);
+    }
 
     #[test]
     fn tab_range_never_loses_selection_or_leaves_a_partial_neighbor() {

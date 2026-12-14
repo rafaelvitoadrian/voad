@@ -1,5 +1,27 @@
 use super::*;
 
+// A resize through intermediate heights can clamp egui's stored panel size.
+// Keep the preferred size when the viewport forces the handle to its limit.
+fn bounded_split<T>(
+    ui: &mut egui::Ui,
+    panel: egui::Panel,
+    salt: egui::IdSalt,
+    limit: f32,
+    render: impl FnOnce(&mut egui::Ui) -> T,
+) -> T {
+    use egui::containers::panel::PanelState;
+    // Panel::top hashes its argument even when passed an IdSalt.
+    let id = ui.scope_id().with(salt);
+    let preferred = PanelState::load(ui.ctx(), id).filter(|s| s.size().y > limit);
+    let result = panel.show(ui, render);
+    if let Some(preferred) = preferred
+        && PanelState::load(ui.ctx(), id).is_some_and(|state| state.size().y >= limit - 1.)
+    {
+        ui.data_mut(|d| d.insert_persisted(id, preferred));
+    }
+    result.inner
+}
+
 fn replace_find_text(tab: &mut EditorTab, ctx: &egui::Context, editor: egui::Id, range: std::ops::Range<usize>, replacement: &str) -> usize {
     let mut state = egui::TextEdit::load_state(ctx, editor).unwrap_or_default();
     let old_cursor = state.cursor.char_range().unwrap_or_default();
@@ -463,13 +485,11 @@ impl VoadApp {
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         theme::tab_menu(ui, "⌄", "All result tabs", |ui| {
-                            let filter = theme::tab_filter(ui);
-                            for item in EditorBottomTab::ALL {
-                                if !item.label().to_lowercase().contains(&filter) { continue; }
-                                if ui.selectable_label(item == tab.bottom_tab, item.label()).clicked() {
-                                    tab.reveal(item);
-                                    ui.close();
-                                }
+                            let choices = EditorBottomTab::ALL.into_iter().map(|item| {
+                                (item, item.label().to_owned(), Some(item.icon()), item == tab.bottom_tab)
+                            });
+                            if let Some(item) = theme::pick_tab(ui, choices) {
+                                tab.reveal(item);
                             }
                             ui.separator();
                             desktop_menu(ui, tab);
@@ -729,6 +749,11 @@ impl VoadApp {
                 input.events.len() < before
             })
         };
+        // A menu owns Escape before the worksheet, completion and query job.
+        if egui::Popup::is_any_open(ctx) && key(Modifiers::NONE, Key::Escape) {
+            egui::Popup::close_all(ctx);
+            return;
+        }
         let index = self.workspace.active_editor_idx;
         let editor_id = self.editor_id();
         let tab = &mut self.workspace.editor_tabs[index];
@@ -965,7 +990,7 @@ impl VoadApp {
             let tab = &mut self.workspace.editor_tabs[index];
             if tab.tools.completion.is_some() || tab.tools.completion_due.is_some() {
                 tab.tools.dismiss_completion();
-            } else if self.workspace.query_viewer.is_running(tab.id) && !egui::Popup::is_any_open(ctx) {
+            } else if self.workspace.query_viewer.is_running(tab.id) {
                 self.workspace.query_viewer.escape(tab.id, self.editor_prefs.query_escape);
             }
         }
@@ -2227,18 +2252,11 @@ impl VoadApp {
             }, |ui, app| {
                 theme::tab_menu(ui, "+", "New worksheet", |ui| app.editor_new_tab_menu(ui));
                 theme::tab_menu(ui, "⌄", "Open worksheets", |ui| {
-                    let mut activate = None;
-                    let filter = theme::tab_filter(ui);
-                    for tab in &app.workspace.editor_tabs {
-                        if !tab.title.to_lowercase().contains(&filter) { continue; }
-                        let active = tab.id == app.workspace.editor_tabs[app.workspace.active_editor_idx].id;
-                        if ui.selectable_label(active, &tab.title).clicked() {
-                            activate = Some(tab.id);
-                        }
-                    }
-                    if let Some(id) = activate {
+                    let choices = app.workspace.editor_tabs.iter().enumerate().map(|(i, tab)| {
+                        (tab.id, tab.title.clone(), Some(tab.kind.icon()), i == app.workspace.active_editor_idx)
+                    });
+                    if let Some(id) = theme::pick_tab(ui, choices) {
                         app.workspace.activate(WindowId::Editor(id));
-                        ui.close();
                     }
                 });
             });
@@ -2343,21 +2361,27 @@ impl VoadApp {
         }
 
         if side_results {
-            let id = egui::IdSalt::new(("results-dock", editor_tab_id, dock.label(), self.active_session_id.as_deref()));
+            // Keep short-window adjustments separate from the user's full-size split.
+            let compact = dock == ResultsDock::Top && ui.available_height() < 320.;
+            let key = if compact { "compact-results-dock" } else { "results-dock" };
+            let id = egui::IdSalt::new((key, editor_tab_id, dock.label(), self.active_session_id.as_deref()));
+            let top_limit = (ui.available_height() - 86.).max(100.);
             let panel = match dock {
                 ResultsDock::Top => {
-                    let max = (ui.available_height() - 42.).max(100.);
+                    let max = top_limit;
                     let min = if self.workspace.editor_tabs[tab_idx].bottom_tab == EditorBottomTab::DataGrid {
-                        editor_grid::MIN_RESULTS_HEIGHT.min(max)
+                        editor_grid::min_results_height(compact).min(max)
                     } else { 100. };
-                    egui::Panel::top(id).default_size(220_f32.min(max)).size_range(min..=max)
+                    let initial = if compact { ui.available_height() * 0.62 } else { 220. };
+                    egui::Panel::top(id).default_size(initial.clamp(min, max)).size_range(min..=max)
                 }
                 ResultsDock::Left => egui::Panel::left(id).default_size(340.)
                     .size_range(190.0..=(ui.available_width() - 150.).max(190.)),
                 _ => egui::Panel::right(id).default_size(340.)
                     .size_range(190.0..=(ui.available_width() - 150.).max(190.)),
             };
-            panel.resizable(true).show(ui, |ui| {
+            let limit = if dock == ResultsDock::Top { top_limit } else { f32::INFINITY };
+            bounded_split(ui, panel.resizable(true), id, limit, |ui| {
                 // Keep the splitter independent of the grid's desired size. Feeding
                 // the content overflow back into PanelState grows it on each repaint.
                 let rect = ui.available_rect_before_wrap();
@@ -2371,12 +2395,22 @@ impl VoadApp {
             let editor_id = self.editor_id();
             let mut action = None;
             let split_height = (ui.available_height() * 0.52).max(48.);
-            let split_max = (ui.available_height() - editor_grid::MIN_RESULTS_HEIGHT.min((ui.available_height() - 60.).max(84.))).max(38.);
-            let split_name = egui::IdSalt::new("editor_statement_split");
+            let compact = ui.available_height() < 320.;
+            let split_max = (ui.available_height() - editor_grid::min_results_height(compact)
+                .min((ui.available_height() - 84.).max(84.))).max(38.);
+            let split_name = egui::IdSalt::new(if compact { "compact_statement_split" } else { "editor_statement_split" });
             let split = egui::Panel::top(split_name).resizable(true)
                 .default_size(split_height.min(split_max)).size_range(38.0..=split_max);
             if std::mem::take(&mut self.workspace.editor_tabs[tab_idx].tools.reset_split) {
-                ctx.data_mut(|data| data.remove::<egui::containers::panel::PanelState>(ui.scope_id().with_salt(split_name)));
+                for key in ["compact-results-dock", "results-dock"] {
+                    for side in [ResultsDock::Left, ResultsDock::Right, ResultsDock::Top] {
+                        let salt = egui::IdSalt::new((key, editor_tab_id, side.label(), self.active_session_id.as_deref()));
+                        ctx.data_mut(|data| data.remove::<egui::containers::panel::PanelState>(ui.scope_id().with(salt)));
+                    }
+                }
+                for name in ["compact_statement_split", "editor_statement_split"] {
+                    ctx.data_mut(|data| data.remove::<egui::containers::panel::PanelState>(ui.scope_id().with(egui::IdSalt::new(name))));
+                }
             }
             let primary = self.primary_editor_id();
             let split_editor = self.workspace.editor_tabs[tab_idx].tools.split_editor;
@@ -2809,7 +2843,7 @@ impl VoadApp {
             };
             let result = if full_grid && results_visible { false }
                 else if !results_visible { render_document(ui) }
-                else { split.show(ui, render_document).inner };
+                else { bounded_split(ui, split, split_name, split_max, render_document) };
             match action {
                 Some(SqlMenuAction::Execute) => self.run_statement(ctx),
                 Some(SqlMenuAction::Script) => self.run_script(ctx),
@@ -2939,6 +2973,9 @@ impl VoadApp {
         let editor_id = if tab_idx == self.workspace.active_editor_idx { self.editor_id() }
             else { egui::Id::unique(("sql_editor", self.active_session_id.as_deref(), Some(editor))) };
         let running = self.workspace.query_viewer.is_running(editor);
+        if ui.available_height() < editor_grid::min_results_height(false) {
+            ui.spacing_mut().item_spacing.y = 2.;
+        }
         if self.render_results_header(ui, tab_idx) { return; }
         ui.add(egui::Separator::default().spacing(1.));
         let active_bottom=self.workspace.editor_tabs[tab_idx].bottom_tab;
@@ -4288,6 +4325,13 @@ mod find_replace_tests {
             }],
             ..Default::default()
         };
+
+        ctx.run_ui(esc(), |ui| {
+            egui::Popup::open_id(ui.ctx(), egui::Id::unique("test-tab-picker"));
+            app.editor_shortcuts(ui.ctx());
+            assert!(!egui::Popup::is_any_open(ui.ctx()));
+        }).textures_delta.clear();
+        assert!(app.workspace.editor_tabs[0].tools.find_state.macro_dialog.is_some());
 
         // 1st Escape closes macro dialog, keeping prompt and find dialog open
         ctx.run_ui(esc(), |ui| app.editor_shortcuts(ui.ctx())).textures_delta.clear();

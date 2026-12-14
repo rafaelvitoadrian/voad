@@ -66,8 +66,14 @@ impl OracleThinBackend {
         if conn.is_closed() {
             self.reconnect_locked(&mut conn).await?;
         }
-        self.editor_roundtrip(&conn, sql, &upper, plsql, settings, cancel, emit, start)
-            .await
+        let result = self.editor_roundtrip(&conn, sql, &upper, plsql, settings, cancel, emit, start)
+            .await;
+        match result {
+            Ok(outcome) if !outcome.cancelled && matches!(upper.split_whitespace().next(), Some("SELECT" | "WITH")) =>
+                self.record_result(&conn, &upper, Ok(outcome)),
+            Ok(outcome) => Ok(outcome),
+            Err(error) => self.record_result(&conn, &upper, Err(error)),
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -118,15 +124,16 @@ impl OracleThinBackend {
                         sql.trim_end_matches(';')
                     };
                     let response = conn.execute(sql, &settings.bindings).await.context(Execution("Execute statement"))?;
-                    if settings.auto_commit
+                    let committed = settings.auto_commit
                         && !*cancel.borrow()
                         && matches!(
                             upper.split_whitespace().next(),
                             Some("INSERT" | "UPDATE" | "DELETE" | "MERGE")
-                        )
-                    {
+                        );
+                    if committed {
                         conn.commit().await?;
                     }
+                    self.record_result(conn, if committed { "COMMIT" } else { upper }, Ok(()))?;
                     Outcome {
                         rows_affected: response.rows_affected,
                         message: format!(

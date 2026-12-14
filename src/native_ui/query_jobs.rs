@@ -744,6 +744,15 @@ mod tests {
     }
 
     fn frame(app: &mut VoadApp, ctx: &egui::Context, key: Option<egui::Key>) -> egui::FullOutput {
+        sized_frame(app, ctx, key, egui::vec2(1440., 900.))
+    }
+
+    fn sized_frame(
+        app: &mut VoadApp,
+        ctx: &egui::Context,
+        key: Option<egui::Key>,
+        size: egui::Vec2,
+    ) -> egui::FullOutput {
         let events = key
             .into_iter()
             .flat_map(|key| {
@@ -759,10 +768,7 @@ mod tests {
         let mut output = ctx.run_ui(
             egui::RawInput {
                 events,
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(1440., 900.),
-                )),
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 ..Default::default()
             },
             |ui| app.render_ui(ui),
@@ -781,6 +787,62 @@ mod tests {
         app.show_login_modal = false;
         frame(&mut app, &ctx, None);
         (app, ctx)
+    }
+
+    #[tokio::test]
+    async fn compact_editor_preserves_sql_rows_and_restores_grid_split() {
+        let (mut app, ctx) = sandbox().await;
+        let small = egui::vec2(680., 480.);
+        let large = egui::vec2(1440., 900.);
+        for dock in [ResultsDock::Top, ResultsDock::Bottom] {
+            let tab = &mut app.workspace.editor_tabs[0];
+            tab.tools.results_dock = dock;
+            tab.sql = format!(
+                "SELECT 73419 AS PROBE FROM DUAL;\n{}",
+                "-- long document\n".repeat(75)
+            );
+            frame(&mut app, &ctx, None);
+            editor_tools::set_cursor(&ctx, app.editor_id(), 9..9);
+            frame(&mut app, &ctx, Some(egui::Key::F9));
+            finish_job(&mut app, &ctx, 1).await;
+            let mut original = None;
+            for size in [
+                large,
+                egui::vec2(900., 600.),
+                small,
+                egui::vec2(980., 640.),
+                large,
+            ] {
+                for _ in 0..3 {
+                    sized_frame(&mut app, &ctx, None, size);
+                }
+                let output = sized_frame(&mut app, &ctx, None, size);
+                let mut sql = None;
+                let mut grid = false;
+                let mut footer = false;
+                for shape in &output.shapes {
+                    if let egui::Shape::Text(t) = &shape.shape {
+                        let label = t.galley.text();
+                        if label.contains("SELECT 73419") {
+                            sql = Some(shape.clip_rect.height());
+                        }
+                        if shape.clip_rect.contains_rect(t.visual_bounding_rect()) {
+                            grid |= label == "73419";
+                            footer |= label == "Row 1 of 1";
+                        }
+                    }
+                }
+                let height = sql.expect("SQL visible");
+                println!("Editor {dock:?} {size:?} sql={height} grid={grid} footer={footer}");
+                assert!(
+                    height >= 68. && grid && footer,
+                    "{dock:?} {size:?} sql={height} grid={grid} footer={footer}"
+                );
+                if size == large {
+                    assert_eq!(*original.get_or_insert(height), height);
+                }
+            }
+        }
     }
 
     #[tokio::test]

@@ -7,7 +7,9 @@ use std::ops::Range;
 
 const ROW_HEIGHT: f32 = 25.;
 // Results tabs, actions, column headers, a whole row and the status strip.
-pub(super) const MIN_RESULTS_HEIGHT: f32 = 170. + ROW_HEIGHT;
+pub(super) fn min_results_height(compact: bool) -> f32 {
+    if compact { 148. + ROW_HEIGHT } else { 170. + ROW_HEIGHT }
+}
 const HEADER_HEIGHT: f32 = 28.;
 const ROW_SELECTOR: f32 = 24.;
 
@@ -609,6 +611,7 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
         .id_salt(id)
         .max_width(width)
         .max_height(grid_height)
+        .min_scrolled_height(ROW_HEIGHT)
         .content_margin(0)
         .auto_shrink([false, false])
         .scroll_offset(scroll_offset)

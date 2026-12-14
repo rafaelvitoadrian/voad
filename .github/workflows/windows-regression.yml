@@ -30,5 +30,8 @@ jobs:
           native_ui::query_jobs::tests::
           native_ui::diagnostics::tests::
           native_ui::session_browser::tests::
+          native_ui::session_browser::layout::tests::
+          native_ui::theme::tests::
+          native_ui::editor::find_replace_tests::
           native_ui::tests::sandbox_login_creates_window_and_editor_shortcuts_run_in_egui
           db::sandbox::read::tests::

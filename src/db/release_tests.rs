@@ -1264,3 +1264,111 @@ async fn oracle_schema_browser_index_and_table_tabs() -> Result<()> {
     assert!(db.get_object_detail(&owner,"INDEX","VOAD_NONEXISTENT_INDEX").await.is_err());
     Ok(())
 }
+
+/// Forward one disposable XE connection. Drop the first server reply after
+/// arming, so the client cannot know whether the operation took effect.
+#[tokio::test]
+#[ignore = "requires disposable Oracle XE on loopback"]
+async fn oracle_editor_lost_write_reply_never_replays_or_resolves_on_another_session() -> Result<()>
+{
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+    use tokio::time::{Duration, timeout};
+
+    let host = std::env::var("VOAD_TEST_ORACLE_HOST")?;
+    anyhow::ensure!(host == "127.0.0.1");
+    let port = std::env::var("VOAD_TEST_ORACLE_PORT")?.parse::<u16>()?;
+    let observer = oracle_from_env("VOAD_TEST_ORACLE", false).await?;
+    let table = format!("QA_{}", &uuid::Uuid::new_v4().simple().to_string()[..12]);
+    observer
+        .execute_statement(&format!("CREATE TABLE {table} (n NUMBER)"), 1)
+        .await?;
+    let run = async {
+        for (mode, expected) in [("editor", 0), ("read", 0), ("rollback", 0), ("commit", 1), ("block", 2)] {
+            let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
+            let local = listener.local_addr()?.port();
+            let armed = std::sync::Arc::new(AtomicBool::new(false));
+            let drop_reply = armed.clone();
+            let relay = tokio::spawn(async move {
+                let (client, _) = listener.accept().await?;
+                drop(listener);
+                let server = TcpStream::connect(("127.0.0.1", port)).await?;
+                let (mut input, mut output) = client.into_split();
+                let (mut reply, mut send) = server.into_split();
+                let down = async {
+                    let mut buf = [0; 16384];
+                    loop {
+                        let n = reply.read(&mut buf).await?;
+                        anyhow::ensure!(n > 0);
+                        if drop_reply.load(Ordering::SeqCst) {
+                            return Ok::<_, anyhow::Error>(());
+                        }
+                        output.write_all(&buf[..n]).await?;
+                    }
+                };
+                tokio::select! {
+                    result = down => result,
+                    _ = tokio::io::copy(&mut input, &mut send) => Err(anyhow::anyhow!("client closed before reply")),
+                }
+            });
+            let db = oracle_thin::OracleThinBackend::connect(
+                &host,
+                local,
+                &std::env::var("VOAD_TEST_ORACLE_SERVICE")?,
+                "",
+                false,
+                false,
+                "",
+                &std::env::var("VOAD_TEST_ORACLE_USER")?,
+                &std::env::var("VOAD_TEST_ORACLE_PASSWORD")?,
+                crate::models::ConnectAs::Normal,
+                false,
+                "",
+            )
+            .await?;
+            let insert = format!("INSERT INTO {table} VALUES (1)");
+            if matches!(mode, "commit" | "rollback" | "read") {
+                db.execute_statement(&insert, 1).await?;
+            }
+            armed.store(true, Ordering::SeqCst);
+            let error = match mode {
+                "read" => db.execute_statement("SELECT 1 FROM dual", 1).await.err(),
+                "rollback" => db.rollback().await.err(),
+                "commit" => db.commit().await.err(),
+                "block" => db
+                    .execute_statement(&format!("BEGIN {insert}; COMMIT; END;"), 1)
+                    .await
+                    .err(),
+                _ => {
+                    let (_tx, cancel) = tokio::sync::watch::channel(false);
+                    db.execute_editor(&insert, &editor::Settings::default(), cancel, &mut |_| {})
+                        .await
+                        .err()
+                }
+            }
+            .expect("lost reply must not report success");
+            relay.await??;
+            assert!(
+                error.to_string().contains("outcome unknown"),
+                "{mode}: {error:#}"
+            );
+            for op in [db.commit().await, db.rollback().await] {
+                assert!(op.unwrap_err().to_string().contains("outcome unknown"));
+            }
+            assert!(db.execute_statement(&insert, 1).await.is_err());
+            assert!(db.execute_statement("SELECT 1 FROM dual", 1).await.is_err());
+            let count = observer
+                .execute_statement(&format!("SELECT COUNT(*) FROM {table}"), 1)
+                .await?;
+            assert_eq!(count.rows[0][0], json!(expected));
+            println!("Dropped {mode} reply: outcome unknown, observer rows={expected}");
+        }
+        Ok::<_, anyhow::Error>(())
+    };
+    let result = timeout(Duration::from_secs(45), run).await;
+    observer
+        .execute_statement(&format!("DROP TABLE {table} PURGE"), 1)
+        .await?;
+    result?
+}

@@ -2,6 +2,10 @@
 
 Open **Database → Editor**. The Editor uses the native egui layout and Toad Classic icon assets. Choose **System**, **Light** or **Dark** in the menu bar to change the theme. On narrow windows, use the compact theme switch. The connection bar switches workspaces. Right-click a worksheet tab and open **New Tab** to choose SQL, PL/SQL, Text, or Hex. Each Editor document has its own text, results, selection, and pending job. Drag the divider to resize Results. The title bar minimizes Results to a right-side tab or closes the pane. Click the right-side tab or use **Editor → Desktop** to reopen it. Closing or minimizing Results preserves fetched rows and the pending job.
 
+On short windows, the top and bottom Data Grid layouts reserve room for both the worksheet and the result. Expanding the window restores the preferred panel height. Open **⌄** to filter tabs, use the arrow keys to move and press Enter to switch. Escape closes the menu first.
+
+**If Oracle reports “Transaction outcome unknown”**, disconnect the affected session, reconnect and verify the change in the database before submitting it again. A lost reply can hide a successful commit. VOAD blocks further statements, Commit and Rollback on that connection. It never resends a write automatically. DDL, PL/SQL and locking reads are tracked conservatively until explicit Commit or Rollback. A separate read session cannot resolve a transaction on the original session.
+
 | Action | Workflow |
 | --- | --- |
 | F9 | Execute the selected text or the statement at the caret. Type the bind values if the Variables dialog opens. |

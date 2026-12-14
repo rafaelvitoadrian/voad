@@ -2162,16 +2162,12 @@ impl VoadApp {
                         }));
                     if multiple {
                         theme::tab_menu(ui, "⌄", "Switch connection", |ui| {
-                            let filter = theme::tab_filter(ui);
-                            for session in &self.active_sessions {
-                                let label = format!("{}@{}", session.user, session.database);
+                            let choices = self.active_sessions.iter().map(|session| {
                                 let active = self.active_session_id.as_ref() == Some(&session.session_id);
-                                if label.to_lowercase().contains(&filter)
-                                    && ui.selectable_label(active, label).clicked()
-                                {
-                                    to_select = Some(session.session_id.clone());
-                                    ui.close();
-                                }
+                                (&session.session_id, format!("{}@{}", session.user, session.database), None, active)
+                            });
+                            if let Some(sid) = theme::pick_tab(ui, choices) {
+                                to_select = Some(sid.clone());
                             }
                         });
                     }
@@ -2279,29 +2275,12 @@ impl VoadApp {
             |ui, app| {
                 theme::tab_menu(ui, "+", "New worksheet", |ui| app.editor_new_tab_menu(ui));
                 theme::tab_menu(ui, "⌄", "Open windows", |ui| {
-                    let filter = theme::tab_filter(ui);
-                    let picked = app
-                        .workspace
-                        .windows
-                        .iter()
-                        .find(|&&window| {
-                            let (icon, title) = app.window_caption(window);
-                            if !title.to_lowercase().contains(&filter) {
-                                return false;
-                            }
-                            let button = match icon {
-                                Some(icon) => {
-                                    egui::Button::image_and_text(toad_icons::img(icon, 16.), title)
-                                }
-                                None => egui::Button::new(title),
-                            };
-                            ui.add(button.selected(app.workspace.active_window == Some(window)))
-                                .clicked()
-                        })
-                        .copied();
-                    if let Some(window) = picked {
+                    let choices = app.workspace.windows.iter().map(|&window| {
+                        let (icon, title) = app.window_caption(window);
+                        (window, title, icon, app.workspace.active_window == Some(window))
+                    });
+                    if let Some(window) = theme::pick_tab(ui, choices) {
                         app.workspace.activate(window);
-                        ui.close();
                     }
                 });
             },
@@ -3166,7 +3145,7 @@ impl VoadApp {
             // The keyboard shortcuts read raw events even on a disabled Ui.
             ctx.input_mut(|input| input.events.retain(|event| !matches!(event,
                 egui::Event::Key {..} | egui::Event::Text(_) | egui::Event::Paste(_) | egui::Event::Cut)));
-        } else {
+        } else if !self.workspace.session_browser.configuring_tabs() {
             self.mdi_window_shortcuts(&ctx);
         }
         if ui.available_size().y < 600. {

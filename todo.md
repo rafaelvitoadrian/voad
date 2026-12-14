@@ -1,4 +1,4 @@
-# VOAD · progres v1.4.22 dan pekerjaan berikutnya
+# VOAD · progres v1.4.23 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
@@ -6,7 +6,11 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai v1.4.22. Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai v1.4.23. Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+
+## Implementasi v1.4.23
+
+Prioritas E1, Q5, L3 dan S3. Lihat [panduan Editor](docs/editor.md) dan [Session Browser](docs/session_browser.md). Berikutnya uji DPI dan keyboard Windows interaktif, jaringan putus saat fetch dan refresh bersamaan dengan resize. QPS 5.439 tetap terbuka.
 
 ## Implementasi v1.4.22
 
@@ -72,6 +76,7 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
   - [x] Verifikasi dua transaksi di XE dengan blocking_session, penolakan F9 ganda dan Commit selama menunggu lock. Uji antrean terpisah di sandbox.
   - [x] Blokir F9 ganda saat foreground dan verifikasi dua worksheet sandbox bisa membaca secara independen saat threaded aktif.
 - [ ] **Q5** Bedakan Esc di popup, Stop job, pembatalan refresh dan Cancel SQL sesi lain. Terapkan Prompt / Always / Never sesuai konteks. Uji batal saat antre, execute, fetch dan putus koneksi. Jangan mengulang DML/DDL atau menganggap transaksi sudah rollback.
+  - [x] Putuskan balasan INSERT F9, SELECT saat ada transaksi, ROLLBACK, COMMIT dan PL/SQL pada XE. Cek baris dari sesi kedua. Blokir transaksi lanjutan dan eksekusi ulang otomatis pada sesi yang hasilnya tidak pasti.
   - [x] Batalkan DELETE sebelum dijalankan di sandbox. Di XE, cocokkan hasil UPDATE yang selesai setelah Esc dengan data sesi dan pastikan kueri berikutnya berfungsi.
   - [x] Hentikan agregasi, antrean dan fetch sandbox. Uji pembatalan Oracle XE tanpa kehilangan transaksi.
 - [ ] **Q6** Pisahkan pemilik status per koneksi, jendela, dokumen dan request. Hasil lama, error spool, F6 dan refresh otomatis Session Browser tidak boleh mengganti status Editor. Tolak hasil setelah tutup, pindah sesi, reconnect atau buka ulang tab yang sama.
@@ -87,12 +92,14 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
 - [ ] **L2** Pisahkan Window Bar alat dari dokumen Editor. Dua worksheet tidak boleh muncul dua kali sebagai dua baris identik. Pertahankan nama, ikon, dirty/recovered, close, urutan, navigasi keyboard dan restore. Ukur tinggi isi sebelum/sesudah pada gambar kerja yang sama.
   - [x] Tampilkan dua worksheet dalam satu grup Editor tanpa menggandakan tab di Window Bar.
 - [ ] **L3** Pakai satu komponen tab adaptif untuk koneksi, alat, worksheet, hasil, browser dan dialog. Tab aktif terlihat, label panjang punya tooltip, tombol tutup tidak terpotong, overflow dapat dicari dengan keyboard. Pertahankan tema VOAD, kurangi bingkai bertumpuk dan hindari scrollbar yang memakan satu baris penuh.
+  - [x] Satukan pemilih tab koneksi, jendela, worksheet, hasil, halaman objek dan Session Browser. Uji filter, ID asal, panah, Enter dan pencarian tanpa kecocokan.
   - [x] Pertahankan tab aktif dan sediakan pencarian tab pada bilah adaptif yang sudah dimigrasikan.
 - [ ] **S1** Pulihkan default daftar kiri dan detail kanan pada profil baru. Sediakan Flip atas–bawah, pilihan sisi detail kiri/kanan dan pemindahan dock yang jelas. Bedakan fitur tambahan VOAD dari perilaku Toad yang terbukti. Jangan menimpa layout tersimpan.
   - [x] Uji posisi detail kiri, kanan dan bawah serta posisi kanan pada profil baru.
 - [ ] **S2** Perbaiki splitter dua arah dengan area tarik terlihat, kursor resize, batas minimum kedua panel, reset dan simpan rasio per orientasi. Uji drag sampai batas dan resize saat refresh. Current Statement tetap memperlihatkan SQL, subtab dan aksi lewat overflow.
   - [x] Uji tarik dua arah, reset dan penyimpanan rasio di Linux. Pastikan baris sesi dan SQL terlihat di kedua batas pada 680 × 480.
 - [ ] **S3** Lengkapi Configure Detail Tabs dengan grid nama awal/nama baru/visibilitas, urut, naik/turun/awal/akhir, semua/default, pulihkan per aspek, OK/Cancel dan scroll. Bedakan tab aktif dan tab wajib. Uji buka ulang, batal dan keyboard pada jendela pendek.
+  - [x] Uji Ctrl+↑/↓, Ctrl+T/B dan Esc pada draf Configure Detail Tabs. Periksa Current Statement, gulir ke baris terakhir dan buka ulang pada 680 × 480.
   - [x] Uji ganti nama, urutan, sembunyikan tab, simpan, batal dan buka kembali di Linux.
 
 ## P1 · Alur per tab dan per sesi
@@ -100,7 +107,7 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
 [Panel Editor](docs/toad_architecture.md#panel) · [Matriks objek](docs/toad_schema_tabs.tsv) · [Layar lain](docs/toad_architecture.md#cakupan)
 
 - [ ] **E1** Terapkan profil desktop SQL dan PL/SQL per jenis dokumen, Show/Dock Site per panel, kelompok, split, posisi, rotasi, multiline, Lock results tab, simpan dan pulihkan. Uji Data Grid dan Messages pada sisi berbeda.
-  - [ ] Evaluasi rasio panel atas pada tinggi 480 piksel. [Bukti v1.4.22](docs/qa/1.4.22/compact.png) menunjukkan hanya sekitar satu baris SQL yang tersisa setelah resize. Uji dokumen panjang dan rasio yang diubah pengguna.
+  - [x] Uji dan perbaiki rasio dock atas dan bawah pada 680 × 480 dengan 75 baris komentar. Pertahankan grid dan jumlah baris. Uji tinggi panel atas yang diubah pengguna saat kembali ke 1440 × 900. [Kondisi awal](docs/qa/1.4.22/compact.png).
   - [x] Pulihkan dock panel hasil dan verifikasi grid setelah panel tersembunyi, diciutkan atau mengambang.
 - [ ] **E2** Cocokkan seleksi/caret F9, snippet Shift+F9, bind IN/OUT, compile, verify, Explain, `EDIT`, debugger dan F5. Skrip punya Output, Errors dan grid per SELECT. Uji substitusi, lokasi error per file, Stop, History dan sesi skrip.
   - [x] Uji bind bertipe, penghentian skrip dan pemulihan setelah error pada Oracle XE.
