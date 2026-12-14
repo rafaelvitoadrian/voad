@@ -1,5 +1,7 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
+> Rilis terverifikasi [v1.4.29](docs/voad_1_4_29.md) di 4c7736b dan [v1.4.28](docs/voad_1_4_28.md) di ec27318. Jangan ulangi tag. Di v1.4.29 lulus 421 tes reguler Linux, 38 otomatis Windows dan sembilan tes XE 21c terpisah. Periksa waktu tunggu detail tabel serta jaga pemisahan hasil Inspect saat pindah koneksi.
+
 > **v1.4.29** — [Schema Browser](docs/voad_1_4_29.md) dan [matriks](docs/toad_schema_tabs.tsv). Inspect memakai schema_actions, sedangkan klik biasa memakai get_object_detail. Uji oracle_inspect_catalog_result_shapes_and_table_key di XE 21c. Tujuh query berisi data, 105 kosong. Pilih kolom eksplisit di ALL_CONSTRAINTS, ALL_SCHEDULER_PROGRAM_ARGS, ALL_RULES dan ALL_XML_SCHEMAS. Pakai HIER_NAME untuk ALL_HIERARCHIES. Jangan menyimpulkan 55 tipe tuntas. Lanjutkan [todo](todo.md) tanpa melanjutkan pekerjaan 11g.
 
 > **v1.4.28** — [Checklist](todo.md), [Session Browser](docs/session_browser.md) dan [Editor](docs/editor.md). Arahan aktif menghentikan pekerjaan 11g. Dahulukan pemisah Locks dan Waits utama, detail Locks, child cursor, Windows interaktif untuk Q1–Q6 dan kedua jalur detail Schema Browser. QPS 5.439 masih terbuka. Bedakan detail Waits di Sessions dari halaman utama Waits. Untuk koneksi putus gunakan klasifikasi session_lost sebelum pesan diubah menjadi teks. Pertahankan Fetch dan jumlah baris bila hasil parsial sudah diterima.

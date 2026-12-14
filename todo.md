@@ -6,7 +6,19 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai v1.4.29. Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.29](docs/voad_1_4_29.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+
+## Selisih utama dengan Toad
+
+Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diterapkan dan fitur yang menunggu pembuktian. Setiap subtes memiliki cakupan tersendiri.
+
+| Urutan | Area | Sisa pekerjaan |
+|---|---|---|
+| 1 | S1–S4 dan L1–L3 | Tiga pemisah internal, identitas child cursor, RAC lintas instance, tab panjang, fokus, DPI dan navigasi keyboard. |
+| 2 | Q1–Q6 | Bandingkan F9, pemilihan Data Grid, Messages, Stop dan status per dokumen di Windows interaktif. Uji kapan operasi foreground mengunci input dan bagaimana jalur independen bekerja di koneksi lain. |
+| 3 | SB1 dan Perf1 | Rincian 46 tipe, contoh berisi data, privilege dan waktu pemuatan detail. Ukur respons visual selama fetch dan resize di Windows. |
+| 4 | E1–E3 | Grup hasil simultan, desktop SQL dan PL/SQL, F5, debugger, bind, sesi terpisah dan Query Viewer mandiri. |
+| 5 | Audit1–3 | Alur Query Builder, alat Database, enam asosiasi DFM, dialog dan kesetaraan formatter QPS 5.439. |
 
 ## Implementasi v1.4.29
 
@@ -15,6 +27,8 @@ Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) s
 - [ ] **SB1** Siapkan contoh berisi data untuk empat tipe tersebut. Cocokkan nilai dan tipe per kolom, termasuk hak akses terbatas. Sebanyak 46 tipe masih memulai jalur klik dari Info dan Script saja.
 
 ## Implementasi v1.4.28
+
+[Bukti Editor, Session Browser dan waktu respons](docs/voad_1_4_28.md)
 
 - [x] **Q3** Pisahkan kegagalan koneksi dari lokasi kesalahan SQL. Uji peringatan transaksi di Messages pada 680 × 480.
 - [x] **L3 dan S2** Gunakan satu baris subtab SQL dan dua pemisah internal di [Session Browser](docs/session_browser.md#layout-and-refresh).
@@ -182,11 +196,14 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
   - [x] Uji blocker dan waiter di XE serta penolakan SQL lama saat SID digunakan ulang dengan serial berbeda pada tes regresi.
   - [x] XE 11g dan 21c memuat 13 preset, empat halaman utama, 11 detail, teks cursor dan statistik. Uji 0, 1, 64, 65, 130 dan 230 sebagai batas baca untuk 200 baris.
 - [ ] **SB1** Telusuri 55 tipe Schema Browser dari klik biasa dan Inspect secara terpisah. Pulihkan tab awal, urutan dan aksi khusus per tipe. Bedakan kosong, gagal dan privilege kurang. Reproduksi LONG / buffer underflow sebelum menutup isu.
+  - [x] Bandingkan kedua jalur Constraints pada paket Linux. Verifikasi jenis dan nama primary key yang sama setelah refresh serta resize di XE 21c.
   - [x] Verifikasi 112 query Inspect di XE 21c. Tujuh berisi data, 105 kosong. Bandingkan Constraints tabel dengan hitungan Oracle dan jenis P pada primary key. Pertahankan uji negatif ORA-00942 dan koneksi asal.
   - [ ] Periksa keutuhan metadata khusus LONG, ANYDATA, XMLTYPE dan objek bersarang. Lengkapi tab dan alur per tipe, mulai dari Program → Arguments/Jobs dan Hierarchy → Data.
   - [x] Uji daftar 55 tipe di XE serta detail tabel dan indeks yang tercantum di laporan v1.4.19.
   - [x] Uji kategori khusus 12c+, indeks kunci gabungan dan kolom LONG diikuti label serta angka di XE 11g dan 21c. Uji paket terpotong di driver.
 - [ ] **Perf1** Ukur input sampai frame tersaji ≤200 ms per interaksi saat fetch, refresh dan resize. Batasi kerja per frame, antrean halaman, format SQL, penyimpanan preferensi dan biaya daftar besar berdasarkan profil. Catat memori serta waktu database terpisah.
+  - [ ] Pisahkan waktu sorotan tabel dari waktu detail siap di Schema Browser. Saat menunggu, tampilkan nama objek dan status pemuatan. Uji pembatalan, pindah objek dan respons lama. Ukur di XE dan Windows dengan cache dingin dan hangat.
+  - [x] Catat sampel awal paket Linux untuk [Editor dan Session Browser](docs/voad_1_4_28.md) serta [Schema Browser](docs/voad_1_4_29.md).
   - [x] Ukur [respons visual F9 dan Esc](docs/voad_1_4_25.md) pada dua paket Linux dengan Oracle XE di 680 × 480.
   - [x] Bandingkan [54 sampel per versi](docs/voad_1_4_24.md) pada paket Linux v1.4.23 dan v1.4.24. Periksa 20 pasangan F9 gagal dan sukses, F5, kedua grid dan sepuluh gerakan pemisah Session Browser.
   - [x] Ukur ulang [47 sampel di v1.4.22](docs/voad_1_4_22.md) dan periksa gambar setelah 20 pasangan F9 gagal dan berhasil.
