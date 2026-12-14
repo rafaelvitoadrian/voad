@@ -10,6 +10,8 @@ Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) s
 
 ## Implementasi v1.4.23
 
+[Hasil, gambar dan waktu](docs/voad_1_4_23.md) · [Kode f69a67a](https://github.com/rafaelvitoadrian/voad/commit/f69a67a8cdd518c446e83f7eb95f3238f7d1451c) · [Windows](https://github.com/rafaelvitoadrian/voad/actions/runs/49195727941)
+
 Prioritas E1, Q5, L3 dan S3. Lihat [panduan Editor](docs/editor.md) dan [Session Browser](docs/session_browser.md). Berikutnya uji DPI dan keyboard Windows interaktif, jaringan putus saat fetch dan refresh bersamaan dengan resize. QPS 5.439 tetap terbuka.
 
 ## Implementasi v1.4.22
@@ -76,6 +78,7 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
   - [x] Verifikasi dua transaksi di XE dengan blocking_session, penolakan F9 ganda dan Commit selama menunggu lock. Uji antrean terpisah di sandbox.
   - [x] Blokir F9 ganda saat foreground dan verifikasi dua worksheet sandbox bisa membaca secara independen saat threaded aktif.
 - [ ] **Q5** Bedakan Esc di popup, Stop job, pembatalan refresh dan Cancel SQL sesi lain. Terapkan Prompt / Always / Never sesuai konteks. Uji batal saat antre, execute, fetch dan putus koneksi. Jangan mengulang DML/DDL atau menganggap transaksi sudah rollback.
+  - [x] Esc menutup menu tab hasil sebelum Editor memproses pintasan dokumen. Uji regresi Find dan dialog bertumpuk serta paket Linux.
   - [x] Putuskan balasan INSERT F9, SELECT saat ada transaksi, ROLLBACK, COMMIT dan PL/SQL pada XE. Cek baris dari sesi kedua. Blokir transaksi lanjutan dan eksekusi ulang otomatis pada sesi yang hasilnya tidak pasti.
   - [x] Batalkan DELETE sebelum dijalankan di sandbox. Di XE, cocokkan hasil UPDATE yang selesai setelah Esc dengan data sesi dan pastikan kueri berikutnya berfungsi.
   - [x] Hentikan agregasi, antrean dan fetch sandbox. Uji pembatalan Oracle XE tanpa kehilangan transaksi.
@@ -97,8 +100,10 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
 - [ ] **S1** Pulihkan default daftar kiri dan detail kanan pada profil baru. Sediakan Flip atas–bawah, pilihan sisi detail kiri/kanan dan pemindahan dock yang jelas. Bedakan fitur tambahan VOAD dari perilaku Toad yang terbukti. Jangan menimpa layout tersimpan.
   - [x] Uji posisi detail kiri, kanan dan bawah serta posisi kanan pada profil baru.
 - [ ] **S2** Perbaiki splitter dua arah dengan area tarik terlihat, kursor resize, batas minimum kedua panel, reset dan simpan rasio per orientasi. Uji drag sampai batas dan resize saat refresh. Current Statement tetap memperlihatkan SQL, subtab dan aksi lewat overflow.
+  - [x] Periksa Current Statement dan SQL actions dengan detail kiri, kanan dan bawah di 680 × 480. Uji F5, resize sesudah refresh dan F6 di sandbox.
   - [x] Uji tarik dua arah, reset dan penyimpanan rasio di Linux. Pastikan baris sesi dan SQL terlihat di kedua batas pada 680 × 480.
 - [ ] **S3** Lengkapi Configure Detail Tabs dengan grid nama awal/nama baru/visibilitas, urut, naik/turun/awal/akhir, semua/default, pulihkan per aspek, OK/Cancel dan scroll. Bedakan tab aktif dan tab wajib. Uji buka ulang, batal dan keyboard pada jendela pendek.
+  - [x] Uji Only Session, Show all, simpan urutan dengan OK dan buka kembali.
   - [x] Uji Ctrl+↑/↓, Ctrl+T/B dan Esc pada draf Configure Detail Tabs. Periksa Current Statement, gulir ke baris terakhir dan buka ulang pada 680 × 480.
   - [x] Uji ganti nama, urutan, sembunyikan tab, simpan, batal dan buka kembali di Linux.
 

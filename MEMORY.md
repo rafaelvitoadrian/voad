@@ -1,5 +1,7 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
+> [Bukti v1.4.23](docs/voad_1_4_23.md) · [f69a67a](https://github.com/rafaelvitoadrian/voad/commit/f69a67a8cdd518c446e83f7eb95f3238f7d1451c). Lulus 406 tes reguler, tujuh tes XE dan 32 tes otomatis Windows. CI, Release, checksum, tanda tangan, timestamp, impor DLL dan ClamAV terverifikasi. Jangan ulangi rilis ini.
+
 > **v1.4.23** — [Checklist aktif](todo.md). Panel atas dan bawah memakai ukuran terpisah di jendela pendek. Gunakan `theme::pick_tab` untuk pencarian dan pertahankan ID saat memfilter. Jangan ulangi operasi tulis setelah balasan Oracle hilang. Pesan “Transaction outcome unknown” berarti sambung ulang secara manual dan periksa dampak di database sebelum mencoba lagi. Uji XE dengan relay lokal dan tabel sekali pakai ada di `oracle_editor_lost_write_reply_never_replays_or_resolves_on_another_session`. Lanjutkan uji Windows interaktif, DPI, refresh saat resize, putus ketika fetch dan QPS 5.439.
 
 > **v1.4.22** — Panel atas menggunakan tinggi kontrol dan jarak tema untuk menyisakan ruang jumlah baris. Tes 60 kasus memeriksa batas teks lengkap, isi grid, kursor dan fokus. Lanjutkan [todo.md](todo.md) dengan uji jendela Windows nyata, DPI dan transaksi saat putus jaringan.
