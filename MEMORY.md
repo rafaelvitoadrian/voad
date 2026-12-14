@@ -1,5 +1,7 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
+> **v1.4.27** — [Checklist](todo.md) dan [Session Browser](docs/session_browser.md). Di XE 11g gunakan CON_ID 0, identitas lengkap dan satu cursor per grid. Pertahankan perbedaan Stop di Editor, pembatalan refresh dan Cancel SQL terhadap sesi lain. Jangan mengganti Cancel SQL dengan Kill. Verifikasi Stop lewat koneksi langsung dan melalui perantara secara terpisah. Pekerjaan berikutnya mencakup Windows interaktif, 11.2.0.4, RAC dan QPS 5.439.
+
 > [Bukti v1.4.26](docs/voad_1_4_26.md) · [b597711](https://github.com/rafaelvitoadrian/voad/commit/b597711210e38747d1d55fe3812c87b5b69062fb). CI, Windows, paket bertanda tangan, ClamAV dan checksum sudah diperiksa. Uji paket Linux membuka Editor lewat Direct ke XE 11.2 dan menjalankan F9. Jangan ulangi rilis ini.
 
 > **v1.4.26** — [Database Login](docs/database_login.md) dan [checklist](todo.md). Timeout 15 detik meliputi resolusi sampai sesi siap. Jangan pindahkan simpan profil dan publikasi sesi ke worker yang bisa kedaluwarsa. Log portable ada di `voad-data/logs/login.log`. XE 11.2.0.2.0 memakai protokol 314 dan TTC 6. Periksa juga ukuran potongan, format eksekusi serta kode error pendek saat mengubah driver. Uji SID memakai `oracle_11g_login_sid_query_error_chunks_and_rollback`. Katalog khusus 12c+, Stop pada query berat di 11g, Windows interaktif dan QPS 5.439 masih terbuka.
@@ -37,7 +39,7 @@
 ---
 
 ## 1. Project Identity & User Preferences
-- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.26`)
+- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.27`)
 - **Goal**: 100% feature & visual parity with **Toad for Oracle 2020 R2 (14.0.75.662 x64)** in **100% Pure Native Rust Desktop** (`eframe` / `egui` / `glow`).
 - **User Rights**: User explicitly stated they have full rights & authorization to replicate Toad including its visual theme and icon assets.
 - **Hard Architecture Requirements**:

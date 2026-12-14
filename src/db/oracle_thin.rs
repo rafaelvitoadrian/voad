@@ -81,7 +81,7 @@ pub struct OracleThinBackend {
     // Accessed only under conn. A replacement session cannot resolve the old transaction.
     write_pending: AtomicBool,
     editor_catalog: Mutex<Option<Connection>>,
-    pre_12c: bool,
+    pub(super) pre_12c: bool,
     pub server_version: String,
     pub instance_name: String,
     #[allow(dead_code)]
@@ -710,6 +710,9 @@ impl OracleBackend for OracleThinBackend {
             "TABLESPACES" => "TABLESPACE",
             other => other,
         };
+        if self.pre_12c && matches!(ora_type, "SQL TRANSLATION PROFILE" | "UNIFIED AUDIT POLICY") {
+            anyhow::bail!("{ora_type} requires Oracle 12c or later. This database uses Oracle 11g.");
+        }
         // Some Toad categories are dictionary collections rather than ALL_OBJECTS types.
         let catalog = match ora_type {
             "CONSTRAINT" => Some((
@@ -814,7 +817,11 @@ impl OracleBackend for OracleThinBackend {
                 "enabled",
                 false,
             )),
-            "XML SCHEMA" => Some(("all_xml_schemas", "owner", "schema_url", "'VALID'", true)),
+            // XE 11g grants SELECT on the SYS view without a public synonym.
+            "XML SCHEMA" => Some((
+                if self.pre_12c { "sys.all_xml_schemas" } else { "all_xml_schemas" },
+                "owner", "schema_url", "'VALID'", true,
+            )),
             _ => None,
         };
         let object_type = super::sql_literal(&serde_json::json!(ora_type));
@@ -928,14 +935,26 @@ impl OracleBackend for OracleThinBackend {
         };
 
         if matches!(ot.as_str(), "INDEX" | "INDEXES") {
+            // On 11g the index owner may be NULL for an implicit primary key.
+            let index_owner = if self.pre_12c { "NVL(index_owner, owner)" } else { "index_owner" };
+            let usage = if self.pre_12c {
+                // V$OBJECT_USAGE is always scoped to the logged-in user.
+                if !object.owner.eq_ignore_ascii_case(&self.params.user) {
+                    Err(anyhow!("Oracle 11g shows index usage only for the connected owner."))
+                } else {
+                    self.query_raw(&format!("SELECT USER AS owner, index_name, table_name, monitoring, used, start_monitoring, end_monitoring FROM v$object_usage WHERE USER='{s}' AND index_name='{n}'"), 500).await
+                }
+            } else {
+                self.query_raw(&format!("SELECT owner, index_name, table_name, monitoring, used, start_monitoring, end_monitoring FROM dba_object_usage WHERE owner='{s}' AND index_name='{n}'"), 500).await
+            };
             for (id,label,query) in [
                 ("columns","Columns",format!("SELECT column_position, column_name, descend, column_length, table_owner, table_name FROM all_ind_columns WHERE index_owner='{s}' AND index_name='{n}' ORDER BY column_position")),
-                ("constraints","Constraints",format!("SELECT owner, table_name, constraint_name, constraint_type, status FROM all_constraints WHERE index_owner='{s}' AND index_name='{n}' ORDER BY owner, constraint_name")),
+                ("constraints","Constraints",format!("SELECT owner, table_name, constraint_name, constraint_type, status FROM all_constraints WHERE {index_owner}='{s}' AND index_name='{n}' ORDER BY owner, constraint_name")),
                 ("partitioning","Partitioning",format!("SELECT partition_position, partition_name, status, tablespace_name, num_rows, last_analyzed FROM all_ind_partitions WHERE index_owner='{s}' AND index_name='{n}' ORDER BY partition_position")),
-                ("usage","Usage",format!("SELECT owner, index_name, table_name, monitoring, used, start_monitoring, end_monitoring FROM dba_object_usage WHERE owner='{s}' AND index_name='{n}'")),
             ] {
                 tabs.push(make_grid(id,label,self.query_raw(&query, 500).await));
             }
+            tabs.push(make_grid("usage", "Usage", usage));
         }
         if matches!(
             ot.as_str(),
@@ -948,7 +967,8 @@ impl OracleBackend for OracleThinBackend {
             );
             tabs.push(make_grid("columns", "Columns", self.query_raw(&format!("SELECT column_id, column_name, data_type, data_length, nullable FROM all_tab_columns WHERE owner='{}' AND table_name='{}' ORDER BY column_id", s, n), 500).await));
             tabs.push(make_grid("indexes", "Indexes", self.query_raw(&format!("SELECT index_name, index_type, uniqueness, status, tablespace_name FROM all_indexes WHERE table_owner='{}' AND table_name='{}'", s, n), 200).await));
-            tabs.push(make_grid("constraints", "Constraints", self.query_raw(&format!("SELECT constraint_name, constraint_type, status, search_condition_vc, r_constraint_name FROM all_constraints WHERE owner='{}' AND table_name='{}'", s, n), 200).await));
+            let condition = if self.pre_12c { "search_condition AS search_condition_vc" } else { "search_condition_vc" };
+            tabs.push(make_grid("constraints", "Constraints", self.browser_rows(&format!("SELECT constraint_name, constraint_type, status, {condition}, r_constraint_name FROM all_constraints WHERE owner='{}' AND table_name='{}'", s, n), 200).await));
             tabs.push(make_grid("triggers", "Triggers", self.query_raw(&format!("SELECT trigger_name, trigger_type, triggering_event, status FROM all_triggers WHERE table_owner='{}' AND table_name='{}'", s, n), 200).await));
             tabs.push(make_grid(
                 "data",
@@ -1355,6 +1375,7 @@ impl OracleBackend for OracleThinBackend {
         let sql = match action {
             "kill" => format!("ALTER SYSTEM KILL SESSION '{},{}' IMMEDIATE", sid, serial),
             "disconnect" => format!("ALTER SYSTEM DISCONNECT SESSION '{},{}' IMMEDIATE", sid, serial),
+            "cancel_sql" if self.pre_12c => return Err(anyhow!(super::session_browser::CANCEL_UNAVAILABLE)),
             "cancel_sql" => format!("ALTER SYSTEM CANCEL SQL '{},{}'", sid, serial),
             "trace_on" => format!("BEGIN DBMS_MONITOR.SESSION_TRACE_ENABLE(session_id => {}, serial_num => {}, waits => TRUE, binds => TRUE); END;", sid, serial),
             "trace_off" => format!("BEGIN DBMS_MONITOR.SESSION_TRACE_DISABLE(session_id => {}, serial_num => {}); END;", sid, serial),

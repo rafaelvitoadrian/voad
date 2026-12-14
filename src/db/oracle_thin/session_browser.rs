@@ -5,17 +5,6 @@ use browser::{
 };
 use serde_json::{Value as Json, json};
 
-/// Include instance identity on both paths so the selection key never changes shape.
-fn view(rac: bool, name: &str) -> String {
-    if rac {
-        format!("gv${name}")
-    } else {
-        format!(
-            "(SELECT d.*, i.instance_number AS inst_id FROM v${name} d CROSS JOIN v$instance i)"
-        )
-    }
-}
-
 fn key_where(alias: &str, key: SessionKey) -> String {
     format!(
         "{alias}.inst_id={} AND {alias}.sid={} AND {alias}.serial#={} AND {alias}.con_id={}",
@@ -35,36 +24,48 @@ fn sql_id_literal(id: &str) -> Result<String> {
 }
 
 impl OracleThinBackend {
-    // oracle-rs 0.1.7 can return partial results or a packet underflow on wide
-    // dynamic performance views. Bound the row count on the server for each page.
-    async fn browser_rows(
+    // 11g predates multitenant databases. Project the non-CDB container
+    // number at the source so filters and identity checks still use all four keys.
+    fn browser_view(&self, rac: bool, name: &str) -> String {
+        let container = if self.pre_12c { ", 0 AS con_id" } else { "" };
+        match (rac, self.pre_12c) {
+            (true, false) => format!("gv${name}"),
+            (true, true) => format!("(SELECT d.*{container} FROM gv${name} d)"),
+            (false, _) => format!("(SELECT d.*, i.instance_number AS inst_id{container} FROM v${name} d CROSS JOIN v$instance i)"),
+        }
+    }
+
+    fn local_container(&self) -> &'static str {
+        if self.pre_12c { "0" } else { "TO_NUMBER(SYS_CONTEXT('USERENV','CON_ID'))" }
+    }
+
+    pub(in crate::db) async fn browser_rows(
         &self,
         sql: &str,
         max_rows: usize,
     ) -> Result<(Vec<ColumnMeta>, browser::Rows)> {
+        let mut conn = self.conn.lock().await;
+        if conn.is_closed() {
+            self.reconnect_locked(&mut conn).await?;
+        }
         let mut columns = Vec::new();
         let mut rows = Vec::new();
-        while rows.len() < max_rows {
-            let offset = rows.len();
-            let page_size = (max_rows - offset).min(24);
-            let page_sql = format!("{sql} OFFSET {offset} ROWS FETCH NEXT {page_size} ROWS ONLY");
-            let (page_columns, page) = self.query_raw(&page_sql, page_size).await?;
-            if offset == 0 {
-                columns = page_columns;
-            }
-            let last_page = page.len() < page_size;
-            rows.extend(page);
-            if last_page {
-                break;
-            }
-        }
+        let result = editor::read_pages(
+            &conn, sql, &[], None,
+            &mut |page| {
+                columns.extend(page.columns);
+                rows.extend(page.rows);
+            },
+            Instant::now(), max_rows,
+        ).await;
+        self.record_result(&conn, sql, result)?;
         Ok((columns, rows))
     }
 
     async fn browser_table(&self, sql: &str, max_rows: usize) -> Json {
         match self.browser_rows(sql, max_rows).await {
             Ok((columns, rows)) => json!({"columns":columns,"rows":rows}),
-            Err(error) => json!({"columns":[],"rows":[],"error":error.to_string()}),
+            Err(error) => json!({"columns":[],"rows":[],"error":format!("{error:#}")}),
         }
     }
 
@@ -85,12 +86,12 @@ impl OracleThinBackend {
     }
 
     pub(super) async fn load_browser_snapshot(&self, options: &SnapshotRequest) -> Result<Json> {
-        let session = view(options.rac, "session");
-        let px = view(options.rac, "px_session");
+        let session = self.browser_view(options.rac, "session");
+        let px = self.browser_view(options.rac, "px_session");
         let optional_px = format!("LEFT JOIN (SELECT DISTINCT inst_id,sid,serial#,qcinst_id,qcsid,qcserial# FROM {px} WHERE qcsid<>sid OR qcinst_id<>inst_id) px
             ON px.inst_id=s.inst_id AND px.sid=s.sid AND px.serial#=s.serial#");
-        let io = view(options.rac, "sess_io");
-        let process = view(options.rac, "process");
+        let io = self.browser_view(options.rac, "sess_io");
+        let process = self.browser_view(options.rac, "process");
         let need_io = options.preset.needs_io()
             || matches!(
                 options.quick_field.as_str(),
@@ -230,7 +231,10 @@ impl OracleThinBackend {
         );
         let (columns, mut rows) = match self.browser_rows(&sql, 2001).await {
             Ok(data) => data,
-            Err(original) if !options.exclude_workers => {
+            Err(original) if !options.exclude_workers && matches!(
+                original.downcast_ref::<oracle_rs::Error>(),
+                Some(oracle_rs::Error::OracleError { code: 942 | 1031, .. })
+            ) => {
                 let without_px=base.replace(&optional_px,"")
                     .replace("px.qcsid qc_sid,px.qcinst_id qc_inst_id,\n            px.qcserial# qc_serial",
                         "CAST(NULL AS NUMBER) qc_sid,CAST(NULL AS NUMBER) qc_inst_id,CAST(NULL AS NUMBER) qc_serial");
@@ -258,9 +262,9 @@ impl OracleThinBackend {
             }
             "rbs_usage" => result["rbs_usage"] = self.browser_rbs(options.rac, None).await,
             "waits" => {
-                let events = view(options.rac, "session_event");
-                let current = view(options.rac, "session_wait");
-                let system = view(options.rac, "system_event");
+                let events = self.browser_view(options.rac, "session_event");
+                let current = self.browser_view(options.rac, "session_wait");
+                let system = self.browser_view(options.rac, "system_event");
                 result["waits"]=self.browser_table(&format!(
                     "SELECT s.inst_id,s.sid,s.serial#,s.con_id,s.username,s.program,s.machine,w.event,w.wait_class,
                      w.state,w.seconds_in_wait,w.wait_time_micro,w.p1text,w.p1,w.p2text,w.p2,w.p3text,w.p3
@@ -287,22 +291,24 @@ impl OracleThinBackend {
     }
 
     async fn browser_lock_rows(&self, rac: bool, key: Option<SessionKey>, system: bool) -> Json {
-        let lock = view(rac, "lock");
-        let session = view(rac, "session");
+        let container = self.local_container();
+        let lock = self.browser_view(rac, "lock");
+        let session = self.browser_view(rac, "session");
         let scope = key.map_or_else(|| "1=1".to_owned(), |key| key_where("s", key));
         let kind = if system { "NOT IN" } else { "IN" };
         self.browser_table(&format!("SELECT l.inst_id,l.sid,s.serial#,s.con_id,s.username,s.osuser,s.machine,
             l.type,l.id1,l.id2,l.lmode AS mode_held,l.request AS mode_requested,l.block,l.ctime AS held_seconds,
             o.owner,o.object_type,o.object_name
             FROM {lock} l LEFT JOIN {session} s ON l.inst_id=s.inst_id AND l.sid=s.sid
-            LEFT JOIN all_objects o ON l.type='TM' AND l.id1=o.object_id AND l.con_id=TO_NUMBER(SYS_CONTEXT('USERENV','CON_ID'))
+            LEFT JOIN all_objects o ON l.type='TM' AND l.id1=o.object_id AND l.con_id={container}
             WHERE {scope} AND l.type {kind} ('TM','TX','UL') AND (l.lmode>0 OR l.request>0)
             ORDER BY l.block DESC,l.request DESC,l.inst_id,l.sid,l.type,l.id1,l.id2"),1000).await
     }
 
     async fn browser_links(&self, rac: bool, key: Option<SessionKey>) -> Json {
-        let session = view(rac, "session");
-        let locks = view(rac, "lock");
+        let container = self.local_container();
+        let session = self.browser_view(rac, "session");
+        let locks = self.browser_view(rac, "lock");
         let scope = key.map_or_else(
             || "1=1".to_owned(),
             |key| format!("({} OR {})", key_where("w", key), key_where("b", key)),
@@ -314,26 +320,27 @@ impl OracleThinBackend {
             FROM {session} w JOIN {session} b ON w.blocking_instance=b.inst_id AND w.blocking_session=b.sid
             LEFT JOIN {locks} l ON l.inst_id=w.inst_id AND l.sid=w.sid AND l.request>0 AND l.type IN ('TM','TX','UL')
             LEFT JOIN all_objects o ON o.object_id=CASE WHEN l.type='TM' THEN l.id1 ELSE w.row_wait_obj# END
-                AND w.con_id=TO_NUMBER(SYS_CONTEXT('USERENV','CON_ID'))
+                AND w.con_id={container}
             WHERE w.blocking_session_status='VALID' AND {scope}
             ORDER BY w.inst_id,w.sid,b.inst_id,b.sid,l.type,l.id1,l.id2"),1000).await
     }
 
     async fn browser_rbs(&self, rac: bool, key: Option<SessionKey>) -> Json {
-        let session = view(rac, "session");
-        let tx = view(rac, "transaction");
-        let rbs = view(rac, "rollname");
+        let container = self.local_container();
+        let session = self.browser_view(rac, "session");
+        let tx = self.browser_view(rac, "transaction");
+        let rbs = self.browser_view(rac, "rollname");
         let scope = key.map_or_else(|| "1=1".to_owned(), |key| key_where("s", key));
         self.browser_table(&format!("SELECT s.inst_id,s.sid,s.serial#,s.con_id,s.username,s.machine,s.program,
             r.name AS segment_name,d.tablespace_name,t.status,t.start_time,t.cr_get,t.phy_io,t.used_ublk,t.used_urec,t.noundo
             FROM {tx} t JOIN {session} s ON t.inst_id=s.inst_id AND t.ses_addr=s.saddr
             JOIN {rbs} r ON r.inst_id=t.inst_id AND t.xidusn=r.usn AND r.con_id=t.con_id
-            LEFT JOIN dba_rollback_segs d ON d.segment_name=r.name AND t.con_id=TO_NUMBER(SYS_CONTEXT('USERENV','CON_ID'))
+            LEFT JOIN dba_rollback_segs d ON d.segment_name=r.name AND t.con_id={container}
             WHERE {scope} ORDER BY s.inst_id,s.sid"),500).await
     }
 
     async fn verified_session(&self, key: SessionKey, rac: bool) -> Result<Json> {
-        let session = view(rac, "session");
+        let session = self.browser_view(rac, "session");
         let sql = format!("SELECT s.* FROM {session} s WHERE {}", key_where("s", key));
         let (columns, rows) = self.query_raw(&sql, 1).await?;
         let row = rows
@@ -355,22 +362,22 @@ impl OracleThinBackend {
         section: &str,
     ) -> Result<Json> {
         let verified = self.verified_session(key, rac).await?;
-        let session = view(rac, "session");
+        let session = self.browser_view(rac, "session");
         let scope = key_where("s", key);
         let mut result = json!({});
         let tab = match section {
             "session_kv" => table_from_object(&verified),
             "process_kv" => {
-                let p = view(rac, "process");
+                let p = self.browser_view(rac, "process");
                 self.browser_table(&format!("SELECT p.* FROM {p} p JOIN {session} s ON s.inst_id=p.inst_id AND s.paddr=p.addr WHERE {scope}"),1).await
             }
             "io" => {
-                let io = view(rac, "sess_io");
+                let io = self.browser_view(rac, "sess_io");
                 self.browser_table(&format!("SELECT io.* FROM {io} io JOIN {session} s ON s.inst_id=io.inst_id AND s.sid=io.sid WHERE {scope}"),1).await
             }
             "waits" => {
-                let current = view(rac, "session_wait");
-                let events = view(rac, "session_event");
+                let current = self.browser_view(rac, "session_wait");
+                let events = self.browser_view(rac, "session_event");
                 result["current_waits"] = self
                     .browser_table(
                         &format!(
@@ -385,26 +392,32 @@ impl OracleThinBackend {
             }
             "current_statement" => Json::Null,
             "open_cursors" | "open_cursors_full" => {
-                let c = view(rac, "open_cursor");
-                let full_sql = if section == "open_cursors_full" {
-                    let sql = view(rac, "sql");
-                    format!("OUTER APPLY (SELECT q.sql_fulltext FROM {sql} q
-                        WHERE q.inst_id=c.inst_id AND q.sql_id=c.sql_id AND q.con_id IN (0,c.con_id)
-                        AND q.child_address=c.child_address ORDER BY q.con_id DESC FETCH FIRST 1 ROW ONLY) full_sql")
-                } else {
-                    String::new()
-                };
-                let text = if full_sql.is_empty() {
-                    "c.sql_text"
-                } else {
-                    "COALESCE(full_sql.sql_fulltext, TO_CLOB(c.sql_text)) AS sql_text"
+                let c = self.browser_view(rac, "open_cursor");
+                // V$OPEN_CURSOR on XE 11.2 has the parent address but no
+                // CHILD_ADDRESS. Match the parent and return at most one text.
+                let (text, full_sql, address) = match (section, self.pre_12c) {
+                    ("open_cursors_full", true) => {
+                        let sql = self.browser_view(rac, "sql");
+                        (format!("COALESCE((SELECT q.sql_fulltext FROM {sql} q
+                            WHERE q.inst_id=c.inst_id AND q.sql_id=c.sql_id AND q.address=c.address
+                            AND ROWNUM=1), TO_CLOB(c.sql_text)) AS sql_text"), String::new(), "address")
+                    }
+                    ("open_cursors_full", false) => {
+                        let sql = self.browser_view(rac, "sql");
+                        ("COALESCE(full_sql.sql_fulltext, TO_CLOB(c.sql_text)) AS sql_text".into(),
+                            format!("OUTER APPLY (SELECT q.sql_fulltext FROM {sql} q
+                                WHERE q.inst_id=c.inst_id AND q.sql_id=c.sql_id AND q.con_id IN (0,c.con_id)
+                                AND q.child_address=c.child_address ORDER BY q.con_id DESC FETCH FIRST 1 ROW ONLY) full_sql"),
+                            "child_address")
+                    }
+                    _ => ("c.sql_text".into(), String::new(), if self.pre_12c { "address" } else { "child_address" }),
                 };
                 self.browser_table(&format!("SELECT c.inst_id,c.sid,s.serial#,s.con_id,c.user_name,c.sql_id,{text},c.cursor_type,c.last_sql_active_time
                     FROM {c} c JOIN {session} s ON s.inst_id=c.inst_id AND s.sid=c.sid {full_sql}
-                    WHERE {scope} ORDER BY c.last_sql_active_time DESC NULLS LAST,c.sql_id,c.child_address"),500).await
+                    WHERE {scope} ORDER BY c.last_sql_active_time DESC NULLS LAST,c.sql_id,c.{address}"),500).await
             }
             "access" => {
-                let access = view(rac, "access");
+                let access = self.browser_view(rac, "access");
                 self.browser_table(&format!("SELECT a.inst_id,a.sid,s.serial#,a.con_id,a.owner,a.type,a.object
                     FROM {access} a JOIN {session} s ON s.inst_id=a.inst_id AND s.sid=a.sid WHERE {scope}
                     ORDER BY a.owner,a.object,a.type"),500).await
@@ -416,7 +429,7 @@ impl OracleThinBackend {
             }
             "rbs_usage" => self.browser_rbs(rac, Some(key)).await,
             "long_ops" => {
-                let ops = view(rac, "session_longops");
+                let ops = self.browser_view(rac, "session_longops");
                 self.browser_table(&format!("SELECT l.inst_id,l.sid,l.serial#,l.con_id,l.context,l.opname,l.target,
                     ROUND(100*l.sofar/NULLIF(l.totalwork,0),2) AS pct_complete,l.sofar,l.totalwork,l.units,l.start_time,
                     l.time_remaining,l.elapsed_seconds,l.message
@@ -424,8 +437,8 @@ impl OracleThinBackend {
                     WHERE {scope} ORDER BY l.start_time DESC,l.context,l.opname"),200).await
             }
             "statistics" => {
-                let stats = view(rac, "sesstat");
-                let names = view(rac, "statname");
+                let stats = self.browser_view(rac, "sesstat");
+                let names = self.browser_view(rac, "statname");
                 self.browser_table(&format!("SELECT st.inst_id,st.sid,s.serial#,s.con_id,n.class,n.name,st.value FROM {stats} st
                     JOIN {session} s ON s.inst_id=st.inst_id AND s.sid=st.sid
                     JOIN {names} n ON st.statistic#=n.statistic# AND st.inst_id=n.inst_id AND n.con_id IN (0,st.con_id)
@@ -452,13 +465,13 @@ impl OracleThinBackend {
         };
         let id_literal = sql_id_literal(id)?;
         if cursor.is_some() {
-            let open = view(rac, "open_cursor");
+            let open = self.browser_view(rac, "open_cursor");
             let (_, found)=self.query_raw(&format!("SELECT 1 FROM {open} WHERE inst_id={} AND sid={} AND sql_id={id_literal} AND ROWNUM=1",key.instance,key.sid),1).await?;
             if found.is_empty() {
                 return Err(anyhow!("Cursor {id} is no longer open"));
             }
         }
-        let sql = view(rac, "sql");
+        let sql = self.browser_view(rac, "sql");
         let pinned_child = if cursor.is_none() {
             if current["SQL_ID"].as_str() == Some(id) {
                 current["SQL_CHILD_NUMBER"].as_i64()
@@ -474,11 +487,11 @@ impl OracleThinBackend {
             "q.inst_id={} AND q.con_id IN (0,{}) AND q.sql_id={id_literal} {child_filter}",
             key.instance, key.container
         );
-        let (cols,rows)=self.query_raw(&format!("SELECT q.child_number,q.sql_fulltext,q.parsing_schema_name,q.plan_hash_value,
+        let (cols,rows)=self.query_raw(&format!("SELECT * FROM (SELECT q.child_number,q.sql_fulltext,q.parsing_schema_name,q.plan_hash_value,
             q.executions,q.rows_processed,q.buffer_gets,q.disk_reads,q.direct_writes,q.cpu_time,q.elapsed_time,q.parse_calls,
             q.fetches,q.loads,q.invalidations,q.application_wait_time,q.concurrency_wait_time,q.cluster_wait_time,q.user_io_wait_time,
             q.first_load_time,q.last_active_time FROM {sql} q WHERE {filter}
-            ORDER BY q.con_id DESC,q.last_active_time DESC FETCH FIRST 1 ROWS ONLY"),1).await?;
+            ORDER BY q.con_id DESC,q.last_active_time DESC) WHERE ROWNUM=1"),1).await?;
         let Some(row) = rows.first() else {
             return Ok(SqlInspection {
                 sql_id: id.into(),
@@ -584,12 +597,12 @@ impl OracleThinBackend {
                 "Oracle background sessions are excluded from session actions"
             ));
         }
-        let px = view(rac, "px_session");
+        let px = self.browser_view(rac, "px_session");
         let (_, workers) = self
             .query_raw(
                 &format!(
                     "SELECT 1 FROM {px} p WHERE {}
-            AND (p.qcsid<>p.sid OR p.qcinst_id<>p.inst_id) FETCH FIRST 1 ROW ONLY",
+            AND (p.qcsid<>p.sid OR p.qcinst_id<>p.inst_id) AND ROWNUM=1",
                     key_where("p", key)
                 ),
                 1,
@@ -626,6 +639,7 @@ impl OracleThinBackend {
                 format!("ALTER SYSTEM DISCONNECT SESSION '{sid},{serial}' {mode}")
             }
             SessionAction::CancelSql => {
+                anyhow::ensure!(!self.pre_12c, browser::CANCEL_UNAVAILABLE);
                 let id=expected_sql.filter(|id|current["SQL_ID"].as_str()==Some(*id))
                     .ok_or_else(||anyhow!("The session's SQL changed or is no longer active. Refresh before cancelling."))?;
                 sql_id_literal(id)?;

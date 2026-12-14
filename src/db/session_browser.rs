@@ -13,6 +13,9 @@ pub struct SessionKey {
     pub container: i64,
 }
 
+pub const CANCEL_UNAVAILABLE: &str =
+    "Cancel SQL for another session is unavailable on Oracle 11g. No session was terminated.";
+
 pub const LINK_COLUMNS: &[&str] = &[
     "WAITER_INST",
     "WAITER_SID",

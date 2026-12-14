@@ -116,10 +116,11 @@ impl OracleThinBackend {
                     read_pages(
                         conn,
                         sql.trim_end_matches(';'),
-                        settings,
-                        &cancel,
+                        &settings.bindings,
+                        Some(&cancel),
                         emit,
                         start,
+                        usize::MAX,
                     )
                     .await?
                 } else {
@@ -203,16 +204,24 @@ fn elapsed(start: Instant) -> u64 {
     start.elapsed().as_millis() as u64
 }
 
-async fn read_pages(
+/// A single forward-only cursor keeps page boundaries independent of changes
+/// to the underlying view. Browser reads have a cap, Editor reads can stop.
+pub(super) async fn read_pages(
     conn: &Connection,
     sql: &str,
-    settings: &Settings,
-    cancel: &Cancel,
+    bindings: &[Value],
+    cancel: Option<&Cancel>,
     emit: Emit<'_>,
     start: Instant,
+    limit: usize,
 ) -> Result<Outcome> {
-    let mut response = conn.query_prefetched(sql, &settings.bindings, 1)
-        .await.context(Execution("Execute query"))?;
+    let response = conn.query_prefetched(sql, bindings, 1).await;
+    // Keep the Oracle code in the top-level message of monitor errors.
+    let mut response = if cancel.is_some() {
+        response.context(Execution("Execute query"))?
+    } else {
+        response?
+    };
     let cursor = response.cursor_id;
     let result = async {
         let first_ms = elapsed(start);
@@ -227,9 +236,10 @@ async fn read_pages(
             .collect::<Vec<_>>();
         let mut total = 0;
         loop {
-            let more = response.has_more_rows;
-            let rows = display_rows(conn, &response).await.context("Read result values")?;
+            let mut rows = display_rows(conn, &response).await.context("Read result values")?;
+            rows.truncate(limit - total);
             total += rows.len();
+            let more = response.has_more_rows && total < limit;
             emit(Page {
                 columns: std::mem::take(&mut columns),
                 rows,
@@ -239,7 +249,7 @@ async fn read_pages(
             if !more {
                 break;
             }
-            if *cancel.borrow() {
+            if cancel.is_some_and(|c| *c.borrow()) {
                 return Ok(Outcome {
                     rows_affected: total as u64,
                     ..Outcome::cancelled()
@@ -251,7 +261,7 @@ async fn read_pages(
                 ));
             }
             response = conn
-                .fetch_after(cursor, &cols, 64, response.rows.last())
+                .fetch_after(cursor, &cols, (limit - total).min(64) as u32, response.rows.last())
                 .await.context("Fetch next page")?;
             if response.rows.is_empty() && response.has_more_rows {
                 return Err(anyhow!("Oracle returned an empty page for an open cursor"));

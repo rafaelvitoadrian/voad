@@ -1,4 +1,4 @@
-# VOAD · progres v1.4.26 dan pekerjaan berikutnya
+# VOAD · progres v1.4.27 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
@@ -8,6 +8,14 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.26](docs/voad_1_4_26.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
 
+## Implementasi v1.4.27
+
+- [x] **Oracle 11g · Session Browser** Ganti OFFSET dan FETCH dengan satu cursor per grid. Uji identitas non-CDB, filter, tautan blocker dan waiter, hasil kosong, akses terbatas dan pembatasan baris di XE 11.2.0.2.0.
+- [x] **Oracle 11g · katalog** Uji 55 pilihan. Sebanyak 53 dapat dimuat dan dua menyebut syarat 12c+. Pulihkan XML Schema, pemilik indeks implisit, Usage untuk pemilik dan Constraints.
+- [x] **Stop di Editor** Verifikasi koneksi langsung ke XE 11g. Oracle mengakui pembatalan, sesi yang sama masih memegang transaksi dan dapat melakukan rollback. Uji bahwa Cancel SQL di Session Browser pada 11g tidak memutus sesi lain.
+- [ ] **Oracle 11g lanjutan** Uji 11.2.0.4, Windows interaktif dan jaringan dengan perantara. Stop untuk query CPU panjang belum terkonfirmasi lewat port Docker yang diteruskan ke 11g. Ulangi Script di instalasi dengan DBMS_METADATA sehat karena XE ini memberi ORA-39212.
+- [ ] **S4 dan SB1** Lanjutkan RAC lintas instance dan kedua jalur detail Schema Browser. Centang terpisah di bawah. Kesetaraan penuh QPS 5.439 tetap terbuka.
+
 ## Implementasi v1.4.26
 
 [Bukti dan tangkapan layar](docs/voad_1_4_26.md) · [Petunjuk Test, Connect dan log portable](docs/database_login.md)
@@ -16,7 +24,6 @@ Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) s
 - [x] **Diagnostik** Rekam tahap, durasi dan hasil tanpa kredensial. Uji rotasi dan penolakan protokol lama.
 - [x] **Profil** Uji perpindahan dari HR bawaan ke Direct. Pertahankan profil sandbox, simpan Direct terpisah dan tampilkan hasil F9 di Data Grid.
 - [x] **Oracle 11g** Uji Test dan Connect dengan service dan SID XE 11.2.0.2.0, kredensial salah, simpan dan buka kembali, SQL panjang, CLOB, ORA-00903, UPDATE dan rollback.
-- [ ] **Oracle 11g lanjutan** Sesuaikan katalog untuk fitur khusus 12c+ seperti SQL Translation Profile, audit penggunaan CON_ID serta paginasi Session Browser. Verifikasi Stop untuk query CPU panjang dan transaksi pada 11g. Uji 11.2.0.4 dan Windows interaktif.
 
 ## Implementasi v1.4.25
 
@@ -150,8 +157,10 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
 - [ ] **E3** Audit sesi utama/terpisah/threaded untuk Explain, opsi commit per tab/semua, startup script dan Query Builder. Lengkapi Query Viewer sebagai panel dan jendela, filter, SQL/Error, kembali ke pemilik dan pembatalan tepat sasaran.
 - [ ] **S4** Verifikasi empat halaman utama, sebelas detail dan subtab dengan nol/satu/banyak sesi, refresh F5/F6, filter, RAC, privilege terbatas, dan SID digunakan ulang. Ikuti [peta refresh dan tiga engine](docs/toad_rea_flow.md#sesi). Bedakan hasil yang diabaikan, pembatalan refresh dan Cancel SQL. Pisahkan hasil cursor aktual dari Explain estimasi. Jangan jalankan tindakan administratif pada sesi pengguna.
   - [x] Uji blocker dan waiter di XE serta penolakan SQL lama saat SID digunakan ulang dengan serial berbeda pada tes regresi.
+  - [x] XE 11g dan 21c memuat 13 preset, empat halaman utama, 11 detail, teks cursor dan statistik. Uji 0, 1, 64, 65, 130 dan 230 sebagai batas baca untuk 200 baris.
 - [ ] **SB1** Telusuri 55 tipe Schema Browser dari klik biasa dan Inspect secara terpisah. Pulihkan tab awal, urutan dan aksi khusus per tipe. Bedakan kosong, gagal dan privilege kurang. Reproduksi LONG / buffer underflow sebelum menutup isu.
   - [x] Uji daftar 55 tipe di XE serta detail tabel dan indeks yang tercantum di laporan v1.4.19.
+  - [x] Uji kategori khusus 12c+, indeks kunci gabungan dan kolom LONG diikuti label serta angka di XE 11g dan 21c. Uji paket terpotong di driver.
 - [ ] **Perf1** Ukur input sampai frame tersaji ≤200 ms per interaksi saat fetch, refresh dan resize. Batasi kerja per frame, antrean halaman, format SQL, penyimpanan preferensi dan biaya daftar besar berdasarkan profil. Catat memori serta waktu database terpisah.
   - [x] Ukur [respons visual F9 dan Esc](docs/voad_1_4_25.md) pada dua paket Linux dengan Oracle XE di 680 × 480.
   - [x] Bandingkan [54 sampel per versi](docs/voad_1_4_24.md) pada paket Linux v1.4.23 dan v1.4.24. Periksa 20 pasangan F9 gagal dan sukses, F5, kedua grid dan sepuluh gerakan pemisah Session Browser.

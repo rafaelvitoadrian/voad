@@ -3317,7 +3317,11 @@ impl Connection {
 
         // Read the value based on the column type
         // First, check if it's NULL
-        let data = buf.read_bytes_with_length()?;
+        let data = if matches!(col.oracle_type, OracleType::Long | OracleType::LongRaw) {
+            buf.read_long_value()?
+        } else {
+            buf.read_bytes_with_length()?
+        };
 
         match data {
             None => Ok(Value::Null),

@@ -383,6 +383,15 @@ impl ReadBuffer {
         Ok(len & 0x7F)  // Mask off high bit (sign indicator)
     }
 
+    /// LONG and LONG RAW return two TTC integers after the value, even
+    /// for NULL. Leaving these on the wire shifts all following columns.
+    pub(crate) fn read_long_value(&mut self) -> Result<Option<Vec<u8>>> {
+        let value = self.read_bytes_with_length()?;
+        self.read_ub4()?; // actual length
+        self.read_ub4()?; // chunk size
+        Ok(value)
+    }
+
     /// Read a TNS length-prefixed byte sequence
     ///
     /// Returns None if the length indicator is NULL_INDICATOR (255).
@@ -580,6 +589,24 @@ impl From<&[u8]> for ReadBuffer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_keeps_next_field_aligned_and_rejects_incomplete_trailers() {
+        for (payload, expected) in [
+            (&[255, 0, 0][..], None),
+            (&[0, 0, 0], Some(Vec::new())),
+            (&[2, b'o', b'k', 1, 2, 0], Some(b"ok".to_vec())),
+        ] {
+            let mut data = payload.to_vec();
+            data.extend([1, b'x']);
+            let mut buf = ReadBuffer::from_slice(&data);
+            assert_eq!(buf.read_long_value().unwrap(), expected);
+            assert_eq!(buf.read_bytes_with_length().unwrap(), Some(vec![b'x']));
+            for end in 0..payload.len() {
+                assert!(ReadBuffer::from_slice(&payload[..end]).read_long_value().is_err());
+            }
+        }
+    }
 
     #[test]
     fn test_read_u8() {

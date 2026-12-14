@@ -2,6 +2,12 @@
 
 Connect to Oracle and choose **Database → Monitor → Session Browser**. Open a second connection to see its independent set of window tabs and session selections. The title bar shows the selected connection and window name.
 
+## Oracle 11g
+
+In an 11g non-CDB, VOAD uses container 0 alongside the instance, SID and serial number. Newer databases supply their own container IDs. Each grid reads one Oracle cursor up to the page's row limit. On 11g, Open Cursors matches the parent address, SQL ID and instance to look up the SQL text. An aged-out cursor can show just the short text.
+
+**Cancel SQL** for another session is unavailable on 11g. VOAD reports the limitation and leaves that session alone. **Stop** in the Editor interrupts the current operation on its own connection. If the network fails to carry the interrupt, check the transaction and locks before retrying. Closing a refresh in Session Browser only discards its pending result.
+
 ## Layout and refresh
 
 On a short window, open **Options** for refresh, detail fetching and RAC settings. With **Details → Dock below**, drag the horizontal divider to adjust the list and detail heights. Both panes retain space at 680 × 480. The compact **Current Statement** view puts **SQL actions** beside the statement tabs. Widen or expand the window to expose more actions directly.
@@ -35,7 +41,7 @@ cargo check --target x86_64-pc-windows-gnu
 cargo test oracle_ -- --ignored --test-threads=1 --nocapture
 ```
 
-The last command uses the disposable Oracle fixture in [MEMORY.md](../MEMORY.md). The Session Browser integration test creates a real row-lock wait, checks both session identities and the object, inspects the SQL, rejects stale identity and SQL ID, and verifies cancellation while the blocking transaction still holds its lock. It also exercises details, Oracle trace and session termination. The focused integration test is `cargo test oracle_session_browser_blocker_waiter_flow -- --ignored --nocapture`.
+The last command uses the disposable Oracle fixture in [MEMORY.md](../MEMORY.md). The Session Browser integration test creates a real row-lock wait, checks both session identities and the object, inspects the SQL, rejects stale identity and SQL ID, and verifies targeted cancellation on XE 21c while the blocking transaction still holds its lock. On XE 11g the waiter remains blocked until its owner is unblocked by rollback. Run `cargo test oracle_session_browser_cursor_boundaries -- --ignored --nocapture` to check row limits, LONG values, error recovery and all presets. It also exercises details, Oracle trace and session termination. The focused integration test is `cargo test oracle_session_browser_blocker_waiter_flow -- --ignored --nocapture`.
 
 To log activity during a manual test, start the application with `RUST_LOG=voad=info cargo run -- --portable 2>&1 | tee voad-session-browser.log`. Entries include login outcomes, refresh duration, row count, unavailable views and action results. Passwords and SQL statement text are excluded from these events. Oracle privilege and view errors are shown in the interface.
 

@@ -383,7 +383,15 @@ async fn oracle_release_smoke() -> Result<()> {
             .iter()
             .any(|schema| schema == &owner)
     );
+    let version = db.execute_statement("SELECT version FROM v$instance", 1).await?;
+    let legacy = version.rows[0][0].as_str().unwrap().starts_with("11.");
+    assert_eq!(legacy, db.pre_12c);
     for kind in ALL_55_OBJECT_TYPES {
+        if legacy && matches!(*kind, "SQL TRANSLATION PROFILE" | "UNIFIED AUDIT POLICY") {
+            let error = db.list_objects(&owner, kind, None).await.unwrap_err();
+            assert!(error.to_string().contains("requires Oracle 12c"), "{error}");
+            continue;
+        }
         db.list_objects(&owner, kind, Some("VOAD"))
             .await
             .with_context(|| format!("list objects: {kind}"))?;
@@ -397,13 +405,19 @@ async fn oracle_release_smoke() -> Result<()> {
             .iter()
             .any(|tab| tab.tab_id == "columns" && tab.rows.len() == 4)
     );
-    assert!(info.tabs.iter().any(|tab| {
-        tab.tab_id == "script"
-            && tab
-                .text
-                .as_deref()
-                .is_some_and(|sql| sql.contains("CREATE TABLE"))
-    }));
+    let script = info.tabs.iter().find(|tab| tab.tab_id == "script")
+        .and_then(|tab| tab.text.as_deref()).context("Missing Script")?;
+    if legacy && script.contains("ORA-39212") {
+        // Independently verify the missing XSL stylesheets on slim XE.
+        let probe = oracle_from_env("VOAD_TEST_ORACLE", false).await?;
+        let error = probe.execute_statement(
+            "SELECT DBMS_METADATA.GET_DDL('TABLE','VOAD_RELEASE_TEST') FROM dual", 1,
+        ).await.unwrap_err();
+        assert!(error.to_string().contains("ORA-39212"), "{error:?}");
+        eprintln!("Server reports ORA-39212. Script displays the error. DDL not verified.");
+    } else {
+        assert!(script.contains("CREATE TABLE"), "{script}");
+    }
     assert!(info.tabs.iter().any(|tab| !tab.kv.is_empty()));
     assert!(
         db.get_object_detail(&owner, "TABLE", "VOAD_MISSING")
@@ -631,6 +645,67 @@ async fn sandbox_browser_uses_identity_filters_and_safe_actions() -> Result<()> 
 
 #[tokio::test]
 #[ignore = "requires the disposable Oracle XE fixture documented in MEMORY.md"]
+async fn oracle_session_browser_cursor_boundaries() -> Result<()> {
+    use super::session_browser::{self as browser, Preset, SnapshotRequest};
+    let monitor = oracle_from_env("VOAD_TEST_ORACLE", false).await?;
+    let query = "SELECT LEVEL AS seq, RPAD('a',650,'x') AS txt
+                 FROM dual CONNECT BY LEVEL <= 200 ORDER BY 1";
+    for limit in [0, 1, 64, 65, 130, 230] {
+        let (columns, rows) = monitor.browser_rows(query, limit).await?;
+        assert_eq!(columns.len(), 2);
+        assert_eq!(columns[0].name, "SEQ");
+        assert_eq!(rows.len(), limit.min(200));
+        for (i, row) in rows.iter().enumerate() {
+            assert_eq!(row[0], json!(i + 1));
+            assert_eq!(row[1].as_str().unwrap().len(), 650);
+        }
+    }
+    // A PDB may hide SYS view text from the root container. Use local data
+    // with known values, and only remove a table we successfully created.
+    let table = format!("VOAD_LONG_{}", std::process::id());
+    monitor.execute_statement(
+        &format!("CREATE TABLE {table} (payload LONG, label VARCHAR2(10), n NUMBER)"), 1,
+    ).await?;
+    let result = async {
+        for size in [0, 14, 650, 3900] {
+            monitor.execute_statement(
+                &format!("INSERT INTO {table} VALUES (RPAD('x',{size},'x'),'row{size}',{size})"), 1,
+            ).await?;
+        }
+        let (_, rows) = monitor.browser_rows(
+            &format!("SELECT payload, label, n FROM {table} ORDER BY n"), 4,
+        ).await?;
+        Ok::<_, anyhow::Error>(rows)
+    }.await;
+    monitor.rollback().await?;
+    monitor.execute_statement(&format!("DROP TABLE {table} PURGE"), 1).await?;
+    let rows = result?;
+    assert_eq!(rows.len(), 4);
+    for (row, size) in rows.iter().zip([0, 14, 650, 3900]) {
+        assert_eq!(row[1], format!("row{size}"));
+        assert_eq!(row[2], json!(size));
+        if size == 0 {
+            assert!(row[0].is_null());
+        } else {
+            assert_eq!(row[0], "x".repeat(size));
+        }
+    }
+    let error = monitor.browser_rows("SELECT * FROM", 1).await.unwrap_err();
+    assert!(format!("{error:#}").contains("ORA-00903"));
+    assert!(error.is::<oracle_rs::Error>());
+    for preset in Preset::ALL {
+        let result = monitor.browser_snapshot(&SnapshotRequest {
+            preset,
+            ..Default::default()
+        }).await.with_context(|| format!("Preset {preset:?}"))?;
+        let (columns, _) = browser::read_table(&result["sessions"]).unwrap();
+        assert!(columns.iter().any(|column| column == "CON_ID"));
+    }
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires the disposable Oracle XE fixture documented in MEMORY.md"]
 async fn oracle_session_browser_blocker_waiter_flow() -> Result<()> {
     use super::session_browser::{
         self as browser, Condition, Operator, Preset, SessionAction, SessionKey, SnapshotRequest,
@@ -672,6 +747,20 @@ async fn oracle_session_browser_blocker_waiter_flow() -> Result<()> {
     let wait_key = get("VOAD SB WAITER").context("waiter identity")?;
     let monitor_key = get("VOAD SB MONITOR").context("monitor identity")?;
     assert_ne!(block_key, wait_key);
+    if monitor.pre_12c {
+        assert_eq!(wait_key.container, 0);
+        assert!(monitor.browser_details(SessionKey { container: 1, ..wait_key }, false, "session_kv").await.is_err());
+    }
+    let empty = monitor.browser_snapshot(&SnapshotRequest {
+        quick_field: "MODULE".into(),
+        quick: "VOAD_NO_MATCH_93852".into(),
+        ..Default::default()
+    }).await?;
+    let (empty_cols, empty_rows) = browser::read_table(&empty["sessions"]).unwrap();
+    assert_eq!(empty_cols, cols);
+    assert!(empty_rows.is_empty());
+    let denied = limited.browser_snapshot(&SnapshotRequest::default()).await.unwrap_err();
+    assert!(denied.to_string().contains("ORA-00942") || denied.to_string().contains("ORA-01031"), "{denied}");
     assert!(
         monitor
             .browser_action(monitor_key, false, SessionAction::Kill, None)
@@ -790,29 +879,33 @@ async fn oracle_session_browser_blocker_waiter_flow() -> Result<()> {
                 .await
                 .is_err()
         );
-        monitor
-            .browser_action(
-                wait_key,
-                false,
-                SessionAction::CancelSql,
-                Some(&inspect.sql_id),
-            )
-            .await
-            .context("cancel the exact waiting SQL")?;
+        let cancel = monitor
+            .browser_action(wait_key, false, SessionAction::CancelSql, Some(&inspect.sql_id))
+            .await;
+        if monitor.pre_12c {
+            assert_eq!(cancel.unwrap_err().to_string(), browser::CANCEL_UNAVAILABLE);
+            assert!(!waiting.is_finished(), "Cancel SQL must leave the waiter alone on 11g");
+        } else {
+            cancel.context("cancel the exact waiting SQL")?;
+        }
         Ok::<_, anyhow::Error>(())
     })
     .await;
-    let outcome = match flow {
-        Ok(Ok(())) => Some(tokio::time::timeout(Duration::from_secs(12), waiting).await),
-        _ => None,
-    };
-    blocker.rollback().await?;
+    // On 11g the lock must be released by its owner. On newer versions
+    // Cancel SQL must finish the waiter while the row is still locked.
+    if monitor.pre_12c || !matches!(flow, Ok(Ok(()))) {
+        blocker.rollback().await?;
+    }
     flow.context("waiting for the Oracle blocker/SQL flow")??;
-    let (_waiter, waiter_outcome) = outcome
-        .unwrap()
-        .context("Oracle did not cancel the SQL while it was blocked")??;
-    // oracle-rs 0.1.7 on XE can return zero affected rows for a cancelled DML.
-    if let Ok(result) = waiter_outcome {
+    let outcome = tokio::time::timeout(Duration::from_secs(12), waiting).await;
+    if !monitor.pre_12c {
+        blocker.rollback().await?;
+    }
+    let (waiter_session, waiter_outcome) = outcome.context("Oracle waiter did not finish")??;
+    if monitor.pre_12c {
+        assert_eq!(waiter_outcome?.rows_affected, 1);
+        waiter_session.rollback().await?;
+    } else if let Ok(result) = waiter_outcome {
         assert_eq!(result.rows_affected, 0);
     }
     let row = monitor
@@ -825,7 +918,7 @@ async fn oracle_session_browser_blocker_waiter_flow() -> Result<()> {
         )
         .await?;
     assert_eq!(row.rows[0][0], "INACTIVE");
-    eprintln!("Oracle cancelled the blocked SQL while the row lock was held");
+    eprintln!("Verified lock wait and session identity");
     for tab in [
         "session_kv",
         "process_kv",
@@ -907,17 +1000,31 @@ async fn oracle_session_browser_blocker_waiter_flow() -> Result<()> {
     monitor
         .browser_action(block_key, false, SessionAction::TraceOff, None)
         .await?;
-    monitor
-        .browser_action(
-            block_key,
-            false,
-            SessionAction::Disconnect { immediate: false },
-            None,
-        )
-        .await?;
-    monitor
-        .browser_action(wait_key, false, SessionAction::Kill, None)
-        .await?;
+    for (key, action) in [
+        (block_key, SessionAction::Disconnect { immediate: false }),
+        (wait_key, SessionAction::Kill),
+    ] {
+        if let Err(error) = monitor.browser_action(key, false, action, None).await {
+            // XE can acknowledge a deferred kill. Require independent evidence
+            // below and never repeat a destructive request.
+            if !matches!(error.downcast_ref::<oracle_rs::Error>(),
+                Some(oracle_rs::Error::OracleError { code: 31, .. })) {
+                return Err(error);
+            }
+            eprintln!("Oracle marked {key} for termination");
+        }
+        let sql = format!("SELECT status FROM v$session WHERE sid={} AND serial#={}",
+                          key.sid, key.serial);
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let status = monitor.execute_statement(&sql, 1).await?;
+                if status.rows.is_empty() || status.rows[0][0] == "KILLED" {
+                    return Ok::<(), anyhow::Error>(());
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        }).await.with_context(|| format!("{key} still present after {action:?}"))??;
+    }
     Ok(())
 }
 
@@ -1257,7 +1364,9 @@ async fn oracle_schema_browser_index_and_table_tabs() -> Result<()> {
     assert_eq!(detail.active_tab,"columns");
     assert_eq!(detail.tabs[0].rows[0][1],"ID");
     assert_eq!(detail.tabs[0].rows[1][1],"SEQ");
-    assert_eq!(detail.tabs[1].rows[0][3],"P");
+    assert_eq!(detail.tabs[1].rows.first().map(|row| &row[3]),Some(&json!("P")), "{:?}", detail.tabs[1].text);
+    let constraints = table.tabs.iter().find(|tab| tab.tab_id == "constraints").unwrap();
+    assert!(constraints.rows.iter().any(|row| row[1] == "P"), "{:?} {:?}", constraints.text, constraints.rows);
     assert!(!detail.tabs[2].columns.is_empty());
     assert!(detail.tabs[2].rows.is_empty());
     assert_eq!(detail.tabs[3].kind,"grid","{:?}",detail.tabs[3].text);
