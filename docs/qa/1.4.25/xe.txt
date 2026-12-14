@@ -1,0 +1,44 @@
+test db::release_tests::oracle_editor_fetch_cancel_and_session_reuse ... Oracle returned all 1450 rows across 24 fetches
+ok
+test db::release_tests::oracle_editor_lost_write_reply_never_replays_or_resolves_on_another_session ... Dropped editor reply: outcome unknown, observer rows=0
+Dropped read reply: outcome unknown, observer rows=0
+Fetch interrupted after 65 rows
+Dropped fetch reply: outcome unknown, observer rows=0
+Dropped script reply: outcome unknown, observer rows=0
+Dropped batch reply: outcome unknown, observer rows=0
+Dropped rollback reply: outcome unknown, observer rows=0
+Dropped commit reply: outcome unknown, observer rows=1
+Dropped block reply: outcome unknown, observer rows=2
+Dropped exit_commit reply: outcome unknown, observer rows=3
+ok
+test db::release_tests::oracle_editor_script_stop_fetch_and_readonly_worker ... ok
+test db::release_tests::oracle_editor_silent_reply_ends_wait_and_closes_transport ... Silent fetch elapsed=15.002089824s message=Stop timed out after 15 seconds. Connection closed. Transaction outcome unknown. Disconnect and reconnect, then verify the data before retrying.
+Silent script elapsed=15.001394342s message=Line 1 · Stop timed out after 15 seconds. Connection closed. Transaction outcome unknown. Disconnect and reconnect, then verify the data before retrying.
+Script stopped after losing the Oracle connection.
+Silent read elapsed=15.001387472s message=Stop timed out after 15 seconds. Connection closed. Oracle may have completed the statement.
+Observer fetch rows=0 client_eof=true
+Observer read rows=0 client_eof=true
+Observer script rows=0 client_eof=true
+Silent editor_commit elapsed=15.001899102s message=Stop timed out after 15 seconds. Connection closed. Transaction outcome unknown. Disconnect and reconnect, then verify the data before retrying.
+Observer editor_commit rows=1 client_eof=true
+Silent rollback elapsed=59.746572212s message=ROLLBACK timed out after 60 seconds. Connection closed. Transaction outcome unknown. Disconnect and reconnect, then verify the data before retrying.
+Observer rollback rows=0 client_eof=true
+Silent commit elapsed=59.970403695s message=COMMIT timed out after 60 seconds. Connection closed. Transaction outcome unknown. Disconnect and reconnect, then verify the data before retrying.
+Observer commit rows=1 client_eof=true
+Silent batch elapsed=59.984842924s message=[Statement 1] ERROR: ROLLBACK timed out after 60 seconds. Connection closed. Transaction outcome unknown. Disconnect and reconnect, then verify the data before retrying.
+Script stopped after losing the Oracle connection.
+Silent exit_commit elapsed=59.979647612s message=Line 2 · Unsupported script option UNKNOWN ON
+WHENEVER SQLERROR EXIT COMMIT · COMMIT timed out after 60 seconds. Connection closed. Transaction outcome unknown. Disconnect and reconnect, then verify the data before retrying.
+Observer batch rows=0 client_eof=true
+Observer exit_commit rows=1 client_eof=true
+ok
+test db::release_tests::oracle_schema_browser_index_and_table_tabs ... ok
+test db::release_tests::oracle_session_browser_blocker_waiter_flow ... Oracle cancelled the blocked SQL while the row lock was held
+ok
+test native_ui::query_jobs::tests::oracle_editor_escape_tracks_server_outcome_during_row_lock ... Still pending after 500ms=true, server outcome=Finished
+ok
+test native_ui::query_jobs::tests::oracle_editor_owner_errors_empty_rows_and_recovery ... ok
+test native_ui::session_browser::tests::oracle_session_resize_during_refresh ... Session Browser scale=1.25 split=0.565 pending=true sql_visible=true
+XE refresh finished on the original session, new statement visible
+ok
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 427 filtered out; finished in 109.08s

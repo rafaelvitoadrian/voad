@@ -1,5 +1,7 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
+> [Bukti v1.4.25](docs/voad_1_4_25.md) · [518d44e](https://github.com/rafaelvitoadrian/voad/commit/518d44e507abc3a95bccd11abe963fb2f0c27ad5). Lulus 411 tes reguler, sembilan tes XE dan 34 tes Windows. CI, Release, checksum, tanda tangan, timestamp, impor DLL dan ClamAV terverifikasi. Jangan ulangi rilis ini. Prioritas Q3 agar peringatan transaksi langsung terbaca pada 680 × 480. Periksa Instance Name tersembunyi saat berganti dari HR sandbox ke Direct.
+
 > **v1.4.25** — [Checklist](todo.md). Q5 menangani soket yang diam. Di bawah kunci sesi, hentikan penantian 15 detik sesudah Stop dan batasi konfirmasi COMMIT/ROLLBACK 60 detik sejak pemanggilan. Lepaskan operasi sebelum membuang transport tanpa logoff. Jangan ulangi transaksi yang belum terkonfirmasi. Uji XE dengan relay lokal di `oracle_editor_silent_reply_ends_wait_and_closes_transport`. Lanjutkan verifikasi Windows interaktif dan DPI, tab adaptif, RAC serta QPS 5.439.
 
 > [Bukti v1.4.24](docs/voad_1_4_24.md) · [b844cd0](https://github.com/rafaelvitoadrian/voad/commit/b844cd03368cf12e2d02f086a709a40eb15db150). Lulus 408 tes reguler, delapan tes XE dan 34 tes otomatis Windows. CI, Release, checksum, tanda tangan, timestamp, impor DLL dan ClamAV terverifikasi. Jangan ulangi rilis ini.

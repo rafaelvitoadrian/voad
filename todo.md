@@ -6,9 +6,11 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.24](docs/voad_1_4_24.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.25](docs/voad_1_4_25.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
 
 ## Implementasi v1.4.25
+
+[Hasil, gambar dan waktu](docs/voad_1_4_25.md) · [Kode 518d44e](https://github.com/rafaelvitoadrian/voad/commit/518d44e507abc3a95bccd11abe963fb2f0c27ad5) · [Windows](https://github.com/rafaelvitoadrian/voad/actions/runs/49229954099)
 
 Fokus Q5. Jika balasan Oracle tertahan sementara soket tetap terbuka, hentikan penantian setelah Stop atau saat konfirmasi transaksi melewati batas. Periksa data melalui koneksi baru sebelum mengulangi perintah. Lihat [panduan Editor](docs/editor.md#fetch-and-cancellation). Lanjutkan dengan perpindahan monitor Windows, tab adaptif lain, RAC dan QPS 5.439.
 
@@ -82,6 +84,7 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
   - [x] Uji Query Viewer, Auto Trace, DML dan PL/SQL di XE. Uji tab pilihan manual saat halaman kedua dan ketiga tiba di sandbox.
   - [x] Buka Data Grid otomatis pada worksheet asal untuk SELECT berisi data maupun hasil kosong dengan header.
 - [ ] **Q3** Ganti log campuran dengan diagnostik terstruktur. Gagal F9 membuka Messages → Errors → Error (n) → Execution dengan Type, Message, kode dan pesan Oracle. Tandai baris SQL yang tepat dan arahkan klik ganda ke sumber. Sukses, durasi, pembatalan dan refresh alat lain tidak masuk Errors. Uji gagal → sukses → gagal, karakter Unicode, seleksi parsial dan [ORA-00903 di baris kedua](docs/toad_rea_flow.md#error).
+  - [ ] Tampilkan peringatan transaksi lengkap di 680 × 480 tanpa gulir horizontal. Bedakan gangguan koneksi dari penanda sintaks. Uji [pesan awal](docs/qa/1.4.25/debug-timeout.png) dan [bagian yang tersembunyi](docs/qa/1.4.25/debug-scroll.png).
   - [x] Bedakan kegagalan fetch setelah 500 baris dari kesalahan sintaks. Tampilkan Fetch tanpa penanda baris SQL yang keliru, pertahankan grid parsial hanya-baca dan hapus status parsial setelah F9 berhasil.
   - [x] Uji ORA-00904 dalam seleksi parsial dengan komentar dan karakter multibyte di XE. Cocokkan baris dan indeks karakter sumber.
   - [x] Uji ORA-00903 di baris kedua, sukses, lalu gagal kembali di XE. Pisahkan Errors dari status sukses.
@@ -89,6 +92,7 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
   - [x] Verifikasi dua transaksi di XE dengan blocking_session, penolakan F9 ganda dan Commit selama menunggu lock. Uji antrean terpisah di sandbox.
   - [x] Blokir F9 ganda saat foreground dan verifikasi dua worksheet sandbox bisa membaca secara independen saat threaded aktif.
 - [ ] **Q5** Bedakan Esc di popup, Stop job, pembatalan refresh dan Cancel SQL sesi lain. Terapkan Prompt / Always / Never sesuai konteks. Uji batal saat antre, execute, fetch dan putus koneksi. Jangan mengulang DML/DDL atau menganggap transaksi sudah rollback.
+  - [x] Reproduksi Cancel pending di paket Linux v1.4.24 dan periksa berakhirnya penantian setelah Esc pada v1.4.25 dengan balasan COMMIT tertahan. Uji pemulihan SELECT tanpa transaksi pada build pengembangan.
   - [x] Tahan balasan XE dengan soket terbuka pada delapan skenario. Verifikasi batas 15 detik setelah Stop dan 60 detik untuk konfirmasi transaksi, penutupan soket lokal, penolakan pengulangan serta isi tabel dari sesi pengamat.
   - [x] Putuskan balasan setelah 65 baris fetch saat INSERT belum di-commit di XE. Tolak tindakan transaksi lanjutan. Hentikan F5 dan batch saat koneksi hilang. Uji kehilangan balasan COMMIT saat WHENEVER SQLERROR EXIT serta jumlah baris dari koneksi pengamat.
   - [x] Tandai grid parsial saat Stop di tengah fetch tanpa menambahkan Errors. Abaikan halaman yang terlambat.
@@ -139,6 +143,7 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
 - [ ] **SB1** Telusuri 55 tipe Schema Browser dari klik biasa dan Inspect secara terpisah. Pulihkan tab awal, urutan dan aksi khusus per tipe. Bedakan kosong, gagal dan privilege kurang. Reproduksi LONG / buffer underflow sebelum menutup isu.
   - [x] Uji daftar 55 tipe di XE serta detail tabel dan indeks yang tercantum di laporan v1.4.19.
 - [ ] **Perf1** Ukur input sampai frame tersaji ≤200 ms per interaksi saat fetch, refresh dan resize. Batasi kerja per frame, antrean halaman, format SQL, penyimpanan preferensi dan biaya daftar besar berdasarkan profil. Catat memori serta waktu database terpisah.
+  - [x] Ukur [respons visual F9 dan Esc](docs/voad_1_4_25.md) pada dua paket Linux dengan Oracle XE di 680 × 480.
   - [x] Bandingkan [54 sampel per versi](docs/voad_1_4_24.md) pada paket Linux v1.4.23 dan v1.4.24. Periksa 20 pasangan F9 gagal dan sukses, F5, kedua grid dan sepuluh gerakan pemisah Session Browser.
   - [x] Ukur ulang [47 sampel di v1.4.22](docs/voad_1_4_22.md) dan periksa gambar setelah 20 pasangan F9 gagal dan berhasil.
   - [x] Bandingkan [47 sampel per versi](docs/voad_1_4_21.md) untuk dock, F9, input dan tema di Linux v1.4.20 dan v1.4.21.

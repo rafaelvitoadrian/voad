@@ -1,0 +1,7 @@
+sample	input	ms	region_ltrb	threshold_pixels
+pkg24-insert	F9	29.89	(46, 274, 658, 445)	360
+pkg24-commit	F9	14.71	(100, 173, 580, 338)	600
+pkg24-esc	Escape	8.21	(116, 172, 564, 317)	110
+pkg25-insert	F9	26.02	(46, 274, 658, 445)	360
+pkg25-commit	F9	12.26	(100, 173, 580, 338)	600
+pkg25-esc	Escape	18.96	(116, 172, 564, 317)	110
