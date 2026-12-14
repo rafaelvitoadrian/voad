@@ -6,9 +6,11 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.26](docs/voad_1_4_26.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.27](docs/voad_1_4_27.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
 
 ## Implementasi v1.4.27
+
+[Bukti, pengukuran dan tangkapan layar](docs/voad_1_4_27.md) · [Batas operasi di Oracle 11g](docs/session_browser.md#oracle-11g)
 
 - [x] **Oracle 11g · Session Browser** Ganti OFFSET dan FETCH dengan satu cursor per grid. Uji identitas non-CDB, filter, tautan blocker dan waiter, hasil kosong, akses terbatas dan pembatasan baris di XE 11.2.0.2.0.
 - [x] **Oracle 11g · katalog** Uji 55 pilihan. Sebanyak 53 dapat dimuat dan dua menyebut syarat 12c+. Pulihkan XML Schema, pemilik indeks implisit, Usage untuk pemilik dan Constraints.
@@ -109,6 +111,7 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
   - [x] Verifikasi dua transaksi di XE dengan blocking_session, penolakan F9 ganda dan Commit selama menunggu lock. Uji antrean terpisah di sandbox.
   - [x] Blokir F9 ganda saat foreground dan verifikasi dua worksheet sandbox bisa membaca secara independen saat threaded aktif.
 - [ ] **Q5** Bedakan Esc di popup, Stop job, pembatalan refresh dan Cancel SQL sesi lain. Terapkan Prompt / Always / Never sesuai konteks. Uji batal saat antre, execute, fetch dan putus koneksi. Jangan mengulang DML/DDL atau menganggap transaksi sudah rollback.
+  - [x] [Uji XE 11g](docs/voad_1_4_27.md) dengan sembilan skenario putus balasan dan delapan skenario soket diam. Periksa hasil dari sesi kedua, termasuk COMMIT yang sudah tersimpan walau klien tidak menerima balasan. Uji Stop langsung terpisah dari perantara jaringan.
   - [x] Reproduksi Cancel pending di paket Linux v1.4.24 dan periksa berakhirnya penantian setelah Esc pada v1.4.25 dengan balasan COMMIT tertahan. Uji pemulihan SELECT tanpa transaksi pada build pengembangan.
   - [x] Tahan balasan XE dengan soket terbuka pada delapan skenario. Verifikasi batas 15 detik setelah Stop dan 60 detik untuk konfirmasi transaksi, penutupan soket lokal, penolakan pengulangan serta isi tabel dari sesi pengamat.
   - [x] Putuskan balasan setelah 65 baris fetch saat INSERT belum di-commit di XE. Tolak tindakan transaksi lanjutan. Hentikan F5 dan batch saat koneksi hilang. Uji kehilangan balasan COMMIT saat WHENEVER SQLERROR EXIT serta jumlah baris dari koneksi pengamat.
@@ -118,6 +121,7 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
   - [x] Batalkan DELETE sebelum dijalankan di sandbox. Di XE, cocokkan hasil UPDATE yang selesai setelah Esc dengan data sesi dan pastikan kueri berikutnya berfungsi.
   - [x] Hentikan agregasi, antrean dan fetch sandbox. Uji pembatalan Oracle XE tanpa kehilangan transaksi.
 - [ ] **Q6** Pisahkan pemilik status per koneksi, jendela, dokumen dan request. Hasil lama, error spool, F6 dan refresh otomatis Session Browser tidak boleh mengganti status Editor. Tolak hasil setelah tutup, pindah sesi, reconnect atau buka ulang tab yang sama.
+  - [x] [Paket Linux v1.4.27](docs/voad_1_4_27.md) dengan XE 11g. Sesudah F5, pilih sesi, F6, ganti tema dan resize, kembali ke Editor. Teks SQL, baris hasil dan status fetch tetap sesuai. Uji balapan antar-request tetap terbuka.
   - [x] Uji halaman lama, Explain yang terlambat, status transaksi setelah pindah tab serta pemutusan dan pembukaan ulang sesi sandbox.
   - [x] Uji penolakan event job dan error spool usang serta pemisahan status antarjendela.
 

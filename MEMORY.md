@@ -1,5 +1,7 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
+> [Bukti v1.4.27](docs/voad_1_4_27.md) · [da5f0d4](https://github.com/rafaelvitoadrian/voad/commit/da5f0d44648151086a88079255cb20a65c3278d5). Lulus 416 tes aplikasi, 313 tes driver, 34 tes otomatis Windows, CI dan Release. Paket, tanda tangan dan ClamAV diperiksa. Uji paket Linux dan XE 11g mencakup login, F9, Session Browser, F5, F6 dan kembali ke grid. Q5 lolos uji balasan hilang maupun tertahan pada 11g. Stop untuk query CPU lewat port Docker serta DDL 11g masih terbuka. Jangan ulangi rilis ini.
+
 > **v1.4.27** — [Checklist](todo.md) dan [Session Browser](docs/session_browser.md). Di XE 11g gunakan CON_ID 0, identitas lengkap dan satu cursor per grid. Pertahankan perbedaan Stop di Editor, pembatalan refresh dan Cancel SQL terhadap sesi lain. Jangan mengganti Cancel SQL dengan Kill. Verifikasi Stop lewat koneksi langsung dan melalui perantara secara terpisah. Pekerjaan berikutnya mencakup Windows interaktif, 11.2.0.4, RAC dan QPS 5.439.
 
 > [Bukti v1.4.26](docs/voad_1_4_26.md) · [b597711](https://github.com/rafaelvitoadrian/voad/commit/b597711210e38747d1d55fe3812c87b5b69062fb). CI, Windows, paket bertanda tangan, ClamAV dan checksum sudah diperiksa. Uji paket Linux membuka Editor lewat Direct ke XE 11.2 dan menjalankan F9. Jangan ulangi rilis ini.
