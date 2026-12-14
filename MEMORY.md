@@ -1,5 +1,7 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
+> **v1.4.26** — [Database Login](docs/database_login.md) dan [checklist](todo.md). Timeout 15 detik meliputi resolusi sampai sesi siap. Jangan pindahkan simpan profil dan publikasi sesi ke worker yang bisa kedaluwarsa. Log portable ada di `voad-data/logs/login.log`. XE 11.2.0.2.0 memakai protokol 314 dan TTC 6. Periksa juga ukuran potongan, format eksekusi serta kode error pendek saat mengubah driver. Uji SID memakai `oracle_11g_login_sid_query_error_chunks_and_rollback`. Katalog khusus 12c+, Stop pada query berat di 11g, Windows interaktif dan QPS 5.439 masih terbuka.
+
 > [Bukti v1.4.25](docs/voad_1_4_25.md) · [518d44e](https://github.com/rafaelvitoadrian/voad/commit/518d44e507abc3a95bccd11abe963fb2f0c27ad5). Lulus 411 tes reguler, sembilan tes XE dan 34 tes Windows. CI, Release, checksum, tanda tangan, timestamp, impor DLL dan ClamAV terverifikasi. Jangan ulangi rilis ini. Prioritas Q3 agar peringatan transaksi langsung terbaca pada 680 × 480. Periksa Instance Name tersembunyi saat berganti dari HR sandbox ke Direct.
 
 > **v1.4.25** — [Checklist](todo.md). Q5 menangani soket yang diam. Di bawah kunci sesi, hentikan penantian 15 detik sesudah Stop dan batasi konfirmasi COMMIT/ROLLBACK 60 detik sejak pemanggilan. Lepaskan operasi sebelum membuang transport tanpa logoff. Jangan ulangi transaksi yang belum terkonfirmasi. Uji XE dengan relay lokal di `oracle_editor_silent_reply_ends_wait_and_closes_transport`. Lanjutkan verifikasi Windows interaktif dan DPI, tab adaptif, RAC serta QPS 5.439.
@@ -33,7 +35,7 @@
 ---
 
 ## 1. Project Identity & User Preferences
-- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.25`)
+- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.26`)
 - **Goal**: 100% feature & visual parity with **Toad for Oracle 2020 R2 (14.0.75.662 x64)** in **100% Pure Native Rust Desktop** (`eframe` / `egui` / `glow`).
 - **User Rights**: User explicitly stated they have full rights & authorization to replicate Toad including its visual theme and icon assets.
 - **Hard Architecture Requirements**:

@@ -1,4 +1,4 @@
-# VOAD · progres v1.4.25 dan pekerjaan berikutnya
+# VOAD · progres v1.4.26 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
@@ -7,6 +7,16 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 ## Checklist progres
 
 Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.25](docs/voad_1_4_25.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+
+## Implementasi v1.4.26
+
+[Petunjuk Test, Connect dan log portable](docs/database_login.md)
+
+- [x] **Login** Batasi satu percobaan hingga 15 detik. Uji dua tombol secara berurutan pada listener diam, soket tertutup dan tombol bisa dipakai kembali. Cegah sesi atau profil tersimpan setelah timeout.
+- [x] **Diagnostik** Rekam tahap, durasi dan hasil tanpa kredensial. Uji rotasi dan penolakan protokol lama.
+- [x] **Profil** Uji perpindahan dari HR bawaan ke Direct. Pertahankan profil sandbox, simpan Direct terpisah dan tampilkan hasil F9 di Data Grid.
+- [x] **Oracle 11g** Uji Test dan Connect dengan service dan SID XE 11.2.0.2.0, kredensial salah, simpan dan buka kembali, SQL panjang, CLOB, ORA-00903, UPDATE dan rollback.
+- [ ] **Oracle 11g lanjutan** Sesuaikan katalog untuk fitur khusus 12c+ seperti SQL Translation Profile, audit penggunaan CON_ID serta paginasi Session Browser. Verifikasi Stop untuk query CPU panjang dan transaksi pada 11g. Uji 11.2.0.4 dan Windows interaktif.
 
 ## Implementasi v1.4.25
 

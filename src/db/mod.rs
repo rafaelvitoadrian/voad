@@ -3,6 +3,7 @@ mod compare;
 pub(crate) mod debugger;
 pub(crate) mod database_tools;
 pub mod editor;
+mod login;
 pub mod oracle_thin;
 pub mod sandbox;
 pub mod session_browser;
@@ -243,19 +244,55 @@ impl SessionManager {
     }
 
     pub async fn connect(&self, req: ConnectRequest) -> Result<ActiveSessionInfo> {
-        self.open(req, true).await
+        self.open_with_limit(req, true, login::LIMIT).await
     }
 
     pub async fn test_connection(&self, req: ConnectRequest) -> Result<ActiveSessionInfo> {
-        self.open(req, false).await
+        self.open_with_limit(req, false, login::LIMIT).await
     }
 
-    async fn open(&self, req: ConnectRequest, register: bool) -> Result<ActiveSessionInfo> {
+    async fn open_with_limit(&self, req: ConnectRequest, register: bool, limit: std::time::Duration) -> Result<ActiveSessionInfo> {
+        let (info, backend, saved) = login::prepare(register, limit,
+            Self::prepare_login(self.store.clone(), req, register)).await?;
+        if !register {
+            return Ok(info);
+        }
+        let session_id = info.session_id.clone();
+        self.store.upsert_connection(saved).map_err(|e| anyhow!("Oracle accepted the login, but the login record could not be saved: {e}"))?;
+
+        let live = Arc::new(LiveSession {
+            info: RwLock::new(info.clone()),
+            backend,
+        });
+        self.sessions.write().await.insert(session_id.clone(), live);
+        self.order.write().await.push(session_id);
+        Ok(info)
+    }
+
+    async fn prepare_login(store: Arc<UserStore>, mut req: ConnectRequest, register: bool)
+        -> Result<(ActiveSessionInfo, Arc<dyn OracleBackend>, crate::models::SavedConnection)>
+    {
+        let records = if register || req.connection_id.is_some() {
+            store.list_connections()?
+        } else {
+            Vec::new()
+        };
+        // A Direct login typed over a selected sandbox must not replace HR/SYS
+        // or inherit its alias. Existing real records keep their identity.
+        if matches!(req.method, ConnectMethod::Direct | ConnectMethod::Ldap)
+            && let Some(profile) = records.iter().find(|c| Some(&c.id) == req.connection_id.as_ref())
+            && profile.is_builtin_sandbox()
+        {
+            req.connection_id = None;
+            if req.alias == profile.alias {
+                req.alias.clear();
+            }
+        }
         let mut saved = req.saved_record();
         let existing = if let Some(id) = &req.connection_id {
-            self.store.list_connections()?.into_iter().find(|item| &item.id == id)
+            records.into_iter().find(|item| &item.id == id)
         } else if register {
-            self.store.list_connections()?.into_iter().find(|item| {
+            records.into_iter().find(|item| {
                 item.method == saved.method && item.connect_as == saved.connect_as
                     && item.user.eq_ignore_ascii_case(&saved.user)
                     && item.database.eq_ignore_ascii_case(&saved.database)
@@ -270,7 +307,7 @@ impl SessionManager {
                 && record.method == saved.method
                 && record.database.eq_ignore_ascii_case(&saved.database)
                 && record.protocol == saved.protocol
-                && let Some(record) = self.store.get_connection(&record.id)?
+                && let Some(record) = store.get_connection(&record.id)?
             {
                 password = record.password;
             }
@@ -290,6 +327,7 @@ impl SessionManager {
         let mut db_label = req.database.clone();
 
         if req.method == ConnectMethod::Tns && !req.database.is_empty() {
+            login::phase("TNS");
             let entries = tns::load_tns_entries();
             if let Some(e) = entries.iter().find(|x| x.alias.eq_ignore_ascii_case(&req.database)) {
                 target_host = e.host.clone();
@@ -319,6 +357,7 @@ impl SessionManager {
                 use_sid = false;
             } else {
                 anyhow::ensure!(!desc.is_empty(), "Enter an LDAP database alias");
+                login::phase("LDAP");
                 let entry = tns::resolve_ldap_alias(desc).await?;
                 target_host = entry.host;
                 target_port = entry.port;
@@ -376,7 +415,7 @@ impl SessionManager {
             req.user.trim().to_uppercase()
         };
         let info = ActiveSessionInfo {
-            session_id: session_id.clone(),
+            session_id,
             user: user_upper.clone(),
             current_schema: user_upper.clone(),
             database: db_label.clone(),
@@ -399,27 +438,16 @@ impl SessionManager {
             instance_name,
             connected_at: Utc::now().to_rfc3339(),
             uncommitted_changes: 0,
-            auto_commit: self.store.get_options().map(|o| o.auto_commit).unwrap_or(false),
+            auto_commit: store.get_options().map(|o| o.auto_commit).unwrap_or(false),
             dbms_output_enabled: true,
             auto_trace_enabled: false,
             spool_enabled: true,
         };
 
-        if !register {
-            return Ok(info);
-        }
         saved.database = db_label;
         saved.password = password;
         saved.last_connect = Some(info.connected_at.clone());
-        self.store.upsert_connection(saved).map_err(|e| anyhow!("Oracle accepted the login, but the login record could not be saved: {e}"))?;
-
-        let live = Arc::new(LiveSession {
-            info: RwLock::new(info.clone()),
-            backend,
-        });
-        self.sessions.write().await.insert(session_id.clone(), live);
-        self.order.write().await.push(session_id);
-        Ok(info)
+        Ok((info, backend, saved))
     }
 
     pub async fn get(&self, session_id: &str) -> Result<Arc<LiveSession>> {

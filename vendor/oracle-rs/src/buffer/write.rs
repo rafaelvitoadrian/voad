@@ -15,6 +15,7 @@ pub struct WriteBuffer {
     data: BytesMut,
     /// Maximum capacity (for packet size limits)
     max_capacity: Option<usize>,
+    short_chunks: bool,
 }
 
 impl WriteBuffer {
@@ -22,6 +23,7 @@ impl WriteBuffer {
     pub fn new() -> Self {
         Self {
             data: BytesMut::with_capacity(8192),
+            short_chunks: false,
             max_capacity: None,
         }
     }
@@ -30,6 +32,7 @@ impl WriteBuffer {
     pub fn with_capacity(capacity: usize) -> Self {
         Self {
             data: BytesMut::with_capacity(capacity),
+            short_chunks: false,
             max_capacity: None,
         }
     }
@@ -38,8 +41,14 @@ impl WriteBuffer {
     pub fn with_max_capacity(capacity: usize, max_capacity: usize) -> Self {
         Self {
             data: BytesMut::with_capacity(capacity),
+            short_chunks: false,
             max_capacity: Some(max_capacity),
         }
+    }
+
+    pub(crate) fn for_ttc(mut self, version: u8) -> Self {
+        self.short_chunks = version < crate::constants::ccap_value::FIELD_VERSION_12_1;
+        self
     }
 
     /// Get the current length of data in the buffer
@@ -268,8 +277,8 @@ impl WriteBuffer {
     /// - For each chunk up to 32767 bytes: write ub4(chunk_len) + raw bytes
     /// - Write ub4(0) to terminate
     pub fn write_bytes_with_length(&mut self, bytes: Option<&[u8]>) -> Result<()> {
-        /// Maximum chunk size for long data (TNS_CHUNK_SIZE from Python)
-        const CHUNK_SIZE: usize = 32767;
+        // TTC 6 uses a single byte for each chunk length.
+        let chunk_size = if self.short_chunks { 255 } else { 32767 };
 
         match bytes {
             None => self.write_u8(length::NULL_INDICATOR),
@@ -283,12 +292,13 @@ impl WriteBuffer {
                 } else {
                     // Chunked encoding for long data
                     self.write_u8(length::LONG_INDICATOR)?;
-                    let mut offset = 0;
-                    while offset < len {
-                        let chunk_len = std::cmp::min(len - offset, CHUNK_SIZE);
-                        self.write_ub4(chunk_len as u32)?;
-                        self.write_bytes(&data[offset..offset + chunk_len])?;
-                        offset += chunk_len;
+                    for chunk in data.chunks(chunk_size) {
+                        if self.short_chunks {
+                            self.write_u8(chunk.len() as u8)?;
+                        } else {
+                            self.write_ub4(chunk.len() as u32)?;
+                        }
+                        self.write_bytes(chunk)?;
                     }
                     // Terminating zero
                     self.write_ub4(0)
@@ -681,5 +691,32 @@ mod tests {
         assert_eq!(buf253.as_slice()[0], 0xFE, "253 bytes uses long format");
 
         // This catches the common mistake of using >= 254 as threshold
+    }
+}
+
+#[cfg(test)]
+mod ttc_chunk_tests {
+    use super::*;
+    use crate::{buffer::ReadBuffer, constants::ccap_value};
+
+    #[test]
+    fn short_and_extended_chunks_round_trip_without_eating_the_next_field() {
+        for version in [ccap_value::FIELD_VERSION_11_2, ccap_value::FIELD_VERSION_12_1] {
+            for len in [252, 253, 255, 256, 510, 650, 32768] {
+                let bytes = vec![0x53; len];
+                let mut packet = WriteBuffer::new().for_ttc(version);
+                packet.write_bytes_with_length(Some(&bytes)).unwrap();
+                packet.write_u8(42).unwrap();
+                let wire = packet.as_slice();
+                if version == ccap_value::FIELD_VERSION_11_2 && len >= 255 {
+                    assert_eq!(&wire[..2], &[254, 255]);
+                }
+                let mut input = ReadBuffer::from_slice(wire).for_ttc(version);
+                assert_eq!(input.read_bytes_with_length().unwrap().unwrap(), bytes);
+                assert_eq!(input.read_u8().unwrap(), 42);
+                let mut short = ReadBuffer::from_slice(&wire[..wire.len()-2]).for_ttc(version);
+                assert!(short.read_raw_bytes_chunked().is_err());
+            }
+        }
     }
 }

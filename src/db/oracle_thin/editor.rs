@@ -388,7 +388,7 @@ impl OracleThinBackend {
         };
         let needle = literal(&prefix.to_ascii_uppercase());
         let sql = format!(
-            "SELECT DISTINCT name, kind, detail FROM ({from}) WHERE INSTR(UPPER(name),{needle})=1 OR {needle} IS NULL ORDER BY name,kind,detail FETCH FIRST 500 ROWS ONLY"
+            "SELECT * FROM (SELECT DISTINCT name, kind, detail FROM ({from}) WHERE INSTR(UPPER(name),{needle})=1 OR {needle} IS NULL ORDER BY name,kind,detail) WHERE ROWNUM <= 500"
         );
         let mut catalog = self.editor_catalog.lock().await;
         if catalog.as_ref().is_none_or(Connection::is_closed) {

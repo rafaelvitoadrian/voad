@@ -15,12 +15,13 @@ pub struct ReadBuffer {
     data: Bytes,
     /// Current read position
     pos: usize,
+    short_chunks: bool,
 }
 
 impl ReadBuffer {
     /// Create a new ReadBuffer from bytes
     pub fn new(data: Bytes) -> Self {
-        Self { data, pos: 0 }
+        Self { data, pos: 0, short_chunks: false }
     }
 
     /// Create a new ReadBuffer from a byte slice
@@ -28,6 +29,7 @@ impl ReadBuffer {
         Self {
             data: Bytes::copy_from_slice(data),
             pos: 0,
+            short_chunks: false,
         }
     }
 
@@ -36,6 +38,20 @@ impl ReadBuffer {
         Self {
             data: Bytes::from(data),
             pos: 0,
+            short_chunks: false,
+        }
+    }
+
+    pub(crate) fn for_ttc(mut self, version: u8) -> Self {
+        self.short_chunks = version < crate::constants::ccap_value::FIELD_VERSION_12_1;
+        self
+    }
+
+    fn chunk_length(&mut self) -> Result<usize> {
+        if self.short_chunks {
+            Ok(self.read_u8()? as usize)
+        } else {
+            Ok(self.read_ub4()? as usize)
         }
     }
 
@@ -95,7 +111,7 @@ impl ReadBuffer {
         } else {
             // Chunked case: keep reading and skipping chunks until chunk size is 0
             loop {
-                let chunk_size = self.read_ub4()? as usize;
+                let chunk_size = self.chunk_length()?;
                 if chunk_size == 0 {
                     break;
                 }
@@ -119,7 +135,7 @@ impl ReadBuffer {
             // Chunked case: keep reading chunks until chunk size is 0
             let mut result = Vec::new();
             loop {
-                let chunk_size = self.read_ub4()? as usize;
+                let chunk_size = self.chunk_length()?;
                 if chunk_size == 0 {
                     break;
                 }
@@ -384,7 +400,7 @@ impl ReadBuffer {
             // Chunked format: read chunks until we get a 0-length chunk
             let mut result = Vec::new();
             loop {
-                let chunk_len = self.read_ub4()? as usize;
+                let chunk_len = self.chunk_length()?;
                 if chunk_len == 0 {
                     break;
                 }

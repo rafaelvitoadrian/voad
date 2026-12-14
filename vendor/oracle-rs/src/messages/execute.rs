@@ -229,7 +229,7 @@ impl<'a> ExecuteMessage<'a> {
 
     /// Build the execute request packet with large SDU support
     pub fn build_request_with_sdu(&self, caps: &Capabilities, large_sdu: bool) -> Result<Bytes> {
-        let mut buf = WriteBuffer::new();
+        let mut buf = WriteBuffer::new().for_ttc(caps.ttc_field_version);
 
         // Data flags (2 bytes)
         buf.write_u16_be(0)?;
@@ -406,17 +406,19 @@ impl<'a> ExecuteMessage<'a> {
         buf.write_ub4(0)?; // al8dnaml
         buf.write_ub4(0)?; // al8regid_msb
 
-        // DML row counts
-        if opts.dml_row_counts {
-            buf.write_u8(1)?; // Pointer (al8pidmlrc)
-            buf.write_ub4(opts.num_execs)?; // al8pidmlrcbl
-            buf.write_u8(1)?; // Pointer (al8pidmlrcl)
-        } else {
-            buf.write_u8(0)?; // Pointer (al8pidmlrc)
-            buf.write_ub4(0)?; // al8pidmlrcbl
-            buf.write_u8(0)?; // Pointer (al8pidmlrcl)
+        if caps.ttc_field_version >= ccap_value::FIELD_VERSION_12_1 {
+            // Per-row DML counts were added in 12.1. Sending these three
+            // fields on TTC 6 shifts the SQL payload and causes ORA-03120.
+            if opts.dml_row_counts {
+                buf.write_u8(1)?; // Pointer (al8pidmlrc)
+                buf.write_ub4(opts.num_execs)?; // al8pidmlrcbl
+                buf.write_u8(1)?; // Pointer (al8pidmlrcl)
+            } else {
+                buf.write_u8(0)?; // Pointer (al8pidmlrc)
+                buf.write_ub4(0)?; // al8pidmlrcbl
+                buf.write_u8(0)?; // Pointer (al8pidmlrcl)
+            }
         }
-
         // Extended fields (12.2+)
         if caps.ttc_field_version >= ccap_value::FIELD_VERSION_12_2 {
             buf.write_u8(0)?; // Pointer (al8sqlsig)

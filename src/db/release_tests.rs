@@ -1625,3 +1625,46 @@ async fn oracle_editor_silent_reply_ends_wait_and_closes_transport() -> Result<(
     cleanup?;
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "requires disposable Oracle XE 11.2 with VOAD_RELEASE_TEST and SID XE"]
+async fn oracle_11g_login_sid_query_error_chunks_and_rollback() -> Result<()> {
+    use crate::models::{DirectTargetType, SavedConnection};
+    let store = Arc::new(UserStore::from_connection(rusqlite::Connection::open_in_memory()?)?);
+    let manager = SessionManager::new(store.clone());
+    let hr = store.get_connection("conn-sandbox-hr")?.unwrap();
+    let req = ConnectRequest::from(SavedConnection {
+        id: hr.id.clone(),
+        alias: hr.alias.clone(),
+        method: ConnectMethod::Direct,
+        target_type: DirectTargetType::Sid,
+        user: std::env::var("VOAD_TEST_ORACLE_USER")?,
+        password: std::env::var("VOAD_TEST_ORACLE_PASSWORD")?,
+        host: std::env::var("VOAD_TEST_ORACLE_HOST")?,
+        port: std::env::var("VOAD_TEST_ORACLE_PORT")?.parse()?,
+        service_name: String::new(),
+        sid: "XE".into(),
+        ..Default::default()
+    });
+    let info = manager.test_connection(req.clone()).await?;
+    assert!(info.instance_name.eq_ignore_ascii_case("XE"));
+    assert!(manager.list().await.is_empty());
+    let session = manager.connect(req).await?;
+    assert!(store.get_connection(&hr.id)?.unwrap().is_builtin_sandbox());
+    assert_ne!(session.alias, hr.alias);
+    let live = manager.get(&session.session_id).await?;
+    let db = &live.backend;
+    let query = format!("SELECT /* {} */ RPAD('v',650,'v') FROM DUAL", "a".repeat(650));
+    let result = db.execute_statement(&query, 1).await?;
+    assert_eq!(result.rows[0][0], "v".repeat(650));
+    let bad = db.execute_statement("SELECT * FROM", 1).await.unwrap_err();
+    assert!(bad.to_string().contains("ORA-00903"), "{bad}");
+    let row = db.execute_statement("SELECT DETAILS FROM VOAD_RELEASE_TEST WHERE ID=1 AND SEQ=1", 1).await?;
+    assert_eq!(row.rows[0][0], "v".repeat(2000));
+    let update = db.execute_statement("UPDATE VOAD_RELEASE_TEST SET NAME='txn11' WHERE ID=1 AND SEQ=1", 1).await?;
+    assert_eq!(update.rows_affected, 1);
+    db.rollback().await?;
+    let check = db.execute_statement("SELECT NAME FROM VOAD_RELEASE_TEST WHERE ID=1 AND SEQ=1", 1).await?;
+    assert_eq!(check.rows[0][0], "fixture");
+    Ok(())
+}

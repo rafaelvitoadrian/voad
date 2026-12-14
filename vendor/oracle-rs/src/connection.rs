@@ -604,7 +604,7 @@ impl ConnectionInner {
         }
 
         // Try to parse the message stream and look for ERROR or END_OF_RESPONSE
-        let mut buf = ReadBuffer::from_slice(data);
+        let mut buf = ReadBuffer::from_slice(data).for_ttc(self.capabilities.ttc_field_version);
 
         while buf.remaining() > 0 {
             let msg_type = match buf.read_u8() {
@@ -779,6 +779,8 @@ impl ConnectionInner {
 /// via a mutex. For parallel query execution, use multiple connections (e.g.,
 /// via a connection pool).
 pub struct Connection {
+    // Immutable after handshake. Parsers also run after releasing the transport lock.
+    field_version: u8,
     inner: Arc<Mutex<ConnectionInner>>,
     config: Config,
     closed: AtomicBool,
@@ -828,9 +830,21 @@ impl Connection {
     /// # }
     /// ```
     pub async fn connect_with_config(config: Config) -> Result<Self> {
+        Self::connect_with_progress(config, |_| {}).await
+    }
+
+    /// Apply the configured timeout to the entire handshake, including TLS and authentication.
+    pub async fn connect_with_progress(config: Config, progress: impl Fn(&'static str) + Sync) -> Result<Self> {
+        let limit = config.connect_timeout;
+        tokio::time::timeout(limit, Self::open_transport(config, &progress)).await
+            .map_err(|_| Error::ConnectionTimeout(limit))?
+    }
+
+    async fn open_transport(config: Config, progress: &(impl Fn(&'static str) + Sync)) -> Result<Self> {
         let id = CONNECTION_ID_COUNTER.fetch_add(1, Ordering::Relaxed);
 
         // Create TCP connection
+        progress("DNS/TCP");
         let addr = config.socket_addr();
         let tcp_stream = TcpStream::connect(&addr).await?;
 
@@ -839,6 +853,7 @@ impl Connection {
 
         // Wrap with TLS if configured
         let stream = if config.is_tls_enabled() {
+            progress("TLS");
             let tls_config = config.tls_config.as_ref()
                 .cloned()
                 .unwrap_or_else(TlsConfig::new);
@@ -853,7 +868,8 @@ impl Connection {
         inner.stream = Some(stream);
         inner.state = ConnectionState::Connected;
 
-        let conn = Connection {
+        let mut conn = Connection {
+            field_version: 0,
             inner: Arc::new(Mutex::new(inner)),
             config,
             closed: AtomicBool::new(false),
@@ -861,7 +877,8 @@ impl Connection {
         };
 
         // Perform connection handshake
-        conn.perform_handshake().await?;
+        conn.perform_handshake(progress).await?;
+        conn.field_version = conn.inner.lock().await.capabilities.ttc_field_version;
 
         Ok(conn)
     }
@@ -949,8 +966,9 @@ impl Connection {
     }
 
     /// Perform the connection handshake
-    async fn perform_handshake(&self) -> Result<()> {
+    async fn perform_handshake(&self, progress: &(impl Fn(&'static str) + Sync)) -> Result<()> {
         // Step 1: Send CONNECT packet and parse ACCEPT response
+        progress("listener");
         self.send_connect_packet().await?;
 
         // Step 2: OOB check (required for protocol version >= 318 AND server supports OOB)
@@ -961,16 +979,20 @@ impl Connection {
                 && inner.server_info.supports_oob
         };
         if needs_oob_check {
+            progress("OOB");
             self.send_oob_check().await?;
         }
 
         // Step 3: Protocol negotiation
+        progress("protocol");
         self.negotiate_protocol().await?;
 
         // Step 4: Data types negotiation
+        progress("datatypes");
         self.negotiate_data_types().await?;
 
         // Step 5: Authentication
+        progress("authentication");
         self.authenticate().await?;
 
         Ok(())
@@ -1774,7 +1796,7 @@ impl Connection {
             return Err(Error::Protocol("Batch response too short".to_string()));
         }
 
-        let mut buf = ReadBuffer::from_slice(payload);
+        let mut buf = ReadBuffer::from_slice(payload).for_ttc(self.field_version);
 
         // Skip data flags
         buf.skip(2)?;
@@ -1790,7 +1812,7 @@ impl Connection {
             match msg_type {
                 // Error (4) - may contain error or success info
                 x if x == MessageType::Error as u8 => {
-                    let (error_code, error_msg, _cid, row_count, offset) = self.parse_error_info_with_rowcount(&mut buf)?;
+                    let (error_code, error_msg, _cid, row_count, offset) = Self::parse_error_fields(&mut buf, self.field_version)?;
                     rows_affected = row_count;
                     if error_code != 0 && error_code != 1403 {
                         return Err(Error::OracleError {
@@ -2044,7 +2066,7 @@ impl Connection {
             return Err(Error::Protocol("Fetch response too short".to_string()));
         }
 
-        let mut buf = ReadBuffer::from_slice(payload);
+        let mut buf = ReadBuffer::from_slice(payload).for_ttc(self.field_version);
         let mut rows = Vec::new();
         let mut has_more_rows = false;
 
@@ -2731,7 +2753,7 @@ impl Connection {
             return Err(Error::Protocol("Query response too short".to_string()));
         }
 
-        let mut buf = ReadBuffer::from_slice(payload);
+        let mut buf = ReadBuffer::from_slice(payload).for_ttc(self.field_version);
 
         // Skip data flags
         buf.skip(2)?;
@@ -2786,7 +2808,7 @@ impl Connection {
 
                 // Error (4) - completion or error
                 x if x == MessageType::Error as u8 => {
-                    let (error_code, error_msg, cid, rc, offset) = self.parse_error_info_with_rowcount(&mut buf)?;
+                    let (error_code, error_msg, cid, rc, offset) = Self::parse_error_fields(&mut buf, self.field_version)?;
                     cursor_id = cid;
                     has_more_rows = streaming && error_code == 0 && cid != 0;
                     row_count = rc;
@@ -2867,7 +2889,7 @@ impl Connection {
             return Err(Error::Protocol("PL/SQL response too short".to_string()));
         }
 
-        let mut buf = ReadBuffer::from_slice(payload);
+        let mut buf = ReadBuffer::from_slice(payload).for_ttc(self.field_version);
 
         // Skip data flags
         buf.skip(2)?;
@@ -2943,7 +2965,7 @@ impl Connection {
 
                 // Error (4) - completion or error
                 x if x == MessageType::Error as u8 => {
-                    let (error_code, error_msg, _cid, rc, offset) = self.parse_error_info_with_rowcount(&mut buf)?;
+                    let (error_code, error_msg, _cid, rc, offset) = Self::parse_error_fields(&mut buf, self.field_version)?;
                     row_count = rc;
                     if error_code != 0 {
                         return Err(Error::OracleError {
@@ -3571,103 +3593,13 @@ impl Connection {
     /// Parse error info message and extract cursor_id
     /// Format per Python's _process_error_info in base.pyx
     fn parse_error_info(&self, buf: &mut ReadBuffer) -> Result<(u32, Option<String>, u16)> {
-        // End of call status
-        let _call_status = buf.read_ub4()?;
-        // End to end seq#
-        buf.skip_ub2()?;
-        // Current row number
-        buf.skip_ub4()?;
-        // Error number (short form)
-        buf.skip_ub2()?;
-        // Array elem error
-        buf.skip_ub2()?;
-        // Array elem error
-        buf.skip_ub2()?;
-        // Cursor ID
-        let cursor_id = buf.read_ub2()?;
-        // Error position
-        let _error_pos = buf.read_sb2()?;
-        // SQL type (19c and earlier)
-        buf.skip_ub1()?;
-        // Fatal?
-        buf.skip_ub1()?;
-        // Flags
-        buf.skip_ub1()?;
-        // User cursor options
-        buf.skip_ub1()?;
-        // UPI parameter
-        buf.skip_ub1()?;
-        // Flags (second)
-        buf.skip_ub1()?;
-        // Rowid (rba, partition_id, skip 1, block_num, slot_num)
-        buf.skip_ub4()?; // rba
-        buf.skip_ub2()?; // partition_id
-        buf.skip_ub1()?; // skip
-        buf.skip_ub4()?; // block_num
-        buf.skip_ub2()?; // slot_num
-        // OS error
-        buf.skip_ub4()?;
-        // Statement number
-        buf.skip_ub1()?;
-        // Call number
-        buf.skip_ub1()?;
-        // Padding
-        buf.skip_ub2()?;
-        // Success iters
-        buf.skip_ub4()?;
-        // oerrdd (logical rowid)
-        let oerrdd_len = buf.read_ub4()?;
-        if oerrdd_len > 0 {
-            buf.skip_raw_bytes_chunked()?;
-        }
-
-        // Batch error codes array
-        let num_batch_errors = buf.read_ub2()?;
-        if num_batch_errors > 0 {
-            buf.skip_ub1()?;  // first byte
-            for _ in 0..num_batch_errors {
-                buf.skip_ub2()?;  // error code
-            }
-        }
-
-        // Batch error row offset array
-        let num_offsets = buf.read_ub4()?;
-        if num_offsets > 0 {
-            buf.skip_ub1()?;  // first byte
-            for _ in 0..num_offsets {
-                buf.skip_ub4()?;  // offset
-            }
-        }
-
-        // Batch error messages array
-        let num_batch_msgs = buf.read_ub2()?;
-        if num_batch_msgs > 0 {
-            buf.skip_ub1()?;  // packed size
-            for _ in 0..num_batch_msgs {
-                buf.skip_ub2()?;  // chunk length
-                buf.read_string_with_length()?;  // message
-                buf.skip(2)?;  // end marker
-            }
-        }
-
-        // Extended error number (UB4)
-        let error_code = buf.read_ub4()?;
-        // Row count (UB8)
-        let _row_count = buf.read_ub8()?;
-
-        // Error message
-        let error_msg = if error_code != 0 {
-            buf.read_string_with_length()?.map(|s| s.trim().to_string())
-        } else {
-            None
-        };
-
-        Ok((error_code, error_msg, cursor_id))
+        let (code, message, cursor, _, _) = Self::parse_error_fields(buf, self.field_version)?;
+        Ok((code, message, cursor))
     }
 
     /// Parse the error response received after a marker reset.
     fn parse_error_response(payload: &[u8], field_version: u8) -> Result<QueryResult> {
-        let mut buf = ReadBuffer::from_slice(payload);
+        let mut buf = ReadBuffer::from_slice(payload).for_ttc(field_version);
         buf.skip(2)?;
         let msg_type = buf.read_u8()?;
         if msg_type != MessageType::Error as u8 {
@@ -3679,7 +3611,7 @@ impl Connection {
 
         let (code, message, _, _, offset) = Self::parse_error_fields(
             &mut buf,
-            field_version >= ccap_value::FIELD_VERSION_20_1,
+            field_version,
         )?;
         Err(Error::OracleError {
             offset,
@@ -3694,7 +3626,7 @@ impl Connection {
             return Err(Error::Protocol("DML response too short".to_string()));
         }
 
-        let mut buf = ReadBuffer::from_slice(payload);
+        let mut buf = ReadBuffer::from_slice(payload).for_ttc(self.field_version);
 
         // Skip data flags
         buf.skip(2)?;
@@ -3711,7 +3643,7 @@ impl Connection {
             match msg_type {
                 // Error (4) - may contain error or success info
                 x if x == MessageType::Error as u8 => {
-                    let (error_code, error_msg, cid, row_count, offset) = self.parse_error_info_with_rowcount(&mut buf)?;
+                    let (error_code, error_msg, cid, row_count, offset) = Self::parse_error_fields(&mut buf, self.field_version)?;
                     cursor_id = cid;
                     rows_affected = row_count;
                     if error_code != 0 && error_code != 1403 {
@@ -3768,22 +3700,17 @@ impl Connection {
     }
 
     /// Parse error info and return (error_code, error_msg, cursor_id, row_count)
-    fn parse_error_info_with_rowcount(&self, buf: &mut ReadBuffer) -> Result<(u32, Option<String>, u16, u64, Option<usize>)> {
-        Self::parse_error_fields(buf, true)
-    }
-
     fn parse_error_fields(
         buf: &mut ReadBuffer,
-        has_sql_type_and_checksum: bool,
+        field_version: u8,
     ) -> Result<(u32, Option<String>, u16, u64, Option<usize>)> {
         // End of call status
         let _call_status = buf.read_ub4()?;
         // End to end seq#
         buf.skip_ub2()?;
-        // Current row number
-        buf.skip_ub4()?;
-        // Error number (short form)
-        buf.skip_ub2()?;
+        // 11g sends only these two counters. Later servers append extended values.
+        let short_rows = buf.read_ub4()?;
+        let short_code = buf.read_ub2()?;
         // Array elem error
         buf.skip_ub2()?;
         // Array elem error
@@ -3855,12 +3782,13 @@ impl Connection {
             }
         }
 
-        // Extended error number (UB4)
-        let error_code = buf.read_ub4()?;
-        // Row count (UB8) - this is the rows affected!
-        let row_count = buf.read_ub8()?;
+        let (error_code, row_count) = if field_version >= ccap_value::FIELD_VERSION_12_1 {
+            (buf.read_ub4()?, buf.read_ub8()?)
+        } else {
+            (u32::from(short_code), u64::from(short_rows))
+        };
 
-        if has_sql_type_and_checksum {
+        if field_version >= ccap_value::FIELD_VERSION_20_1 {
             buf.skip_ub4()?; // sql_type
             buf.skip_ub4()?; // server_checksum
         }
@@ -4292,7 +4220,7 @@ impl Connection {
         if packet_type == PacketType::Marker as u8 {
             let error_response = inner.handle_marker_reset().await?;
             let payload = &error_response[PACKET_HEADER_SIZE..];
-            let mut buf = crate::buffer::ReadBuffer::from_slice(payload);
+            let mut buf = crate::buffer::ReadBuffer::from_slice(payload).for_ttc(self.field_version);
             buf.skip(2)?;
             return self.parse_lob_error(&mut buf);
         }
@@ -4332,7 +4260,7 @@ impl Connection {
         if packet_type == PacketType::Marker as u8 {
             let error_response = inner.handle_marker_reset().await?;
             let payload = &error_response[PACKET_HEADER_SIZE..];
-            let mut buf = crate::buffer::ReadBuffer::from_slice(payload);
+            let mut buf = crate::buffer::ReadBuffer::from_slice(payload).for_ttc(self.field_version);
             // Skip data flags
             buf.skip(2)?;
             return self.parse_lob_error(&mut buf);
@@ -4347,7 +4275,7 @@ impl Connection {
     fn parse_lob_read_response(&self, payload: &[u8], locator: &LobLocator) -> Result<LobData> {
         use crate::buffer::ReadBuffer;
 
-        let mut buf = ReadBuffer::from_slice(payload);
+        let mut buf = ReadBuffer::from_slice(payload).for_ttc(self.field_version);
 
         // Skip data flags
         buf.skip(2)?;
@@ -4497,7 +4425,7 @@ impl Connection {
         if packet_type == PacketType::Marker as u8 {
             let error_response = inner.handle_marker_reset().await?;
             let payload = &error_response[PACKET_HEADER_SIZE..];
-            let mut buf = crate::buffer::ReadBuffer::from_slice(payload);
+            let mut buf = crate::buffer::ReadBuffer::from_slice(payload).for_ttc(self.field_version);
             buf.skip(2)?;
             return self.parse_lob_error(&mut buf);
         }
@@ -4556,7 +4484,7 @@ impl Connection {
         if packet_type == PacketType::Marker as u8 {
             let error_response = inner.handle_marker_reset().await?;
             let payload = &error_response[PACKET_HEADER_SIZE..];
-            let mut buf = crate::buffer::ReadBuffer::from_slice(payload);
+            let mut buf = crate::buffer::ReadBuffer::from_slice(payload).for_ttc(self.field_version);
             buf.skip(2)?;
             return self.parse_lob_error(&mut buf);
         }
@@ -4596,7 +4524,7 @@ impl Connection {
         if packet_type == PacketType::Marker as u8 {
             let error_response = inner.handle_marker_reset().await?;
             let payload = &error_response[PACKET_HEADER_SIZE..];
-            let mut buf = crate::buffer::ReadBuffer::from_slice(payload);
+            let mut buf = crate::buffer::ReadBuffer::from_slice(payload).for_ttc(self.field_version);
             buf.skip(2)?;
             return self.parse_lob_error(&mut buf);
         }
@@ -4663,14 +4591,14 @@ impl Connection {
         if packet_type == PacketType::Marker as u8 {
             let error_response = inner.handle_marker_reset().await?;
             let payload = &error_response[PACKET_HEADER_SIZE..];
-            let mut buf = ReadBuffer::from_slice(payload);
+            let mut buf = ReadBuffer::from_slice(payload).for_ttc(self.field_version);
             buf.skip(2)?;
             return self.parse_lob_error(&mut buf);
         }
 
         // Parse response to extract the locator
         let payload = &response[PACKET_HEADER_SIZE..];
-        let mut buf = ReadBuffer::from_slice(payload);
+        let mut buf = ReadBuffer::from_slice(payload).for_ttc(self.field_version);
         buf.skip(2)?; // Skip data flags
 
         let mut locator_bytes: Option<Vec<u8>> = None;
@@ -4756,7 +4684,7 @@ impl Connection {
         if packet_type == PacketType::Marker as u8 {
             let error_response = inner.handle_marker_reset().await?;
             let payload = &error_response[PACKET_HEADER_SIZE..];
-            let mut buf = crate::buffer::ReadBuffer::from_slice(payload);
+            let mut buf = crate::buffer::ReadBuffer::from_slice(payload).for_ttc(self.field_version);
             buf.skip(2)?;
             return self.parse_lob_error(&mut buf);
         }
@@ -4793,7 +4721,7 @@ impl Connection {
         if packet_type == PacketType::Marker as u8 {
             let error_response = inner.handle_marker_reset().await?;
             let payload = &error_response[PACKET_HEADER_SIZE..];
-            let mut buf = crate::buffer::ReadBuffer::from_slice(payload);
+            let mut buf = crate::buffer::ReadBuffer::from_slice(payload).for_ttc(self.field_version);
             buf.skip(2)?;
             return self.parse_lob_error(&mut buf);
         }
@@ -4828,7 +4756,7 @@ impl Connection {
         if packet_type == PacketType::Marker as u8 {
             let error_response = inner.handle_marker_reset().await?;
             let payload = &error_response[PACKET_HEADER_SIZE..];
-            let mut buf = crate::buffer::ReadBuffer::from_slice(payload);
+            let mut buf = crate::buffer::ReadBuffer::from_slice(payload).for_ttc(self.field_version);
             buf.skip(2)?;
             return self.parse_lob_error(&mut buf);
         }
@@ -4863,7 +4791,7 @@ impl Connection {
         if packet_type == PacketType::Marker as u8 {
             let error_response = inner.handle_marker_reset().await?;
             let payload = &error_response[PACKET_HEADER_SIZE..];
-            let mut buf = crate::buffer::ReadBuffer::from_slice(payload);
+            let mut buf = crate::buffer::ReadBuffer::from_slice(payload).for_ttc(self.field_version);
             buf.skip(2)?;
             return self.parse_lob_error(&mut buf);
         }
@@ -4903,7 +4831,7 @@ impl Connection {
     fn parse_lob_bool_response(&self, payload: &[u8], locator: &LobLocator) -> Result<bool> {
         use crate::buffer::ReadBuffer;
 
-        let mut buf = ReadBuffer::from_slice(payload);
+        let mut buf = ReadBuffer::from_slice(payload).for_ttc(self.field_version);
         buf.skip(2)?; // Skip data flags
 
         let mut bool_result: bool = false;
@@ -4947,7 +4875,7 @@ impl Connection {
     fn parse_lob_simple_response(&self, payload: &[u8], locator: &LobLocator) -> Result<()> {
         use crate::buffer::ReadBuffer;
 
-        let mut buf = ReadBuffer::from_slice(payload);
+        let mut buf = ReadBuffer::from_slice(payload).for_ttc(self.field_version);
         buf.skip(2)?; // Skip data flags
 
         while buf.remaining() > 0 {
@@ -4988,7 +4916,7 @@ impl Connection {
     fn parse_lob_amount_response(&self, payload: &[u8], locator: &LobLocator) -> Result<u64> {
         use crate::buffer::ReadBuffer;
 
-        let mut buf = ReadBuffer::from_slice(payload);
+        let mut buf = ReadBuffer::from_slice(payload).for_ttc(self.field_version);
         buf.skip(2)?; // Skip data flags
 
         let mut returned_amount: u64 = 0;
@@ -5222,7 +5150,7 @@ impl Connection {
                                         let msg_type = pkt[PACKET_HEADER_SIZE + 2];
                                         if msg_type == MessageType::Error as u8 {
                                             let payload = &pkt[PACKET_HEADER_SIZE..];
-                                            let mut buf = ReadBuffer::from_slice(payload);
+                                            let mut buf = ReadBuffer::from_slice(payload).for_ttc(self.field_version);
                                             buf.skip(2)?; // data flags
                                             buf.skip(1)?; // msg_type
                                             let (error_code, error_msg, _) = self.parse_error_info(&mut buf)?;
@@ -5281,7 +5209,7 @@ impl Connection {
                 if msg_type == MessageType::Error as u8 {
                     // Parse the error info
                     let payload = &response[PACKET_HEADER_SIZE..];
-                    let mut buf = ReadBuffer::from_slice(payload);
+                    let mut buf = ReadBuffer::from_slice(payload).for_ttc(self.field_version);
                     buf.skip(2)?; // data flags
                     buf.skip(1)?; // msg_type
                     let (error_code, error_msg, _) = self.parse_error_info(&mut buf)?;
@@ -5414,6 +5342,8 @@ mod tests {
     #[test]
     fn marker_error_reads_legacy_and_modern_oracle_message_layouts() {
         for field_version in [
+            ccap_value::FIELD_VERSION_11_2,
+            ccap_value::FIELD_VERSION_12_1,
             ccap_value::FIELD_VERSION_19_1,
             ccap_value::FIELD_VERSION_20_1,
             ccap_value::FIELD_VERSION_23_4,
@@ -5421,9 +5351,13 @@ mod tests {
             let mut packet = WriteBuffer::new();
             packet.write_u16_be(0).unwrap();
             packet.write_u8(MessageType::Error as u8).unwrap();
-            packet.write_zeros(28).unwrap();
-            packet.write_ub4(3137).unwrap();
-            packet.write_ub8(0).unwrap();
+            packet.write_zeros(3).unwrap();
+            packet.write_ub2(3137).unwrap();
+            packet.write_zeros(24).unwrap();
+            if field_version >= ccap_value::FIELD_VERSION_12_1 {
+                packet.write_ub4(3137).unwrap();
+                packet.write_ub8(0).unwrap();
+            }
             if field_version >= ccap_value::FIELD_VERSION_20_1 {
                 packet.write_ub4(1).unwrap();
                 packet.write_ub4(42).unwrap();

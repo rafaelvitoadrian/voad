@@ -49,7 +49,7 @@ impl OracleConnectParams {
             };
             Config::new(&self.host, self.port, svc, &self.user, &self.password)
         };
-        cfg = cfg.connect_timeout(Duration::from_secs(15));
+        cfg = cfg.connect_timeout(super::login::LIMIT);
         cfg.instance_name.clone_from(&self.instance_name);
         use oracle_rs::constants::auth_mode;
         cfg.auth_mode = match self.connect_as {
@@ -81,6 +81,7 @@ pub struct OracleThinBackend {
     // Accessed only under conn. A replacement session cannot resolve the old transaction.
     write_pending: AtomicBool,
     editor_catalog: Mutex<Option<Connection>>,
+    pre_12c: bool,
     pub server_version: String,
     pub instance_name: String,
     #[allow(dead_code)]
@@ -244,22 +245,30 @@ impl OracleThinBackend {
             connect_as,
             instance_name: instance_name.trim().to_owned(),
         };
+        super::login::phase("configuration");
         let cfg = params.build_config()?;
-        let conn = Connection::connect_with_config(cfg)
+        let conn = Connection::connect_with_progress(cfg, super::login::phase)
             .await
-            .map_err(|e| anyhow!("Oracle Login failed ({}:{}): {e}", host, port))?;
+            .map_err(|e| {
+                let message = format!("Oracle Login failed ({host}:{port}): {e}");
+                anyhow::Error::new(e).context(message)
+            })?;
 
-        let _ = conn
-            .execute(
-                "BEGIN DBMS_APPLICATION_INFO.SET_MODULE('Voad', NULL); END;",
-                &[],
-            )
-            .await;
+        super::login::phase("module");
+
+        if let Err(error) = conn
+            .execute("BEGIN DBMS_APPLICATION_INFO.SET_MODULE('Voad', NULL); END;", &[])
+            .await
+            && (lost_connection(&error) || !matches!(error, oracle_rs::Error::OracleError { .. }))
+        {
+            return Err(error.into());
+        }
 
         // Read version directly from negotiated server_info (avoids v$version ORA-00942 drops)
         let si = conn.server_info().await;
         let server_version = format!("Oracle Database ({:?})", si);
 
+        super::login::phase("instance");
         let instance_name = match conn
             .query("SELECT SYS_CONTEXT('USERENV', 'INSTANCE_NAME') FROM DUAL", &[])
             .await
@@ -269,6 +278,9 @@ impl OracleThinBackend {
                 .and_then(|r| r.get_string(0))
                 .unwrap_or("ORCL")
                 .to_string(),
+            Err(error) if lost_connection(&error) || !matches!(error, oracle_rs::Error::OracleError { .. }) => {
+                return Err(error.into());
+            }
             Err(_) => {
                 if !service_name.is_empty() {
                     service_name.to_uppercase()
@@ -285,6 +297,7 @@ impl OracleThinBackend {
             conn: Mutex::new(conn),
             write_pending: AtomicBool::new(false),
             editor_catalog: Mutex::new(None),
+            pre_12c: si.protocol_version < oracle_rs::constants::version::MIN_LARGE_SDU,
             server_version,
             instance_name,
             user: user.to_uppercase(),
@@ -730,7 +743,7 @@ impl OracleBackend for OracleThinBackend {
             "SCHEDULER JOB" => Some(("all_scheduler_jobs", "owner", "job_name", "state", true)),
             "JOB CLASS" => Some((
                 "all_scheduler_job_classes",
-                "owner",
+                if self.pre_12c { "'SYS'" } else { "owner" },
                 "job_class_name",
                 "'VALID'",
                 false,
@@ -789,7 +802,7 @@ impl OracleBackend for OracleThinBackend {
             )),
             "WINDOW" => Some((
                 "all_scheduler_windows",
-                "owner",
+                if self.pre_12c { "'SYS'" } else { "owner" },
                 "window_name",
                 "enabled",
                 false,
@@ -827,8 +840,8 @@ impl OracleBackend for OracleThinBackend {
         let filter = super::sql_literal(&serde_json::json!(
             filter.unwrap_or_default().trim().to_uppercase()
         ));
-        let sql = format!("SELECT * FROM ({sql}) WHERE {filter} IS NULL OR INSTR(UPPER(object_name), {filter}) > 0
-                          ORDER BY object_name FETCH FIRST 2000 ROWS ONLY");
+        let sql = format!("SELECT * FROM (SELECT * FROM ({sql}) WHERE {filter} IS NULL OR INSTR(UPPER(object_name), {filter}) > 0
+                          ORDER BY object_name) WHERE ROWNUM <= 2000");
         let (_, rows) = self.query_raw(&sql, 2000).await?;
         Ok(rows
             .into_iter()
@@ -941,7 +954,7 @@ impl OracleBackend for OracleThinBackend {
                 "data",
                 "Data",
                 self.query_raw(
-                    &format!("SELECT * FROM {qualified} FETCH FIRST 200 ROWS ONLY"),
+                    &format!("SELECT * FROM {qualified} WHERE ROWNUM <= 200"),
                     200,
                 )
                 .await,

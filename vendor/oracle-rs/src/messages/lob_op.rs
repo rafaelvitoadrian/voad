@@ -273,7 +273,7 @@ impl<'a> LobOpMessage<'a> {
     /// This is used for multi-packet sending where the message needs to be
     /// split across multiple packets. Each packet will have its own data flags.
     pub fn build_message_only(&self, caps: &Capabilities) -> Result<Bytes> {
-        let mut buf = WriteBuffer::new();
+        let mut buf = WriteBuffer::new().for_ttc(caps.ttc_field_version);
 
         // Write message payload (no data flags - those are per-packet)
         self.write_message(&mut buf, caps)?;

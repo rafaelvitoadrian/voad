@@ -169,8 +169,20 @@ fn default_port() -> u16 {
     1521
 }
 
+impl SavedConnection {
+    pub(crate) fn is_builtin_sandbox(&self) -> bool {
+        matches!(self.id.as_str(), "conn-sandbox-hr" | "conn-sandbox-sys")
+            && self.method == ConnectMethod::Tns && self.database == "ORCL_SANDBOX"
+    }
+}
+
 impl From<SavedConnection> for ConnectRequest {
-    fn from(c: SavedConnection) -> Self {
+    fn from(mut c: SavedConnection) -> Self {
+        // ORCL1 is synthetic. It must never constrain a Direct login made
+        // from the built-in sandbox form, even when More is collapsed.
+        if c.is_builtin_sandbox() && c.instance_name == "ORCL1" {
+            c.instance_name.clear();
+        }
         Self {
             connection_id: Some(c.id), user: c.user, password: c.password,
             database: c.database, method: c.method, connect_as: c.connect_as,

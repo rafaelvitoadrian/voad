@@ -1,5 +1,33 @@
 # Database Login
 
+## Jika Test atau Connect terus berputar
+
+Mulai v1.4.26, **Test** memeriksa login tanpa membuka Editor. Setelah tes sukses, klik **Connect** untuk mulai bekerja. Kedua tombol memakai batas 15 detik per percobaan sampai sesi siap. Bila server diam, VOAD mengembalikan kendali ke dialog. Percobaan yang kedaluwarsa tidak disimpan dan tidak bisa membuka Editor belakangan.
+
+1. Di **Direct**, masukkan host dan port listener yang diberikan DBA. Pilih **Service Name** atau **SID** sesuai konfigurasi listener. Keduanya bisa berbeda. Di **more**, kosongkan **Instance Name** kecuali DBA meminta instance khusus. Pilih TCP atau TCPS sesuai server.
+2. Klik **Test** sekali. Jika gagal, baca pesan merah. Untuk portable, buka folder EXE yang sedang dijalankan, lalu buka `voad-data\logs\login.log`. Pada instalasi Windows biasa gunakan `%APPDATA%\Voad\logs\login.log`. File dibuat setelah percobaan selesai jika direktori dapat ditulisi. Log lama diputar ke `login.log.1` pada ukuran 1 MiB.
+3. Periksa kolom `stage` dan `result` pada baris terbaru. Contoh berikut berarti koneksi TCP berhasil dibuka tetapi VOAD belum menerima balasan Oracle Net yang menyelesaikan tahap listener.
+
+```text
+2026-12-14T11:36:30.004Z v1.4.26 test stage=listener ms=15002 result=timeout
+```
+
+| Tahap | Yang perlu diperiksa |
+|---|---|
+| profile, TNS, LDAP, configuration | Profil lokal, alias, konfigurasi jaringan atau wallet |
+| DNS/TCP | Alamat, port, VPN dan rute dari komputer pengguna |
+| TLS | Konfigurasi TCPS dan sertifikat |
+| listener | Listener Oracle, service atau SID, port TCP atau TCPS |
+| OOB, protocol, datatypes | Negosiasi driver dengan server dan perangkat jaringan perantara |
+| authentication | Autentikasi. Timeout saja tidak membuktikan kata sandi salah |
+| module, instance | Autentikasi sudah lewat. Operasi penyiapan sesi sedang berjalan |
+
+`ready` menunjukkan sesi siap sebelum penyimpanan profil. Waktu dalam UTC, durasi dalam milidetik. Log login mencatat tahap dan kode numerik jika tersedia. Log ini tidak menyimpan nama pengguna, host, kata sandi, SQL atau teks mentah dari server. Untuk bantuan, cukup kirim baris terakhir. Jangan bagikan database profil, wallet atau kata sandi.
+
+Uji Oracle 11g menggunakan XE 11.2.0.2.0 dengan protokol 314. Versi 11.1 dan konfigurasi produksi lain belum terverifikasi. Beberapa alat DBA memerlukan view dari versi Oracle yang lebih baru.
+
+## Connection management
+
 Click **New connection**. Choose **Manage connections** for the administration toolbar and table. Select a saved login to restore its user, connection settings and masked password. **Save Pwd** enables password storage. If the record has no stored credential, enter the password and use **Connect**, or use **Edit Login Record → Post**. Clear **Save Pwd** to remove the encrypted credential from the local store. A record migrated without its encryption context needs its password entered once again. **Auto Connect** uses the encrypted password at startup.
 
 The toolbar provides **Add Login Record**, **Add Login Records** (the adjacent dropdown), **Edit**, **Delete**, **Test Connections**, **Connection Bar Button Order**, **Import**, **Export**, **TNSPing**, **TNSNames Editor** and **Refresh**. Drag a login column header onto the strip above the grid to group it. Double-click a connection to open it. Test authenticates without opening a workspace or changing history. Portable exports can include passwords encrypted with an explicit passphrase.
