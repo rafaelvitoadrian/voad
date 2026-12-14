@@ -2158,6 +2158,7 @@ impl VoadApp {
                     }
                 });
             if selected_schema != self.workspace.editor_schema {
+                let owner = self.workspace.active_window;
                 self.workspace.editor_schema = selected_schema.clone();
                 if let Some(sid) = self.active_session_id.clone() {
                     let (sessions, tx, ctx) = (self.sessions.clone(), self.tx.clone(), ctx.clone());
@@ -2172,7 +2173,7 @@ impl VoadApp {
                                 }
                                 Err(e) => format!("Failed setting schema: {e}"),
                             };
-                            let _ = tx.send(AsyncMsg::Workspace(sid, WorkspaceMsg::TxMessage(msg)));
+                            let _ = tx.send(AsyncMsg::Workspace(sid, WorkspaceMsg::TxMessage(owner, msg)));
                             ctx.request_repaint();
                         }
                     });
@@ -2344,20 +2345,33 @@ impl VoadApp {
         if side_results {
             let id = egui::IdSalt::new(("results-dock", editor_tab_id, dock.label(), self.active_session_id.as_deref()));
             let panel = match dock {
-                ResultsDock::Top => egui::Panel::top(id).default_size(160.)
-                    .size_range(100.0..=(ui.available_height() - 42.).max(100.)),
+                ResultsDock::Top => {
+                    let max = (ui.available_height() - 42.).max(100.);
+                    let min = if self.workspace.editor_tabs[tab_idx].bottom_tab == EditorBottomTab::DataGrid {
+                        editor_grid::MIN_RESULTS_HEIGHT.min(max)
+                    } else { 100. };
+                    egui::Panel::top(id).default_size(220_f32.min(max)).size_range(min..=max)
+                }
                 ResultsDock::Left => egui::Panel::left(id).default_size(340.)
                     .size_range(190.0..=(ui.available_width() - 150.).max(190.)),
                 _ => egui::Panel::right(id).default_size(340.)
                     .size_range(190.0..=(ui.available_width() - 150.).max(190.)),
             };
-            panel.resizable(true).show(ui, |ui| self.render_results(ctx, ui, tab_idx));
+            panel.resizable(true).show(ui, |ui| {
+                // Keep the splitter independent of the grid's desired size. Feeding
+                // the content overflow back into PanelState grows it on each repaint.
+                let rect = ui.available_rect_before_wrap();
+                let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+                child.shrink_clip_rect(rect);
+                self.render_results(ctx, &mut child, tab_idx);
+                ui.advance_cursor_after_rect(rect);
+            });
         }
         egui::CentralPanel::default().frame(theme::content_frame(ui)).show(ui, |ui| {
             let editor_id = self.editor_id();
             let mut action = None;
             let split_height = (ui.available_height() * 0.52).max(48.);
-            let split_max = (ui.available_height() - if ui.available_height() < 315. { 84. } else { 158. }).max(38.);
+            let split_max = (ui.available_height() - editor_grid::MIN_RESULTS_HEIGHT.min((ui.available_height() - 60.).max(84.))).max(38.);
             let split_name = egui::IdSalt::new("editor_statement_split");
             let split = egui::Panel::top(split_name).resizable(true)
                 .default_size(split_height.min(split_max)).size_range(38.0..=split_max);

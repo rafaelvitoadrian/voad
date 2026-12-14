@@ -6,6 +6,8 @@ use std::cmp::Ordering;
 use std::ops::Range;
 
 const ROW_HEIGHT: f32 = 25.;
+// Results tabs, actions, column headers, a whole row and the status strip.
+pub(super) const MIN_RESULTS_HEIGHT: f32 = 170. + ROW_HEIGHT;
 const HEADER_HEIGHT: f32 = 28.;
 const ROW_SELECTOR: f32 = 24.;
 

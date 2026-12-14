@@ -1,6 +1,6 @@
 use super::*;
 use anyhow::Context as _;
-use crate::db::editor::{Cancel, Emit, Outcome, Page, Settings};
+use crate::db::editor::{Cancel, Emit, Execution, Outcome, Page, Settings};
 use oracle_rs::{BindParam, OracleType, QueryResult as ThinResult};
 
 const TRACE_SQL: &str =
@@ -87,8 +87,8 @@ impl OracleThinBackend {
             .strip_suffix("\n/")
             .unwrap_or(sql.trim())
             .trim_end();
-        let result = conn
-            .interruptible(cancel.clone(), async {
+        let (result, interrupted) = conn
+            .interruptible_with_status(cancel.clone(), async {
                 let before = if settings.auto_trace {
                     Some(read_stats(conn).await?)
                 } else {
@@ -117,7 +117,7 @@ impl OracleThinBackend {
                     } else {
                         sql.trim_end_matches(';')
                     };
-                    let response = conn.execute(sql, &settings.bindings).await.context("Execute statement")?;
+                    let response = conn.execute(sql, &settings.bindings).await.context(Execution("Execute statement"))?;
                     if settings.auto_commit
                         && !*cancel.borrow()
                         && matches!(
@@ -156,6 +156,17 @@ impl OracleThinBackend {
                 Ok(outcome)
             })
             .await;
+        // An in-band break can arrive *after* a row lock is released and the
+        // DML has already succeeded. Consume any delayed ORA-01013 on a read
+        // while still holding this session, never on the next user statement.
+        if interrupted && result.is_ok() {
+            match conn.ping().await {
+                Ok(()) | Err(oracle_rs::Error::OracleError { code: 1013, .. }) => {}
+                Err(error) => return Err(error).context(
+                    "Statement returned before Stop. Session check failed. Verify the transaction before retrying"
+                ),
+            }
+        }
         match result {
             Err(error) if *cancel.borrow() && is_cancel_error(&error) => Ok(Outcome {
                 elapsed_ms: elapsed(start),
@@ -192,7 +203,7 @@ async fn read_pages(
     start: Instant,
 ) -> Result<Outcome> {
     let mut response = conn.query_prefetched(sql, &settings.bindings, 1)
-        .await.context("Execute query")?;
+        .await.context(Execution("Execute query"))?;
     let cursor = response.cursor_id;
     let result = async {
         let first_ms = elapsed(start);
@@ -283,7 +294,10 @@ async fn read_stats(conn: &Connection) -> Result<std::collections::BTreeMap<Stri
     Ok(result
         .rows
         .iter()
-        .filter_map(|row| Some((row.get_string(0)?.into(), row.get_i64(1)?)))
+        .filter_map(|row| {
+            let value = row.get_i64(1).or_else(|| row.get_string(1)?.parse().ok())?;
+            Some((row.get_string(0)?.into(), value))
+        })
         .collect())
 }
 

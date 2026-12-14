@@ -1,5 +1,7 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
+> **v1.4.21** — Lanjutkan [Q1–Q6](todo.md) dari matriks 60 kasus, uji dua koneksi dengan lock dan pengujian seleksi Unicode. Posisi parse Oracle pada SQL yang dikirim memakai byte UTF-8. Jangan terapkan offset dari fetch atau SQL internal ke worksheet. Di XE, Esc saat UPDATE menunggu lock dapat terlambat. Tahan dialog sampai hasil diterima. Jika UPDATE selesai, periksa transaksi. Jangan otomatis menjalankan ulang DML atau menganggap rollback terjadi. Uji fisik Windows, jaringan putus, replay workspace dan QPS 5.439 masih terbuka.
+
 > **v1.4.20** — [Pekerjaan berikutnya](todo.md). Uji Windows interaktif untuk F9, Esc dan dock 680 × 480. SELECT sandbox kini membaca per halaman dan dapat dibatalkan saat agregasi. Status berjalan tidak menggeser worksheet. Session Browser menghemat ruang, menyimpan tabel per snapshot dan diuji terhadap SID yang digunakan ulang. Uji lebih lanjut untuk reconnect, RAC, DPI dan QPS 5.439 masih diperlukan.
 
 > [Hasil rilis v1.4.20](docs/voad_1_4_20.md) · [0ad0bb5](https://github.com/rafaelvitoadrian/voad/commit/0ad0bb526fb49785130381e230040b98560c21df) · [Windows](https://github.com/rafaelvitoadrian/voad/actions/runs/49140691906). CI, rilis, lima checksum, dua tanda tangan, timestamp dan DLL terverifikasi. Lulus 398 tes reguler, 21 opt-in selama pengembangan dan 12 tes sintetis di Windows. Dalam 52 sampel paket Linux, Esc menutup dialog dalam 78,35 ms dan worksheet kedua menampilkan hasil dalam 50,63 ms. Untuk fixture utPLSQL, sisipkan baris kosong setelah anotasi suite dengan SQLBLANKLINES ON dan bangun ulang cache anotasi. Jangan ulangi rilis ini.
@@ -13,7 +15,7 @@
 ---
 
 ## 1. Project Identity & User Preferences
-- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.20`)
+- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.21`)
 - **Goal**: 100% feature & visual parity with **Toad for Oracle 2020 R2 (14.0.75.662 x64)** in **100% Pure Native Rust Desktop** (`eframe` / `egui` / `glow`).
 - **User Rights**: User explicitly stated they have full rights & authorization to replicate Toad including its visual theme and icon assets.
 - **Hard Architecture Requirements**:

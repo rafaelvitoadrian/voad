@@ -872,7 +872,19 @@ impl Connection {
     pub async fn interruptible<F: std::future::Future>(
         &self, requested: tokio::sync::watch::Receiver<bool>, operation: F,
     ) -> F::Output {
-        INTERRUPT.scope(Interrupt { requested, sent: AtomicBool::new(false) }, operation).await
+        self.interruptible_with_status(requested, operation).await.0
+    }
+
+    /// Also report whether a break was sent on the wire, even if the server
+    /// completed the statement before handling the request.
+    pub async fn interruptible_with_status<F: std::future::Future>(
+        &self, requested: tokio::sync::watch::Receiver<bool>, operation: F,
+    ) -> (F::Output, bool) {
+        INTERRUPT.scope(Interrupt { requested, sent: AtomicBool::new(false) }, async {
+            let output = operation.await;
+            let sent = INTERRUPT.with(|scope| scope.sent.load(Ordering::Relaxed));
+            (output, sent)
+        }).await
     }
 
     /// Start a forward-only query with a bounded first fetch.
@@ -1768,10 +1780,11 @@ impl Connection {
             match msg_type {
                 // Error (4) - may contain error or success info
                 x if x == MessageType::Error as u8 => {
-                    let (error_code, error_msg, _cid, row_count) = self.parse_error_info_with_rowcount(&mut buf)?;
+                    let (error_code, error_msg, _cid, row_count, offset) = self.parse_error_info_with_rowcount(&mut buf)?;
                     rows_affected = row_count;
                     if error_code != 0 && error_code != 1403 {
                         return Err(Error::OracleError {
+                            offset,
                             code: error_code,
                             message: error_msg.unwrap_or_default(),
                         });
@@ -2085,6 +2098,7 @@ impl Connection {
                     has_more_rows = error_code == 0 && more_rows;
                     if error_code != 0 && error_code != 1403 { // 1403 = no data found
                         return Err(Error::OracleError {
+                            offset: None,
                             code: error_code,
                             message: error_msg,
                         });
@@ -2414,6 +2428,7 @@ impl Connection {
 
         if type_info.rows.is_empty() {
             return Err(Error::OracleError {
+                offset: None,
                 code: 4043, // ORA-04043: object does not exist
                 message: format!("Type {}.{} not found", schema, name),
             });
@@ -2433,6 +2448,7 @@ impl Connection {
 
             if coll_info.rows.is_empty() {
                 return Err(Error::OracleError {
+                    offset: None,
                     code: 4043,
                     message: format!("Collection type {}.{} metadata not found", schema, name),
                 });
@@ -2661,6 +2677,7 @@ impl Connection {
                                 // without sending error details. Return a descriptive error.
                                 inner.state = ConnectionState::Closed;
                                 return Err(Error::OracleError {
+                                    offset: None,
                                     code: 0,
                                     message: "Server rejected the operation and closed the connection. \
                                               This may happen when binding a temporary LOB to an INSERT statement. \
@@ -2759,13 +2776,14 @@ impl Connection {
 
                 // Error (4) - completion or error
                 x if x == MessageType::Error as u8 => {
-                    let (error_code, error_msg, cid, rc) = self.parse_error_info_with_rowcount(&mut buf)?;
+                    let (error_code, error_msg, cid, rc, offset) = self.parse_error_info_with_rowcount(&mut buf)?;
                     cursor_id = cid;
                     has_more_rows = streaming && error_code == 0 && cid != 0;
                     row_count = rc;
                     if error_code != 0 && error_code != 1403 {
                         // 1403 is "no data found" which is not an error for queries
                         return Err(Error::OracleError {
+                            offset,
                             code: error_code,
                             message: error_msg.unwrap_or_default(),
                         });
@@ -2915,10 +2933,11 @@ impl Connection {
 
                 // Error (4) - completion or error
                 x if x == MessageType::Error as u8 => {
-                    let (error_code, error_msg, _cid, rc) = self.parse_error_info_with_rowcount(&mut buf)?;
+                    let (error_code, error_msg, _cid, rc, offset) = self.parse_error_info_with_rowcount(&mut buf)?;
                     row_count = rc;
                     if error_code != 0 {
                         return Err(Error::OracleError {
+                            offset,
                             code: error_code,
                             message: error_msg.unwrap_or_default(),
                         });
@@ -3648,11 +3667,12 @@ impl Connection {
             )));
         }
 
-        let (code, message, _, _) = Self::parse_error_fields(
+        let (code, message, _, _, offset) = Self::parse_error_fields(
             &mut buf,
             field_version >= ccap_value::FIELD_VERSION_20_1,
         )?;
         Err(Error::OracleError {
+            offset,
             code,
             message: message.unwrap_or_else(|| format!("ORA-{code:05}")),
         })
@@ -3681,11 +3701,12 @@ impl Connection {
             match msg_type {
                 // Error (4) - may contain error or success info
                 x if x == MessageType::Error as u8 => {
-                    let (error_code, error_msg, cid, row_count) = self.parse_error_info_with_rowcount(&mut buf)?;
+                    let (error_code, error_msg, cid, row_count, offset) = self.parse_error_info_with_rowcount(&mut buf)?;
                     cursor_id = cid;
                     rows_affected = row_count;
                     if error_code != 0 && error_code != 1403 {
                         return Err(Error::OracleError {
+                            offset,
                             code: error_code,
                             message: error_msg.unwrap_or_default(),
                         });
@@ -3737,14 +3758,14 @@ impl Connection {
     }
 
     /// Parse error info and return (error_code, error_msg, cursor_id, row_count)
-    fn parse_error_info_with_rowcount(&self, buf: &mut ReadBuffer) -> Result<(u32, Option<String>, u16, u64)> {
+    fn parse_error_info_with_rowcount(&self, buf: &mut ReadBuffer) -> Result<(u32, Option<String>, u16, u64, Option<usize>)> {
         Self::parse_error_fields(buf, true)
     }
 
     fn parse_error_fields(
         buf: &mut ReadBuffer,
         has_sql_type_and_checksum: bool,
-    ) -> Result<(u32, Option<String>, u16, u64)> {
+    ) -> Result<(u32, Option<String>, u16, u64, Option<usize>)> {
         // End of call status
         let _call_status = buf.read_ub4()?;
         // End to end seq#
@@ -3760,7 +3781,7 @@ impl Connection {
         // Cursor ID
         let cursor_id = buf.read_ub2()?;
         // Error position
-        let _error_pos = buf.read_sb2()?;
+        let offset = usize::try_from(buf.read_sb2()?).ok().filter(|&n| n > 0);
         // SQL type (19c and earlier)
         buf.skip_ub1()?;
         // Fatal?
@@ -3841,7 +3862,7 @@ impl Connection {
             None
         };
 
-        Ok((error_code, error_msg, cursor_id, row_count))
+        Ok((error_code, error_msg, cursor_id, row_count, offset))
     }
 
     /// Parse describe info from response to extract column metadata
@@ -4351,7 +4372,7 @@ impl Connection {
                     if let Ok((code, msg, _)) = self.parse_error_info(&mut buf) {
                         if code != 0 {
                             let message = msg.unwrap_or_else(|| "LOB error".to_string());
-                            return Err(Error::OracleError { code, message });
+                            return Err(Error::oracle(code, message));
                         }
                         // code 0 = success, continue processing
                     }
@@ -4663,7 +4684,7 @@ impl Connection {
                     if let Ok((code, msg, _)) = self.parse_error_info(&mut buf) {
                         if code != 0 {
                             let message = msg.unwrap_or_else(|| "CREATE_TEMP LOB error".to_string());
-                            return Err(Error::OracleError { code, message });
+                            return Err(Error::oracle(code, message));
                         }
                     }
                 }
@@ -4895,7 +4916,7 @@ impl Connection {
                     if let Ok((code, msg, _)) = self.parse_error_info(&mut buf) {
                         if code != 0 {
                             let message = msg.unwrap_or_else(|| "LOB error".to_string());
-                            return Err(Error::OracleError { code, message });
+                            return Err(Error::oracle(code, message));
                         }
                     }
                 }
@@ -4936,7 +4957,7 @@ impl Connection {
                     if let Ok((code, msg, _)) = self.parse_error_info(&mut buf) {
                         if code != 0 {
                             let message = msg.unwrap_or_else(|| "LOB error".to_string());
-                            return Err(Error::OracleError { code, message });
+                            return Err(Error::oracle(code, message));
                         }
                     }
                 }
@@ -4978,7 +4999,7 @@ impl Connection {
                     if let Ok((code, msg, _)) = self.parse_error_info(&mut buf) {
                         if code != 0 {
                             let message = msg.unwrap_or_else(|| "LOB error".to_string());
-                            return Err(Error::OracleError { code, message });
+                            return Err(Error::oracle(code, message));
                         }
                     }
                 }
@@ -5000,7 +5021,7 @@ impl Connection {
         // Try to extract error info
         if let Ok((code, msg, _)) = self.parse_error_info(buf) {
             let message = msg.unwrap_or_else(|| "Unknown LOB error".to_string());
-            Err(Error::OracleError { code, message })
+            Err(Error::oracle(code, message))
         } else {
             Err(Error::Protocol("LOB operation failed".to_string()))
         }
@@ -5197,6 +5218,7 @@ impl Connection {
                                             let (error_code, error_msg, _) = self.parse_error_info(&mut buf)?;
                                             if error_code != 0 {
                                                 return Err(Error::OracleError {
+                                                    offset: None,
                                                     code: error_code,
                                                     message: error_msg.unwrap_or_else(|| format!("ORA-{:05}", error_code)),
                                                 });
@@ -5255,6 +5277,7 @@ impl Connection {
                     let (error_code, error_msg, _) = self.parse_error_info(&mut buf)?;
                     if error_code != 0 {
                         return Err(Error::OracleError {
+                            offset: None,
                             code: error_code,
                             message: error_msg.unwrap_or_else(|| format!("ORA-{:05}", error_code)),
                         });
@@ -5399,7 +5422,7 @@ mod tests {
             packet.write_string_with_length(Some(expected)).unwrap();
             assert!(matches!(
                 Connection::parse_error_response(packet.as_slice(), field_version),
-                Err(Error::OracleError { code: 3137, message }) if message == expected
+                Err(Error::OracleError { code: 3137, message, .. }) if message == expected
             ));
             assert!(matches!(
                 Connection::parse_error_response(&packet.as_slice()[..packet.len() - 1], field_version),

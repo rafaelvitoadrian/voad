@@ -514,6 +514,16 @@ impl VoadApp {
     }
 
     pub(super) fn end_toolbar_connection(&mut self, ctx: &egui::Context, id: String) {
+        // Interrupt workers before waiting for the backend to release its connection.
+        let workspace = if self.active_session_id.as_ref() == Some(&id) {
+            Some(&mut self.workspace)
+        } else {
+            self.inactive_workspaces.get_mut(&id)
+        };
+        if let Some(workspace) = workspace {
+            workspace.query_viewer.cancel_all();
+            workspace.session_browser.cancel_read();
+        }
         let (sessions, tx, ctx) = (self.sessions.clone(), self.tx.clone(), ctx.clone());
         self.rt.spawn(async move {
             let _ = sessions.disconnect(&id).await;

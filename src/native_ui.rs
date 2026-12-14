@@ -198,7 +198,7 @@ impl EditorBottomTab {
     }
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum ResultsPane {
     #[default]
     Docked,
@@ -288,6 +288,7 @@ struct EditorControls {
     diagnostics: Vec<diagnostics::Diagnostic>,
     errors_closed: bool,
     query_id: u64,
+    explain_request: u64,
     outline: worksheet::Outline,
     file_job: Option<desktop_io::Pending>,
     find_open: bool,
@@ -445,8 +446,8 @@ enum WorkspaceMsg {
     DebuggerEvent(usize, crate::db::debugger::Event),
     DebuggerDone(usize, Result<(), String>),
     VerifyDone(usize, Result<(), String>),
-    ExplainDone(usize, Result<ExplainPlanResult, String>),
-    TxMessage(String),
+    ExplainDone(usize, u64, Result<ExplainPlanResult, String>),
+    TxMessage(Option<WindowId>, String),
     EditorCompletion(
         usize,
         String,
@@ -1105,7 +1106,7 @@ impl VoadApp {
         } else {
             return;
         };
-        if !matches!(&msg, WorkspaceMsg::SessionBrowser(_) | WorkspaceMsg::QueryJob(..) | WorkspaceMsg::SpoolError(..) | WorkspaceMsg::SchemasLoaded(_) | WorkspaceMsg::TestsDone(_) | WorkspaceMsg::PipelineDone(_) | WorkspaceMsg::TeamCodingDone(_) | WorkspaceMsg::SchemaDesignDone(..) | WorkspaceMsg::VerifyDone(..) | WorkspaceMsg::EditorParameters(..) | WorkspaceMsg::RmanDone(..) | WorkspaceMsg::SessionTuningDone(..) | WorkspaceMsg::DebuggerEvent(..) | WorkspaceMsg::DebuggerDone(..)) {
+        if !matches!(&msg, WorkspaceMsg::TxMessage(..) | WorkspaceMsg::ExplainDone(..) | WorkspaceMsg::SessionBrowser(_) | WorkspaceMsg::QueryJob(..) | WorkspaceMsg::SpoolError(..) | WorkspaceMsg::SchemasLoaded(_) | WorkspaceMsg::TestsDone(_) | WorkspaceMsg::PipelineDone(_) | WorkspaceMsg::TeamCodingDone(_) | WorkspaceMsg::SchemaDesignDone(..) | WorkspaceMsg::VerifyDone(..) | WorkspaceMsg::EditorParameters(..) | WorkspaceMsg::RmanDone(..) | WorkspaceMsg::SessionTuningDone(..) | WorkspaceMsg::DebuggerEvent(..) | WorkspaceMsg::DebuggerDone(..)) {
             workspace.busy = false;
         }
         match msg {
@@ -1207,8 +1208,10 @@ impl VoadApp {
                     workspace.status_text = message;
                 }
             }
-            WorkspaceMsg::ExplainDone(idx, res) => {
-                if let Some(tab) = workspace.editor_tabs.iter_mut().find(|tab| tab.id == idx) {
+            WorkspaceMsg::ExplainDone(idx, request, res) => {
+                if let Some(tab) = workspace.editor_tabs.iter_mut()
+                    .find(|tab| tab.id == idx && tab.tools.explain_request == request)
+                {
                     let ts = chrono::Local::now().format("%H:%M:%S");
                     match res {
                         Ok(ep) => {
@@ -1219,10 +1222,12 @@ impl VoadApp {
                             ));
                             tab.last_plan = Some(ep);
                             tab.reveal(EditorBottomTab::ExplainPlan);
+                            workspace.window_status(WindowId::Editor(idx), "Explain plan generated.".into());
                         }
                         Err(e) => {
                             tab.messages.push(format!("[{ts}] Explain Plan ERROR: {e}"));
                             tab.reveal(EditorBottomTab::Messages);
+                            workspace.window_status(WindowId::Editor(idx), format!("Explain plan failed. {e}"));
                         }
                     }
                 }
@@ -1263,8 +1268,12 @@ impl VoadApp {
                     }
                 }
             }
-            WorkspaceMsg::TxMessage(m) => {
-                workspace.status_text = m;
+            WorkspaceMsg::TxMessage(owner, message) => {
+                if let Some(owner) = owner {
+                    workspace.window_status(owner, message);
+                } else if workspace.active_window.is_none() {
+                    workspace.status_text = message;
+                }
             }
             WorkspaceMsg::ObjectsLoaded(request, result) => {
                 if request == workspace.sb_list_request {
@@ -1489,7 +1498,7 @@ impl VoadApp {
                 && let Ok(session) = sessions.get(&sid).await
             {
                 let message = action.run(session.backend.as_ref()).await;
-                let _ = tx.send(AsyncMsg::Workspace(sid, WorkspaceMsg::TxMessage(message)));
+                let _ = tx.send(AsyncMsg::Workspace(sid, WorkspaceMsg::TxMessage(Some(WindowId::Editor(1)), message)));
                 ctx.request_repaint();
             }
         });
@@ -1580,13 +1589,20 @@ impl VoadApp {
             return;
         };
         let idx = tab.id;
+        if self.workspace.query_viewer.is_running(idx) {
+            self.workspace.status_text = "Wait for the current statement to finish.".into();
+            return;
+        }
         let cursor = editor_tools::cursor_range(ctx, self.editor_id());
         let sql = editor_tools::statement_at_cursor(&tab.sql, cursor);
         if sql_engine::strip_leading_comments(&sql).is_empty() {
             self.workspace.status_text = "Enter a SQL statement first.".into();
             return;
         }
-        self.workspace.busy = true;
+        let tools = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx].tools;
+        tools.explain_request += 1;
+        let request = tools.explain_request;
+        self.workspace.status_text = "Generating explain plan…".into();
         let sessions = self.sessions.clone();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
@@ -1597,25 +1613,27 @@ impl VoadApp {
             };
             let _ = tx.send(AsyncMsg::Workspace(
                 sid,
-                WorkspaceMsg::ExplainDone(idx, res),
+                WorkspaceMsg::ExplainDone(idx, request, res),
             ));
             ctx.request_repaint();
         });
     }
 
     fn run_tx_op(&mut self, ctx: &egui::Context, op: &'static str) {
-        if self.workspace.query_viewer.foreground().is_some() {
+        let Some(permit) = self.workspace.query_viewer.reserve_transaction() else {
             self.workspace.status_text = "Wait for the current statement to finish.".into();
             return;
-        }
+        };
         let Some(sid) = self.active_session_id.clone() else {
             return;
         };
-        self.workspace.busy = true;
+        let owner = self.workspace.active_window;
+        self.workspace.status_text = format!("Running {op}…");
         let sessions = self.sessions.clone();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
         self.rt.spawn(async move {
+            let _permit = permit;
             let msg = match sessions.get(&sid).await {
                 Ok(live) => {
                     let r = match op {
@@ -1630,7 +1648,7 @@ impl VoadApp {
                 }
                 Err(e) => format!("{op} failed: {e}"),
             };
-            let _ = tx.send(AsyncMsg::Workspace(sid, WorkspaceMsg::TxMessage(msg)));
+            let _ = tx.send(AsyncMsg::Workspace(sid, WorkspaceMsg::TxMessage(owner, msg)));
             ctx.request_repaint();
         });
     }
@@ -3125,12 +3143,10 @@ impl eframe::App for VoadApp {
 impl VoadApp {
     fn render_ui(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
-        let was_busy = self.workspace.query_viewer.foreground().is_some();
+        let previous = self.workspace.query_viewer.foreground()
+            .filter(|job| self.workspace.active_window == Some(WindowId::Editor(job.editor)))
+            .map(|_| self.editor_id());
         self.poll_async(&ctx);
-        if was_busy && self.workspace.query_viewer.foreground().is_none()
-            && self.workspace.view()==Some(ActiveView::Editor) {
-            ctx.memory_mut(|m|m.request_focus(self.editor_id()));
-        }
         self.files.poll(&mut self.workspace);
         let dark = design::is_dark(&self.options.theme, ctx.system_theme());
         if dark != self.dark_mode {
@@ -3250,6 +3266,14 @@ impl VoadApp {
         });
 
         if blocked { return; }
+        // The previous modal can still suppress TextEdit focus during this pass.
+        // Only return focus to the same worksheet on the same connection.
+        if let Some(id) = previous
+            && self.workspace.view() == Some(ActiveView::Editor)
+            && self.editor_id() == id
+        {
+            ctx.memory_mut(|m| m.request_focus(id));
+        }
         self.render_floating_results(&ctx);
         self.render_debugger_window(&ctx);
         self.render_rman_confirmation(&ctx);

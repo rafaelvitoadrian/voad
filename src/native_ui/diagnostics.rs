@@ -4,6 +4,7 @@ use super::*;
 pub(super) struct Source {
     pub line: usize,
     pub character: usize,
+    column: usize,
     byte: usize,
 }
 
@@ -15,15 +16,42 @@ impl Source {
             return None;
         }
         let caret = editor_tools::char_to_byte(text, cursor);
-        let (byte, _) = text
-            .match_indices(sql)
-            .min_by_key(|(at, _)| caret.abs_diff(caret.clamp(*at, *at + sql.len())))?;
+        let fragment = statement.trim();
+        let (start, _) = text
+            .match_indices(fragment)
+            .min_by_key(|(at, _)| caret.abs_diff(caret.clamp(*at, *at + fragment.len())))?;
+        let byte = start + fragment.len() - sql.len();
+        Some(Self::at(text, byte))
+    }
+
+    fn at(text: &str, byte: usize) -> Self {
         let prefix = &text[..byte];
-        Some(Self {
+        Self {
+            column: prefix
+                .rsplit_once('\n')
+                .map_or(prefix, |(_, last)| last)
+                .chars()
+                .count(),
             line: prefix.bytes().filter(|b| *b == b'\n').count(),
             character: prefix.chars().count(),
             byte,
-        })
+        }
+    }
+
+    pub fn with_offset(self, text: &str, statement: &str, offset: Option<usize>) -> Self {
+        let Some(offset) = offset else { return self };
+        // Oracle counts the leading comments in the submitted SQL, while the
+        // fallback anchor points at its first executable token.
+        let sql = statement.trim();
+        let leading = sql.len() - sql_engine::strip_leading_comments(sql).len();
+        if offset < leading || !sql.is_char_boundary(offset) {
+            return self;
+        }
+        let byte = self.byte + (offset - leading);
+        if !text.is_char_boundary(byte) {
+            return self;
+        }
+        Self::at(text, byte)
     }
 
     pub fn still_matches(self, text: &str, sql: &str) -> bool {
@@ -126,7 +154,11 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, editor: egui::Id) {
                             label
                         };
                         if let Some(at) = entry.source {
-                            let hint = format!("Double-click to go to line {}", at.line + 1);
+                            let hint = format!(
+                                "Double-click to go to line {}, column {}",
+                                at.line + 1,
+                                at.column + 1
+                            );
                             if message.on_hover_text(&hint).double_clicked()
                                 || label.on_hover_text(hint).double_clicked()
                             {
@@ -166,6 +198,28 @@ mod tests {
         assert!(Source::locate(txt, "/* comment */", 0).is_none());
         assert!(Source::locate(txt, "unrelated", 0).is_none());
     }
+    #[test]
+    fn offsets_use_selected_fragment_bytes_and_skip_invalid_positions() {
+        let selected = "/* π */ SELECT '🍋',\n  missing FROM dual";
+        let prefix = format!("{selected};\n /* α */ ");
+        let text = format!("{prefix}{selected};");
+        let at = Source::locate(&text, selected, prefix.chars().count()).unwrap();
+        let pos = at.with_offset(&text, selected, selected.find("missing"));
+        assert_eq!((pos.line, pos.column), (3, 2));
+        assert_eq!(
+            pos.character,
+            text[..text.rfind("missing").unwrap()].chars().count()
+        );
+        for invalid in [
+            None,
+            Some(1),
+            Some(selected.find('🍋').unwrap() + 1),
+            Some(usize::MAX),
+        ] {
+            assert_eq!(at.with_offset(&text, selected, invalid), at);
+        }
+    }
+
     #[test]
     fn reveal_restores_owner_but_respects_viewer_and_trace() {
         for dock in ResultsDock::ALL {

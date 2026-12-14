@@ -148,7 +148,12 @@ pub enum Error {
     // =========================================================================
     /// Oracle database error with error code
     #[error("ORA-{code:05}: {message}")]
-    OracleError { code: u32, message: String },
+    OracleError {
+        code: u32,
+        message: String,
+        /// Zero-based byte position when the server supplied a positive parse offset.
+        offset: Option<usize>,
+    },
 
     /// SQL execution error
     #[error("SQL execution error: {0}")]
@@ -213,6 +218,7 @@ impl Error {
         Error::OracleError {
             code,
             message: message.into(),
+            offset: None,
         }
     }
 

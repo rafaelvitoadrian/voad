@@ -70,8 +70,27 @@ impl Outcome {
 pub type Cancel = watch::Receiver<bool>;
 pub type Emit<'a> = &'a mut (dyn FnMut(Page) + Send);
 
+/// Only the original execution has offsets relative to the worksheet SQL.
+/// Fetch, trace and session setup may refer to other statements.
+#[derive(Debug)]
+pub(crate) struct Execution(pub &'static str);
+
+impl std::fmt::Display for Execution {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+pub(crate) fn statement_offset(error: &anyhow::Error) -> Option<usize> {
+    error.downcast_ref::<Execution>()?;
+    match error.downcast_ref::<oracle_rs::Error>()? {
+        oracle_rs::Error::OracleError { offset, .. } => *offset,
+        _ => None,
+    }
+}
+
 pub(crate) fn execution_error(error: &anyhow::Error) -> String {
-    let Some(oracle_rs::Error::OracleError { code, message }) = error.downcast_ref() else {
+    let Some(oracle_rs::Error::OracleError { code, message, .. }) = error.downcast_ref() else {
         return format!("{error:#}");
     };
     let id = format!("ORA-{code:05}");

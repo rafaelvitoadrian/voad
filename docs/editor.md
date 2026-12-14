@@ -26,15 +26,17 @@ Open **Database → Editor**. The Editor uses the native egui layout and Toad Cl
 | Ctrl+Tab / Ctrl+Shift+Tab | Move to the next or previous worksheet in the current connection. |
 | Ctrl+N | Open another SQL Editor document. Use the adjacent type menu for PL/SQL, Text and Hex. |
 
-## Results and diagnostics in v1.4.19
+## Results and diagnostics in v1.4.21
 
 An ordinary F9 SELECT opens **Data Grid** in the originating worksheet when the first batch arrives, even for a grid with headers and no rows. A hidden or minimized panel reopens. The Editor exits F2 mode. A visible Query Viewer can remain selected to monitor execution. Selecting a different tab during a fetch keeps that choice when the last batch arrives.
 
 To put the grid on the right while keeping errors below the SQL, select **Data Grid → Desktop → Dock Data Grid tab → Right**. Use **Desktop → Dock Results** to move the whole group. These settings switch the position of one result area. A saved workspace retains the dock preferences.
 
-An execution failure opens **Messages → Errors**. Double-click **Execution** or the message to return to the statement when a source location is available. If the driver supplies no parse position, the marker points to the first SQL token after comments. Editing the source clears its link. Successful F9 timing appears in the status area.
+An execution failure opens **Messages → Errors**. Double-click **Execution** or the message to return to the statement when a source location is available. VOAD converts Oracle parse offsets from UTF-8 bytes into worksheet positions, including partial selections. If the driver supplies no valid parse position, the marker points to the first SQL token after comments. Editing the source clears its link. Successful F9 timing appears in the status area.
 
 The foreground progress dialog blocks conflicting input until the job ends. Use **Stop** to request cancellation. For threaded reads choose **Editor → Escape during threaded query** to select **Prompt**, **Always cancel** or **Never cancel**. A locking SELECT stays on the workspace connection. A cancellation request does not roll back your transaction.
+
+If another session holds a row lock, Oracle may defer Stop until the lock is released. **Cancel pending** means the server outcome is unknown. A statement that finishes after Stop may have changed data. Inspect the affected rows and transaction before choosing Commit or Rollback. VOAD does not retry that write.
 
 Progress appears in the status bar so the worksheet tabs and SQL stay in place. The foreground dialog still receives Stop and Escape while the statement runs.
 

@@ -36,7 +36,7 @@ impl Status {
 
 pub(super) struct Job {
     id: u64,
-    editor: usize,
+    pub(super) editor: usize,
     source: Option<diagnostics::Source>,
     independent: bool,
     trace: bool,
@@ -73,7 +73,7 @@ impl Job {
 pub(super) enum Event {
     Running,
     Page(Page),
-    Done(Result<Outcome, String>),
+    Done(anyhow::Result<Outcome>),
     Script(Result<ScriptExecutionResult, String>, bool),
 }
 
@@ -110,6 +110,13 @@ impl Viewer {
         self.jobs
             .iter()
             .find(|j| !j.independent && j.status.active())
+    }
+
+    pub(super) fn reserve_transaction(&self) -> Option<tokio::sync::OwnedSemaphorePermit> {
+        if self.blocking() {
+            return None;
+        }
+        self.transaction_queue.clone().try_acquire_owned().ok()
     }
 
     pub(super) fn blocking(&self) -> bool {
@@ -201,6 +208,13 @@ impl Viewer {
             .map(|j| (j.status.label(), j.elapsed()))
     }
 
+    pub(super) fn cancel_all(&mut self) {
+        self.confirm_stop = None;
+        for job in &mut self.jobs {
+            job.cancel();
+        }
+    }
+
     pub(super) fn cancel_editor(&mut self, editor: usize) {
         if let Some(job) = self
             .jobs
@@ -227,7 +241,10 @@ impl Viewer {
         else {
             return None;
         };
-        let tab = tabs.iter_mut().find(|tab| tab.id == job.editor);
+        // Retain job history after close, but never deliver it to a replacement worksheet.
+        let tab = tabs
+            .iter_mut()
+            .find(|tab| tab.id == job.editor && tab.tools.query_id == id);
         let mut reload = None;
         if matches!(event, Event::Done(_) | Event::Script(..)) && self.confirm_stop == Some(id) {
             self.confirm_stop = None;
@@ -239,9 +256,10 @@ impl Viewer {
                 }
             }
             Event::Page(page) => {
-                if job.status != Status::CancelPending {
-                    job.status = Status::Fetching;
+                if job.status == Status::CancelPending {
+                    return None;
                 }
+                job.status = Status::Fetching;
                 job.rows += page.rows.len() as u64;
                 if let Some(tab) = tab {
                     if let Some(query) = &mut tab.last_query {
@@ -260,9 +278,7 @@ impl Viewer {
                             warnings: vec![],
                             editable_table: job.editable_table.clone(),
                         });
-                        if job.status != Status::CancelPending {
-                            tab.reveal_query(true, job.trace);
-                        }
+                        tab.reveal_query(true, job.trace);
                     }
                     tab.tools.grid_more = page.more;
                 }
@@ -272,6 +288,9 @@ impl Viewer {
                 job.elapsed_ms = job.clock.elapsed().as_millis() as u64;
                 let message = match result {
                     Ok(outcome) => {
+                        let completed_after_stop = job.status == Status::CancelPending
+                            && !outcome.cancelled
+                            && matches!(job.kind, "Statement" | "DDL" | "PL/SQL");
                         job.status = if outcome.cancelled {
                             Status::Cancelled
                         } else {
@@ -309,16 +328,31 @@ impl Viewer {
                                 reload = Some(sql);
                             }
                         }
-                        outcome.message
+                        if completed_after_stop {
+                            format!(
+                                "{} · Stop arrived too late. Check the transaction.",
+                                outcome.message
+                            )
+                        } else {
+                            outcome.message
+                        }
                     }
                     Err(error) => {
                         job.status = Status::Error;
+                        let offset = if job.editable_table.is_none() {
+                            crate::db::editor::statement_offset(&error)
+                        } else {
+                            None
+                        };
+                        let error = crate::db::editor::execution_error(&error);
                         job.error = error.clone();
                         if let Some(tab) = tab {
                             tab.tools.grid_more = false;
                             tab.tools.grid_reload = None;
-                            let source =
-                                job.source.filter(|at| at.still_matches(&tab.sql, &job.sql));
+                            let source = job
+                                .source
+                                .filter(|at| at.still_matches(&tab.sql, &job.sql))
+                                .map(|at| at.with_offset(&tab.sql, &job.sql, offset));
                             tab.diagnostic("Execution", error.clone(), source);
                         }
                         error
@@ -604,6 +638,7 @@ impl VoadApp {
         };
         viewer.selected = Some(id);
         tab.tools.query_id = id;
+        tab.tools.explain_request += 1;
         tab.tools.diagnostics.clear();
         tab.messages.clear();
         tab.last_query = None;
@@ -667,9 +702,9 @@ impl VoadApp {
                 Ok(live)=> {
                     let result=live.backend.execute_editor(&statement,&settings,cancel,&mut |page|send(Event::Page(page))).await;
                     let success=result.as_ref().is_ok_and(|r|!r.cancelled);
-                    (Event::Done(result.map_err(|error| crate::db::editor::execution_error(&error))),success)
+                    (Event::Done(result),success)
                 }
-                Err(error)=>(Event::Done(Err(error.to_string())),false),
+                Err(error)=>(Event::Done(Err(error)),false),
             };
             if success {let _=store.add_sql_recall(&sql,&label,start.elapsed().as_millis() as u64,"OK",None);}
             tracing::info!(target:"voad::editor",job=id,kind,success,elapsed_ms=start.elapsed().as_millis() as u64,"Editor execution ended");
@@ -753,36 +788,256 @@ mod tests {
         let (mut app, ctx) = sandbox().await;
         for threaded in [false, true] {
             app.workspace.query_viewer.threaded = threaded;
-            for (dock, pane, full) in [
-                (ResultsDock::Bottom, ResultsPane::Docked, false),
-                (ResultsDock::Right, ResultsPane::Hidden, false),
-                (ResultsDock::Bottom, ResultsPane::Collapsed, false),
-                (ResultsDock::Floating, ResultsPane::Hidden, false),
-                (ResultsDock::Bottom, ResultsPane::Docked, true),
-            ] {
-                let tab = &mut app.workspace.editor_tabs[0];
-                tab.sql = "SELECT 73419 AS PROBE FROM DUAL".into();
-                tab.bottom_tab = EditorBottomTab::Messages;
-                tab.tools.results_dock = dock;
-                tab.tools.results_pane = pane;
-                tab.tools.fullscreen = full;
-                frame(&mut app, &ctx, None);
-                let serial = app.workspace.query_viewer.serial;
-                frame(&mut app, &ctx, Some(egui::Key::F9));
-                assert_eq!(app.workspace.query_viewer.serial, serial + 1);
-                assert_eq!(app.workspace.query_viewer.foreground().is_none(), threaded);
-                finish_job(&mut app, &ctx, 1).await;
-                for _ in 0..2 {
-                    frame(&mut app, &ctx, None);
+            for dock in ResultsDock::ALL {
+                for pane in [
+                    ResultsPane::Docked,
+                    ResultsPane::Hidden,
+                    ResultsPane::Collapsed,
+                ] {
+                    for full in [false, true] {
+                        let editor = app.editor_id();
+                        let tab = &mut app.workspace.editor_tabs[0];
+                        tab.sql = "SELECT 73419 AS PROBE FROM DUAL".into();
+                        tab.bottom_tab = EditorBottomTab::Messages;
+                        tab.tools.results_dock = dock;
+                        tab.tools.results_pane = pane;
+                        tab.tools.fullscreen = full;
+                        frame(&mut app, &ctx, None);
+                        editor_tools::set_cursor(&ctx, editor, 9..9);
+                        let serial = app.workspace.query_viewer.serial;
+                        frame(&mut app, &ctx, Some(egui::Key::F9));
+                        assert_eq!(app.workspace.query_viewer.serial, serial + 1);
+                        assert_eq!(app.workspace.query_viewer.foreground().is_none(), threaded);
+                        tokio::time::timeout(Duration::from_secs(10), async {
+                            while app.workspace.query_viewer.is_running(1) {
+                                tokio::time::sleep(Duration::from_millis(4)).await;
+                                frame(&mut app, &ctx, None);
+                            }
+                        })
+                        .await
+                        .unwrap();
+                        for _ in 0..2 {
+                            frame(&mut app, &ctx, None);
+                        }
+                        let out = frame(&mut app, &ctx, None);
+                        let tab = &app.workspace.editor_tabs[0];
+                        let job = app.workspace.query_viewer.jobs.last().unwrap();
+                        assert_eq!(job.status, Status::Finished);
+                        assert_eq!(job.rows, 1);
+                        assert_eq!(tab.bottom_tab, EditorBottomTab::DataGrid);
+                        assert_eq!(tab.tools.results_dock, dock);
+                        assert_eq!(tab.tools.results_pane, ResultsPane::Docked);
+                        assert!(!tab.tools.fullscreen);
+                        assert!(out.shapes.iter().any(|item| matches!(&item.shape, egui::Shape::Text(label)
+                            if label.galley.text()=="73419" && item.clip_rect.contains(label.visual_bounding_rect().center()))),
+                            "grid value invisible for {dock:?}, fullscreen {full}, threaded {threaded}");
+                        assert_eq!(editor_tools::cursor_range(&ctx, editor), Some(9..9));
+                        assert!(
+                            ctx.memory(|m| m.has_focus(editor)),
+                            "focus {dock:?} {pane:?} full={full} threaded={threaded}"
+                        );
+                        println!(
+                            "F9 job={} {dock:?} {pane:?} full={full} threaded={threaded} first_page={} finished grid=73419 focus=9",
+                            job.id,
+                            tab.last_query.as_ref().unwrap().rows[0][0]
+                        );
+                    }
                 }
-                let out = frame(&mut app, &ctx, None);
-                let tab = &app.workspace.editor_tabs[0];
-                assert_eq!(tab.bottom_tab, EditorBottomTab::DataGrid);
-                assert_eq!(tab.tools.results_dock, dock);
-                assert!(out.shapes.iter().any(|item| matches!(&item.shape, egui::Shape::Text(label)
-                    if label.galley.text()=="73419" && item.clip_rect.contains(label.visual_bounding_rect().center()))),
-                    "grid value invisible for {dock:?}, fullscreen {full}, threaded {threaded}");
             }
+        }
+    }
+
+    #[tokio::test]
+    async fn native_late_pages_preserve_manual_choice_and_reject_replaced_request() {
+        let (mut app, ctx) = sandbox().await;
+        let sid = app.active_session_id.clone().unwrap();
+        app.workspace.query_viewer.threaded = true;
+        app.workspace.editor_tabs[0].sql="WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<1001) SELECT i FROM n".into();
+        frame(&mut app, &ctx, Some(egui::Key::F9));
+        let id = app.workspace.query_viewer.serial;
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while app.workspace.editor_tabs[0].last_query.is_none() {
+                if let Ok(AsyncMsg::Workspace(session, event)) = app.rx.try_recv() {
+                    app.receive_workspace_msg(&ctx, &session, event);
+                } else {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            }
+        })
+        .await
+        .unwrap();
+        let tab = &mut app.workspace.editor_tabs[0];
+        assert_eq!(tab.bottom_tab, EditorBottomTab::DataGrid);
+        assert_eq!(tab.last_query.as_ref().unwrap().rows.len(), 500);
+        tab.bottom_tab = EditorBottomTab::DbmsOutput;
+        tab.tools.results_pane = ResultsPane::Collapsed;
+        app.workspace
+            .open_editor("Other", "select 222 from dual".into());
+        let editor = app.editor_id();
+        editor_tools::set_cursor(&ctx, editor, 7..10);
+        finish_job(&mut app, &ctx, 1).await;
+        frame(&mut app, &ctx, None);
+        let tab = &app.workspace.editor_tabs[0];
+        assert_eq!(tab.bottom_tab, EditorBottomTab::DbmsOutput);
+        assert_eq!(tab.tools.results_pane, ResultsPane::Collapsed);
+        assert_eq!(tab.last_query.as_ref().unwrap().rows[1000][0], 1001);
+        assert!(ctx.memory(|m| m.has_focus(editor)));
+        assert_eq!(editor_tools::cursor_range(&ctx, editor), Some(7..10));
+        app.workspace.activate(WindowId::Editor(1));
+        app.workspace.editor_tabs[0].sql = "SELECT 99 FROM DUAL".into();
+        app.run_statement(&ctx);
+        let tab = &mut app.workspace.editor_tabs[0];
+        tab.tools.query_id = id + 2;
+        tab.bottom_tab = EditorBottomTab::Messages;
+        app.workspace.status_text = "New request".into();
+        finish_job(&mut app, &ctx, 1).await;
+        app.receive_workspace_msg(
+            &ctx,
+            &sid,
+            WorkspaceMsg::SpoolError(1, id + 1, "old".into()),
+        );
+        let tab = &app.workspace.editor_tabs[0];
+        assert!(tab.last_query.is_none() && tab.tools.diagnostics.is_empty());
+        assert_eq!(tab.bottom_tab, EditorBottomTab::Messages);
+        assert_eq!(app.workspace.status_text, "New request");
+    }
+
+    #[tokio::test]
+    async fn native_disconnect_cancels_only_the_owner_and_reconnect_rejects_stale_events() {
+        let (mut app, ctx) = sandbox().await;
+        let first = app.active_session_id.clone().unwrap();
+        app.workspace.query_viewer.threaded = true;
+        app.workspace.editor_tabs[0].sql="SELECT sum(a.employee_id) FROM employees a, employees b, employees c, employees d, employees e, employees f, employees g".into();
+        frame(&mut app, &ctx, Some(egui::Key::F9));
+        let stop = app.workspace.query_viewer.jobs[0].cancel.subscribe();
+        let mut req = app.login_req.clone();
+        req.method = ConnectMethod::Sandbox;
+        let second = app.sessions.connect(req.clone()).await.unwrap();
+        app.select_connection(Some(second.session_id.clone()), "HR");
+        app.active_sessions.push(second);
+        app.workspace.editor_tabs[0].sql = "SELECT 77 FROM DUAL".into();
+        app.run_statement(&ctx);
+        app.end_toolbar_connection(&ctx, first.clone());
+        assert!(*stop.borrow());
+        finish_job(&mut app, &ctx, 1).await;
+        assert_eq!(
+            app.workspace.editor_tabs[0]
+                .last_query
+                .as_ref()
+                .unwrap()
+                .rows[0][0],
+            77
+        );
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while app.inactive_workspaces.contains_key(&first) {
+                tokio::time::sleep(Duration::from_millis(8)).await;
+                app.poll_async(&ctx);
+            }
+        })
+        .await
+        .unwrap();
+        let next = app.sessions.connect(req).await.unwrap();
+        assert_ne!(first, next.session_id);
+        app.select_connection(Some(next.session_id.clone()), "HR");
+        app.active_sessions.push(next);
+        app.workspace.editor_tabs[0].sql = "SELECT 88 FROM dual".into();
+        app.run_statement(&ctx);
+        app.receive_workspace_msg(
+            &ctx,
+            &first,
+            WorkspaceMsg::QueryJob(1, Event::Done(Err(anyhow::anyhow!("old")))),
+        );
+        app.receive_workspace_msg(&ctx, &first, WorkspaceMsg::SpoolError(1, 1, "old".into()));
+        finish_job(&mut app, &ctx, 1).await;
+        let tab = &app.workspace.editor_tabs[0];
+        assert!(tab.tools.diagnostics.is_empty());
+        assert_eq!(tab.last_query.as_ref().unwrap().rows[0][0], 88);
+    }
+
+    #[tokio::test]
+    async fn native_queued_cancel_and_transaction_status_stay_in_their_workspace() {
+        let (mut app, ctx) = sandbox().await;
+        let owner = app.active_session_id.clone().unwrap();
+        let permit = app.workspace.query_viewer.reserve_transaction().unwrap();
+        app.run_tx_op(&ctx, "rollback");
+        assert!(app.workspace.status_text.contains("Wait"));
+        app.workspace.editor_tabs[0].sql = "DELETE FROM employees".into();
+        frame(&mut app, &ctx, Some(egui::Key::F9));
+        assert_eq!(app.workspace.query_viewer.jobs[0].status, Status::Queued);
+        assert!(app.workspace.query_viewer.reserve_transaction().is_none());
+        frame(&mut app, &ctx, Some(egui::Key::Escape));
+        finish_job(&mut app, &ctx, 1).await;
+        assert_eq!(app.workspace.query_viewer.jobs[0].status, Status::Cancelled);
+        drop(permit);
+        app.workspace.editor_tabs[0].sql = "SELECT count(*) FROM employees".into();
+        app.run_statement(&ctx);
+        finish_job(&mut app, &ctx, 1).await;
+        assert_eq!(
+            app.workspace.editor_tabs[0]
+                .last_query
+                .as_ref()
+                .unwrap()
+                .rows[0][0],
+            17
+        );
+        app.run_tx_op(&ctx, "commit");
+        app.workspace.open_editor("Other", String::new());
+        app.workspace.status_text = "untouched".into();
+        tokio::time::timeout(Duration::from_secs(3), async {
+            while !app.workspace.inactive_status[&WindowId::Editor(1)].contains("Commit complete") {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+                app.poll_async(&ctx);
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(app.workspace.status_text, "untouched");
+        app.workspace.activate(WindowId::Editor(1));
+        app.receive_workspace_msg(
+            &ctx,
+            &owner,
+            WorkspaceMsg::ExplainDone(1, 0, Err("stale".into())),
+        );
+        assert_eq!(
+            app.workspace.editor_tabs[0].bottom_tab,
+            EditorBottomTab::DataGrid
+        );
+        assert_eq!(app.workspace.status_text, "Commit complete.");
+    }
+
+    #[tokio::test]
+    async fn native_query_viewer_trace_and_dml_choose_distinct_panels() {
+        use EditorBottomTab::*;
+        let (mut app, ctx) = sandbox().await;
+        let read = "SELECT 3 FROM dual";
+        let write = "UPDATE employees SET salary=salary WHERE 1=0";
+        for (sql, start, trace, expected) in [
+            (read, QueryViewer, false, QueryViewer),
+            (read, QueryViewer, true, QueryViewer),
+            (read, AutoTrace, true, AutoTrace),
+            (read, Messages, true, DataGrid),
+            (write, Messages, false, Messages),
+            (write, DataGrid, true, AutoTrace),
+            ("BEGIN NULL; END;", Messages, false, Messages),
+            ("BEGIN NULL; END;", Messages, true, AutoTrace),
+        ] {
+            let tab = &mut app.workspace.editor_tabs[0];
+            tab.sql = sql.into();
+            tab.bottom_tab = start;
+            tab.tools.trace_enabled = trace;
+            frame(&mut app, &ctx, Some(egui::Key::F9));
+            finish_job(&mut app, &ctx, 1).await;
+            let tab = &app.workspace.editor_tabs[0];
+            assert!(
+                tab.tools.diagnostics.is_empty(),
+                "{sql} {:?}",
+                tab.tools.diagnostics
+            );
+            assert_eq!(tab.bottom_tab, expected, "{sql}");
+            assert_eq!(
+                tab.last_query.as_ref().unwrap().columns.is_empty(),
+                sql != read
+            );
         }
     }
 
@@ -827,10 +1082,7 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    #[ignore = "requires the disposable VOAD_TEST_ORACLE fixture"]
-    async fn oracle_editor_owner_errors_empty_rows_and_recovery() -> anyhow::Result<()> {
-        let (mut app, ctx) = super::super::tests::make_app();
+    fn oracle_request() -> anyhow::Result<ConnectRequest> {
         let mut req = login::blank_login(false);
         req.method = ConnectMethod::Direct;
         req.host = std::env::var("VOAD_TEST_ORACLE_HOST")?;
@@ -838,6 +1090,130 @@ mod tests {
         req.service_name = std::env::var("VOAD_TEST_ORACLE_SERVICE")?;
         req.user = std::env::var("VOAD_TEST_ORACLE_USER")?;
         req.password = std::env::var("VOAD_TEST_ORACLE_PASSWORD")?;
+        Ok(req)
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the disposable VOAD_TEST_ORACLE fixture"]
+    async fn oracle_editor_escape_tracks_server_outcome_during_row_lock() -> anyhow::Result<()> {
+        let (mut app, ctx) = super::super::tests::make_app();
+        let a = app.sessions.connect(oracle_request()?).await?;
+        let b = app.sessions.connect(oracle_request()?).await?;
+        let locked = app.sessions.get(&a.session_id).await?;
+        let waiting = app.sessions.get(&b.session_id).await?;
+        let sid = waiting
+            .backend
+            .execute_statement("SELECT SYS_CONTEXT('USERENV', 'SID') FROM dual", 1)
+            .await?
+            .rows[0][0]
+            .as_str()
+            .unwrap()
+            .parse::<u32>()?;
+        app.select_connection(Some(b.session_id.clone()), "VOAD_QA");
+        app.active_sessions.extend([a, b]);
+        app.show_login_modal = false;
+        app.options.auto_commit = false;
+        locked
+            .backend
+            .execute_statement(
+                "INSERT INTO voad_release_test(id,seq,name) VALUES (2104,1,'owner21')",
+                1,
+            )
+            .await?;
+        locked
+            .backend
+            .execute_statement(
+                "UPDATE voad_release_test SET name='lock21' WHERE id=1 AND seq=1",
+                1,
+            )
+            .await?;
+        waiting
+            .backend
+            .execute_statement(
+                "INSERT INTO voad_release_test(id,seq,name) VALUES (2103,1,'waiter21')",
+                1,
+            )
+            .await?;
+        app.workspace.editor_tabs[0].sql =
+            "UPDATE voad_release_test SET name='conflict21' WHERE id=1 AND seq=1".into();
+        frame(&mut app, &ctx, None);
+        frame(&mut app, &ctx, Some(egui::Key::F9));
+        let sql = format!(
+            "SELECT count(*) FROM v$session WHERE sid={sid} AND blocking_session=TO_NUMBER(SYS_CONTEXT('USERENV','SID'))"
+        );
+        tokio::time::timeout(Duration::from_secs(8), async {
+            loop {
+                let count = locked.backend.execute_statement(&sql, 1).await?;
+                if count.rows[0][0] == 1 {
+                    return Ok::<_, anyhow::Error>(());
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await??;
+        frame(&mut app, &ctx, Some(egui::Key::F9));
+        assert_eq!(app.workspace.query_viewer.serial, 1);
+        app.run_tx_op(&ctx, "commit");
+        assert!(app.workspace.status_text.contains("Wait"));
+        frame(&mut app, &ctx, Some(egui::Key::Escape));
+        assert_eq!(
+            app.workspace.query_viewer.jobs[0].status,
+            Status::CancelPending
+        );
+        // XE can defer an in-band break until the blocker releases its row lock.
+        // Verify the blocker first, then release the lock explicitly in this fixture.
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        app.poll_async(&ctx);
+        let pending = app.workspace.query_viewer.is_running(1);
+        if pending {
+            assert!(app.workspace.query_viewer.blocking());
+            assert!(app.workspace.query_viewer.reserve_transaction().is_none());
+        }
+        let rows =
+            "SELECT name FROM voad_release_test WHERE id IN (1,2103,2104) AND seq=1 ORDER BY id";
+        let before = locked.backend.execute_statement(rows, 3).await?;
+        assert_eq!(
+            before.rows,
+            vec![vec![json!("lock21")], vec![json!("owner21")]]
+        );
+        locked.backend.rollback().await?;
+        finish_job(&mut app, &ctx, 1).await;
+        let job = &app.workspace.query_viewer.jobs[0];
+        eprintln!(
+            "Still pending after 500ms={pending}, server outcome={:?} {}",
+            job.status, job.error
+        );
+        assert!(app.workspace.editor_tabs[0].tools.diagnostics.is_empty());
+        let owner = locked.backend.execute_statement(rows, 3).await?;
+        let waiter = waiting.backend.execute_statement(rows, 3).await?;
+        assert_eq!(owner.rows, vec![vec![json!("fixture")]]);
+        let actual = match job.status {
+            Status::Cancelled => "fixture",
+            Status::Finished => {
+                assert_eq!(job.rows, 1);
+                assert!(app.workspace.status_text.contains("Stop arrived too late"));
+                "conflict21"
+            }
+            status => panic!("Unexpected status {status:?}"),
+        };
+        assert_eq!(
+            waiter.rows,
+            vec![vec![json!(actual)], vec![json!("waiter21")]]
+        );
+        waiting.backend.rollback().await?;
+        locked.backend.rollback().await?;
+        assert_eq!(
+            locked.backend.execute_statement(rows, 3).await?.rows,
+            vec![vec![json!("fixture")]]
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the disposable VOAD_TEST_ORACLE fixture"]
+    async fn oracle_editor_owner_errors_empty_rows_and_recovery() -> anyhow::Result<()> {
+        let (mut app, ctx) = super::super::tests::make_app();
+        let req = oracle_request()?;
         let info = app.sessions.connect(req).await?;
         let sid = info.session_id.clone();
         app.active_sessions.push(info);
@@ -877,6 +1253,66 @@ mod tests {
                 assert!(grid.rows.is_empty());
                 assert_eq!(grid.columns[0].name, "N");
             }
+        }
+        let prefix = "select 1 from dual;\n-- π\n  ";
+        let selected = "/* 中文 */ SELECT 'é🥥',\n   nope21 FROM dual";
+        let text = format!("{prefix}{selected};\nselect 2 from dual");
+        app.workspace.editor_tabs[0].sql = text.clone();
+        let start = prefix.chars().count();
+        editor_tools::set_cursor(
+            &ctx,
+            app.editor_id(),
+            start..start + selected.chars().count(),
+        );
+        app.run_statement(&ctx);
+        finish_job(&mut app, &ctx, 1).await;
+        let entry = &app.workspace.editor_tabs[0].tools.diagnostics[0];
+        assert_eq!(entry.code, Some(904));
+        let at = entry.source.unwrap();
+        assert_eq!(at.line, 3);
+        assert_eq!(
+            at.character,
+            text[..text.find("nope21").unwrap()].chars().count()
+        );
+        editor_tools::set_cursor(&ctx, app.editor_id(), 0..0);
+        use EditorBottomTab::*;
+        for (sql, initial, trace, target) in [
+            ("select 7 from dual", QueryViewer, false, QueryViewer),
+            ("select 8 from dual", AutoTrace, true, AutoTrace),
+            ("select 9 from dual", Messages, true, DataGrid),
+            (
+                "update voad_release_test set name=name where 1=0",
+                Messages,
+                false,
+                Messages,
+            ),
+            (
+                "update voad_release_test set name=name where 1=0",
+                DataGrid,
+                true,
+                AutoTrace,
+            ),
+            ("begin null; end;", DataGrid, true, AutoTrace),
+            ("begin null; end;", Messages, false, Messages),
+        ] {
+            let tab = &mut app.workspace.editor_tabs[0];
+            tab.sql = sql.into();
+            tab.bottom_tab = initial;
+            tab.tools.trace_enabled = trace;
+            app.run_statement(&ctx);
+            finish_job(&mut app, &ctx, 1).await;
+            let tab = &app.workspace.editor_tabs[0];
+            assert!(
+                tab.tools.diagnostics.is_empty(),
+                "{sql} {:?}",
+                tab.tools.diagnostics
+            );
+            assert_eq!(tab.bottom_tab, target);
+            assert_eq!(
+                !tab.last_query.as_ref().unwrap().auto_trace.is_empty(),
+                trace,
+                "{sql}"
+            );
         }
         app.workspace.query_viewer.threaded = true;
         app.workspace.editor_tabs[0].sql = "select 7 from dual".into();
@@ -927,6 +1363,7 @@ mod tests {
             editable_table: None,
         });
         let mut tabs = vec![EditorTab::new(1, "Editor 1".into(), String::new())];
+        tabs[0].tools.query_id = 7;
         let mut status = String::new();
         viewer.receive(&mut tabs, &mut status, 8, Event::Running, Some(1));
         assert_eq!(viewer.jobs[0].status, Status::Queued);
@@ -955,6 +1392,19 @@ mod tests {
         viewer.escape(1, editor_prefs::EscapePolicy::Always);
         assert!(*watch.borrow());
         assert_eq!(viewer.jobs[0].status, Status::CancelPending);
+        viewer.receive(
+            &mut tabs,
+            &mut status,
+            7,
+            Event::Page(Page {
+                columns: vec![],
+                rows: vec![vec![json!(9)]],
+                first_ms: 2,
+                more: true,
+            }),
+            Some(1),
+        );
+        assert_eq!(viewer.jobs[0].rows, 1);
         viewer.receive(
             &mut tabs,
             &mut status,

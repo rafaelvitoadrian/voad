@@ -1,4 +1,4 @@
-# VOAD · progres v1.4.20 dan pekerjaan berikutnya
+# VOAD · progres v1.4.21 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
@@ -6,7 +6,11 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) dan [v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai v1.4.21. Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+
+## Implementasi v1.4.21
+
+Fokus rilis ini adalah F9, posisi error Oracle, status transaksi dan pembatalan. Rincian yang sudah teruji dicentang per ID di bawah. Uji berikutnya perlu mencakup aplikasi Windows dengan input OS, putus jaringan saat DML, pemulihan workspace, popup Esc dan beberapa tingkat DPI. Lanjutkan S1–S4, L1–L3 dan Audit3 setelah verifikasi Editor.
 
 ## Implementasi v1.4.20
 
@@ -45,16 +49,22 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
 [Acuan eksekusi](docs/toad_architecture.md#eksekusi) · [Thread dan blocking](docs/toad_architecture.md#blocking) · [Transisi hasil](docs/toad_architecture.md#hasil)
 
 - [ ] **Q1** Reproduksi F9 dari Messages, dock kanan, panel diciutkan, ditutup, floating dan Editor layar penuh. Catat job, halaman pertama, Finished, tab yang dipilih, panel yang benar-benar terlihat dan fokus. Bandingkan threaded mati/hidup di Windows. Simpan bukti tanpa data koneksi.
+  - [x] Periksa 60 kombinasi egui untuk lima dock, tiga keadaan panel, layar penuh dan threaded. Periksa nilai grid, caret dan fokus setelah Finished.
   - [x] Uji F9 pada lima kondisi panel dengan threaded aktif dan nonaktif di egui, termasuk runner Windows.
 - [ ] **Q2** Tampilkan Data Grid otomatis di dokumen asal untuk SELECT biasa, termasuk nol baris dengan header. Cocokkan Page pertama VOAD dengan [keputusan pada Finished](docs/toad_rea_flow.md#hasil) di Toad. Uji Query Viewer aktif, Auto Trace, DML dan PL/SQL secara terpisah. Ungkap panel dan tab aktif sekali. Pertahankan caret, dock, pilihan manual sesudahnya dan fokus pengguna yang sudah pindah dokumen. Uji refresh, restore dan hasil terlambat.
+  - [x] Uji Query Viewer, Auto Trace, DML dan PL/SQL di XE. Uji tab pilihan manual saat halaman kedua dan ketiga tiba di sandbox.
   - [x] Buka Data Grid otomatis pada worksheet asal untuk SELECT berisi data maupun hasil kosong dengan header.
 - [ ] **Q3** Ganti log campuran dengan diagnostik terstruktur. Gagal F9 membuka Messages → Errors → Error (n) → Execution dengan Type, Message, kode dan pesan Oracle. Tandai baris SQL yang tepat dan arahkan klik ganda ke sumber. Sukses, durasi, pembatalan dan refresh alat lain tidak masuk Errors. Uji gagal → sukses → gagal, karakter Unicode, seleksi parsial dan [ORA-00903 di baris kedua](docs/toad_rea_flow.md#error).
+  - [x] Uji ORA-00904 dalam seleksi parsial dengan komentar dan karakter multibyte di XE. Cocokkan baris dan indeks karakter sumber.
   - [x] Uji ORA-00903 di baris kedua, sukses, lalu gagal kembali di XE. Pisahkan Errors dari status sukses.
 - [ ] **Q4** Uji [dialog modal foreground dan jalur latar](docs/toad_rea_flow.md#blocking) lintas dokumen, alat dan koneksi. Bedakan penolakan busy dari antrean. Cegah Run ganda dan tindakan transaksi yang berkonflik sampai selesai. Tampilkan antrean, Fetching dan Cancel pending. Repaint, Stop dan operasi independen tetap merespons. Pisahkan jeda UI, antrean koneksi dan lock Oracle.
+  - [x] Verifikasi dua transaksi di XE dengan blocking_session, penolakan F9 ganda dan Commit selama menunggu lock. Uji antrean terpisah di sandbox.
   - [x] Blokir F9 ganda saat foreground dan verifikasi dua worksheet sandbox bisa membaca secara independen saat threaded aktif.
 - [ ] **Q5** Bedakan Esc di popup, Stop job, pembatalan refresh dan Cancel SQL sesi lain. Terapkan Prompt / Always / Never sesuai konteks. Uji batal saat antre, execute, fetch dan putus koneksi. Jangan mengulang DML/DDL atau menganggap transaksi sudah rollback.
+  - [x] Batalkan DELETE sebelum dijalankan di sandbox. Di XE, cocokkan hasil UPDATE yang selesai setelah Esc dengan data sesi dan pastikan kueri berikutnya berfungsi.
   - [x] Hentikan agregasi, antrean dan fetch sandbox. Uji pembatalan Oracle XE tanpa kehilangan transaksi.
 - [ ] **Q6** Pisahkan pemilik status per koneksi, jendela, dokumen dan request. Hasil lama, error spool, F6 dan refresh otomatis Session Browser tidak boleh mengganti status Editor. Tolak hasil setelah tutup, pindah sesi, reconnect atau buka ulang tab yang sama.
+  - [x] Uji halaman lama, Explain yang terlambat, status transaksi setelah pindah tab serta pemutusan dan pembukaan ulang sesi sandbox.
   - [x] Uji penolakan event job dan error spool usang serta pemisahan status antarjendela.
 
 ## P0 · Ruang kerja dan Session Browser
