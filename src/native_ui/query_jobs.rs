@@ -831,13 +831,24 @@ mod tests {
                         assert!(out.shapes.iter().any(|item| matches!(&item.shape, egui::Shape::Text(label)
                             if label.galley.text()=="73419" && item.clip_rect.contains(label.visual_bounding_rect().center()))),
                             "grid value invisible for {dock:?}, fullscreen {full}, threaded {threaded}");
+                        let footer = out.shapes.iter().find_map(|item| match &item.shape {
+                            egui::Shape::Text(label) if label.galley.text() == "Row 1 of 1" => {
+                                Some((item.clip_rect, label.visual_bounding_rect()))
+                            }
+                            _ => None,
+                        });
+                        let (clip, bounds) = footer.expect("missing grid row count");
+                        assert!(
+                            clip.contains_rect(bounds),
+                            "clipped row count {dock:?} {pane:?} full={full} threaded={threaded}: {clip:?} {bounds:?}"
+                        );
                         assert_eq!(editor_tools::cursor_range(&ctx, editor), Some(9..9));
                         assert!(
                             ctx.memory(|m| m.has_focus(editor)),
                             "focus {dock:?} {pane:?} full={full} threaded={threaded}"
                         );
                         println!(
-                            "F9 job={} {dock:?} {pane:?} full={full} threaded={threaded} first_page={} finished grid=73419 focus=9",
+                            "F9 job={} {dock:?} {pane:?} full={full} threaded={threaded} first_page={} finished grid=73419 focus=9 footer=visible",
                             job.id,
                             tab.last_query.as_ref().unwrap().rows[0][0]
                         );

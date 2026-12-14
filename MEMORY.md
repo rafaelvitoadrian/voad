@@ -1,5 +1,9 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
+> **v1.4.22** — Panel atas menggunakan tinggi kontrol dan jarak tema untuk menyisakan ruang jumlah baris. Tes 60 kasus memeriksa batas teks lengkap, isi grid, kursor dan fokus. Lanjutkan [todo.md](todo.md) dengan uji jendela Windows nyata, DPI dan transaksi saat putus jaringan.
+
+> [Hasil v1.4.21](docs/voad_1_4_21.md) · [a5367d2](https://github.com/rafaelvitoadrian/voad/commit/a5367d2feee2e5af90a22634bd999c948575bffa). CI, Release, lima checksum, dua tanda tangan, timestamp, ClamAV dan impor DLL terverifikasi. Lulus 403 tes reguler, tujuh tes XE dan 19 tes otomatis Windows. Jangan ulangi rilis ini.
+
 > **v1.4.21** — Lanjutkan [Q1–Q6](todo.md) dari matriks 60 kasus, uji dua koneksi dengan lock dan pengujian seleksi Unicode. Posisi parse Oracle pada SQL yang dikirim memakai byte UTF-8. Jangan terapkan offset dari fetch atau SQL internal ke worksheet. Di XE, Esc saat UPDATE menunggu lock dapat terlambat. Tahan dialog sampai hasil diterima. Jika UPDATE selesai, periksa transaksi. Jangan otomatis menjalankan ulang DML atau menganggap rollback terjadi. Uji fisik Windows, jaringan putus, replay workspace dan QPS 5.439 masih terbuka.
 
 > **v1.4.20** — [Pekerjaan berikutnya](todo.md). Uji Windows interaktif untuk F9, Esc dan dock 680 × 480. SELECT sandbox kini membaca per halaman dan dapat dibatalkan saat agregasi. Status berjalan tidak menggeser worksheet. Session Browser menghemat ruang, menyimpan tabel per snapshot dan diuji terhadap SID yang digunakan ulang. Uji lebih lanjut untuk reconnect, RAC, DPI dan QPS 5.439 masih diperlukan.

@@ -1,4 +1,4 @@
-# VOAD · progres v1.4.21 dan pekerjaan berikutnya
+# VOAD · progres v1.4.22 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
@@ -6,9 +6,15 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai v1.4.21. Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai v1.4.22. Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+
+## Implementasi v1.4.22
+
+Pengukuran teks di panel atas memperlihatkan sebagian angka jumlah baris terpotong. Grid sekarang menyediakan ruang sesuai tinggi kontrol dan jarak tema. Tes Q1 memeriksa seluruh batas teks jumlah baris di dalam panel.
 
 ## Implementasi v1.4.21
+
+[Laporan, gambar dan waktu respons](docs/voad_1_4_21.md) · [Kode a5367d2](https://github.com/rafaelvitoadrian/voad/commit/a5367d2feee2e5af90a22634bd999c948575bffa) · [Windows](https://github.com/rafaelvitoadrian/voad/actions/runs/49184272632)
 
 Fokus rilis ini adalah F9, posisi error Oracle, status transaksi dan pembatalan. Rincian yang sudah teruji dicentang per ID di bawah. Uji berikutnya perlu mencakup aplikasi Windows dengan input OS, putus jaringan saat DML, pemulihan workspace, popup Esc dan beberapa tingkat DPI. Lanjutkan S1–S4, L1–L3 dan Audit3 setelah verifikasi Editor.
 
@@ -49,6 +55,8 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
 [Acuan eksekusi](docs/toad_architecture.md#eksekusi) · [Thread dan blocking](docs/toad_architecture.md#blocking) · [Transisi hasil](docs/toad_architecture.md#hasil)
 
 - [ ] **Q1** Reproduksi F9 dari Messages, dock kanan, panel diciutkan, ditutup, floating dan Editor layar penuh. Catat job, halaman pertama, Finished, tab yang dipilih, panel yang benar-benar terlihat dan fokus. Bandingkan threaded mati/hidup di Windows. Simpan bukti tanpa data koneksi.
+  - [x] Pastikan seluruh teks Row 1 of 1 terlihat setelah F9 pada matriks 60 kasus egui 1440 × 900.
+  - [x] Uji penggantian SQL tanpa klik ulang pada paket Linux. Dalam 21 pasangan, v1.4.20 melewatkan tiga penggantian dan v1.4.21 menampilkan seluruh hasil yang diharapkan.
   - [x] Periksa 60 kombinasi egui untuk lima dock, tiga keadaan panel, layar penuh dan threaded. Periksa nilai grid, caret dan fokus setelah Finished.
   - [x] Uji F9 pada lima kondisi panel dengan threaded aktif dan nonaktif di egui, termasuk runner Windows.
 - [ ] **Q2** Tampilkan Data Grid otomatis di dokumen asal untuk SELECT biasa, termasuk nol baris dengan header. Cocokkan Page pertama VOAD dengan [keputusan pada Finished](docs/toad_rea_flow.md#hasil) di Toad. Uji Query Viewer aktif, Auto Trace, DML dan PL/SQL secara terpisah. Ungkap panel dan tab aktif sekali. Pertahankan caret, dock, pilihan manual sesudahnya dan fokus pengguna yang sudah pindah dokumen. Uji refresh, restore dan hasil terlambat.
@@ -98,6 +106,7 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
 - [ ] **SB1** Telusuri 55 tipe Schema Browser dari klik biasa dan Inspect secara terpisah. Pulihkan tab awal, urutan dan aksi khusus per tipe. Bedakan kosong, gagal dan privilege kurang. Reproduksi LONG / buffer underflow sebelum menutup isu.
   - [x] Uji daftar 55 tipe di XE serta detail tabel dan indeks yang tercantum di laporan v1.4.19.
 - [ ] **Perf1** Ukur input sampai frame tersaji ≤200 ms per interaksi saat fetch, refresh dan resize. Batasi kerja per frame, antrean halaman, format SQL, penyimpanan preferensi dan biaya daftar besar berdasarkan profil. Catat memori serta waktu database terpisah.
+  - [x] Bandingkan [47 sampel per versi](docs/voad_1_4_21.md) untuk dock, F9, input dan tema di Linux v1.4.20 dan v1.4.21.
   - [x] Bandingkan 52 sampel per versi pada paket Linux, termasuk p95 F9 gagal dan sukses.
 
 ## P2 · Cakupan lanjutan

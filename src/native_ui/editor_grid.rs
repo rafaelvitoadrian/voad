@@ -583,9 +583,15 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
     });
 
     let width = ui.available_width();
-    let grid_height = (height - 62.)
-        .max(48.)
-        .min((ui.available_height() - HEADER_HEIGHT - 24.).max(24.));
+    // Reserve the actual horizontal status row plus the gaps on both sides
+    // of the scroll area. A fixed allowance clips the footer in a top dock.
+    let status_height = ui
+        .spacing()
+        .interact_size
+        .y
+        .max(ui.text_style_height(&egui::TextStyle::Body));
+    let reserved = HEADER_HEIGHT + status_height + 2. * ui.spacing().item_spacing.y;
+    let grid_height = (ui.available_height().min(height) - reserved).max(ROW_HEIGHT);
     let (header, _) = ui.allocate_exact_size(Vec2::new(width, HEADER_HEIGHT), Sense::hover());
     let (view, row, col) = (
         &mut tools.grid_view,
