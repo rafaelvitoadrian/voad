@@ -10,6 +10,8 @@ Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) s
 
 ## Implementasi v1.4.22
 
+[Hasil, waktu dan gambar](docs/voad_1_4_22.md) · [Kode 8df69af](https://github.com/rafaelvitoadrian/voad/commit/8df69afb50748d4ed677a295f4b9a48f0b969380) · [Windows](https://github.com/rafaelvitoadrian/voad/actions/runs/49186127354)
+
 Pengukuran teks di panel atas memperlihatkan sebagian angka jumlah baris terpotong. Grid sekarang menyediakan ruang sesuai tinggi kontrol dan jarak tema. Tes Q1 memeriksa seluruh batas teks jumlah baris di dalam panel.
 
 ## Implementasi v1.4.21
@@ -55,6 +57,7 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
 [Acuan eksekusi](docs/toad_architecture.md#eksekusi) · [Thread dan blocking](docs/toad_architecture.md#blocking) · [Transisi hasil](docs/toad_architecture.md#hasil)
 
 - [ ] **Q1** Reproduksi F9 dari Messages, dock kanan, panel diciutkan, ditutup, floating dan Editor layar penuh. Catat job, halaman pertama, Finished, tab yang dipilih, panel yang benar-benar terlihat dan fokus. Bandingkan threaded mati/hidup di Windows. Simpan bukti tanpa data koneksi.
+  - [x] Periksa keutuhan teks di 60 kasus Windows dengan input egui. Jalankan F9 di paket Linux setelah resize ke 680 × 480 dengan panel atas.
   - [x] Pastikan seluruh teks Row 1 of 1 terlihat setelah F9 pada matriks 60 kasus egui 1440 × 900.
   - [x] Uji penggantian SQL tanpa klik ulang pada paket Linux. Dalam 21 pasangan, v1.4.20 melewatkan tiga penggantian dan v1.4.21 menampilkan seluruh hasil yang diharapkan.
   - [x] Periksa 60 kombinasi egui untuk lima dock, tiga keadaan panel, layar penuh dan threaded. Periksa nilai grid, caret dan fokus setelah Finished.
@@ -97,6 +100,7 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
 [Panel Editor](docs/toad_architecture.md#panel) · [Matriks objek](docs/toad_schema_tabs.tsv) · [Layar lain](docs/toad_architecture.md#cakupan)
 
 - [ ] **E1** Terapkan profil desktop SQL dan PL/SQL per jenis dokumen, Show/Dock Site per panel, kelompok, split, posisi, rotasi, multiline, Lock results tab, simpan dan pulihkan. Uji Data Grid dan Messages pada sisi berbeda.
+  - [ ] Evaluasi rasio panel atas pada tinggi 480 piksel. [Bukti v1.4.22](docs/qa/1.4.22/compact.png) menunjukkan hanya sekitar satu baris SQL yang tersisa setelah resize. Uji dokumen panjang dan rasio yang diubah pengguna.
   - [x] Pulihkan dock panel hasil dan verifikasi grid setelah panel tersembunyi, diciutkan atau mengambang.
 - [ ] **E2** Cocokkan seleksi/caret F9, snippet Shift+F9, bind IN/OUT, compile, verify, Explain, `EDIT`, debugger dan F5. Skrip punya Output, Errors dan grid per SELECT. Uji substitusi, lokasi error per file, Stop, History dan sesi skrip.
   - [x] Uji bind bertipe, penghentian skrip dan pemulihan setelah error pada Oracle XE.
@@ -106,6 +110,7 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
 - [ ] **SB1** Telusuri 55 tipe Schema Browser dari klik biasa dan Inspect secara terpisah. Pulihkan tab awal, urutan dan aksi khusus per tipe. Bedakan kosong, gagal dan privilege kurang. Reproduksi LONG / buffer underflow sebelum menutup isu.
   - [x] Uji daftar 55 tipe di XE serta detail tabel dan indeks yang tercantum di laporan v1.4.19.
 - [ ] **Perf1** Ukur input sampai frame tersaji ≤200 ms per interaksi saat fetch, refresh dan resize. Batasi kerja per frame, antrean halaman, format SQL, penyimpanan preferensi dan biaya daftar besar berdasarkan profil. Catat memori serta waktu database terpisah.
+  - [x] Ukur ulang [47 sampel di v1.4.22](docs/voad_1_4_22.md) dan periksa gambar setelah 20 pasangan F9 gagal dan berhasil.
   - [x] Bandingkan [47 sampel per versi](docs/voad_1_4_21.md) untuk dock, F9, input dan tema di Linux v1.4.20 dan v1.4.21.
   - [x] Bandingkan 52 sampel per versi pada paket Linux, termasuk p95 F9 gagal dan sukses.
 

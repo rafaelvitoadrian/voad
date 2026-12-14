@@ -2,6 +2,8 @@
 
 > **v1.4.22** — Panel atas menggunakan tinggi kontrol dan jarak tema untuk menyisakan ruang jumlah baris. Tes 60 kasus memeriksa batas teks lengkap, isi grid, kursor dan fokus. Lanjutkan [todo.md](todo.md) dengan uji jendela Windows nyata, DPI dan transaksi saat putus jaringan.
 
+> [Bukti v1.4.22](docs/voad_1_4_22.md) · [8df69af](https://github.com/rafaelvitoadrian/voad/commit/8df69afb50748d4ed677a295f4b9a48f0b969380). Lulus CI, rilis, 403 tes reguler dan 19 tes Windows. Lima checksum, tanda tangan, timestamp, impor sistem dan ClamAV terverifikasi. Periksa E1 untuk rasio panel atas pada 680 × 480. Jangan ulangi rilis ini.
+
 > [Hasil v1.4.21](docs/voad_1_4_21.md) · [a5367d2](https://github.com/rafaelvitoadrian/voad/commit/a5367d2feee2e5af90a22634bd999c948575bffa). CI, Release, lima checksum, dua tanda tangan, timestamp, ClamAV dan impor DLL terverifikasi. Lulus 403 tes reguler, tujuh tes XE dan 19 tes otomatis Windows. Jangan ulangi rilis ini.
 
 > **v1.4.21** — Lanjutkan [Q1–Q6](todo.md) dari matriks 60 kasus, uji dua koneksi dengan lock dan pengujian seleksi Unicode. Posisi parse Oracle pada SQL yang dikirim memakai byte UTF-8. Jangan terapkan offset dari fetch atau SQL internal ke worksheet. Di XE, Esc saat UPDATE menunggu lock dapat terlambat. Tahan dialog sampai hasil diterima. Jika UPDATE selesai, periksa transaksi. Jangan otomatis menjalankan ulang DML atau menganggap rollback terjadi. Uji fisik Windows, jaringan putus, replay workspace dan QPS 5.439 masih terbuka.
