@@ -1,6 +1,7 @@
 pub(super) mod compare;
 mod debugger;
 mod editor;
+mod reply;
 mod session_browser;
 
 use crate::db::OracleBackend;
@@ -175,14 +176,26 @@ fn oracle_value_to_json(v: &Value) -> serde_json::Value {
 enum SessionLoss {
     Disconnected,
     UnknownTransaction,
+    TimedOut {
+        action: &'static str,
+        waited: Duration,
+        unknown: bool,
+    },
 }
 
 impl std::fmt::Display for SessionLoss {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Disconnected => "Oracle connection lost.",
-            Self::UnknownTransaction => "Connection lost. Transaction outcome unknown. Disconnect and reconnect, then verify the data before retrying.",
-        })
+        match self {
+            Self::Disconnected => return f.write_str("Oracle connection lost."),
+            Self::UnknownTransaction => f.write_str("Connection lost. ")?,
+            Self::TimedOut { action, waited, unknown } => {
+                write!(f, "{action} timed out after {} seconds. Connection closed. ", waited.as_secs())?;
+                if !unknown {
+                    return f.write_str("Oracle may have completed the statement.");
+                }
+            }
+        }
+        f.write_str("Transaction outcome unknown. Disconnect and reconnect, then verify the data before retrying.")
     }
 }
 
@@ -284,16 +297,22 @@ impl OracleThinBackend {
         Ok(())
     }
 
-    fn record_result<T>(&self, conn: &Connection, sql: &str, result: Result<T>) -> Result<T> {
+    fn record_result<T>(&self, conn: &Connection, sql: &str, mut result: Result<T>) -> Result<T> {
         let write = !crate::db::editor::independent_read(sql);
-        if let Err(ref error) = result {
+        if let Err(ref mut error) = result {
             if conn.is_closed() || error.downcast_ref::<oracle_rs::Error>().is_some_and(lost_connection) {
                 conn.mark_closed();
-                if write || self.write_pending.load(Ordering::Relaxed) {
-                    self.write_pending.store(true, Ordering::Relaxed);
-                    return result.context(SessionLoss::UnknownTransaction);
+                let pending = write || self.write_pending.load(Ordering::Relaxed);
+                self.write_pending.store(pending, Ordering::Relaxed);
+                if let Some(SessionLoss::TimedOut { unknown, .. }) = error.downcast_mut() {
+                    *unknown |= pending;
+                    return result;
                 }
-                return result.context(SessionLoss::Disconnected);
+                return result.context(if pending {
+                    SessionLoss::UnknownTransaction
+                } else {
+                    SessionLoss::Disconnected
+                });
             }
         } else if write {
             let complete = matches!(sql.trim_end_matches(';').trim(), "COMMIT" | "ROLLBACK");
@@ -456,7 +475,7 @@ impl OracleBackend for OracleThinBackend {
                 self.reconnect_locked(&mut conn).await?;
             }
             // The server may have applied this statement before its reply was lost.
-            let result = conn.execute(trimmed, &[]).await.map_err(Into::into);
+            let result = reply::transaction(&conn, &upper, conn.execute(trimmed, &[])).await;
             let res = self.record_result(&conn, &upper, result)?;
             let elapsed = start.elapsed().as_millis() as u64;
             let affected = res.rows_affected;
@@ -609,14 +628,16 @@ impl OracleBackend for OracleThinBackend {
     async fn commit(&self) -> Result<String> {
         let conn = self.conn.lock().await;
         self.ensure_transaction(&conn)?;
-        self.record_result(&conn, "COMMIT", conn.commit().await.map_err(Into::into))?;
+        let result = reply::transaction(&conn, "COMMIT", conn.commit()).await;
+        self.record_result(&conn, "COMMIT", result)?;
         Ok("Commit complete.".into())
     }
 
     async fn rollback(&self) -> Result<String> {
         let conn = self.conn.lock().await;
         self.ensure_transaction(&conn)?;
-        self.record_result(&conn, "ROLLBACK", conn.rollback().await.map_err(Into::into))?;
+        let result = reply::transaction(&conn, "ROLLBACK", conn.rollback()).await;
+        self.record_result(&conn, "ROLLBACK", result)?;
         Ok("Rollback complete.".into())
     }
 

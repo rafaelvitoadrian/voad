@@ -1267,18 +1267,85 @@ async fn oracle_schema_browser_index_and_table_tabs() -> Result<()> {
 
 /// Forward one disposable XE connection. Drop the first server reply after
 /// arming, so the client cannot know whether the operation took effect.
-#[tokio::test]
-#[ignore = "requires disposable Oracle XE on loopback"]
-async fn oracle_editor_lost_write_reply_never_replays_or_resolves_on_another_session() -> Result<()>
-{
+async fn oracle_reply_relay(
+    silent: Option<tokio::sync::oneshot::Sender<()>>,
+) -> Result<(
+    oracle_thin::OracleThinBackend,
+    std::sync::Arc<std::sync::atomic::AtomicBool>,
+    tokio::task::JoinHandle<Result<()>>,
+)> {
     use std::sync::atomic::{AtomicBool, Ordering};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::{TcpListener, TcpStream};
-    use tokio::time::{Duration, timeout};
 
     let host = std::env::var("VOAD_TEST_ORACLE_HOST")?;
     anyhow::ensure!(host == "127.0.0.1");
     let port = std::env::var("VOAD_TEST_ORACLE_PORT")?.parse::<u16>()?;
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
+    let local = listener.local_addr()?.port();
+    let armed = std::sync::Arc::new(AtomicBool::new(false));
+    let drop_reply = armed.clone();
+    let relay = tokio::spawn(async move {
+        let (client, _) = listener.accept().await?;
+        drop(listener);
+        let server = TcpStream::connect(("127.0.0.1", port)).await?;
+        let (mut input, mut output) = client.into_split();
+        let (mut reply, mut send) = server.into_split();
+        let hold = silent.is_some();
+        let down = async {
+            let mut buf = [0; 16384];
+            loop {
+                let n = reply.read(&mut buf).await?;
+                anyhow::ensure!(n > 0);
+                if drop_reply.load(Ordering::SeqCst) {
+                    if let Some(signal) = silent {
+                        // Keep both sockets open, withhold the server's first
+                        // reply and let the test request Stop at this exact point.
+                        signal
+                            .send(())
+                            .map_err(|_| anyhow::anyhow!("lost observer"))?;
+                        return std::future::pending::<Result<()>>().await;
+                    }
+                    return Ok::<_, anyhow::Error>(());
+                }
+                output.write_all(&buf[..n]).await?;
+            }
+        };
+        tokio::select! {
+            result = down => result,
+            result = tokio::io::copy(&mut input, &mut send) => {
+                result?;
+                anyhow::ensure!(hold, "client closed before reply");
+                Ok(())
+            },
+        }
+    });
+    let db = oracle_thin::OracleThinBackend::connect(
+        &host,
+        local,
+        &std::env::var("VOAD_TEST_ORACLE_SERVICE")?,
+        "",
+        false,
+        false,
+        "",
+        &std::env::var("VOAD_TEST_ORACLE_USER")?,
+        &std::env::var("VOAD_TEST_ORACLE_PASSWORD")?,
+        crate::models::ConnectAs::Normal,
+        false,
+        "",
+    )
+    .await?;
+    Ok((db, armed, relay))
+}
+
+#[tokio::test]
+#[ignore = "requires disposable Oracle XE on loopback"]
+async fn oracle_editor_lost_write_reply_never_replays_or_resolves_on_another_session() -> Result<()>
+{
+    use std::sync::atomic::Ordering;
+    use tokio::time::{Duration, timeout};
+
+    anyhow::ensure!(std::env::var("VOAD_TEST_ORACLE_HOST")? == "127.0.0.1");
     let observer = oracle_from_env("VOAD_TEST_ORACLE", false).await?;
     let table = format!("QA_{}", &uuid::Uuid::new_v4().simple().to_string()[..12]);
     observer
@@ -1286,52 +1353,22 @@ async fn oracle_editor_lost_write_reply_never_replays_or_resolves_on_another_ses
         .await?;
     let run = async {
         for (mode, expected) in [
-            ("editor", 0), ("read", 0), ("fetch", 0), ("script", 0), ("batch", 0),
-            ("rollback", 0), ("commit", 1), ("block", 2), ("exit_commit", 3),
+            ("editor", 0),
+            ("read", 0),
+            ("fetch", 0),
+            ("script", 0),
+            ("batch", 0),
+            ("rollback", 0),
+            ("commit", 1),
+            ("block", 2),
+            ("exit_commit", 3),
         ] {
-            let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
-            let local = listener.local_addr()?.port();
-            let armed = std::sync::Arc::new(AtomicBool::new(false));
-            let drop_reply = armed.clone();
-            let relay = tokio::spawn(async move {
-                let (client, _) = listener.accept().await?;
-                drop(listener);
-                let server = TcpStream::connect(("127.0.0.1", port)).await?;
-                let (mut input, mut output) = client.into_split();
-                let (mut reply, mut send) = server.into_split();
-                let down = async {
-                    let mut buf = [0; 16384];
-                    loop {
-                        let n = reply.read(&mut buf).await?;
-                        anyhow::ensure!(n > 0);
-                        if drop_reply.load(Ordering::SeqCst) {
-                            return Ok::<_, anyhow::Error>(());
-                        }
-                        output.write_all(&buf[..n]).await?;
-                    }
-                };
-                tokio::select! {
-                    result = down => result,
-                    _ = tokio::io::copy(&mut input, &mut send) => Err(anyhow::anyhow!("client closed before reply")),
-                }
-            });
-            let db = oracle_thin::OracleThinBackend::connect(
-                &host,
-                local,
-                &std::env::var("VOAD_TEST_ORACLE_SERVICE")?,
-                "",
-                false,
-                false,
-                "",
-                &std::env::var("VOAD_TEST_ORACLE_USER")?,
-                &std::env::var("VOAD_TEST_ORACLE_PASSWORD")?,
-                crate::models::ConnectAs::Normal,
-                false,
-                "",
-            )
-            .await?;
+            let (db, armed, relay) = oracle_reply_relay(None).await?;
             let insert = format!("INSERT INTO {table} VALUES (1)");
-            if matches!(mode, "commit" | "rollback" | "read" | "fetch" | "exit_commit") {
+            if matches!(
+                mode,
+                "commit" | "rollback" | "read" | "fetch" | "exit_commit"
+            ) {
                 db.execute_statement(&insert, 1).await?;
             }
             armed.store(mode != "fetch", Ordering::SeqCst);
@@ -1339,15 +1376,21 @@ async fn oracle_editor_lost_write_reply_never_replays_or_resolves_on_another_ses
                 "fetch" => {
                     let (_tx, cancel) = tokio::sync::watch::channel(false);
                     let mut rows = 0;
-                    let error = db.execute_editor(
-                        "SELECT level FROM dual CONNECT BY level <= 1450",
-                        &editor::Settings::default(), cancel, &mut |page| {
-                            rows += page.rows.len();
-                            if rows >= 65 && page.more {
-                                armed.store(true, Ordering::SeqCst);
-                            }
-                        },
-                    ).await.err().expect("fetch must fail");
+                    let error = db
+                        .execute_editor(
+                            "SELECT level FROM dual CONNECT BY level <= 1450",
+                            &editor::Settings::default(),
+                            cancel,
+                            &mut |page| {
+                                rows += page.rows.len();
+                                if rows >= 65 && page.more {
+                                    armed.store(true, Ordering::SeqCst);
+                                }
+                            },
+                        )
+                        .await
+                        .err()
+                        .expect("fetch must fail");
                     let message = editor::execution_error(&error);
                     assert!((65..1450).contains(&rows), "{rows}");
                     assert!(message.contains("Fetch next page"), "{message}");
@@ -1367,10 +1410,9 @@ async fn oracle_editor_lost_write_reply_never_replays_or_resolves_on_another_ses
                     } else {
                         "WHENEVER SQLERROR EXIT COMMIT\nSET UNKNOWN ON\nPROMPT UNREACHABLE".into()
                     };
-                    let (report, cancelled) = editor::run_script(
-                        &db, &script,
-                        &editor::Settings::default(), cancel,
-                    ).await;
+                    let (report, cancelled) =
+                        editor::run_script(&db, &script, &editor::Settings::default(), cancel)
+                            .await;
                     assert!(!cancelled);
                     assert_eq!(report.error_count, 1, "{}", report.script_output);
                     assert!(!report.script_output.contains("UNREACHABLE"));
@@ -1415,4 +1457,171 @@ async fn oracle_editor_lost_write_reply_never_replays_or_resolves_on_another_ses
         .execute_statement(&format!("DROP TABLE {table} PURGE"), 1)
         .await?;
     result?
+}
+
+#[tokio::test]
+#[ignore = "requires disposable Oracle XE on loopback"]
+async fn oracle_editor_silent_reply_ends_wait_and_closes_transport() -> Result<()> {
+    use std::sync::atomic::Ordering;
+    use tokio::time::{Duration, Instant, timeout};
+    anyhow::ensure!(std::env::var("VOAD_TEST_ORACLE_HOST")? == "127.0.0.1");
+    let observer = oracle_from_env("VOAD_TEST_ORACLE", false).await?;
+    let table = format!("QA_{}", &uuid::Uuid::new_v4().simple().to_string()[..12]);
+    observer
+        .execute_statement(&format!("CREATE TABLE {table} (n NUMBER)"), 1)
+        .await?;
+    let probe = |mode: &'static str, id: u32| {
+        let table = &table;
+        let observer = &observer;
+        async move {
+            let (signal, held) = tokio::sync::oneshot::channel();
+            let (db, armed, relay) = oracle_reply_relay(Some(signal)).await?;
+            let insert = format!("INSERT INTO {table} VALUES ({id})");
+            if !matches!(mode, "script" | "read") {
+                db.execute_statement(&insert, 1).await?;
+            }
+            armed.store(mode != "fetch", Ordering::SeqCst);
+            let (stop, cancel) = tokio::sync::watch::channel(false);
+            let settings = editor::Settings::default();
+            let mut rows = 0;
+            let operation = async {
+                match mode {
+                    "commit" => db.commit().await.err(),
+                    "rollback" => db.rollback().await.err(),
+                    "editor_commit" => db
+                        .execute_editor("COMMIT;", &settings, cancel, &mut |_| {})
+                        .await
+                        .err(),
+                    "batch" => {
+                        let result = db
+                            .execute_script("ROLLBACK; SELECT 1 FROM dual;", 1)
+                            .await
+                            .unwrap();
+                        assert_eq!(result.statements.len(), 1);
+                        Some(anyhow::anyhow!("{}", result.script_output))
+                    }
+                    "script" | "exit_commit" => {
+                        let sql = if mode == "script" {
+                            format!("{insert};\nPROMPT UNREACHABLE\nCOMMIT;")
+                        } else {
+                            "WHENEVER SQLERROR EXIT COMMIT\nSET UNKNOWN ON\nPROMPT UNREACHABLE"
+                                .to_owned()
+                        };
+                        let (report, cancelled) =
+                            editor::run_script(&db, &sql, &settings, cancel).await;
+                        assert!(!cancelled);
+                        assert_eq!(report.error_count, 1);
+                        assert!(!report.script_output.contains("UNREACHABLE"));
+                        Some(anyhow::anyhow!("{}", report.script_output))
+                    }
+                    "read" => db
+                        .execute_editor("SELECT 1 FROM dual", &settings, cancel, &mut |_| {})
+                        .await
+                        .err(),
+                    "fetch" => db
+                        .execute_editor(
+                            "SELECT level FROM dual CONNECT BY level <= 1450",
+                            &settings,
+                            cancel,
+                            &mut |page| {
+                                rows += page.rows.len();
+                                if rows >= 65 && page.more {
+                                    armed.store(true, Ordering::SeqCst);
+                                }
+                            },
+                        )
+                        .await
+                        .err(),
+                    _ => unreachable!(),
+                }
+            };
+            tokio::pin!(operation);
+            tokio::select! {
+                result = &mut operation => anyhow::bail!("unexpected early result {result:?}"),
+                reply = held => reply?,
+            }
+            let stop_requested = matches!(mode, "fetch" | "script" | "read" | "editor_commit");
+            let start = Instant::now();
+            if stop_requested {
+                stop.send_replace(true);
+            }
+            let error = operation.await.expect("silent reply cannot report success");
+            let elapsed = start.elapsed();
+            let message = format!("{error:#}");
+            println!("Silent {mode} elapsed={elapsed:?} message={message}");
+            let expected = if stop_requested {
+                "Stop timed out after 15"
+            } else {
+                "timed out after 60"
+            };
+            assert!(message.contains(expected), "{message}");
+            if mode == "exit_commit" {
+                assert!(message.contains("Unsupported script option UNKNOWN"));
+            }
+            // A logical closed flag alone would leave a transaction holding
+            // locks on the wire. Require the relay to see EOF before dropping db.
+            timeout(Duration::from_secs(2), relay).await???;
+            assert_eq!(message.contains("outcome unknown"), mode != "read");
+            if mode != "read" {
+                for op in [db.commit().await, db.rollback().await] {
+                    assert!(op.unwrap_err().to_string().contains("outcome unknown"));
+                }
+                assert!(db.execute_statement(&insert, 1).await.is_err());
+            }
+            let count = observer
+                .execute_statement(&format!("SELECT COUNT(*) FROM {table} WHERE n={id}"), 1)
+                .await?;
+            let visible = matches!(mode, "commit" | "exit_commit" | "editor_commit");
+            println!("Observer {mode} rows={} client_eof=true", count.rows[0][0]);
+            assert_eq!(count.rows[0][0], json!(u32::from(visible)));
+            Ok::<_, anyhow::Error>(())
+        }
+    };
+    let run = async {
+        tokio::try_join!(
+            probe("fetch", 1),
+            probe("script", 2),
+            probe("commit", 3),
+            probe("rollback", 4),
+            probe("read", 5),
+            probe("editor_commit", 6),
+            probe("batch", 7),
+            probe("exit_commit", 8)
+        )?;
+        let clean = oracle_from_env("VOAD_TEST_ORACLE", false).await?;
+        let (_guard, cancel) = tokio::sync::watch::channel(false);
+        let settings = editor::Settings {
+            auto_commit: true,
+            ..Default::default()
+        };
+        let outcome = clean
+            .execute_editor(
+                &format!("INSERT INTO {table} VALUES (9)"),
+                &settings,
+                cancel,
+                &mut |_| {},
+            )
+            .await?;
+        assert_eq!(outcome.rows_affected, 1);
+        assert_eq!(
+            observer
+                .execute_statement(&format!("SELECT COUNT(*) FROM {table} WHERE n=9"), 1)
+                .await?
+                .rows[0][0],
+            json!(1)
+        );
+        Ok::<_, anyhow::Error>(())
+    };
+    let result = timeout(Duration::from_secs(85), run).await;
+    // Allow XE to release the disconnected sessions' row locks even when
+    // a regression causes the watchdog itself to fire.
+    observer
+        .execute_statement("ALTER SESSION SET DDL_LOCK_TIMEOUT=5", 1)
+        .await?;
+    let cleanup = observer
+        .execute_statement(&format!("DROP TABLE {table} PURGE"), 1)
+        .await;
+    result??;
+    cleanup?;
+    Ok(())
 }

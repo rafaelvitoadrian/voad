@@ -916,6 +916,16 @@ impl Connection {
         self.closed.store(true, Ordering::Relaxed);
     }
 
+    /// Discard a transport with an unfinished round trip. The caller must
+    /// serialize access and drop the pending operation before calling this.
+    /// A normal logoff could block or consume the abandoned reply.
+    pub async fn abort_transport(&self) {
+        self.mark_closed();
+        let mut inner = self.inner.lock().await;
+        inner.state = ConnectionState::Closed;
+        inner.stream = None;
+    }
+
     /// Helper to mark connection as closed if the result is a connection error
     fn handle_result<T>(&self, result: Result<T>) -> Result<T> {
         if let Err(ref e) = result {

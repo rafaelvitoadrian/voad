@@ -42,6 +42,10 @@ The foreground progress dialog blocks conflicting input until the job ends. Use 
 
 If another session holds a row lock, Oracle may defer Stop until the lock is released. **Cancel pending** means the server outcome is unknown. A statement that finishes after Stop may have changed data. Inspect the affected rows and transaction before choosing Commit or Rollback. VOAD does not retry that write.
 
+If an active Editor call has not returned 15 seconds after Stop, VOAD closes its local connection. This also covers fetching the next page and checking the session after an interrupt. An ordinary query without a Stop request has no such limit. A top-level COMMIT or ROLLBACK has its own 60-second confirmation limit once the call starts. This includes automatic commit after Editor DML and the transaction requested by WHENEVER SQLERROR EXIT. Time waiting in a queue is separate.
+
+**Transaction outcome unknown** means Oracle may have saved your changes. Disconnect, reconnect and check the affected data before deciding whether to retry. The interrupted session rejects further transaction commands. Closing a local connection does not confirm that a server operation stopped or rolled back.
+
 Progress appears in the status bar so the worksheet tabs and SQL stay in place. The foreground dialog still receives Stop and Escape while the statement runs.
 
 ## Fetch and cancellation
@@ -56,7 +60,7 @@ The Data Grid draws rows and columns within the viewport. The header and row sel
 
 F9 starts a forward-only Oracle cursor. The grid appends batches until Oracle reports the end of the cursor. Rows become available as they arrive. The grid exposes the first-result time and the number fetched, and Query Viewer records the elapsed job time. Use the grid navigators, header sort, filter, resizable columns, horizontal scrollbar, and double-click viewer. The export menu provides CSV, JSON and INSERT output. Run `EDIT table` to open a single Oracle table with its ROWID and enable insert, update and delete. Review edits in the Post/Revert dialog.
 
-Open **Query Viewer** to see the status, database, start and stop times, duration, SQL, errors, and processed rows. **Cancel Query** sends an Oracle interrupt. During an in-flight call, **Cancel pending** persists until Oracle responds. Already fetched rows remain visible. Use **Editor → Execute read queries in threads** for separate read-only Oracle sessions. DML and scripts use the workspace connection, and each background read has its own Oracle snapshot. Metadata completion uses another session so browsing schema suggestions can continue while a query runs.
+Open **Query Viewer** to see the status, database, start and stop times, duration, SQL, errors, and processed rows. **Cancel Query** sends an Oracle interrupt. During an in-flight call, **Cancel pending** persists until Oracle responds or the Stop deadline closes the connection. Already fetched rows remain visible. Use **Editor → Execute read queries in threads** for separate read-only Oracle sessions. DML and scripts use the workspace connection, and each background read has its own Oracle snapshot. Metadata completion uses another session so browsing schema suggestions can continue while a query runs.
 
 **Trace** can gather session statistics from Oracle dynamic performance views when accessible. Enable **DBMS Output** before executing PL/SQL to retrieve the session buffer after the statement. Script controls include `@file`, `DEFINE`, `UNDEFINE`, `ACCEPT`, `PROMPT`, `SET ECHO`, `SET SERVEROUTPUT`, `SET AUTOCOMMIT`, `WHENEVER SQLERROR`, and `SPOOL`.
 

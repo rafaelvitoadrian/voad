@@ -1,5 +1,7 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
+> **v1.4.25** — [Checklist](todo.md). Q5 menangani soket yang diam. Di bawah kunci sesi, hentikan penantian 15 detik sesudah Stop dan batasi konfirmasi COMMIT/ROLLBACK 60 detik sejak pemanggilan. Lepaskan operasi sebelum membuang transport tanpa logoff. Jangan ulangi transaksi yang belum terkonfirmasi. Uji XE dengan relay lokal di `oracle_editor_silent_reply_ends_wait_and_closes_transport`. Lanjutkan verifikasi Windows interaktif dan DPI, tab adaptif, RAC serta QPS 5.439.
+
 > [Bukti v1.4.24](docs/voad_1_4_24.md) · [b844cd0](https://github.com/rafaelvitoadrian/voad/commit/b844cd03368cf12e2d02f086a709a40eb15db150). Lulus 408 tes reguler, delapan tes XE dan 34 tes otomatis Windows. CI, Release, checksum, tanda tangan, timestamp, impor DLL dan ClamAV terverifikasi. Jangan ulangi rilis ini.
 
 > **v1.4.24** — [Checklist](todo.md). Gunakan status Fetch untuk kegagalan setelah halaman pertama. Grid parsial hanya-baca, pembatalan terpisah dari error. F5 dan batch harus berhenti jika sesi terputus. Jika balasan COMMIT hilang, periksa database melalui koneksi baru. Session Browser menahan teks selama F6 untuk target yang sama dan menggabungkan F5 identik. Uji XE memakai loopback, tabel sekali pakai dan koneksi monitor terisolasi. Lanjutkan uji jaringan diam, input Windows fisik, RAC dan QPS 5.439.
@@ -29,7 +31,7 @@
 ---
 
 ## 1. Project Identity & User Preferences
-- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.24`)
+- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.25`)
 - **Goal**: 100% feature & visual parity with **Toad for Oracle 2020 R2 (14.0.75.662 x64)** in **100% Pure Native Rust Desktop** (`eframe` / `egui` / `glow`).
 - **User Rights**: User explicitly stated they have full rights & authorization to replicate Toad including its visual theme and icon assets.
 - **Hard Architecture Requirements**:

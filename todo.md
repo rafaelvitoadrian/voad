@@ -1,4 +1,4 @@
-# VOAD · progres v1.4.24 dan pekerjaan berikutnya
+# VOAD · progres v1.4.25 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
@@ -7,6 +7,10 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 ## Checklist progres
 
 Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.24](docs/voad_1_4_24.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+
+## Implementasi v1.4.25
+
+Fokus Q5. Jika balasan Oracle tertahan sementara soket tetap terbuka, hentikan penantian setelah Stop atau saat konfirmasi transaksi melewati batas. Periksa data melalui koneksi baru sebelum mengulangi perintah. Lihat [panduan Editor](docs/editor.md#fetch-and-cancellation). Lanjutkan dengan perpindahan monitor Windows, tab adaptif lain, RAC dan QPS 5.439.
 
 ## Implementasi v1.4.24
 
@@ -85,6 +89,7 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
   - [x] Verifikasi dua transaksi di XE dengan blocking_session, penolakan F9 ganda dan Commit selama menunggu lock. Uji antrean terpisah di sandbox.
   - [x] Blokir F9 ganda saat foreground dan verifikasi dua worksheet sandbox bisa membaca secara independen saat threaded aktif.
 - [ ] **Q5** Bedakan Esc di popup, Stop job, pembatalan refresh dan Cancel SQL sesi lain. Terapkan Prompt / Always / Never sesuai konteks. Uji batal saat antre, execute, fetch dan putus koneksi. Jangan mengulang DML/DDL atau menganggap transaksi sudah rollback.
+  - [x] Tahan balasan XE dengan soket terbuka pada delapan skenario. Verifikasi batas 15 detik setelah Stop dan 60 detik untuk konfirmasi transaksi, penutupan soket lokal, penolakan pengulangan serta isi tabel dari sesi pengamat.
   - [x] Putuskan balasan setelah 65 baris fetch saat INSERT belum di-commit di XE. Tolak tindakan transaksi lanjutan. Hentikan F5 dan batch saat koneksi hilang. Uji kehilangan balasan COMMIT saat WHENEVER SQLERROR EXIT serta jumlah baris dari koneksi pengamat.
   - [x] Tandai grid parsial saat Stop di tengah fetch tanpa menambahkan Errors. Abaikan halaman yang terlambat.
   - [x] Esc menutup menu tab hasil sebelum Editor memproses pintasan dokumen. Uji regresi Find dan dialog bertumpuk serta paket Linux.
@@ -143,6 +148,7 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
 
 - [ ] **Audit1** Lengkapi alur Query Builder dan alat Database di tab masing-masing. Verifikasi enam asosiasi DFM yang belum pasti, lalu audit aksi bersyarat, wizard, edit, save, cancel, error dan restore. Lanjutkan [backlog lintas versi](docs/toad_remaining_gaps.md) dan [AGENTS](AGENTS.md).
 - [ ] **Audit2** Uji login, workspace, Options, pemulihan, dialog, context menu, toolbar, alat eksternal dan seluruh jenis tab terhadap [indeks DFM](docs/toad_forms.tsv). Catat temuan per komponen dan tandai yang belum bisa diuji.
+  - [ ] Uji pergantian profil HR sandbox ke Direct. Instance Name dapat tetap berisi ORCL1 di bagian more meski Host dan Service Name diganti. Uji nama kosong, XE dan profil dengan instance khusus sebelum mengubah perilaku.
 - [ ] **Audit3** Kesetaraan penuh [QPS 5.439](docs/toad_formatter_qps_audit.md) tetap terbuka. Indikator error di baris SQL dan komentar timestamp saja tidak membuktikan formatter setara.
 
 **Syarat menutup tugas** — catat commit, langkah positif dan negatif, hasil aktual, bukti Windows dan Oracle XE disposable sesuai fitur, gambar terang/gelap, pengukuran, serta batas verifikasi. Jangan centang dari nama kontrol atau tes parser saja. Audit dokumentasi saja tidak memerlukan rilis aplikasi.

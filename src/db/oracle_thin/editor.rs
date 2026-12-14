@@ -1,4 +1,5 @@
 use super::*;
+use super::reply::await_cancel;
 use anyhow::Context as _;
 use crate::db::editor::{Cancel, Emit, Execution, Outcome, Page, Settings};
 use oracle_rs::{BindParam, OracleType, QueryResult as ThinResult};
@@ -52,9 +53,8 @@ impl OracleThinBackend {
                 result=setup=>result?,
                 _=await_cancel(cancel.clone())=>return Ok(Outcome::cancelled()),
             };
-            return self
-                .editor_roundtrip(&conn, sql, &upper, plsql, settings, cancel, emit, start)
-                .await;
+            let work = self.editor_roundtrip(&conn, sql, &upper, plsql, settings, cancel.clone(), emit, start);
+            return reply::after_stop(&conn, cancel, work).await;
         }
         let mut conn = tokio::select! {
             lock = self.conn.lock() => lock,
@@ -64,10 +64,15 @@ impl OracleThinBackend {
             return Ok(Outcome::cancelled());
         }
         if conn.is_closed() {
-            self.reconnect_locked(&mut conn).await?;
+            tokio::select! {
+                result = self.reconnect_locked(&mut conn) => result?,
+                _ = await_cancel(cancel.clone()) => return Ok(Outcome::cancelled()),
+            }
         }
-        let result = self.editor_roundtrip(&conn, sql, &upper, plsql, settings, cancel, emit, start)
-            .await;
+        // Include the post-break ping and retain exclusive access until an
+        // unanswered call has released its socket and recorded its outcome.
+        let work = self.editor_roundtrip(&conn, sql, &upper, plsql, settings, cancel.clone(), emit, start);
+        let result = reply::after_stop(&conn, cancel, work).await;
         match result {
             Ok(outcome) if !outcome.cancelled && matches!(upper.split_whitespace().next(), Some("SELECT" | "WITH")) =>
                 self.record_result(&conn, &upper, Ok(outcome)),
@@ -123,17 +128,20 @@ impl OracleThinBackend {
                     } else {
                         sql.trim_end_matches(';')
                     };
-                    let response = conn.execute(sql, &settings.bindings).await.context(Execution("Execute statement"))?;
+                    let response = reply::transaction(conn, upper, conn.execute(sql, &settings.bindings))
+                        .await.context(Execution("Execute statement"))?;
                     let committed = settings.auto_commit
                         && !*cancel.borrow()
                         && matches!(
                             upper.split_whitespace().next(),
                             Some("INSERT" | "UPDATE" | "DELETE" | "MERGE")
                         );
+                    // Track the successful DML even if its automatic commit fails.
+                    self.record_result(conn, upper, Ok(()))?;
                     if committed {
-                        conn.commit().await?;
+                        reply::transaction(conn, "COMMIT", conn.commit()).await?;
+                        self.record_result(conn, "COMMIT", Ok(()))?;
                     }
-                    self.record_result(conn, if committed { "COMMIT" } else { upper }, Ok(()))?;
                     Outcome {
                         rows_affected: response.rows_affected,
                         message: format!(
@@ -181,12 +189,6 @@ impl OracleThinBackend {
             }),
             result => result,
         }
-    }
-}
-
-async fn await_cancel(mut cancel: Cancel) {
-    if cancel.wait_for(|requested| *requested).await.is_err() {
-        std::future::pending::<()>().await;
     }
 }
 
