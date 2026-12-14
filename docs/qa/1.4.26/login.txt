@@ -1,0 +1,8 @@
+2026-12-14T11:36:30.004Z v1.4.26 test stage=listener ms=15002 result=timeout
+2026-12-14T11:36:47.690Z v1.4.26 connect stage=listener ms=15001 result=timeout
+2026-12-14T11:36:51.428Z v1.4.26 test stage=listener ms=1062 result=unsupported protocol=300 minimum=314
+2026-12-14T11:38:51.401Z v1.4.26 test stage=instance ms=264 result=ready
+2026-12-14T11:38:54.435Z v1.4.26 connect stage=instance ms=164 result=ready
+2026-12-14T11:41:26.102Z v1.4.26 test stage=module ms=15002 result=timeout
+2026-12-14T11:41:42.869Z v1.4.26 connect stage=instance ms=15002 result=timeout
+2026-12-14T11:41:44.901Z v1.4.26 connect stage=instance ms=218 result=ready

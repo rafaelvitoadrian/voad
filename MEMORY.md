@@ -1,5 +1,7 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
+> [Bukti v1.4.26](docs/voad_1_4_26.md) · [b597711](https://github.com/rafaelvitoadrian/voad/commit/b597711210e38747d1d55fe3812c87b5b69062fb). CI, Windows, paket bertanda tangan, ClamAV dan checksum sudah diperiksa. Uji paket Linux membuka Editor lewat Direct ke XE 11.2 dan menjalankan F9. Jangan ulangi rilis ini.
+
 > **v1.4.26** — [Database Login](docs/database_login.md) dan [checklist](todo.md). Timeout 15 detik meliputi resolusi sampai sesi siap. Jangan pindahkan simpan profil dan publikasi sesi ke worker yang bisa kedaluwarsa. Log portable ada di `voad-data/logs/login.log`. XE 11.2.0.2.0 memakai protokol 314 dan TTC 6. Periksa juga ukuran potongan, format eksekusi serta kode error pendek saat mengubah driver. Uji SID memakai `oracle_11g_login_sid_query_error_chunks_and_rollback`. Katalog khusus 12c+, Stop pada query berat di 11g, Windows interaktif dan QPS 5.439 masih terbuka.
 
 > [Bukti v1.4.25](docs/voad_1_4_25.md) · [518d44e](https://github.com/rafaelvitoadrian/voad/commit/518d44e507abc3a95bccd11abe963fb2f0c27ad5). Lulus 411 tes reguler, sembilan tes XE dan 34 tes Windows. CI, Release, checksum, tanda tangan, timestamp, impor DLL dan ClamAV terverifikasi. Jangan ulangi rilis ini. Prioritas Q3 agar peringatan transaksi langsung terbaca pada 680 × 480. Periksa Instance Name tersembunyi saat berganti dari HR sandbox ke Direct.

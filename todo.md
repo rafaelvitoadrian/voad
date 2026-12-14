@@ -6,11 +6,11 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.25](docs/voad_1_4_25.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.26](docs/voad_1_4_26.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
 
 ## Implementasi v1.4.26
 
-[Petunjuk Test, Connect dan log portable](docs/database_login.md)
+[Bukti dan tangkapan layar](docs/voad_1_4_26.md) · [Petunjuk Test, Connect dan log portable](docs/database_login.md)
 
 - [x] **Login** Batasi satu percobaan hingga 15 detik. Uji dua tombol secara berurutan pada listener diam, soket tertutup dan tombol bisa dipakai kembali. Cegah sesi atau profil tersimpan setelah timeout.
 - [x] **Diagnostik** Rekam tahap, durasi dan hasil tanpa kredensial. Uji rotasi dan penolakan protokol lama.
