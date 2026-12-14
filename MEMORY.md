@@ -1,5 +1,7 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
+> **v1.4.29** — [Schema Browser](docs/voad_1_4_29.md) dan [matriks](docs/toad_schema_tabs.tsv). Inspect memakai schema_actions, sedangkan klik biasa memakai get_object_detail. Uji oracle_inspect_catalog_result_shapes_and_table_key di XE 21c. Tujuh query berisi data, 105 kosong. Pilih kolom eksplisit di ALL_CONSTRAINTS, ALL_SCHEDULER_PROGRAM_ARGS, ALL_RULES dan ALL_XML_SCHEMAS. Pakai HIER_NAME untuk ALL_HIERARCHIES. Jangan menyimpulkan 55 tipe tuntas. Lanjutkan [todo](todo.md) tanpa melanjutkan pekerjaan 11g.
+
 > **v1.4.28** — [Checklist](todo.md), [Session Browser](docs/session_browser.md) dan [Editor](docs/editor.md). Arahan aktif menghentikan pekerjaan 11g. Dahulukan pemisah Locks dan Waits utama, detail Locks, child cursor, Windows interaktif untuk Q1–Q6 dan kedua jalur detail Schema Browser. QPS 5.439 masih terbuka. Bedakan detail Waits di Sessions dari halaman utama Waits. Untuk koneksi putus gunakan klasifikasi session_lost sebelum pesan diubah menjadi teks. Pertahankan Fetch dan jumlah baris bila hasil parsial sudah diterima.
 
 > [Bukti v1.4.27](docs/voad_1_4_27.md) · [da5f0d4](https://github.com/rafaelvitoadrian/voad/commit/da5f0d44648151086a88079255cb20a65c3278d5). Lulus 416 tes aplikasi, 313 tes driver, 34 tes otomatis Windows, CI dan Release. Paket, tanda tangan dan ClamAV diperiksa. Uji paket Linux dan XE 11g mencakup login, F9, Session Browser, F5, F6 dan kembali ke grid. Q5 lolos uji balasan hilang maupun tertahan pada 11g. Stop untuk query CPU lewat port Docker serta DDL 11g masih terbuka. Jangan ulangi rilis ini.
@@ -43,7 +45,7 @@
 ---
 
 ## 1. Project Identity & User Preferences
-- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.28`)
+- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.29`)
 - **Goal**: 100% feature & visual parity with **Toad for Oracle 2020 R2 (14.0.75.662 x64)** in **100% Pure Native Rust Desktop** (`eframe` / `egui` / `glow`).
 - **User Rights**: User explicitly stated they have full rights & authorization to replicate Toad including its visual theme and icon assets.
 - **Hard Architecture Requirements**:

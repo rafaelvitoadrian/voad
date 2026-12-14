@@ -209,16 +209,17 @@ Data acuan di kolom kedua berasal dari CHM dan nama DFM. Cocokkan dengan `src/db
 
 `TFRMOBJECTS.pagObjects` mendeklarasikan 58 halaman termasuk tabNone, Favorites, recycle dan kelompok administratif. `ActivePage=tabPacks` hanya seleksi desain. Jumlah ini tidak berpadanan satu per satu dengan 55 tipe VOAD. [Matriks 55 tipe](toad_schema_tabs.tsv) mengaitkan 44 tipe ke kandidat form RHS berdasarkan nama dan struktur. Sebelas lainnya belum dipastikan. Kaitan tipe seperti PACKAGE BODY dan keluarga JAVA harus diuji. Kolom `different_labels` adalah selisih label satu arah, termasuk sinonim dan beda kapitalisasi. Periksa semantik sebelum menganggap fitur hilang.
 
-**Jalur klik biasa.** `native_ui.rs:1630` memilih owner, nama dan tipe lalu memanggil `get_object_detail`. `ObjectDetailLoaded:1245` memeriksa request, mengatur tab awal jika tidak ada Inspect dan menyimpan detail. `schema_browser.rs:1333` memfilter halaman yang ditampilkan. `src/db/oracle_thin.rs:792–984` membangun tiga keluarga umum berikut.
+**Jalur klik biasa pada v1.4.29.** load_object_detail di native_ui.rs memanggil get_object_detail. ObjectDetailLoaded memeriksa request dan menerapkan tab awal jika Inspect tidak aktif. schema_browser.rs menyaring tab menggunakan preferensi dan memilih tab pertama yang masih terlihat saat diperlukan. Matriks mencatat urutan sebelum penyaringan.
 
-| Kasus | DFM | VOAD Thin saat klik |
+| Kasus | DFM | Klik biasa di VOAD Thin |
 |---|---|---|
-| Table | Columns aktif, 14 tab | Columns, Indexes, Constraints, Triggers, Data, Script, Grants, Used By dan Stats/Size bersyarat. Periksa Partitioning, Synonyms, Referential, Policies dan Auditing. |
-| View dan Materialized View | View punya 12 tab, Columns aktif. Materialized View punya 13 tab, Indexes aktif | Keduanya memakai delapan tab umum, Columns aktif. Periksa query MV, grant, audit, log serta relasi dua arah. |
-| Procedure, Function, Package, Trigger | `TFRMPROCOBJECT` memiliki Source, Arguments, Uses, Used By, Errors, Grants, Code Role Grants, Synonyms, Auditing. Trigger memiliki Source, Columns, Errors | Source, Script, Errors dan Deps (Used By) untuk keluarga ini. Periksa spec/body dan urutan sumber. |
-| Index, Type, User, Tablespace dan lainnya | Index mulai Columns, Type Info. DFM User menunjuk `tabPrivs` (System Privileges), Tablespace Properties. [Spesifikasi lama](toad_reverse_engineering_spec.md) menebalkan Role Grants dan Datafiles | Jalur generik Info dan Script. Jangan jadikan tebakan lama atau ActivePage desain sebagai default runtime final. Bandingkan profil bersih dan profil tersimpan. |
+| Table | Columns aktif, 14 tab | Sampai 12 tab termasuk Partitioning, Synonyms, Referential serta Stats/Size bersyarat. Policies dan Auditing masih terbuka. |
+| View dan Materialized View | 12 tab View dimulai dari Columns. 13 tab MV dimulai dari Indexes | Tab awal sesuai deklarasi. View menghasilkan sembilan tab dan MV sepuluh. Periksa query MV, log, audit, relasi Uses dan urutan tab tambahan. |
+| Index | Columns, Constraints, Partitioning, Usage, Script | Kelima tab tersebut dan Info. Uji pemilik lain, Usage, partisi nyata dan operasi per tab. |
+| Procedure, Function, Package, Package Body dan Trigger | TFRMPROCOBJECT punya Source, Arguments, Uses, Used By, Errors, Grants, Code Role Grants, Synonyms, Auditing. Trigger punya Source, Columns, Errors | Source, Script, Errors dan Deps (Used By). Periksa pemisahan spec dan body, urutan sumber dan keterkaitan trigger. |
+| 46 tipe lain | Contohnya Program punya Arguments dan Jobs, Hierarchy menunjuk Data, User menunjuk System Privileges | Info dan Script. Cocokkan dengan profil bersih serta tersimpan. ActivePage hanya deklarasi desain. |
 
-`schema_actions.rs` dan Inspect di RHS punya jalur terpisah. Sandbox dapat menyediakan lebih banyak tab. Jangan menutup gap Thin dari hasil sandbox atau Inspect. `make_grid` memakai `unwrap_or_default` untuk hasil query sehingga error dapat tampak kosong. Pisahkan gagal per tab, hak akses, data kosong, kolom LONG dan timeout. Muat detail sesuai permintaan jika profil membuktikan klik terhambat oleh query beberapa tab. Pertahankan navigasi, empat gaya LHS, filter, F12 dan Refresh RHS.
+**Inspect.** schema_actions::object_actions menyusun query terpisah. Pilihan pengguna menambah satu tab hasil kontekstual. Ketersediaannya tidak menambah halaman permanen di jalur klik biasa. Pada v1.4.29 make_grid menampilkan kegagalan sebagai tab error. Hasil kosong dari driver masih perlu dibandingkan dengan data nyata. Lihat [pengukuran dua jalur](voad_1_4_29.md). Uji filter, empat gaya LHS, F12, refresh RHS, hak akses dan respons terlambat per koneksi.
 
 ### Layar lain dan jejak pekerjaan
 

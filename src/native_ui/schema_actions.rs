@@ -21,9 +21,24 @@ pub(super) fn object_actions(owner: &str, kind: &str, name: &str) -> Vec<Action>
         } else {
             format!("{owner_column} = {owner} AND ")
         };
+        // Project catalog data explicitly when SELECT * includes a LONG or an
+        // Oracle object type that the scalar grid cannot decode reliably.
+        let fields = match view {
+            "ALL_CONSTRAINTS" => "OWNER, CONSTRAINT_NAME, CONSTRAINT_TYPE, TABLE_NAME, \
+                SEARCH_CONDITION_VC, R_OWNER, R_CONSTRAINT_NAME, DELETE_RULE, STATUS, \
+                DEFERRABLE, DEFERRED, VALIDATED, GENERATED, BAD, RELY, LAST_CHANGE, \
+                INDEX_OWNER, INDEX_NAME, INVALID, VIEW_RELATED",
+            "ALL_SCHEDULER_PROGRAM_ARGS" => "OWNER, PROGRAM_NAME, ARGUMENT_NAME, ARGUMENT_POSITION, \
+                ARGUMENT_TYPE, METADATA_ATTRIBUTE, DEFAULT_VALUE, OUT_ARGUMENT",
+            "ALL_RULES" => "RULE_OWNER, RULE_NAME, RULE_CONDITION, RULE_EVALUATION_CONTEXT_OWNER, \
+                RULE_EVALUATION_CONTEXT_NAME, RULE_COMMENT",
+            "ALL_XML_SCHEMAS" => "OWNER, SCHEMA_URL, LOCAL, INT_OBJNAME, QUAL_SCHEMA_URL, \
+                HIER_TYPE, BINARY, SCHEMA_ID, HIDDEN",
+            _ => "*",
+        };
         Action::Query(
             label,
-            format!("SELECT *\n  FROM {view}\n WHERE {scope}{name_column} = {name};"),
+            format!("SELECT {fields}\n  FROM {view}\n WHERE {scope}{name_column} = {name};"),
         )
     };
     let catalog = match kind {
@@ -78,7 +93,7 @@ pub(super) fn object_actions(owner: &str, kind: &str, name: &str) -> Vec<Action>
         "XML SCHEMA" => ("ALL_XML_SCHEMAS", "OWNER", "SCHEMA_URL"),
         "ANALYTIC VIEW" => ("ALL_ANALYTIC_VIEWS", "OWNER", "ANALYTIC_VIEW_NAME"),
         "ATTRIBUTE DIMENSION" => ("ALL_ATTRIBUTE_DIMENSIONS", "OWNER", "DIMENSION_NAME"),
-        "HIERARCHY" => ("ALL_HIERARCHIES", "OWNER", "HIERARCHY_NAME"),
+        "HIERARCHY" => ("ALL_HIERARCHIES", "OWNER", "HIER_NAME"),
         _ => ("", "", ""),
     };
     let mut actions = vec![if catalog.0.is_empty() {
@@ -255,6 +270,83 @@ pub(super) fn object_actions(owner: &str, kind: &str, name: &str) -> Vec<Action>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    #[ignore = "requires disposable VOAD_TEST_ORACLE XE 21c and VOAD_RELEASE_TEST"]
+    async fn oracle_inspect_catalog_result_shapes_and_table_key() -> anyhow::Result<()> {
+        use anyhow::Context as _;
+        let (app, _) = super::super::tests::make_app();
+        let mut req = super::super::tests::oracle_request()?;
+        req.read_only = true;
+        let owner = req.user.clone();
+        let info = app.sessions.connect(req).await?;
+        let session = app.sessions.get(&info.session_id).await?;
+        let db = &session.backend;
+        let mut total = 0;
+        let mut checked_pk = false;
+        let mut errors = vec![];
+        for &kind in super::super::ALL_55_OBJECT_TYPES {
+            let objects = db.list_objects(&owner, kind, Some("VOAD")).await
+                .with_context(|| format!("list {kind}"))?;
+            let target = objects.iter().find(|o| o.name == "VOAD_RELEASE_TEST").or_else(|| objects.first());
+            let name = target.map_or("VOAD_ABSENT_QA", |o| o.name.as_str());
+            let mut counts = Vec::new();
+            for action in object_actions(&owner, kind, name) {
+                let Action::Query(label, sql) = action else { continue };
+                total += 1;
+                let grid = match db.execute_statement(&sql, 500).await {
+                    Ok(grid) => grid,
+                    Err(e) => {
+                        errors.push(format!("{kind} / {label}: {e:#}"));
+                        counts.push("error".into());
+                        continue;
+                    }
+                };
+                assert!(!grid.columns.is_empty(), "{kind} / {label}");
+                if kind == "TABLE" && label == "Constraints" {
+                    assert_eq!(name, "VOAD_RELEASE_TEST");
+                    let idx = grid.columns.iter().position(|c| c.name == "CONSTRAINT_TYPE").unwrap();
+                    assert!(grid.rows.iter().any(|row| row[idx] == "P"), "missing primary key");
+                    checked_pk = true;
+                }
+                counts.push(grid.rows.len().to_string());
+            }
+            println!("\nINSPECT\t{kind}\t{}\t{}", objects.len(), counts.join("|"));
+        }
+        app.sessions.disconnect(&info.session_id).await?;
+        assert!(errors.is_empty(), "{errors:?}");
+        assert!(checked_pk);
+        println!("Verified {total} read-only Inspect queries");
+        Ok(())
+    }
+
+    #[test]
+    fn scalar_inspections_keep_the_correct_filter_and_exclude_unsupported_values() {
+        for (kind, label, key, forbidden) in [
+            ("TABLE", "Constraints", "TABLE_NAME", "SEARCH_CONDITION"),
+            ("VIEW", "Constraints", "TABLE_NAME", "SEARCH_CONDITION"),
+            ("MATERIALIZED VIEW", "Constraints", "TABLE_NAME", "SEARCH_CONDITION"),
+            ("CONSTRAINT", "Catalog properties", "CONSTRAINT_NAME", "SEARCH_CONDITION"),
+            ("PROGRAM", "Program arguments", "PROGRAM_NAME", "DEFAULT_ANYDATA_VALUE"),
+            ("RULE", "Catalog properties", "RULE_NAME", "RULE_ACTION_CONTEXT"),
+            ("XML SCHEMA", "Catalog properties", "SCHEMA_URL", "SCHEMA"),
+            ("HIERARCHY", "Catalog properties", "HIER_NAME", "HIERARCHY_NAME"),
+        ] {
+            let sql = object_actions("My'Owner", kind, "My'Name")
+                .into_iter()
+                .find_map(|a| match a {
+                    Action::Query(title, sql) if title == label => Some(sql),
+                    _ => None,
+                })
+                .unwrap();
+            assert!(sql.contains("= 'My''Owner' AND "));
+            assert!(sql.ends_with(&format!("{key} = 'My''Name';")));
+            if kind != "HIERARCHY" {
+                let fields = sql.strip_prefix("SELECT ").unwrap().lines().next().unwrap();
+                assert!(!fields.split(", ").any(|f| f == "*" || f == forbidden));
+            }
+        }
+    }
 
     #[test]
     fn every_browser_type_has_a_read_only_catalog_action_and_specific_ddl_is_quoted() {

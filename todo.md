@@ -1,4 +1,4 @@
-# VOAD · progres v1.4.28 dan pekerjaan berikutnya
+# VOAD · progres v1.4.29 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
@@ -6,7 +6,13 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai v1.4.28. Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai v1.4.29. Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+
+## Implementasi v1.4.29
+
+- [x] **SB1** Bandingkan jalur klik dan Inspect untuk [55 tipe](docs/toad_schema_tabs.tsv). Periksa hasil 112 query baca dengan XE 21c. Tabel sekarang menampilkan primary key pada kedua jalur.
+- [x] **SB1** Pulihkan metadata Program, Rule, XML Schema dan Hierarchy pada hasil kosong. Lihat [bukti dan batas](docs/voad_1_4_29.md).
+- [ ] **SB1** Siapkan contoh berisi data untuk empat tipe tersebut. Cocokkan nilai dan tipe per kolom, termasuk hak akses terbatas. Sebanyak 46 tipe masih memulai jalur klik dari Info dan Script saja.
 
 ## Implementasi v1.4.28
 
@@ -176,6 +182,8 @@ Urutan kerja berikutnya dimulai dengan Windows Q1–Q6. Lanjutkan S1–S4, L1–
   - [x] Uji blocker dan waiter di XE serta penolakan SQL lama saat SID digunakan ulang dengan serial berbeda pada tes regresi.
   - [x] XE 11g dan 21c memuat 13 preset, empat halaman utama, 11 detail, teks cursor dan statistik. Uji 0, 1, 64, 65, 130 dan 230 sebagai batas baca untuk 200 baris.
 - [ ] **SB1** Telusuri 55 tipe Schema Browser dari klik biasa dan Inspect secara terpisah. Pulihkan tab awal, urutan dan aksi khusus per tipe. Bedakan kosong, gagal dan privilege kurang. Reproduksi LONG / buffer underflow sebelum menutup isu.
+  - [x] Verifikasi 112 query Inspect di XE 21c. Tujuh berisi data, 105 kosong. Bandingkan Constraints tabel dengan hitungan Oracle dan jenis P pada primary key. Pertahankan uji negatif ORA-00942 dan koneksi asal.
+  - [ ] Periksa keutuhan metadata khusus LONG, ANYDATA, XMLTYPE dan objek bersarang. Lengkapi tab dan alur per tipe, mulai dari Program → Arguments/Jobs dan Hierarchy → Data.
   - [x] Uji daftar 55 tipe di XE serta detail tabel dan indeks yang tercantum di laporan v1.4.19.
   - [x] Uji kategori khusus 12c+, indeks kunci gabungan dan kolom LONG diikuti label serta angka di XE 11g dan 21c. Uji paket terpotong di driver.
 - [ ] **Perf1** Ukur input sampai frame tersaji ≤200 ms per interaksi saat fetch, refresh dan resize. Batasi kerja per frame, antrean halaman, format SQL, penyimpanan preferensi dan biaya daftar besar berdasarkan profil. Catat memori serta waktu database terpisah.
