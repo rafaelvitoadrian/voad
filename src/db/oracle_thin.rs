@@ -921,6 +921,7 @@ impl OracleBackend for OracleThinBackend {
             "TRIGGERS" | "TRIGGER" => "TRIGGER",
             "SEQUENCES" | "SEQUENCE" => "SEQUENCE",
             "DATABASE LINK" => "DB_LINK",
+            "PROGRAM" => "PROCOBJ",
             "PACKAGE BODY" => "PACKAGE_BODY",
             "TYPE BODY" => "TYPE_BODY",
             other => other,
@@ -1081,6 +1082,39 @@ impl OracleBackend for OracleThinBackend {
                 ("Last DDL".into(), object.last_ddl),
             ],
         });
+        if ot == "PROGRAM" {
+            // XE 21c reports Scheduler grants as UNKNOWN in ALL_TAB_PRIVS.
+            // Restrict them to the resolved program owner and name.
+            let info = self.query_raw(&format!(
+                "SELECT program_type, program_action, number_of_arguments, enabled, comments
+                 FROM all_scheduler_programs WHERE owner='{s}' AND program_name='{n}'"
+            ), 1).await?;
+            let row = info.1.first().ok_or_else(|| anyhow!("Program {s}.{n} is no longer available"))?;
+            tabs[0].kv.extend(info.0.iter().zip(row).map(|(column, value)| {
+                (column.name.clone(), value.as_str().map(str::to_owned).unwrap_or_else(|| value.to_string()))
+            }));
+            let pages = [
+                ("arguments", "Arguments", format!(
+                    "SELECT argument_position, argument_name, argument_type, default_value, out_argument
+                     FROM all_scheduler_program_args WHERE owner='{s}' AND program_name='{n}'
+                     ORDER BY argument_position"
+                )),
+                ("jobs", "Jobs", format!(
+                    "SELECT owner, job_name, schedule_owner, schedule_name, start_date, repeat_interval,
+                            end_date, run_count, failure_count, retry_count, comments, enabled, job_class, state
+                     FROM all_scheduler_jobs WHERE program_owner='{s}' AND program_name='{n}'
+                     ORDER BY owner, job_name"
+                )),
+                ("grants", "Grants", format!(
+                    "SELECT grantee, grantor, privilege, grantable FROM all_tab_privs
+                     WHERE table_schema='{s}' AND table_name='{n}' AND type IN ('PROGRAM', 'UNKNOWN')
+                     ORDER BY grantee, privilege"
+                )),
+            ];
+            for (id, label, sql) in pages {
+                tabs.push(make_grid(id, label, self.query_raw(&sql, 500).await));
+            }
+        }
         tabs.push(ObjectDetailTab {
             tab_id: "script".into(),
             label: "Script".into(),

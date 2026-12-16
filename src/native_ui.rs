@@ -509,7 +509,10 @@ struct ConnectionWorkspace {
     sb_filter: String,
     sb_objects: Vec<SchemaObjectSummary>,
     sb_selected_name: Option<String>,
-    sb_detail: Option<ObjectDetailResponse>,
+    sb_detail: Option<Arc<ObjectDetailResponse>>,
+    sb_detail_pending: Option<tokio::sync::oneshot::Sender<()>>,
+    sb_detail_gate: Arc<tokio::sync::Mutex<()>>,
+    sb_detail_error: Option<String>,
     sb_inspection: schema_browser::Inspection,
     sb_active_tab: String,
     sb_list_request: usize,
@@ -671,6 +674,9 @@ impl ConnectionWorkspace {
             sb_objects: Vec::new(),
             sb_selected_name: None,
             sb_detail: None,
+            sb_detail_pending: None,
+            sb_detail_gate: Arc::default(),
+            sb_detail_error: None,
             sb_inspection: Default::default(),
             sb_active_tab: "columns".into(),
             sb_list_request: 0,
@@ -745,6 +751,8 @@ impl ConnectionWorkspace {
     fn clear_schema_selection(&mut self) {
         self.sb_inspection.clear();
         self.sb_object_request += 1;
+        self.sb_detail_pending = None;
+        self.sb_detail_error = None;
         self.sb_data_request += 1;
         self.sb_data_started = false;
         self.sb_selected_name = None;
@@ -835,7 +843,11 @@ impl ConnectionWorkspace {
             self.session_browser.cancel_read();
         }
         if window == WindowId::Tool(ActiveView::SchemaBrowser) {
-            self.sb_inspection.clear();
+            if self.sb_detail_pending.is_some() {
+                self.clear_schema_selection();
+            } else {
+                self.sb_inspection.clear();
+            }
         }
         if let WindowId::DatabaseTool(id) = window {
             self.database_tools.close(id);
@@ -1106,7 +1118,7 @@ impl VoadApp {
         } else {
             return;
         };
-        if !matches!(&msg, WorkspaceMsg::TxMessage(..) | WorkspaceMsg::ExplainDone(..) | WorkspaceMsg::SessionBrowser(_) | WorkspaceMsg::QueryJob(..) | WorkspaceMsg::SpoolError(..) | WorkspaceMsg::SchemasLoaded(_) | WorkspaceMsg::TestsDone(_) | WorkspaceMsg::PipelineDone(_) | WorkspaceMsg::TeamCodingDone(_) | WorkspaceMsg::SchemaDesignDone(..) | WorkspaceMsg::VerifyDone(..) | WorkspaceMsg::EditorParameters(..) | WorkspaceMsg::RmanDone(..) | WorkspaceMsg::SessionTuningDone(..) | WorkspaceMsg::DebuggerEvent(..) | WorkspaceMsg::DebuggerDone(..)) {
+        if !matches!(&msg, WorkspaceMsg::ObjectDetailLoaded(..) | WorkspaceMsg::SchemaInspectionLoaded(..) | WorkspaceMsg::TxMessage(..) | WorkspaceMsg::ExplainDone(..) | WorkspaceMsg::SessionBrowser(_) | WorkspaceMsg::QueryJob(..) | WorkspaceMsg::SpoolError(..) | WorkspaceMsg::SchemasLoaded(_) | WorkspaceMsg::TestsDone(_) | WorkspaceMsg::PipelineDone(_) | WorkspaceMsg::TeamCodingDone(_) | WorkspaceMsg::SchemaDesignDone(..) | WorkspaceMsg::VerifyDone(..) | WorkspaceMsg::EditorParameters(..) | WorkspaceMsg::RmanDone(..) | WorkspaceMsg::SessionTuningDone(..) | WorkspaceMsg::DebuggerEvent(..) | WorkspaceMsg::DebuggerDone(..)) {
             workspace.busy = false;
         }
         match msg {
@@ -1286,7 +1298,7 @@ impl VoadApp {
                 }
             }
             WorkspaceMsg::ObjectDetailLoaded(request, result) => {
-                if request == workspace.sb_object_request {
+                if request == workspace.sb_object_request && workspace.sb_detail_pending.take().is_some() {
                     match result {
                         Ok(detail) => {
                             if std::mem::take(&mut workspace.sb_show_ddl) {
@@ -1298,13 +1310,15 @@ impl VoadApp {
                                     workspace.status_text = "DDL is unavailable for this object.".into();
                                 }
                             }
-                            if workspace.sb_inspection.label_is_absent() {
+                            if workspace.sb_inspection.label_is_absent()
+                                && !detail.tabs.iter().any(|t| t.tab_id == workspace.sb_active_tab)
+                            {
                                 workspace.sb_active_tab = detail.active_tab.clone();
                             }
-                            workspace.sb_detail = Some(detail);
+                            workspace.sb_detail = Some(Arc::new(detail));
                         }
                         Err(error) => {
-                            workspace.status_text = format!("Object detail error: {error}")
+                            workspace.sb_detail_error = Some(error);
                         }
                     }
                 }
@@ -1688,11 +1702,12 @@ impl VoadApp {
     }
 
     fn load_object_detail(&mut self, ctx: &egui::Context, name: String) {
-        let Some(sid) = self.active_session_id.clone() else {
-            return;
-        };
         self.workspace.clear_schema_selection();
         self.workspace.sb_selected_name = Some(name.clone());
+        let Some(sid) = self.active_session_id.clone() else {
+            self.workspace.sb_detail_error = Some("Connect to load object details.".into());
+            return;
+        };
         let request = self.workspace.sb_object_request;
         let schema = self.workspace.sb_schema.clone();
         let obj_type = self
@@ -1702,17 +1717,27 @@ impl VoadApp {
             .find(|object| object.name == name && object.owner == schema)
             .map(|object| object.object_type.clone())
             .unwrap_or_else(|| self.workspace.sb_object_type.clone());
-        self.workspace.busy = true;
+        self.workspace.sb_active_tab.clear();
+        let gate = self.workspace.sb_detail_gate.clone();
+        let (pending, mut cancelled) = tokio::sync::oneshot::channel();
+        self.workspace.sb_detail_pending = Some(pending);
         let sessions = self.sessions.clone();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
         self.rt.spawn(async move {
+            // Drop superseded requests in the queue. A read that already owns
+            // the Oracle connection must drain its reply before releasing it.
+            let _guard = tokio::select! {
+                biased;
+                _ = &mut cancelled => return,
+                guard = gate.lock() => guard,
+            };
             let res = match sessions.get(&sid).await {
                 Ok(live) => live
                     .backend
                     .get_object_detail(&schema, &obj_type, &name)
                     .await
-                    .map_err(|e| e.to_string()),
+                    .map_err(|e| format!("{e:#}")),
                 Err(e) => Err(e.to_string()),
             };
             let _ = tx.send(AsyncMsg::Workspace(

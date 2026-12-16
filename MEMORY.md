@@ -1,5 +1,7 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
+> **v1.4.30** — [Schema Browser](docs/voad_1_4_30.md). Prioritas SB1. Program punya lima tab baca dan uji XE 21c. Cancel membuang hasil, pembacaan aktif tetap diselesaikan. Lanjutkan Hierarchy, Rule, XML Schema dan akses terbatas di [todo](todo.md).
+
 > Rilis terverifikasi [v1.4.29](docs/voad_1_4_29.md) di 4c7736b dan [v1.4.28](docs/voad_1_4_28.md) di ec27318. Jangan ulangi tag. Di v1.4.29 lulus 421 tes reguler Linux, 38 otomatis Windows dan sembilan tes XE 21c terpisah. Periksa waktu tunggu detail tabel serta jaga pemisahan hasil Inspect saat pindah koneksi.
 
 > **v1.4.29** — [Schema Browser](docs/voad_1_4_29.md) dan [matriks](docs/toad_schema_tabs.tsv). Inspect memakai schema_actions, sedangkan klik biasa memakai get_object_detail. Uji oracle_inspect_catalog_result_shapes_and_table_key di XE 21c. Tujuh query berisi data, 105 kosong. Pilih kolom eksplisit di ALL_CONSTRAINTS, ALL_SCHEDULER_PROGRAM_ARGS, ALL_RULES dan ALL_XML_SCHEMAS. Pakai HIER_NAME untuk ALL_HIERARCHIES. Jangan menyimpulkan 55 tipe tuntas. Lanjutkan [todo](todo.md) tanpa melanjutkan pekerjaan 11g.
@@ -47,7 +49,7 @@
 ---
 
 ## 1. Project Identity & User Preferences
-- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.29`)
+- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.30`)
 - **Goal**: 100% feature & visual parity with **Toad for Oracle 2020 R2 (14.0.75.662 x64)** in **100% Pure Native Rust Desktop** (`eframe` / `egui` / `glow`).
 - **User Rights**: User explicitly stated they have full rights & authorization to replicate Toad including its visual theme and icon assets.
 - **Hard Architecture Requirements**:

@@ -282,8 +282,6 @@ impl VoadApp {
             self.refresh_schema_objects(ctx);
         }
         if let Some(name) = loc.object_name {
-            self.workspace.clear_schema_selection();
-            self.workspace.sb_selected_name = Some(name.clone());
             self.load_object_detail(ctx, name);
         } else {
             self.workspace.clear_schema_selection();
@@ -1398,6 +1396,26 @@ impl VoadApp {
             );
         } else if !self.workspace.sb_inspection.label_is_absent() {
             self.render_schema_inspection(ctx, ui);
+        } else if let Some(name) = self.workspace.sb_selected_name.clone() {
+            let object = qualified_name(&self.workspace.sb_schema, &name);
+            if self.workspace.sb_detail_pending.is_some() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spinner();
+                    ui.strong("Loading details…");
+                    if ui.button("Cancel").on_hover_text("Discard this request. An Oracle read already in progress may finish.").clicked() {
+                        self.workspace.clear_schema_selection();
+                    }
+                });
+                ui.add(egui::Label::new(object).wrap());
+            } else {
+                ui.add(egui::Label::new(object).wrap());
+                if ui.button("Reload details").clicked() {
+                    self.refresh_sb_rhs_only(ctx);
+                }
+                if let Some(error) = &self.workspace.sb_detail_error {
+                    egui::ScrollArea::vertical().show(ui, |ui| theme::error_banner(ui, error));
+                }
+            }
         } else {
             design::empty(ui, "Object details", "Select a schema object to inspect it.");
         }
@@ -2150,6 +2168,89 @@ mod inspection_tests {
         }
     }
 
+    #[tokio::test]
+    async fn detail_switch_cancel_close_and_retry_keep_the_right_owner() {
+        let (mut app, ctx) = super::super::tests::make_app();
+        app.active_session_id = Some("qa".into());
+        app.workspace.open_tool(ActiveView::SchemaBrowser);
+        let gate = app.workspace.sb_detail_gate.clone();
+        let _blocked = gate.lock().await;
+        let visible = |app: &mut VoadApp, text: &str| {
+            let mut frame = ctx.run_ui(egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(280., 170.))),
+                ..Default::default()
+            }, |ui| app.render_sb_rhs_panel(&ctx, ui));
+            frame.textures_delta.clear();
+            frame.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t)
+                if t.galley.text().contains(text) && s.clip_rect.contains(t.visual_bounding_rect().center())))
+        };
+        app.load_object_detail(&ctx, "FIRST".into());
+        let old = app.workspace.sb_object_request;
+        app.load_object_detail(&ctx, "SECOND".into());
+        let current = app.workspace.sb_object_request;
+        assert!(visible(&mut app, "SECOND"));
+        assert!(visible(&mut app, "Cancel"));
+        app.workspace.busy = true;
+        let failure = |id| WorkspaceMsg::ObjectDetailLoaded(id, Err("ORA-00942".into()));
+        app.receive_workspace_msg(&ctx, "qa", failure(old));
+        assert!(app.workspace.busy && app.workspace.sb_detail_pending.is_some());
+        app.receive_workspace_msg(&ctx, "qa", failure(current));
+        assert!(visible(&mut app, "ORA-00942"));
+        app.refresh_sb_rhs_only(&ctx);
+        assert!(app.workspace.sb_detail_error.is_none());
+        let retry = app.workspace.sb_object_request;
+        app.workspace.clear_schema_selection();
+        app.receive_workspace_msg(&ctx, "qa", failure(retry));
+        assert!(app.workspace.sb_detail_error.is_none());
+        app.load_object_detail(&ctx, "THIRD".into());
+        let last = app.workspace.sb_object_request;
+        app.workspace.close(WindowId::Tool(ActiveView::SchemaBrowser));
+        app.receive_workspace_msg(&ctx, "qa", failure(last));
+        assert!(app.workspace.sb_detail_pending.is_none() && app.workspace.sb_detail_error.is_none());
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the disposable XE Scheduler fixture VOAD_SB_PROGRAM"]
+    async fn oracle_schema_program_pages_and_refresh() -> anyhow::Result<()> {
+        let (mut app, ctx) = super::super::tests::make_app();
+        let mut request = super::super::tests::oracle_request()?;
+        request.read_only = true;
+        let owner = request.user.clone();
+        let session = app.sessions.connect(request).await?;
+        app.select_connection(Some(session.session_id.clone()), &owner);
+        app.active_sessions.push(session);
+        app.workspace.open_tool(ActiveView::SchemaBrowser);
+        app.workspace.sb_schema = owner;
+        app.workspace.sb_object_type = "PROGRAM".into();
+        app.load_object_detail(&ctx, "VOAD_SB_PROGRAM".into());
+        for active in ["info", "jobs"] {
+            if active == "jobs" {
+                app.workspace.sb_active_tab = active.into();
+                app.refresh_sb_rhs_only(&ctx);
+            }
+            tokio::time::timeout(Duration::from_secs(60), async {
+                while app.workspace.sb_detail_pending.is_some() {
+                    app.poll_async(&ctx);
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            }).await?;
+            let state = &app.workspace;
+            let detail = state.sb_detail.as_ref().expect("program details");
+            assert_eq!(state.sb_active_tab, active);
+            let pages = &detail.tabs;
+            assert_eq!(pages.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(),
+                ["Info", "Arguments", "Jobs", "Grants", "Script"]);
+            for page in &pages[1..4] {
+                assert_eq!(page.kind, "grid", "{:?}", page.text);
+            }
+            assert_eq!(pages[1].rows[0][1], "P_INPUT");
+            assert_eq!(pages[2].rows[0][1], "VOAD_SB_JOB");
+            assert!(pages[3].rows.iter().any(|r| r[0] == "VOAD_LIMITED"));
+            assert!(pages[4].text.as_deref().unwrap().contains("VOAD_SB_PROGRAM"), "{:?}", pages[4].text);
+        }
+        Ok(())
+    }
+
     #[test]
     fn inspection_keeps_error_locally_and_rejects_replaced_or_closed_requests() {
         let mut state = Inspection::default();
@@ -2196,7 +2297,7 @@ mod inspection_tests {
             sample_summary("HR", "TABLE", "BROKEN_EMP", "INVALID"),
         ];
         app.workspace.sb_selected_name = Some("EMPLOYEES".into());
-        app.workspace.sb_detail = Some(ObjectDetailResponse {
+        app.workspace.sb_detail = Some(Arc::new(ObjectDetailResponse {
             owner: "HR".into(),
             object_type: "TABLE".into(),
             name: "EMPLOYEES".into(),
@@ -2228,7 +2329,7 @@ mod inspection_tests {
                     kv: vec![],
                 },
             ],
-        });
+        }));
 
         for style in schema_browser_prefs::LhsStyle::ALL {
             app.sb_prefs.lhs_style = style;
