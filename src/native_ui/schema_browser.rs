@@ -62,7 +62,7 @@ fn schema_object_menu(response: &egui::Response, object: (&str, &str, &str), wri
         if kind == "PACKAGE" && ui.button("Run Unit Tests…").clicked() {
             action = Some(BrowserAction::TestPackage);
         }
-        if matches!(kind, "TABLE" | "VIEW" | "MATERIALIZED VIEW" | "SYNONYM") {
+        if matches!(kind, "TABLE" | "VIEW" | "MATERIALIZED VIEW" | "SYNONYM" | "HIERARCHY") {
             if ui.button("Select rows in Editor").clicked() {
                 action = Some(BrowserAction::Editor(format!("SELECT * FROM {qualified};")));
             }
@@ -127,6 +127,30 @@ fn object_type_icon(object_type: &str) -> toad_icons::Icon {
     }
 }
 
+fn rhs_filter(ui: &mut egui::Ui, value: &mut String) {
+    let spacing = ui.spacing();
+    let label = "RHS Filter";
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let label_width = ui.painter().layout_no_wrap(label.into(), font, ui.visuals().text_color()).size().x;
+    let control = spacing.interact_size.y;
+    let gap = spacing.item_spacing.x;
+    let width = (label_width + ui.spacing().text_edit_width + control + gap * 3.)
+        .min(ui.max_rect().width());
+    // Reserve one wrapping unit so the caption never stays on the previous line.
+    ui.allocate_ui_with_layout(egui::vec2(width, control), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        let caption = (width > label_width + control * 4. + gap * 2.).then(|| ui.label(label));
+        let field = ui.add(theme::text_field(value)
+            .desired_width((ui.available_width() - control - gap * 2.).max(control))
+            .hint_text("Filter RHS grid"));
+        if let Some(caption) = caption {
+            field.labelled_by(caption.id);
+        }
+        if !value.is_empty() && ui.small_button("×").on_hover_text("Clear RHS filter").clicked() {
+            value.clear();
+        }
+    });
+}
+
 const COMMON_RHS_TABS: &[(&str, &str)] = &[
     ("columns", "Columns"),
     ("indexes", "Indexes"),
@@ -137,6 +161,8 @@ const COMMON_RHS_TABS: &[(&str, &str)] = &[
     ("grants", "Grants"),
     ("stats", "Stats/Size"),
     ("partitions", "Partitions"),
+    ("uses", "Uses"),
+    ("used_by", "Used By"),
     ("dependencies", "Used By / Dependencies"),
     ("synonyms", "Synonyms"),
     ("source", "Source / Code"),
@@ -1171,7 +1197,7 @@ impl VoadApp {
             let is_table = detail.object_type == "TABLE";
             let selectable = matches!(
                 detail.object_type.as_str(),
-                "TABLE" | "VIEW" | "MATERIALIZED VIEW" | "SYNONYM"
+                "TABLE" | "VIEW" | "MATERIALIZED VIEW" | "SYNONYM" | "HIERARCHY"
             );
             let script = detail
                 .tabs
@@ -1190,127 +1216,134 @@ impl VoadApp {
                 .and_then(|item| item["id"].as_str())
                 .map(str::to_owned);
 
-            ui.horizontal_wrapped(|ui| {
-                ui.label("Favorite folder");
-                ui.add(
-                    theme::text_field(&mut self.workspace.sb_favorite_folder)
-                        .hint_text("Folder name")
-                        .desired_width(140.),
-                );
-                if let Some(id) = &favorite
-                    && ui
+            let compact = ui.available_height() < ui.spacing().interact_size.y * 16.
+                || ui.available_width() < ui.spacing().text_edit_width * 2.;
+            let actions = |app: &mut Self, ui: &mut egui::Ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Favorite folder");
+                    ui.add(
+                        theme::text_field(&mut app.workspace.sb_favorite_folder)
+                            .hint_text("Folder name")
+                            .desired_width(140.),
+                    );
+                    if let Some(id) = &favorite
+                        && ui
+                            .add_enabled(
+                                !app.workspace.sb_favorite_folder.trim().is_empty(),
+                                egui::Button::new("Move favorite"),
+                            )
+                            .clicked()
+                    {
+                        let result = app
+                            .store
+                            .move_favorite(id, app.workspace.sb_favorite_folder.trim())
+                            .and_then(|()| app.store.list_favorites());
+                        match result {
+                            Ok(items) => app.favorites = items,
+                            Err(error) => {
+                                app.workspace.status_text = format!("Move favorite: {error}")
+                            }
+                        }
+                    }
+                    if !compact {
+                        rhs_filter(ui, &mut app.workspace.sb_rhs_grid_filter);
+                    }
+                });
+
+                ui.horizontal_wrapped(|ui| {
+                    ui.strong(format!(
+                        "{}.{} ({})",
+                        detail.owner, detail.name, detail.object_type
+                    ));
+                    if toad_icons::icon_text_btn(
+                        ui,
+                        schema_browser_prefs::icon_refresh_rhs(),
+                        "Refresh RHS",
+                        false,
+                    )
+                    .clicked()
+                    {
+                        app.refresh_sb_rhs_only(ctx);
+                    }
+                    if ui
                         .add_enabled(
-                            !self.workspace.sb_favorite_folder.trim().is_empty(),
-                            egui::Button::new("Move favorite"),
+                            favorite.is_some()
+                                || !app.workspace.sb_favorite_folder.trim().is_empty(),
+                            egui::Button::new(if favorite.is_some() {
+                                "Remove Favorite"
+                            } else {
+                                "Add Favorite"
+                            }),
                         )
                         .clicked()
-                {
-                    let result = self
-                        .store
-                        .move_favorite(id, self.workspace.sb_favorite_folder.trim())
-                        .and_then(|()| self.store.list_favorites());
-                    match result {
-                        Ok(items) => self.favorites = items,
-                        Err(error) => {
-                            self.workspace.status_text = format!("Move favorite: {error}")
-                        }
-                    }
-                }
-                theme::toolbar_separator(ui);
-                ui.label("RHS Filter:");
-                ui.add(
-                    theme::text_field(&mut self.workspace.sb_rhs_grid_filter)
-                        .desired_width(130.)
-                        .hint_text("Filter RHS grid"),
-                );
-                if !self.workspace.sb_rhs_grid_filter.is_empty() && ui.small_button("×").clicked()
-                {
-                    self.workspace.sb_rhs_grid_filter.clear();
-                }
-            });
-
-            ui.horizontal_wrapped(|ui| {
-                ui.strong(format!(
-                    "{}.{} ({})",
-                    detail.owner, detail.name, detail.object_type
-                ));
-                if toad_icons::icon_text_btn(
-                    ui,
-                    schema_browser_prefs::icon_refresh_rhs(),
-                    "Refresh RHS",
-                    false,
-                )
-                .clicked()
-                {
-                    self.refresh_sb_rhs_only(ctx);
-                }
-                if ui
-                    .add_enabled(
-                        favorite.is_some()
-                            || !self.workspace.sb_favorite_folder.trim().is_empty(),
-                        egui::Button::new(if favorite.is_some() {
-                            "Remove Favorite"
+                    {
+                        let result = if let Some(id) = &favorite {
+                            app.store.delete_favorite(id)
                         } else {
-                            "Add Favorite"
-                        }),
-                    )
-                    .clicked()
-                {
-                    let result = if let Some(id) = &favorite {
-                        self.store.delete_favorite(id)
-                    } else {
-                        self.store
-                            .add_favorite(
-                                self.workspace.sb_favorite_folder.trim(),
-                                &detail.owner,
-                                &detail.object_type,
-                                &detail.name,
-                            )
-                            .map(|_| ())
-                    };
-                    match result.and_then(|()| self.store.list_favorites()) {
-                        Ok(items) => self.favorites = items,
-                        Err(error) => {
-                            self.workspace.status_text = format!("Favorites error: {error}")
+                            app.store
+                                .add_favorite(
+                                    app.workspace.sb_favorite_folder.trim(),
+                                    &detail.owner,
+                                    &detail.object_type,
+                                    &detail.name,
+                                )
+                                .map(|_| ())
+                        };
+                        match result.and_then(|()| app.store.list_favorites()) {
+                            Ok(items) => app.favorites = items,
+                            Err(error) => {
+                                app.workspace.status_text = format!("Favorites error: {error}")
+                            }
                         }
                     }
-                }
-                if ui
-                    .add_enabled(selectable, egui::Button::new("Select * in Editor"))
-                    .clicked()
-                {
-                    self.workspace
-                        .open_editor("Editor", format!("SELECT * FROM {qualified};"));
-                }
-                if ui
-                    .add_enabled(script.is_some(), egui::Button::new("Send Script to Editor"))
-                    .clicked()
-                    && let Some(sql) = script
-                {
-                    self.workspace.open_editor("Editor", sql.clone());
-                }
-                if ui.button("Describe").clicked() {
-                    self.workspace.sb_describe_tab = detail.active_tab.clone();
-                    self.workspace.sb_describe = true;
-                }
-                if let Some(drop) = drop_object_ddl(&detail.object_type, &qualified)
-                    && ui
-                        .add_enabled(!readonly, theme::destructive_button(ui, "Drop"))
+                    if ui
+                        .add_enabled(selectable, egui::Button::new("Select * in Editor"))
                         .clicked()
-                {
-                    self.workspace.sb_confirmation = Some((drop, qualified.clone()));
-                }
-                if ui
-                    .add_enabled(
-                        is_table && !readonly,
-                        theme::destructive_button(ui, "Truncate"),
-                    )
-                    .clicked()
-                {
-                    self.workspace.sb_confirmation =
-                        Some((format!("TRUNCATE TABLE {qualified}"), qualified.clone()));
-                }
-            });
+                    {
+                        app.workspace
+                            .open_editor("Editor", format!("SELECT * FROM {qualified};"));
+                    }
+                    if ui
+                        .add_enabled(script.is_some(), egui::Button::new("Send Script to Editor"))
+                        .clicked()
+                        && let Some(sql) = script
+                    {
+                        app.workspace.open_editor("Editor", sql.clone());
+                    }
+                    if ui.button("Describe").clicked() {
+                        app.workspace.sb_describe_tab = detail.active_tab.clone();
+                        app.workspace.sb_describe = true;
+                    }
+                    if let Some(drop) = drop_object_ddl(&detail.object_type, &qualified)
+                        && ui
+                            .add_enabled(!readonly, theme::destructive_button(ui, "Drop"))
+                            .clicked()
+                    {
+                        app.workspace.sb_confirmation = Some((drop, qualified.clone()));
+                    }
+                    if ui
+                        .add_enabled(
+                            is_table && !readonly,
+                            theme::destructive_button(ui, "Truncate"),
+                        )
+                        .clicked()
+                    {
+                        app.workspace.sb_confirmation =
+                            Some((format!("TRUNCATE TABLE {qualified}"), qualified.clone()));
+                    }
+                });
+            };
+            if compact {
+                ui.horizontal(|ui| {
+                    ui.menu_button("Actions", |ui| {
+                        ui.set_width(ui.spacing().text_edit_width);
+                        actions(self, ui);
+                    }).response.on_hover_text(&qualified);
+                    ui.horizontal_wrapped(|ui| rhs_filter(ui, &mut self.workspace.sb_rhs_grid_filter));
+                });
+            } else {
+                actions(self, ui);
+            }
 
             if let Some((sql, title)) = self.workspace.sb_confirmation.clone() {
                 let mut open = true;
@@ -1789,7 +1822,9 @@ impl VoadApp {
     }
 
     pub(super) fn load_schema_data(&mut self, ctx: &egui::Context) {
+        self.workspace.reset_schema_data();
         let Some(sid) = self.active_session_id.clone() else {
+            self.workspace.sb_data_error = Some("Connect to load data.".into());
             return;
         };
         let Some(object) = self.workspace.sb_detail.as_ref() else {
@@ -1805,14 +1840,19 @@ impl VoadApp {
         }
         let max_rows = self.options.fetch_limit.max(100);
         sql.push_str(&format!(" FETCH FIRST {max_rows} ROWS ONLY"));
-        self.workspace.sb_data_request += 1;
-        self.workspace.sb_data_started = true;
+        let gate = self.workspace.sb_detail_gate.clone();
+        let (pending, mut cancelled) = tokio::sync::oneshot::channel();
+        self.workspace.sb_data_pending = Some(pending);
         let request = self.workspace.sb_data_request;
         let sessions = self.sessions.clone();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
-        self.workspace.busy = true;
         self.rt.spawn(async move {
+            let _guard = tokio::select! {
+                biased;
+                _ = &mut cancelled => return,
+                guard = gate.lock() => guard,
+            };
             let result = async {
                 let live = sessions.get(&sid).await?;
                 let query = live.backend.execute_statement(&sql, max_rows).await?;
@@ -1824,7 +1864,7 @@ impl VoadApp {
                 Ok::<_, anyhow::Error>((query, keys))
             }
             .await
-            .map_err(|error| error.to_string());
+            .map_err(|error| format!("{error:#}"));
             let _ = tx.send(AsyncMsg::Workspace(
                 sid,
                 WorkspaceMsg::TableDataLoaded(request, result),
@@ -1844,7 +1884,9 @@ impl VoadApp {
         let mut edit = None;
         ui.horizontal_wrapped(|ui| {
             ui.label("WHERE");
-            let filter = ui.text_edit_singleline(&mut self.workspace.sb_where);
+            let width = (ui.available_width() - ui.spacing().interact_size.y * 10.)
+                .clamp(ui.spacing().interact_size.y * 3., ui.spacing().text_edit_width);
+            let filter = ui.add(theme::text_field(&mut self.workspace.sb_where).desired_width(width));
             refresh = ui.button("Refresh").clicked()
                 || (filter.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)));
             if (!self.workspace.sb_where.is_empty() || !self.workspace.sb_rhs_grid_filter.is_empty())
@@ -1867,6 +1909,9 @@ impl VoadApp {
             if limit != self.options.fetch_limit {
                 self.options.fetch_limit = limit;
                 refresh = true;
+            }
+            if object.object_type != "TABLE" {
+                return;
             }
             let has_keys = self
                 .workspace
@@ -1891,8 +1936,21 @@ impl VoadApp {
                 }
             }
         });
-        if refresh || !self.workspace.sb_data_started {
+        if refresh || (self.workspace.sb_table_data.is_none()
+            && self.workspace.sb_data_pending.is_none() && self.workspace.sb_data_error.is_none()) {
             self.load_schema_data(ctx);
+        }
+        if self.workspace.sb_data_pending.is_some() {
+            ui.horizontal_wrapped(|ui| {
+                ui.spinner();
+                ui.label("Loading data…");
+                if ui.button("Cancel").on_hover_text("Ignore this result. An active Oracle read may finish.").clicked() {
+                    self.workspace.reset_schema_data();
+                    self.workspace.sb_data_error = Some("Load cancelled. Select Refresh to retry.".into());
+                }
+            });
+        } else if let Some(error) = &self.workspace.sb_data_error {
+            egui::ScrollArea::vertical().show(ui, |ui| theme::error_banner(ui, error));
         }
         if let Some((query, keys)) = self.workspace.sb_table_data.as_ref() {
             let columns: Vec<_> = query
@@ -2166,6 +2224,147 @@ mod inspection_tests {
             last_ddl: String::new(),
             extra: String::new(),
         }
+    }
+
+    #[tokio::test]
+    #[ignore = "Requires the disposable hierarchy.sql fixture on Oracle XE 21c"]
+    async fn oracle_schema_hierarchy_data_and_refresh() -> anyhow::Result<()> {
+        let (mut app, ctx) = super::super::tests::make_app();
+        let mut request = super::super::tests::oracle_request()?;
+        request.read_only = true;
+        let owner = request.user.clone();
+        let mut limited = request.clone();
+        limited.user = std::env::var("VOAD_TEST_LIMITED_USER")?;
+        limited.password = std::env::var("VOAD_TEST_LIMITED_PASSWORD")?;
+        let session = app.sessions.connect(request).await?;
+        app.select_connection(Some(session.session_id.clone()), &owner);
+        app.active_sessions.push(session);
+        app.workspace.open_tool(ActiveView::SchemaBrowser);
+        app.workspace.sb_schema = owner.clone();
+        app.workspace.sb_object_type = "HIERARCHY".into();
+        app.load_object_detail(&ctx, "VOAD_GEO_HIER".into());
+        tokio::time::timeout(Duration::from_secs(40), async {
+            while app.workspace.sb_detail_pending.is_some() {
+                app.poll_async(&ctx);
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        }).await?;
+        let state = &app.workspace;
+        assert_eq!(state.sb_active_tab, "data", "{:?}", state.sb_detail_error);
+        let pages = &state.sb_detail.as_ref().unwrap().tabs;
+        assert_eq!(pages.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(),
+            ["Columns","Data","Uses","Used By","Info","Grants","Script"]);
+        for page in pages {
+            assert_ne!(page.kind, "error", "{:?}", page.text);
+        }
+        assert!(pages[0].rows.iter().any(|r| r[0] == "CITY_ID"));
+        assert!(pages[2].rows.iter().any(|r| r[1] == "VOAD_GEO_DIM"), "{:?}", pages[2].rows);
+        assert!(pages[3].rows.iter().any(|r| r[1] == "VOAD_GEO_VIEW"));
+        assert!(pages[4].kv.iter().any(|(_, value)| value == "VOAD_GEO_DIM"));
+        assert!(pages[5].rows.iter().any(|r| r[0] == limited.user && r[2] == "SELECT"));
+        assert!(pages[6].text.as_deref().unwrap().contains("VOAD_GEO_HIER"), "{:?}", pages[6].text);
+        for (filter, count) in [("",4), ("CITY_ID=10",1), ("CITY_ID=99",0), ("BAD_COLUMN=1",-1), ("",4)] {
+            app.workspace.sb_where = filter.into();
+            if app.workspace.sb_table_data.is_none() && app.workspace.sb_data_error.is_none() {
+                let mut frame = ctx.run_ui(egui::RawInput::default(), |ui| app.render_sb_rhs_panel(&ctx, ui));
+                frame.textures_delta.clear();
+            } else {
+                app.refresh_sb_rhs_only(&ctx);
+            }
+            assert!(app.workspace.sb_table_data.is_none());
+            tokio::time::timeout(Duration::from_secs(40), async {
+                while app.workspace.sb_data_pending.is_some() {
+                    app.poll_async(&ctx);
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            }).await?;
+            if count < 0 {
+                assert!(app.workspace.sb_data_error.as_deref().unwrap().contains("ORA-00904"));
+                assert!(app.workspace.sb_table_data.is_none());
+            } else {
+                let Some((query, keys)) = &app.workspace.sb_table_data else {
+                    anyhow::bail!("Data failed: {:?}", app.workspace.sb_data_error);
+                };
+                assert_eq!(query.rows.len(), count as usize);
+                assert!(keys.is_empty());
+            }
+        }
+        let live = app.sessions.get(app.active_session_id.as_deref().unwrap()).await?;
+        for (kind, name, value, script) in [
+            ("RULE", "VOAD_SB_RULE", "1 = 1", "VOAD_SB_RULE"),
+            ("XML SCHEMA", "https://example.invalid/VOAD_QA.xsd", "https://example.invalid/VOAD_QA.xsd", "VOAD_TEXT"),
+        ] {
+            let detail = live.backend.get_object_detail(&owner, kind, name).await?;
+            assert!(detail.tabs[0].kv.iter().any(|(_, v)| v == value), "{:?}", detail.tabs[0].kv);
+            assert!(detail.tabs[1].text.as_deref().unwrap().contains(script), "{:?}", detail.tabs[1].text);
+        }
+        let reader = app.sessions.connect(limited).await?;
+        let live = app.sessions.get(&reader.session_id).await?;
+        let rows = live.backend.execute_statement("SELECT * FROM VOAD_QA.VOAD_GEO_HIER", 100).await?;
+        assert_eq!(rows.rows.len(), 4);
+        assert!(live.backend.execute_statement("SELECT * FROM VOAD_QA.VOAD_GEO", 100).await.is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn rhs_filter_caption_and_value_wrap_together() {
+        let ctx = egui::Context::default();
+        for dark in [false, true] {
+            theme::apply_theme(&ctx, dark);
+            for width in [360., 880.] {
+                let mut out = ctx.run_ui(egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 140.))),
+                    ..Default::default()
+                }, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.allocate_space(egui::vec2(240., 24.));
+                        rhs_filter(ui, &mut "needle".to_string());
+                    });
+                });
+                out.textures_delta.clear();
+                let bounds = |label: &str| out.shapes.iter().find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(t) if t.galley.text() == label => Some(t.visual_bounding_rect()),
+                    _ => None,
+                }).unwrap_or_else(|| panic!("Missing {label}"));
+                let field = bounds("needle");
+                let caption = bounds("RHS Filter");
+                assert!(caption.right() < field.left() && field.right() < width);
+                assert!((caption.center().y - field.center().y).abs() < 4.);
+                assert!(bounds("×").right() < width);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn data_read_is_local_and_ignores_late_errors() {
+        let (mut app, ctx) = super::super::tests::make_app();
+        app.workspace.open_tool(ActiveView::SchemaBrowser);
+        app.workspace.sb_detail = Some(Arc::new(ObjectDetailResponse {
+            owner: "HR".into(), name: "GEO".into(), object_type: "HIERARCHY".into(),
+            active_tab: "data".into(), tabs: vec![],
+        }));
+        app.load_schema_data(&ctx);
+        assert!(app.workspace.sb_data_error.is_some());
+        app.active_session_id = Some("qa".into());
+        let gate = app.workspace.sb_detail_gate.clone();
+        let _blocked = gate.lock().await;
+        app.workspace.busy = true;
+        app.load_schema_data(&ctx);
+        let old = app.workspace.sb_data_request;
+        app.load_schema_data(&ctx);
+        let current = app.workspace.sb_data_request;
+        let fail = |app: &mut VoadApp, id| app.receive_workspace_msg(&ctx, "qa",
+            WorkspaceMsg::TableDataLoaded(id, Err("ORA-00942".into())));
+        fail(&mut app, old);
+        assert!(app.workspace.sb_data_pending.is_some() && app.workspace.sb_data_error.is_none());
+        fail(&mut app, current);
+        assert_eq!(app.workspace.sb_data_error.as_deref(), Some("ORA-00942"));
+        assert!(app.workspace.busy);
+        app.load_schema_data(&ctx);
+        let last = app.workspace.sb_data_request;
+        app.workspace.close(WindowId::Tool(ActiveView::SchemaBrowser));
+        fail(&mut app, last);
+        assert!(app.workspace.sb_data_pending.is_none() && app.workspace.sb_data_error.is_none());
     }
 
     #[tokio::test]

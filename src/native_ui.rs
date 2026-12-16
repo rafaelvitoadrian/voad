@@ -518,7 +518,8 @@ struct ConnectionWorkspace {
     sb_list_request: usize,
     sb_object_request: usize,
     sb_data_request: usize,
-    sb_data_started: bool,
+    sb_data_pending: Option<tokio::sync::oneshot::Sender<()>>,
+    sb_data_error: Option<String>,
     sb_where: String,
     sb_table_data: Option<(QueryResult, Vec<String>)>,
     sb_row: Option<usize>,
@@ -682,7 +683,8 @@ impl ConnectionWorkspace {
             sb_list_request: 0,
             sb_object_request: 0,
             sb_data_request: 0,
-            sb_data_started: false,
+            sb_data_pending: None,
+            sb_data_error: None,
             sb_where: String::new(),
             sb_table_data: None,
             sb_row: None,
@@ -748,17 +750,22 @@ impl ConnectionWorkspace {
         workspace
     }
 
+    fn reset_schema_data(&mut self) {
+        self.sb_data_request += 1;
+        self.sb_data_pending = None;
+        self.sb_data_error = None;
+        self.sb_table_data = None;
+        self.sb_row = None;
+    }
+
     fn clear_schema_selection(&mut self) {
         self.sb_inspection.clear();
         self.sb_object_request += 1;
         self.sb_detail_pending = None;
         self.sb_detail_error = None;
-        self.sb_data_request += 1;
-        self.sb_data_started = false;
+        self.reset_schema_data();
         self.sb_selected_name = None;
         self.sb_detail = None;
-        self.sb_table_data = None;
-        self.sb_row = None;
         self.sb_describe = false;
         self.sb_show_ddl = false;
         self.sb_where.clear();
@@ -843,7 +850,7 @@ impl ConnectionWorkspace {
             self.session_browser.cancel_read();
         }
         if window == WindowId::Tool(ActiveView::SchemaBrowser) {
-            if self.sb_detail_pending.is_some() {
+            if self.sb_detail_pending.is_some() || self.sb_data_pending.is_some() {
                 self.clear_schema_selection();
             } else {
                 self.sb_inspection.clear();
@@ -1118,7 +1125,7 @@ impl VoadApp {
         } else {
             return;
         };
-        if !matches!(&msg, WorkspaceMsg::ObjectDetailLoaded(..) | WorkspaceMsg::SchemaInspectionLoaded(..) | WorkspaceMsg::TxMessage(..) | WorkspaceMsg::ExplainDone(..) | WorkspaceMsg::SessionBrowser(_) | WorkspaceMsg::QueryJob(..) | WorkspaceMsg::SpoolError(..) | WorkspaceMsg::SchemasLoaded(_) | WorkspaceMsg::TestsDone(_) | WorkspaceMsg::PipelineDone(_) | WorkspaceMsg::TeamCodingDone(_) | WorkspaceMsg::SchemaDesignDone(..) | WorkspaceMsg::VerifyDone(..) | WorkspaceMsg::EditorParameters(..) | WorkspaceMsg::RmanDone(..) | WorkspaceMsg::SessionTuningDone(..) | WorkspaceMsg::DebuggerEvent(..) | WorkspaceMsg::DebuggerDone(..)) {
+        if !matches!(&msg, WorkspaceMsg::TableDataLoaded(..) | WorkspaceMsg::ObjectDetailLoaded(..) | WorkspaceMsg::SchemaInspectionLoaded(..) | WorkspaceMsg::TxMessage(..) | WorkspaceMsg::ExplainDone(..) | WorkspaceMsg::SessionBrowser(_) | WorkspaceMsg::QueryJob(..) | WorkspaceMsg::SpoolError(..) | WorkspaceMsg::SchemasLoaded(_) | WorkspaceMsg::TestsDone(_) | WorkspaceMsg::PipelineDone(_) | WorkspaceMsg::TeamCodingDone(_) | WorkspaceMsg::SchemaDesignDone(..) | WorkspaceMsg::VerifyDone(..) | WorkspaceMsg::EditorParameters(..) | WorkspaceMsg::RmanDone(..) | WorkspaceMsg::SessionTuningDone(..) | WorkspaceMsg::DebuggerEvent(..) | WorkspaceMsg::DebuggerDone(..)) {
             workspace.busy = false;
         }
         match msg {
@@ -1327,14 +1334,14 @@ impl VoadApp {
                 workspace.sb_inspection.receive(request, result);
             }
             WorkspaceMsg::TableDataLoaded(request, result) => {
-                if request == workspace.sb_data_request {
+                if request == workspace.sb_data_request && workspace.sb_data_pending.take().is_some() {
                     match result {
                         Ok(data) => {
                             workspace.sb_row = None;
                             workspace.sb_table_data = Some(data);
                         }
                         Err(error) => {
-                            workspace.status_text = format!("Data refresh error: {error}")
+                            workspace.sb_data_error = Some(error);
                         }
                     }
                 }
@@ -1346,8 +1353,7 @@ impl VoadApp {
                         if dropped {
                             workspace.clear_schema_selection();
                         } else {
-                            workspace.sb_table_data = None;
-                            workspace.sb_data_started = false;
+                            workspace.reset_schema_data();
                         }
                         refresh_schema = Some(dropped);
                     }
@@ -3466,7 +3472,9 @@ fn render_object_detail(
     tab: &crate::models::ObjectDetailTab,
     sorts: &mut HashMap<String, (usize, bool)>,
 ) {
-    if tab.kind=="error" {
+    if tab.kind == "lazy_data" {
+        ui.label("Open the Data tab in Schema Browser to fetch rows.");
+    } else if tab.kind=="error" {
         theme::error_banner(ui,tab.text.as_deref().unwrap_or("Unable to load object details."));
     } else if let Some(text) = &tab.text {
         ui.add(

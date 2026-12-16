@@ -921,7 +921,8 @@ impl OracleBackend for OracleThinBackend {
             "TRIGGERS" | "TRIGGER" => "TRIGGER",
             "SEQUENCES" | "SEQUENCE" => "SEQUENCE",
             "DATABASE LINK" => "DB_LINK",
-            "PROGRAM" => "PROCOBJ",
+            "PROGRAM" | "RULE" => "PROCOBJ",
+            "XML SCHEMA" => "XMLSCHEMA",
             "PACKAGE BODY" => "PACKAGE_BODY",
             "TYPE BODY" => "TYPE_BODY",
             other => other,
@@ -1082,17 +1083,65 @@ impl OracleBackend for OracleThinBackend {
                 ("Last DDL".into(), object.last_ddl),
             ],
         });
+        let properties = match ot.as_str() {
+            "HIERARCHY" => Some(format!(
+                "SELECT dimension_owner, dimension_name, compile_state FROM all_hierarchies
+                 WHERE owner='{s}' AND hier_name='{n}'"
+            )),
+            "RULE" => Some(format!(
+                "SELECT rule_condition, rule_evaluation_context_owner, rule_evaluation_context_name, rule_comment
+                 FROM all_rules WHERE rule_owner='{s}' AND rule_name='{n}'"
+            )),
+            "XML SCHEMA" => Some(format!(
+                "SELECT schema_url, local, int_objname, qual_schema_url, hier_type, binary, hidden
+                 FROM sys.all_xml_schemas WHERE owner='{s}' AND schema_url='{n}'"
+            )),
+            "PROGRAM" => Some(format!(
+                "SELECT program_type, program_action, number_of_arguments, enabled, comments
+                 FROM all_scheduler_programs WHERE owner='{s}' AND program_name='{n}'"
+            )),
+            _ => None,
+        };
+        if let Some(sql) = properties {
+            let (fields, values) = self.query_raw(&sql, 1).await?;
+            let row = values.first().ok_or_else(|| anyhow!("{ot} {s}.{n} is no longer available"))?;
+            let info = tabs.last_mut().expect("Info tab was just added");
+            info.kv.extend(fields.iter().zip(row).map(|(column, value)| {
+                (column.name.clone(), value.as_str().map(str::to_owned).unwrap_or_else(|| value.to_string()))
+            }));
+        }
+        if ot == "HIERARCHY" {
+            // A hierarchy is selectable, but its columns are not in ALL_TAB_COLUMNS.
+            let info = tabs.remove(0);
+            tabs.push(make_grid("columns", "Columns", self.query_raw(&format!(
+                "SELECT column_name, order_num AS column_id, data_type, nullable FROM all_hier_columns
+                 WHERE owner='{s}' AND hier_name='{n}' ORDER BY order_num"
+            ), 500).await));
+            // Only render_schema_data fetches the rows, with the user's filter and limit.
+            tabs.push(ObjectDetailTab {
+                tab_id: "data".into(), label: "Data".into(), kind: "lazy_data".into(),
+                columns: vec![], rows: vec![], text: None, kv: vec![],
+            });
+            tabs.push(make_grid("uses", "Uses", self.query_raw(&format!(
+                "SELECT referenced_owner, referenced_name, referenced_type FROM all_dependencies
+                 WHERE owner='{s}' AND name='{n}' AND type='HIERARCHY'
+                 ORDER BY referenced_owner, referenced_name, referenced_type"
+            ), 500).await));
+            tabs.push(make_grid("used_by", "Used By", self.query_raw(&format!(
+                "SELECT owner, name, type FROM all_dependencies
+                 WHERE referenced_owner='{s}' AND referenced_name='{n}' AND referenced_type='HIERARCHY'
+                 ORDER BY owner, name, type"
+            ), 500).await));
+            tabs.push(info);
+            tabs.push(make_grid("grants", "Grants", self.query_raw(&format!(
+                "SELECT grantee, grantor, privilege, grantable FROM all_tab_privs
+                 WHERE table_schema='{s}' AND table_name='{n}' AND type='HIERARCHY'
+                 ORDER BY grantee, privilege"
+            ), 500).await));
+        }
         if ot == "PROGRAM" {
             // XE 21c reports Scheduler grants as UNKNOWN in ALL_TAB_PRIVS.
             // Restrict them to the resolved program owner and name.
-            let info = self.query_raw(&format!(
-                "SELECT program_type, program_action, number_of_arguments, enabled, comments
-                 FROM all_scheduler_programs WHERE owner='{s}' AND program_name='{n}'"
-            ), 1).await?;
-            let row = info.1.first().ok_or_else(|| anyhow!("Program {s}.{n} is no longer available"))?;
-            tabs[0].kv.extend(info.0.iter().zip(row).map(|(column, value)| {
-                (column.name.clone(), value.as_str().map(str::to_owned).unwrap_or_else(|| value.to_string()))
-            }));
             let pages = [
                 ("arguments", "Arguments", format!(
                     "SELECT argument_position, argument_name, argument_type, default_value, out_argument
@@ -1133,7 +1182,7 @@ impl OracleBackend for OracleThinBackend {
             owner: object.owner,
             name: object.name,
             object_type: object.object_type,
-            active_tab: if matches!(ot.as_str(),"INDEX"|"INDEXES") {"columns"} else {"info"}.into(),
+            active_tab: match ot.as_str() { "INDEX" | "INDEXES" => "columns", "HIERARCHY" => "data", _ => "info" }.into(),
             tabs,
         })
     }

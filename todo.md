@@ -1,4 +1,4 @@
-# VOAD · progres v1.4.30 dan pekerjaan berikutnya
+# VOAD · progres v1.4.31 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
@@ -6,7 +6,7 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.30](docs/voad_1_4_30.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.31](docs/voad_1_4_31.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
 
 ## Selisih utama dengan Toad
 
@@ -16,17 +16,24 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 |---|---|---|
 | 1 | S1–S4 dan L1–L3 | Tiga pemisah internal, identitas child cursor, RAC lintas instance, tab panjang, fokus, DPI dan navigasi keyboard. |
 | 2 | Q1–Q6 | Bandingkan F9, pemilihan Data Grid, Messages, Stop dan status per dokumen di Windows interaktif. Uji kapan operasi foreground mengunci input dan bagaimana jalur independen bekerja di koneksi lain. |
-| 3 | SB1 dan Perf1 | Rincian 45 tipe, contoh berisi data, privilege dan waktu pemuatan detail. Ukur respons visual selama fetch dan resize di Windows. |
+| 3 | SB1 dan Perf1 | Rincian 44 tipe, contoh berisi data, privilege dan waktu pemuatan detail. Ukur respons visual selama fetch dan resize di Windows. |
 | 4 | E1–E3 | Grup hasil simultan, desktop SQL dan PL/SQL, F5, debugger, bind, sesi terpisah dan Query Viewer mandiri. |
 | 5 | Audit1–3 | Alur Query Builder, alat Database, enam asosiasi DFM, dialog dan kesetaraan formatter QPS 5.439. |
+
+## Implementasi v1.4.31
+
+- [x] **SB1** [Hierarchy](docs/voad_1_4_31.md) dengan tujuh tab dan Data aktif. Uji kedua arah dependensi, grant SELECT, filter, hasil kosong, ORA-00904 dan Refresh di XE 21c.
+- [x] **SB1** Periksa Info dan Script Rule serta XML Schema dan hasil Inspect dengan objek berisi data. Uji penolakan akses tabel sumber untuk VOAD_LIMITED.
+- [x] **SB1** Tampilkan error Data di panel asal, kosongkan grid lama, abaikan balasan setelah ganti objek atau tutup. Cancel saat permintaan berjalan tidak menghentikan Oracle di server.
+- [ ] **SB1** Lanjutkan Attribute Dimension serta Analytic View. 44 tipe masih memakai Info dan Script. Periksa akses lintas pemilik, pembatasan kolom dan LOB besar.
+- [ ] **SB1** Hierarchy masih perlu View/Edit Query, Rename, View/Edit Privs, ringkasan kolom dan perbandingan toolbar. Lanjutkan navigasi keyboard Jobs, Enable/Disable dan hak akses Program.
 
 ## Implementasi v1.4.30
 
 - [x] **SB1** Uji [Program pada XE 21c](docs/voad_1_4_30.md) melalui klik biasa dan Inspect. Periksa Info, Arguments, Jobs, Grants, Script serta tab aktif setelah Refresh RHS.
 - [x] **Perf1** Tampilkan nama objek dan indikator muat di panel kanan. Uji Cancel, ganti objek, tutup, respons usang dan Reload details.
-- [ ] **SB1** Lanjutkan Hierarchy → Data, Rule dan XML Schema dengan data nyata. Uji akses terbatas, navigasi keyboard Jobs dan tindakan Enable/Disable Program. 45 tipe masih hanya punya Info dan Script.
 - [x] **Perf1** Uji paket Linux tiga kali per versi. Median respons panel kanan 833,41 → 25,88 ms. Isi tabel tampil dalam 708,32 ms. [Data](docs/qa/1.4.30/response.tsv).
-- [ ] **SB1** Jaga label RHS Filter dan input tetap berdekatan saat panel menyempit. [Contoh 680 × 480](docs/qa/1.4.30/compact.png).
+- [x] **SB1** Pada v1.4.31 label RHS Filter dan input tetap berdekatan. Menu Actions memberi ruang bagi grid pada 680 × 480. [Sebelumnya](docs/qa/1.4.30/compact.png).
 - [ ] **Perf1** Ukur waktu sampai isi tabel tampil dan respons saat resize di Windows interaktif.
 
 ## Implementasi v1.4.29
@@ -207,7 +214,7 @@ Prioritas pengguna saat ini SB1. Lanjutkan Windows Q1–Q6, S1–S4, L1–L3, E1
 - [ ] **SB1** Telusuri 55 tipe Schema Browser dari klik biasa dan Inspect secara terpisah. Pulihkan tab awal, urutan dan aksi khusus per tipe. Bedakan kosong, gagal dan privilege kurang. Reproduksi LONG / buffer underflow sebelum menutup isu.
   - [x] Bandingkan kedua jalur Constraints pada paket Linux. Verifikasi jenis dan nama primary key yang sama setelah refresh serta resize di XE 21c.
   - [x] Verifikasi 112 query Inspect di XE 21c. Tujuh berisi data, 105 kosong. Bandingkan Constraints tabel dengan hitungan Oracle dan jenis P pada primary key. Pertahankan uji negatif ORA-00942 dan koneksi asal.
-  - [ ] Periksa keutuhan metadata khusus LONG, ANYDATA, XMLTYPE dan objek bersarang. Lengkapi tab dan alur per tipe, mulai dari Hierarchy → Data.
+  - [ ] Periksa keutuhan metadata khusus LONG, ANYDATA, XMLTYPE dan objek bersarang. Lengkapi tab dan alur per tipe, mulai dari Attribute Dimension dan Analytic View.
   - [x] Uji daftar 55 tipe di XE serta detail tabel dan indeks yang tercantum di laporan v1.4.19.
   - [x] Uji kategori khusus 12c+, indeks kunci gabungan dan kolom LONG diikuti label serta angka di XE 11g dan 21c. Uji paket terpotong di driver.
 - [ ] **Perf1** Ukur input sampai frame tersaji ≤200 ms per interaksi saat fetch, refresh dan resize. Batasi kerja per frame, antrean halaman, format SQL, penyimpanan preferensi dan biaya daftar besar berdasarkan profil. Catat memori serta waktu database terpisah.
