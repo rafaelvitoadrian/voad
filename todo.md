@@ -25,6 +25,8 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 - [x] **SB1** Uji [Program pada XE 21c](docs/voad_1_4_30.md) melalui klik biasa dan Inspect. Periksa Info, Arguments, Jobs, Grants, Script serta tab aktif setelah Refresh RHS.
 - [x] **Perf1** Tampilkan nama objek dan indikator muat di panel kanan. Uji Cancel, ganti objek, tutup, respons usang dan Reload details.
 - [ ] **SB1** Lanjutkan Hierarchy → Data, Rule dan XML Schema dengan data nyata. Uji akses terbatas, navigasi keyboard Jobs dan tindakan Enable/Disable Program. 45 tipe masih hanya punya Info dan Script.
+- [x] **Perf1** Uji paket Linux tiga kali per versi. Median respons panel kanan 833,41 → 25,88 ms. Isi tabel tampil dalam 708,32 ms. [Data](docs/qa/1.4.30/response.tsv).
+- [ ] **SB1** Jaga label RHS Filter dan input tetap berdekatan saat panel menyempit. [Contoh 680 × 480](docs/qa/1.4.30/compact.png).
 - [ ] **Perf1** Ukur waktu sampai isi tabel tampil dan respons saat resize di Windows interaktif.
 
 ## Implementasi v1.4.29
