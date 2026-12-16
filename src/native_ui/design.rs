@@ -95,6 +95,10 @@ impl Surface {
             }
         }
     }
+    pub fn paint_canvas(ui: &Ui) {
+        ui.painter().rect_filled(ui.max_rect(), 0, theme::ThemeTokens::of(ui).bg_chrome);
+    }
+
     pub fn apply(self, ui: &mut Ui) {
         let style = ui.style_mut();
         style.animation_time = motion();

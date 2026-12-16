@@ -1084,6 +1084,14 @@ impl OracleBackend for OracleThinBackend {
             ],
         });
         let properties = match ot.as_str() {
+            "ATTRIBUTE DIMENSION" => Some(format!(
+                "SELECT dimension_type, all_member_name, all_member_caption, compile_state
+                 FROM all_attribute_dimensions WHERE owner='{s}' AND dimension_name='{n}'"
+            )),
+            "ANALYTIC VIEW" => Some(format!(
+                "SELECT table_owner, table_name, default_aggr, default_measure, compile_state
+                 FROM all_analytic_views WHERE owner='{s}' AND analytic_view_name='{n}'"
+            )),
             "HIERARCHY" => Some(format!(
                 "SELECT dimension_owner, dimension_name, compile_state FROM all_hierarchies
                  WHERE owner='{s}' AND hier_name='{n}'"
@@ -1110,32 +1118,48 @@ impl OracleBackend for OracleThinBackend {
                 (column.name.clone(), value.as_str().map(str::to_owned).unwrap_or_else(|| value.to_string()))
             }));
         }
-        if ot == "HIERARCHY" {
-            // A hierarchy is selectable, but its columns are not in ALL_TAB_COLUMNS.
-            let info = tabs.remove(0);
-            tabs.push(make_grid("columns", "Columns", self.query_raw(&format!(
-                "SELECT column_name, order_num AS column_id, data_type, nullable FROM all_hier_columns
-                 WHERE owner='{s}' AND hier_name='{n}' ORDER BY order_num"
-            ), 500).await));
-            // Only render_schema_data fetches the rows, with the user's filter and limit.
-            tabs.push(ObjectDetailTab {
-                tab_id: "data".into(), label: "Data".into(), kind: "lazy_data".into(),
-                columns: vec![], rows: vec![], text: None, kv: vec![],
-            });
+        if matches!(ot.as_str(), "ATTRIBUTE DIMENSION" | "HIERARCHY" | "ANALYTIC VIEW") {
+            // Attribute dimensions expose metadata only. The two queryable objects
+            // put Info after Used By, and get columns from their own catalogs.
+            let columns = match ot.as_str() {
+                "HIERARCHY" => Some(format!(
+                    "SELECT column_name, order_num AS column_id, data_type, nullable FROM all_hier_columns
+                     WHERE owner='{s}' AND hier_name='{n}' ORDER BY order_num"
+                )),
+                "ANALYTIC VIEW" => Some(format!(
+                    "SELECT column_name, dimension_name, hier_name, order_num AS column_id, data_type, nullable, role
+                     FROM all_analytic_view_columns WHERE owner='{s}' AND analytic_view_name='{n}' ORDER BY order_num"
+                )),
+                _ => None,
+            };
+            let info = if let Some(sql) = columns {
+                let info = tabs.pop();
+                tabs.push(make_grid("columns", "Columns", self.query_raw(&sql, 500).await));
+                // Only render_schema_data fetches rows, with the user's filter and limit.
+                tabs.push(ObjectDetailTab {
+                    tab_id: "data".into(), label: "Data".into(), kind: "lazy_data".into(),
+                    columns: vec![], rows: vec![], text: None, kv: vec![],
+                });
+                info
+            } else {
+                None
+            };
             tabs.push(make_grid("uses", "Uses", self.query_raw(&format!(
                 "SELECT referenced_owner, referenced_name, referenced_type FROM all_dependencies
-                 WHERE owner='{s}' AND name='{n}' AND type='HIERARCHY'
+                 WHERE owner='{s}' AND name='{n}' AND type='{ot}'
                  ORDER BY referenced_owner, referenced_name, referenced_type"
             ), 500).await));
             tabs.push(make_grid("used_by", "Used By", self.query_raw(&format!(
                 "SELECT owner, name, type FROM all_dependencies
-                 WHERE referenced_owner='{s}' AND referenced_name='{n}' AND referenced_type='HIERARCHY'
+                 WHERE referenced_owner='{s}' AND referenced_name='{n}' AND referenced_type='{ot}'
                  ORDER BY owner, name, type"
             ), 500).await));
-            tabs.push(info);
+            if let Some(info) = info {
+                tabs.push(info);
+            }
             tabs.push(make_grid("grants", "Grants", self.query_raw(&format!(
                 "SELECT grantee, grantor, privilege, grantable FROM all_tab_privs
-                 WHERE table_schema='{s}' AND table_name='{n}' AND type='HIERARCHY'
+                 WHERE table_schema='{s}' AND table_name='{n}' AND type='{ot}'
                  ORDER BY grantee, privilege"
             ), 500).await));
         }
@@ -1182,7 +1206,11 @@ impl OracleBackend for OracleThinBackend {
             owner: object.owner,
             name: object.name,
             object_type: object.object_type,
-            active_tab: match ot.as_str() { "INDEX" | "INDEXES" => "columns", "HIERARCHY" => "data", _ => "info" }.into(),
+            active_tab: match ot.as_str() {
+                "INDEX" | "INDEXES" | "ANALYTIC VIEW" => "columns",
+                "HIERARCHY" => "data",
+                _ => "info",
+            }.into(),
             tabs,
         })
     }

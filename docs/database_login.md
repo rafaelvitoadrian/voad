@@ -47,7 +47,7 @@ Login memakai satu dialog yang mengisi viewport. Pilih profil di daftar kiri ata
 
 **Use Direct** mengisi parameter dari alias TNS yang dikenal. **Advanced** membuka warna dan editor jaringan. **Test** menguji koneksi tanpa membuat sesi kerja. **Connect** membuka ruang kerja pada sesi tujuan. Pilihan tema monitor, matahari, atau bulan mengikuti sistem atau menyimpan pilihan eksplisit.
 
-Dialog memakai `design.rs` untuk token, tombol, input, kartu profil, navigasi, daftar virtual, tabel, modal dan pesan status. `sky.rs` mendekode atlas orisinal di thread terpisah. `sky.frag` membelokkan sampel latar di tepi dialog melalui glow. Atur variabel lingkungan `VOAD_DISABLE_GLASS=1` untuk menguji fallback solid. Teks tetap dirender egui. Font Inter dan lisensinya berada di `assets/fonts`.
+Dialog memakai `design.rs` untuk token, tombol, input, kartu profil, navigasi, daftar virtual, tabel, modal dan pesan status. Sejak v1.4.32 login dan ruang kerja memakai latar polos sesuai tema sistem, terang atau gelap. Teks tetap dirender egui. Font Inter dan lisensinya berada di `assets/fonts`.
 
 Referensi alur Toad 14 memakai `TFRMLOGIN.dfm`, SHA-256 `4e7b533d1a0c9485e613251d05266147a577d0d26b1ee1e92f6f4a21666eaecc`. Referensi visual yang ditinjau di 21st adalah [Liquid Glass Login](https://21st.dev/@aakashmehra/components/liquid-glass-login), [Liquid Glass Sign-in](https://21st.dev/@ham7a311/components/liquid-glass-sign-in) dan [Segmented Tabs](https://21st.dev/@micka_design/components/tabs-base). Implementasi Rust, simbol VOAD dan latar dibuat khusus untuk aplikasi.
 

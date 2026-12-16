@@ -15,7 +15,7 @@ Lihat juga [Schema Browser](screenshots/schema-browser.png) dan [Session Browser
 
 Dialog login mengutamakan profil tersimpan dan aksi Connect. Tabel administrasi dan alat jaringan tersedia melalui Manage connections dan Advanced. Di ruang kerja, bilah paling atas memuat perintah aplikasi. Koneksi aktif menentukan isi daftar jendela. Tab dokumen berada di dalam editor, terpisah dari tab jendela. Saat ruang menyempit, kontrol tema dan toolbar dipadatkan. Panel hasil dapat diperkecil tanpa menutup dokumen.
 
-Desain mempertahankan token yang ada, Inter untuk navigasi, font monospace untuk kode dan ikon tindakan yang sudah dipetakan ke Toad. [Referensi 21st dan alur login](database_login.md) dipakai tanpa OAuth Appllama. Tidak ada kecocokan Wabi persis yang terverifikasi. Gambar langit orisinal dimuat di latar belakang. Shader GLSL membelokkan sampel gambar di tepi panel login dan bilah utama. Bidang teks dan tabel memakai latar solid. Untuk menonaktifkan shader tentukan `VOAD_DISABLE_GLASS=1`. Untuk mematikan animasi tema tentukan `VOAD_REDUCE_MOTION=1`. Pergantian segmen langsung merespons input.
+Desain mempertahankan token yang ada, Inter untuk navigasi, font monospace untuk kode dan ikon tindakan yang sudah dipetakan ke Toad. [Referensi 21st dan alur login](database_login.md) dipakai tanpa OAuth Appllama. Tidak ada kecocokan Wabi persis yang terverifikasi. Sejak v1.4.32 latar login dan ruang kerja memakai warna polos dari tema aktif. Untuk mematikan animasi tema tentukan `VOAD_REDUCE_MOTION=1`. Pergantian segmen langsung merespons input.
 
 ## Komponen dan tempat penggunaan
 
@@ -29,7 +29,7 @@ Desain mempertahankan token yang ada, Inter untuk navigasi, font monospace untuk
 | design::window dan design::modal | 43 pemanggilan jendela dan 5 modal termasuk login, tutup editor, formatter, parameter dan simpan workspace |
 | design::list, design::table dan render_toad_grid | Daftar objek virtual, tabel koneksi, pekerjaan SQL, sesi dan hasil alat |
 | design::empty, Surface::message, theme::error_banner dan status_label | Belum ada hasil, koneksi sibuk, validasi, galat, status sesi |
-| sky.rs dan sky.frag | Latar, shader dan fallback yang digunakan bersama |
+| Surface::paint_canvas | Warna latar bersama untuk login dan ruang kerja |
 | worksheet.rs dan desktop_io.rs | Dokumen SQL, panel terbagi, pengindeksan, file dan pemulihan |
 
 ## Hasil audit

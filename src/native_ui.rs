@@ -24,7 +24,6 @@ mod schema_browser;
 mod schema_browser_prefs;
 mod schema_design;
 mod session_browser;
-mod sky;
 mod tablespaces;
 mod team_coding;
 mod theme;
@@ -590,7 +589,6 @@ pub struct VoadApp {
     tx: mpsc::UnboundedSender<AsyncMsg>,
     rx: mpsc::UnboundedReceiver<AsyncMsg>,
     dark_mode: bool,
-    sky: sky::Sky,
     quest_preferences: quest_optimizer::Preferences,
     quest_handoff: Option<quest_optimizer::Handoff>,
     insight_options: insight_options::Options,
@@ -944,7 +942,6 @@ impl VoadApp {
             tx,
             rx,
             dark_mode,
-            sky: sky::Sky::default(),
             insight_aliases,
             insight_options,
             quest_preferences,
@@ -1860,10 +1857,12 @@ impl VoadApp {
         let narrow = root_ui.available_width() < 975.;
         let t = design::Surface::new(self.dark_mode);
         let edge = if narrow { 3 } else { 10 };
-        let mut glass = root_ui.max_rect().shrink2(egui::vec2(edge as f32,5.));
-        glass.set_height(if narrow { 38. } else { 50. });
-        self.sky.show(root_ui,glass,self.dark_mode,design::RADIUS+6,t.base);
-        let frame = egui::Frame::new().outer_margin(egui::Margin::symmetric(edge,5))
+        design::Surface::paint_canvas(root_ui);
+        let frame = egui::Frame::new()
+            .fill(t.base)
+            .stroke(egui::Stroke::new(1., t.line))
+            .corner_radius(design::RADIUS)
+            .outer_margin(egui::Margin::symmetric(edge,5))
             .inner_margin(egui::Margin::symmetric(if narrow { 8 } else { 14 },if narrow { 5 } else { 6 }));
         egui::Panel::top("menu_bar").frame(frame).show(root_ui, |ui| {
             egui::MenuBar::new().ui(ui, |ui| {
@@ -3141,10 +3140,6 @@ impl VoadApp {
 }
 
 impl eframe::App for VoadApp {
-    fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
-        if let Some(gl) = gl { self.sky.destroy(gl); }
-    }
-
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.render_ui(ui);
     }

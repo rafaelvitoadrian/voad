@@ -62,7 +62,7 @@ fn schema_object_menu(response: &egui::Response, object: (&str, &str, &str), wri
         if kind == "PACKAGE" && ui.button("Run Unit Tests…").clicked() {
             action = Some(BrowserAction::TestPackage);
         }
-        if matches!(kind, "TABLE" | "VIEW" | "MATERIALIZED VIEW" | "SYNONYM" | "HIERARCHY") {
+        if matches!(kind, "TABLE" | "VIEW" | "MATERIALIZED VIEW" | "SYNONYM" | "HIERARCHY" | "ANALYTIC VIEW") {
             if ui.button("Select rows in Editor").clicked() {
                 action = Some(BrowserAction::Editor(format!("SELECT * FROM {qualified};")));
             }
@@ -125,6 +125,38 @@ fn object_type_icon(object_type: &str) -> toad_icons::Icon {
         }
         _ => toad_icons::SCHEMA_BROWSER,
     }
+}
+
+fn data_limit(ui: &mut egui::Ui, limit: &mut usize) {
+    let height = ui.spacing().interact_size.y;
+    let width = height * 3.;
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let label = "Limit";
+    let caption = ui.painter().layout_no_wrap(label.into(), font, ui.visuals().text_color());
+    let size = egui::vec2(caption.size().x + ui.spacing().item_spacing.x + width, height);
+    ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        let label = ui.label(label);
+        egui::ComboBox::from_id_salt("sb_data_limit_cb")
+            .width(width)
+            .selected_text(limit.to_string())
+            .show_ui(ui, |ui| {
+                for opt in [100usize, 500, 1000, 5000] {
+                    ui.selectable_value(limit, opt, opt.to_string());
+                }
+            }).response.labelled_by(label.id);
+    });
+}
+
+// The Thin driver may prefix a server message that already includes its code.
+fn data_error(message: &str) -> &str {
+    if let Some((code, rest)) = message.split_once(": ")
+        && let Some(digits) = code.strip_prefix("ORA-")
+        && digits.len() == 5 && digits.bytes().all(|b| b.is_ascii_digit())
+        && rest.strip_prefix(code).is_some_and(|suffix| suffix.starts_with(':'))
+    {
+        return rest;
+    }
+    message
 }
 
 fn rhs_filter(ui: &mut egui::Ui, value: &mut String) {
@@ -1197,7 +1229,7 @@ impl VoadApp {
             let is_table = detail.object_type == "TABLE";
             let selectable = matches!(
                 detail.object_type.as_str(),
-                "TABLE" | "VIEW" | "MATERIALIZED VIEW" | "SYNONYM" | "HIERARCHY"
+                "TABLE" | "VIEW" | "MATERIALIZED VIEW" | "SYNONYM" | "HIERARCHY" | "ANALYTIC VIEW"
             );
             let script = detail
                 .tabs
@@ -1864,7 +1896,7 @@ impl VoadApp {
                 Ok::<_, anyhow::Error>((query, keys))
             }
             .await
-            .map_err(|error| format!("{error:#}"));
+            .map_err(|error| data_error(&format!("{error:#}")).to_owned());
             let _ = tx.send(AsyncMsg::Workspace(
                 sid,
                 WorkspaceMsg::TableDataLoaded(request, result),
@@ -1896,16 +1928,8 @@ impl VoadApp {
                 self.workspace.sb_rhs_grid_filter.clear();
                 refresh = true;
             }
-            ui.label("Limit:");
             let mut limit = self.options.fetch_limit.max(100);
-            egui::ComboBox::from_id_salt("sb_data_limit_cb")
-                .width(68.)
-                .selected_text(limit.to_string())
-                .show_ui(ui, |ui| {
-                    for opt in [100usize, 500, 1000, 5000] {
-                        ui.selectable_value(&mut limit, opt, opt.to_string());
-                    }
-                });
+            data_limit(ui, &mut limit);
             if limit != self.options.fetch_limit {
                 self.options.fetch_limit = limit;
                 refresh = true;
@@ -2227,6 +2251,72 @@ mod inspection_tests {
     }
 
     #[tokio::test]
+    #[ignore = "Requires the disposable hierarchy.sql and analytic.sql fixtures on XE 21c"]
+    async fn oracle_schema_analytic_tabs_and_data() -> anyhow::Result<()> {
+        let (mut app, ctx) = super::super::tests::make_app();
+        let mut request = super::super::tests::oracle_request()?;
+        request.read_only = true;
+        let owner = request.user.clone();
+        let session = app.sessions.connect(request).await?;
+        app.select_connection(Some(session.session_id.clone()), &owner);
+        app.active_sessions.push(session);
+        app.workspace.open_tool(ActiveView::SchemaBrowser);
+        app.workspace.sb_schema = owner;
+        let wait = async |app: &mut VoadApp| {
+            tokio::time::timeout(Duration::from_secs(40), async {
+                while app.workspace.sb_detail_pending.is_some() || app.workspace.sb_data_pending.is_some() {
+                    app.poll_async(&ctx);
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            }).await
+        };
+        app.workspace.sb_object_type = "ATTRIBUTE DIMENSION".into();
+        app.load_object_detail(&ctx, "VOAD_GEO_DIM".into());
+        wait(&mut app).await?;
+        let state = &app.workspace;
+        assert_eq!(state.sb_active_tab, "info", "{:?}", state.sb_detail_error);
+        let pages = &state.sb_detail.as_ref().unwrap().tabs;
+        assert_eq!(pages.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(),
+            ["Info", "Uses", "Used By", "Grants", "Script"]);
+        assert!(pages[0].kv.iter().any(|(k,v)| k == "COMPILE_STATE" && v == "VALID"), "{:?}", pages[0].kv);
+        assert!(pages[1].rows.iter().any(|r| r[1] == "VOAD_GEO"));
+        assert!(pages[2].rows.iter().any(|r| r[1] == "VOAD_SALES_AV"));
+        assert_eq!(pages[3].kind, "grid");
+        assert!(pages[4].text.as_deref().unwrap().contains("CREATE OR REPLACE FORCE ATTRIBUTE DIMENSION"));
+        app.workspace.sb_object_type = "ANALYTIC VIEW".into();
+        app.load_object_detail(&ctx, "VOAD_SALES_AV".into());
+        wait(&mut app).await?;
+        let state = &app.workspace;
+        assert_eq!(state.sb_active_tab, "columns", "{:?}", state.sb_detail_error);
+        let pages = &state.sb_detail.as_ref().unwrap().tabs;
+        assert_eq!(pages.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(),
+            ["Columns","Data","Uses","Used By","Info","Grants","Script"]);
+        assert!(pages[0].rows.iter().any(|r| r[0] == "SALES"), "{:?}", pages[0].text);
+        assert!(pages[2].rows.iter().any(|r| r[1] == "VOAD_GEO_HIER"));
+        assert_eq!(pages[3].kind, "grid");
+        assert!(pages[4].kv.iter().any(|(k,v)| k == "TABLE_NAME" && v == "VOAD_SALES"));
+        assert!(pages[5].rows.iter().any(|r| r[0] == "VOAD_LIMITED" && r[2] == "SELECT"));
+        assert!(pages[6].text.as_deref().unwrap().contains("CREATE OR REPLACE FORCE ANALYTIC VIEW"));
+        assert!(state.sb_table_data.is_none());
+        app.workspace.sb_active_tab = "data".into();
+        for (filter, count) in [("", 4), ("CITY_ID=10", 1), ("1=0", 0)] {
+            app.workspace.sb_where = filter.into();
+            app.refresh_sb_rhs_only(&ctx);
+            wait(&mut app).await?;
+            let Some((rows, keys)) = &app.workspace.sb_table_data else {
+                anyhow::bail!("Data failed: {:?}", app.workspace.sb_data_error);
+            };
+            assert!(keys.is_empty());
+            assert_eq!(rows.rows.len(), count);
+            let sales = rows.columns.iter().position(|c| c.name == "SALES").unwrap();
+            if count == 1 {
+                assert_eq!(rows.rows[0][sales].as_f64(), Some(30.));
+            }
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
     #[ignore = "Requires the disposable hierarchy.sql fixture on Oracle XE 21c"]
     async fn oracle_schema_hierarchy_data_and_refresh() -> anyhow::Result<()> {
         let (mut app, ctx) = super::super::tests::make_app();
@@ -2279,7 +2369,7 @@ mod inspection_tests {
                 }
             }).await?;
             if count < 0 {
-                assert!(app.workspace.sb_data_error.as_deref().unwrap().contains("ORA-00904"));
+                assert_eq!(app.workspace.sb_data_error.as_deref().unwrap().matches("ORA-00904").count(), 1);
                 assert!(app.workspace.sb_table_data.is_none());
             } else {
                 let Some((query, keys)) = &app.workspace.sb_table_data else {
@@ -2304,6 +2394,43 @@ mod inspection_tests {
         assert_eq!(rows.rows.len(), 4);
         assert!(live.backend.execute_statement("SELECT * FROM VOAD_QA.VOAD_GEO", 100).await.is_err());
         Ok(())
+    }
+
+    #[test]
+    fn data_errors_keep_distinct_oracle_codes_and_trace() {
+        let detail = "ORA-00904: BAD_COLUMN: invalid identifier\nORA-06512: at line 4";
+        assert_eq!(data_error(&format!("ORA-00904: {detail}")), detail);
+        assert_eq!(data_error(detail), detail);
+        for other in ["ORA-00001: ORA-00013: details", "CODE: CODE: value", "ORA-00904"] {
+            assert_eq!(data_error(other), other);
+        }
+    }
+
+    #[test]
+    fn data_limit_moves_with_caption_on_wrap() {
+        let ctx = egui::Context::default();
+        for dark in [false, true] {
+            theme::apply_theme(&ctx, dark);
+            for width in [350., 760.] {
+                let mut out = ctx.run_ui(egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 150.))),
+                    ..Default::default()
+                }, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.allocate_space(egui::vec2(288., 26.));
+                        data_limit(ui, &mut 500);
+                    });
+                });
+                out.textures_delta.clear();
+                let bounds = |label: &str| out.shapes.iter().find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(t) if t.galley.text() == label => Some(t.visual_bounding_rect()),
+                    _ => None,
+                }).unwrap_or_else(|| panic!("Missing {label}"));
+                let (caption, value) = (bounds("Limit"), bounds("500"));
+                assert!(caption.right() < value.left() && value.right() < width);
+                assert!((caption.center().y - value.center().y).abs() < 4.);
+            }
+        }
     }
 
     #[test]

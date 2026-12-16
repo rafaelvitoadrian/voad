@@ -126,7 +126,7 @@ Ikuti otorisasi GitHub pengguna dan kebijakan rilis di AGENTS. Jangan mengulang 
 
 ## 10. Redesain desktop VOAD bertahap
 
-Arahan visual terbaru memakai referensi 21st dan aset orisinal. Gunakan tema sistem, terang dengan langit berawan, gelap dengan ruang angkasa berbintang, dan tombol utama berbentuk pil berkontras tinggi. Gunakan token serta komponen bersama. Batasi displacement kaca pada elemen penting, pertahankan fallback tanpa shader dan keterbacaan teks. Pertahankan alur Toad, data, pintasan, framework native dan ikon tindakan yang sudah dipetakan.
+Arahan visual terbaru memakai referensi 21st dan aset orisinal. Gunakan tema sistem, terang dan gelap dengan latar warna polos pada login serta ruang kerja, dan tombol utama berbentuk pil berkontras tinggi. Gunakan token serta komponen bersama. Jangan memasang gambar latar, awan, bintang atau shader latar. Pertahankan keterbacaan teks. Pertahankan alur Toad, data, pintasan, framework native dan ikon tindakan yang sudah dipetakan.
 
 Target setiap interaksi dari input sampai frame visual berikutnya maksimal 200 ms. Ukur sebelum dan sesudah pada perangkat dan data yang sebanding. Catat operasi yang belum diverifikasi.
 

@@ -56,9 +56,10 @@ impl VoadApp {
         let ctx = root.ctx().clone();
         let layout = FrameLayout::new(root.max_rect(), self.login_ui.manage);
         let palette = Surface::new(self.dark_mode);
-        self.sky
-            .show(root, layout.card, self.dark_mode, d::PANEL, palette.base);
+        Surface::paint_canvas(root);
         let p = root.painter();
+        p.rect_filled(layout.card, d::PANEL, palette.base);
+        p.rect_stroke(layout.card, d::PANEL, Stroke::new(1., palette.line), egui::StrokeKind::Inside);
         p.hline(
             layout.card.x_range().shrink(UNIT * 3.),
             layout.header.bottom(),
