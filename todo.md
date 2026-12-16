@@ -25,6 +25,8 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 - [x] **SB1** [Hierarchy](docs/voad_1_4_31.md) dengan tujuh tab dan Data aktif. Uji kedua arah dependensi, grant SELECT, filter, hasil kosong, ORA-00904 dan Refresh di XE 21c.
 - [x] **SB1** Periksa Info dan Script Rule serta XML Schema dan hasil Inspect dengan objek berisi data. Uji penolakan akses tabel sumber untuk VOAD_LIMITED.
 - [x] **SB1** Tampilkan error Data di panel asal, kosongkan grid lama, abaikan balasan setelah ganti objek atau tutup. Cancel saat permintaan berjalan tidak menghentikan Oracle di server.
+- [x] **Perf1** Ukur delapan interaksi Hierarchy pada paket Linux dalam tiga sesi. [24 sampel](docs/qa/1.4.31/response.tsv) di bawah 200 ms.
+- [ ] **SB1** Satukan label dan pilihan [Limit saat filter aktif](docs/qa/1.4.31/compact.png). Hilangkan pengulangan [kode ORA](docs/qa/1.4.31/error.png) tanpa membuang detail error.
 - [ ] **SB1** Lanjutkan Attribute Dimension serta Analytic View. 44 tipe masih memakai Info dan Script. Periksa akses lintas pemilik, pembatasan kolom dan LOB besar.
 - [ ] **SB1** Hierarchy masih perlu View/Edit Query, Rename, View/Edit Privs, ringkasan kolom dan perbandingan toolbar. Lanjutkan navigasi keyboard Jobs, Enable/Disable dan hak akses Program.
 

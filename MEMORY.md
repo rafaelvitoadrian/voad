@@ -1,6 +1,6 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
-> **v1.4.31** — [Schema Browser](docs/voad_1_4_31.md). Hierarchy memakai ALL_HIER_COLUMNS dan Data aktif. GET_DDL untuk Rule memakai PROCOBJ, XML Schema memakai XMLSCHEMA dengan URL. Lanjutkan Attribute Dimension, Analytic View dan kontrol khusus sesuai [todo](todo.md).
+> **v1.4.31** — [Schema Browser](docs/voad_1_4_31.md). Rilis 369ab66 terverifikasi, jangan ulangi tag. Lulus 424 tes reguler Linux, 47 tes otomatis Windows serta empat tes XE 21c. Hierarchy memakai ALL_HIER_COLUMNS dan Data aktif. GET_DDL untuk Rule memakai PROCOBJ, XML Schema memakai XMLSCHEMA dengan URL. Lanjutkan Attribute Dimension, Analytic View dan kontrol khusus sesuai [todo](todo.md).
 
 > **v1.4.30** — [Schema Browser](docs/voad_1_4_30.md). Rilis 71210fe terverifikasi. Lulus 422 tes Linux, 45 tes otomatis Windows dan empat tes XE 21c terpisah. Jangan ulangi tag. Prioritas SB1. Program punya lima tab baca dan uji XE 21c. Cancel membuang hasil, pembacaan aktif tetap diselesaikan. Lanjutkan Hierarchy, Rule, XML Schema dan akses terbatas di [todo](todo.md).
 
