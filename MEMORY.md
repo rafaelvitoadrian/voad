@@ -1,6 +1,6 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
-> **v1.4.32** — [Latar polos dan Schema Browser](docs/voad_1_4_32.md). Pertahankan warna polos tanpa gambar latar pada semua tema sesuai arahan pengguna. Attribute Dimension dibuka pada Info, Analytic View pada Columns. Gunakan ALL_ANALYTIC_VIEW_COLUMNS. Sisa kontrol dan pengujian di [todo](todo.md).
+> **v1.4.32** — [Latar polos dan Schema Browser](docs/voad_1_4_32.md). Rilis 11b35aa terverifikasi, jangan ulangi tag. Lulus 426 tes reguler Linux, 49 tes otomatis Windows dan lima tes XE terpisah. Pertahankan warna polos tanpa gambar latar pada semua tema sesuai arahan pengguna. Attribute Dimension dibuka pada Info, Analytic View pada Columns. Gunakan ALL_ANALYTIC_VIEW_COLUMNS. Sisa kontrol dan pengujian di [todo](todo.md).
 
 > **v1.4.31** — [Schema Browser](docs/voad_1_4_31.md). Rilis 369ab66 terverifikasi, jangan ulangi tag. Lulus 424 tes reguler Linux, 47 tes otomatis Windows serta empat tes XE 21c. Hierarchy memakai ALL_HIER_COLUMNS dan Data aktif. GET_DDL untuk Rule memakai PROCOBJ, XML Schema memakai XMLSCHEMA dengan URL. Lanjutkan Attribute Dimension, Analytic View dan kontrol khusus sesuai [todo](todo.md).
 

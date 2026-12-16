@@ -25,6 +25,7 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 - [x] **UI** Hapus awan dan bintang dari login dan ruang kerja, termasuk pemuatan aset dan shader. Periksa [terang](docs/screenshots/login.png) serta [gelap](docs/screenshots/login-dark.png).
 - [x] **SB1** Uji [Attribute Dimension dan Analytic View](docs/voad_1_4_32.md) pada XE 21c. Lima dan tujuh tab baca, tab awal, dependensi, hak akses, nilai terfilter, hasil kosong dan skrip.
 - [x] **SB1** Jaga Limit bersama pilihan saat filter aktif dan hilangkan awalan ORA ganda di Data. [Bukti lama](docs/qa/1.4.31/error.png).
+- [x] **Perf1** Verifikasi [39 sampel Linux](docs/qa/1.4.32/response.tsv) dan [panel sempit](docs/qa/1.4.32/compact.png). Maksimum waktu respons awal 55,62 ms.
 - [ ] **SB1** Lanjutkan User → System Privileges. 42 tipe masih memakai Info dan Script. Periksa akses lintas pemilik, pembatasan kolom dan LOB besar.
 - [ ] **SB1** Periksa Compile, Rename, privilege, kalkulasi, alias dan ringkasan Analytic View serta kontrol khusus Attribute Dimension di Windows.
 
