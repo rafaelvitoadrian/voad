@@ -1,5 +1,11 @@
 # Database Login
 
+## Jika muncul Login worker stopped during authentication
+
+Gunakan [v1.4.34 atau lebih baru](https://github.com/rafaelvitoadrian/voad/releases/tag/v1.4.34). Tutup VOAD dan jalankan EXE portable baru di folder yang sama agar profil di `voad-data` tetap terbaca. Gunakan profil lama, klik Test sekali lalu Connect jika berhasil. Periksa versi pada baris terbaru log. Perbaikan ini tidak memerlukan perubahan kata sandi atau kebijakan keamanan Oracle.
+
+Pada v1.4.33 akun dengan verifier 11G dapat menerima tantangan 32 byte dari server baru. Driver lama berhenti sebelum mengirim jawaban autentikasi. Pesan itu sendiri belum cukup untuk memastikan penyebab pada setiap server. Mulai v1.4.34 periksa juga `reason` jika ada. Nilai `worker_stopped` berarti tugas internal berhenti. Nilai `protocol` menunjukkan kesalahan protokol, `unsupported_verifier` berarti format belum didukung, sedangkan `credentials` dan `authentication` menunjukkan penolakan atau kegagalan autentikasi. Jika masih gagal, simpan baris log terbaru dan pesan GUI tanpa kata sandi. Jangan mengulangi percobaan berkali-kali.
+
 ## Jika Test atau Connect terus berputar
 
 Mulai v1.4.26, **Test** memeriksa login tanpa membuka Editor. Setelah tes sukses, klik **Connect** untuk mulai bekerja. Kedua tombol memakai batas 15 detik per percobaan sampai sesi siap. Bila server diam, VOAD mengembalikan kendali ke dialog. Percobaan yang kedaluwarsa tidak disimpan dan tidak bisa membuka Editor belakangan.

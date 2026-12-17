@@ -241,31 +241,32 @@ pub fn generate_11g_password_hash(password: &[u8], verifier_data: &[u8]) -> Vec<
     result
 }
 
-/// Generate the combo key for Oracle 12c authentication
-///
-/// The combo key is derived from the client and server session key parts
-/// using PBKDF2.
-pub fn generate_12c_combo_key(
-    session_key_part_a: &[u8],
-    session_key_part_b: &[u8],
+/// The 32-byte exchange uses PBKDF2 for both 11G and 12C verifiers.
+pub(crate) fn derive_combo_key(
+    server: &[u8],
+    client: &[u8],
     salt: &[u8],
     iterations: u32,
-) -> Vec<u8> {
-    // Combine parts: client_key[:32] + server_key[:32] as hex string
-    let combined = format!(
-        "{}{}",
-        hex::encode_upper(&session_key_part_b[..32]),
-        hex::encode_upper(&session_key_part_a[..32])
-    );
-
-    // Derive combo key using PBKDF2
-    pbkdf2_derive(combined.as_bytes(), salt, iterations, 32)
+    key_len: usize,
+) -> Result<Vec<u8>> {
+    if !matches!(key_len, 24 | 32) || server.len() < key_len || client.len() < key_len
+        || salt.is_empty() || iterations == 0
+    {
+        return Err(Error::Protocol("Invalid session key parameters".into()));
+    }
+    let combined = hex::encode_upper([&client[..key_len], &server[..key_len]].concat());
+    Ok(pbkdf2_derive(combined.as_bytes(), salt, iterations, key_len))
 }
 
-/// Generate the combo key for Oracle 11g authentication
-///
-/// The combo key is derived by XORing session key parts and hashing with MD5.
-pub fn generate_11g_combo_key(session_key_part_a: &[u8], session_key_part_b: &[u8]) -> Vec<u8> {
+/// The 48-byte exchange uses the legacy mixing rule.
+pub(crate) fn legacy_combo_key(
+    session_key_part_a: &[u8],
+    session_key_part_b: &[u8],
+    key_len: usize,
+) -> Result<Vec<u8>> {
+    if session_key_part_a.len() != 48 || session_key_part_b.len() != 48 || !matches!(key_len, 24 | 32) {
+        return Err(Error::Protocol("Invalid legacy session key parameters".into()));
+    }
     // XOR bytes 16-40 from both parts
     let mut xored = vec![0u8; 24];
     for i in 0..24 {
@@ -281,11 +282,11 @@ pub fn generate_11g_combo_key(session_key_part_a: &[u8], session_key_part_b: &[u
     hasher2.update(&xored[16..]);
     let part2 = hasher2.finalize();
 
-    // Combine and take first 24 bytes
+    // Keep the AES key size selected by the verifier.
     let mut result = part1.to_vec();
     result.extend_from_slice(&part2);
-    result.truncate(24);
-    result
+    result.truncate(key_len);
+    Ok(result)
 }
 
 /// Generate a random salt for password encryption
@@ -397,7 +398,7 @@ mod tests {
         let part_a = [0x11u8; 48];
         let part_b = [0x22u8; 48];
 
-        let combo = generate_11g_combo_key(&part_a, &part_b);
+        let combo = legacy_combo_key(&part_a, &part_b, 24).unwrap();
         assert_eq!(combo.len(), 24);
     }
 
@@ -408,7 +409,7 @@ mod tests {
         let salt = [0x33u8; 16];
         let iterations = 3;
 
-        let combo = generate_12c_combo_key(&part_a, &part_b, &salt, iterations);
+        let combo = derive_combo_key(&part_a, &part_b, &salt, iterations, 32).unwrap();
         assert_eq!(combo.len(), 32);
     }
 
@@ -509,12 +510,13 @@ mod tests {
         );
 
         // Generate combo key
-        let combo_key = generate_12c_combo_key(
+        let combo_key = derive_combo_key(
             &session_key_part_a,
             &session_key_part_b,
             &csk_salt,
             sder_count,
-        );
+            32,
+        ).unwrap();
         // Python: 3a3cea52f478c52695fa13f2ff2d2b7aa8fa278aebf40dfdfe5393daa011b56d
         assert_eq!(
             hex::encode(&combo_key),

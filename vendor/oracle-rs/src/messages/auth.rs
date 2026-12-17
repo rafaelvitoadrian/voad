@@ -18,7 +18,7 @@ use crate::capabilities::Capabilities;
 use crate::constants::{auth_mode, verifier_type, FunctionCode, MessageType, PacketType, PACKET_HEADER_SIZE};
 use crate::crypto::{
     decrypt_cbc_192, decrypt_cbc_256, encrypt_cbc_192, encrypt_cbc_256_pkcs7,
-    generate_11g_combo_key, generate_11g_password_hash, generate_12c_combo_key,
+    derive_combo_key, generate_11g_password_hash, legacy_combo_key,
     generate_12c_password_hash, generate_salt, generate_session_key_part, pbkdf2_derive,
 };
 use crate::error::{Error, Result};
@@ -345,10 +345,7 @@ impl AuthMessage {
 
         // Session key (client portion)
         let session_key_hex = hex::encode_upper(session_key);
-        // For 12c, use first 64 chars; for 11g, use first 96 chars
-        let key_len = if self.verifier_type == verifier_type::V12C { 64 } else { 96 };
-        let key_str = &session_key_hex[..key_len.min(session_key_hex.len())];
-        self.write_key_value(&mut buf, "AUTH_SESSKEY", key_str, 1)?;
+        self.write_key_value(&mut buf, "AUTH_SESSKEY", &session_key_hex, 1)?;
 
         // For 12c, include speedy key
         if self.verifier_type == verifier_type::V12C {
@@ -495,72 +492,51 @@ impl AuthMessage {
         let server_key_bytes = hex::decode(server_key)
             .map_err(|e| Error::Protocol(format!("Invalid AUTH_SESSKEY hex: {}", e)))?;
 
-        match self.verifier_type {
-            verifier_type::V12C => self.generate_12c_verifier(&vfr_bytes, &server_key_bytes),
-            verifier_type::V11G_1 | verifier_type::V11G_2 => {
-                self.generate_11g_verifier(&vfr_bytes, &server_key_bytes)
-            }
-            _ => Err(Error::UnsupportedVerifierType(self.verifier_type)),
+        // A newer server can use a 32-byte challenge with an 11G account.
+        // The verifier selects the password hash and AES size, not the exchange.
+        if !matches!(server_key_bytes.len(), 32 | 48) {
+            return Err(Error::Protocol(format!(
+                "Unsupported AUTH_SESSKEY length ({} bytes)", server_key_bytes.len()
+            )));
         }
-    }
-
-    /// Generate 12c verifier
-    fn generate_12c_verifier(&mut self, vfr_data: &[u8], server_key: &[u8]) -> Result<()> {
-        let iterations = self.session_data.auth_pbkdf2_vgen_count
-            .ok_or_else(|| Error::AuthenticationFailed("Missing AUTH_PBKDF2_VGEN_COUNT".to_string()))?;
-
-        // Generate password hash
-        let password_hash = generate_12c_password_hash(&self.password, vfr_data, iterations);
-
-        // Decrypt server's session key part
-        let session_key_part_a = decrypt_cbc_256(&password_hash, server_key)?;
-
-        // Generate client's session key part (same length as server's)
-        let session_key_part_b = generate_session_key_part(session_key_part_a.len());
-
-        // Encrypt client's part (uses PKCS7 padding)
-        let encrypted_client_key = encrypt_cbc_256_pkcs7(&password_hash, &session_key_part_b)?;
-        self.client_session_key = Some(encrypted_client_key);
-
-        // Generate combo key
-        let csk_salt = self.session_data.auth_pbkdf2_csk_salt.as_ref()
-            .ok_or_else(|| Error::AuthenticationFailed("Missing AUTH_PBKDF2_CSK_SALT".to_string()))?;
-        let csk_salt_bytes = hex::decode(csk_salt)
-            .map_err(|e| Error::Protocol(format!("Invalid CSK_SALT hex: {}", e)))?;
-        let sder_count = self.session_data.auth_pbkdf2_sder_count
-            .ok_or_else(|| Error::AuthenticationFailed("Missing AUTH_PBKDF2_SDER_COUNT".to_string()))?;
-
-        self.combo_key = Some(generate_12c_combo_key(
-            &session_key_part_a,
-            &session_key_part_b,
-            &csk_salt_bytes,
-            sder_count,
-        ));
-
-        Ok(())
-    }
-
-    /// Generate 11g verifier
-    fn generate_11g_verifier(&mut self, vfr_data: &[u8], server_key: &[u8]) -> Result<()> {
-        // Generate password hash
-        let password_hash = generate_11g_password_hash(&self.password, vfr_data);
-
-        // Decrypt server's session key part
-        let session_key_part_a = decrypt_cbc_192(&password_hash, server_key)?;
-
-        // Generate client's session key part
-        let session_key_part_b = generate_session_key_part(session_key_part_a.len());
-
-        // Encrypt client's part
-        let encrypted_client_key = encrypt_cbc_192(&password_hash, &session_key_part_b)?;
-        self.client_session_key = Some(encrypted_client_key);
-
-        // Generate combo key
-        self.combo_key = Some(generate_11g_combo_key(
-            &session_key_part_a,
-            &session_key_part_b,
-        ));
-
+        let password_hash = match self.verifier_type {
+            verifier_type::V12C => {
+                let count = self.session_data.auth_pbkdf2_vgen_count.filter(|&n| n > 0)
+                    .ok_or_else(|| Error::AuthenticationFailed("Invalid AUTH_PBKDF2_VGEN_COUNT".into()))?;
+                generate_12c_password_hash(&self.password, &vfr_bytes, count)
+            }
+            verifier_type::V11G_1 | verifier_type::V11G_2 => {
+                generate_11g_password_hash(&self.password, &vfr_bytes)
+            }
+            _ => return Err(Error::UnsupportedVerifierType(self.verifier_type)),
+        };
+        let key_len = password_hash.len();
+        let server = if self.verifier_type == verifier_type::V12C {
+            decrypt_cbc_256(&password_hash, &server_key_bytes)?
+        } else {
+            decrypt_cbc_192(&password_hash, &server_key_bytes)?
+        };
+        let client = generate_session_key_part(server.len());
+        let combo = if server.len() == 48 {
+            legacy_combo_key(&server, &client, key_len)?
+        } else {
+            let salt = self.session_data.auth_pbkdf2_csk_salt.as_ref()
+                .ok_or_else(|| Error::AuthenticationFailed("Missing AUTH_PBKDF2_CSK_SALT".into()))?;
+            let salt = hex::decode(salt)
+                .map_err(|_| Error::Protocol("Invalid AUTH_PBKDF2_CSK_SALT".into()))?;
+            let count = self.session_data.auth_pbkdf2_sder_count
+                .ok_or_else(|| Error::AuthenticationFailed("Missing AUTH_PBKDF2_SDER_COUNT".into()))?;
+            derive_combo_key(&server, &client, &salt, count, key_len)?
+        };
+        let mut encrypted = if self.verifier_type == verifier_type::V12C {
+            encrypt_cbc_256_pkcs7(&password_hash, &client)?
+        } else {
+            encrypt_cbc_192(&password_hash, &client)?
+        };
+        // AUTH_SESSKEY excludes the final PKCS7 padding block.
+        encrypted.truncate(server.len());
+        self.client_session_key = Some(encrypted);
+        self.combo_key = Some(combo);
         Ok(())
     }
 
@@ -708,6 +684,53 @@ mod tests {
         assert_eq!(data.auth_sesskey, Some("AABBCCDD".to_string()));
         assert_eq!(data.auth_vfr_data, Some("11223344".to_string()));
         assert_eq!(data.auth_pbkdf2_vgen_count, Some(4096));
+    }
+
+    fn challenge(verifier: u32, size: usize) -> AuthMessage {
+        let mut msg = AuthMessage::new("TESTUSER", b"fixture", "TESTDB");
+        msg.phase = AuthPhase::Two;
+        msg.verifier_type = verifier;
+        msg.session_data.auth_vfr_data = Some("AB".repeat(10));
+        msg.session_data.auth_sesskey = Some("11".repeat(size));
+        msg.session_data.auth_pbkdf2_csk_salt = Some("34".repeat(16));
+        msg.session_data.auth_pbkdf2_sder_count = Some(3);
+        msg.session_data.auth_pbkdf2_vgen_count = Some(4);
+        msg
+    }
+
+    #[test]
+    fn auth_session_key_size_is_independent_of_verifier() {
+        for (verifier, key_len) in [(verifier_type::V11G_1, 24), (verifier_type::V11G_2, 24),
+                                    (verifier_type::V12C, 32)] {
+            for size in [32, 48] {
+                let mut msg = challenge(verifier, size);
+                msg.generate_verifier().unwrap();
+                assert_eq!(msg.combo_key.as_ref().unwrap().len(), key_len);
+                let packet = msg.build_request(&Capabilities::new(), false).unwrap();
+                let name = b"AUTH_SESSKEY";
+                let offset = packet.windows(name.len()).position(|w| w == name).unwrap() + name.len();
+                let mut reader = ReadBuffer::from_slice(&packet[offset..]);
+                assert_eq!(AuthMessage::read_auth_string(&mut reader).unwrap().len(), size * 2);
+                assert_eq!(packet.windows(22).any(|w| w == b"AUTH_PBKDF2_SPEEDY_KEY"), key_len == 32);
+            }
+        }
+    }
+
+    #[test]
+    fn invalid_challenges_do_not_build_a_login() {
+        for verifier in [verifier_type::V11G_1, verifier_type::V12C] {
+            for size in [0, 16, 31, 64] {
+                let mut msg = challenge(verifier, size);
+                assert!(msg.generate_verifier().is_err());
+                assert!(msg.build_request(&Capabilities::new(), false).is_err());
+            }
+            let mut msg = challenge(verifier, 32);
+            msg.session_data.auth_pbkdf2_csk_salt = None;
+            assert!(msg.generate_verifier().is_err());
+            let mut msg = challenge(verifier, 32);
+            msg.session_data.auth_pbkdf2_sder_count = None;
+            assert!(msg.generate_verifier().is_err());
+        }
     }
 
     #[test]

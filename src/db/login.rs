@@ -4,6 +4,17 @@ use anyhow::{Result, anyhow};
 use std::{io::Write, path::Path, time::Duration};
 use tokio::{sync::watch, task::JoinSet, time::Instant};
 
+#[derive(Debug)]
+struct WorkerStopped(&'static str);
+
+impl std::fmt::Display for WorkerStopped {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Login worker stopped during {}.", self.0)
+    }
+}
+
+impl std::error::Error for WorkerStopped {}
+
 pub(super) const LIMIT: Duration = Duration::from_secs(15);
 
 tokio::task_local! {
@@ -30,7 +41,7 @@ pub(super) async fn prepare<T: Send + 'static>(
     let stage = *rx.borrow();
     let result = match outcome {
         Ok(Some(Ok(result))) => result,
-        Ok(_) => Err(anyhow!("Login worker stopped during {stage}.")),
+        Ok(_) => Err(WorkerStopped(stage).into()),
         Err(_) => Err(oracle_rs::Error::ConnectionTimeout(limit).into()),
     };
     let line = log_line(register, stage, start.elapsed(), result.as_ref().err());
@@ -66,6 +77,17 @@ fn log_line(
             format!("unsupported protocol={v} minimum={min}")
         }
         Some(Some(oracle_rs::Error::OracleError { code, .. })) => format!("error ORA-{code:05}"),
+        Some(Some(oracle_rs::Error::UnsupportedVerifierType(_))) => {
+            "error reason=unsupported_verifier".into()
+        }
+        Some(Some(oracle_rs::Error::InvalidCredentials)) => "error reason=credentials".into(),
+        Some(Some(oracle_rs::Error::AuthenticationFailed(_))) => {
+            "error reason=authentication".into()
+        }
+        Some(Some(oracle_rs::Error::Protocol(_))) => "error reason=protocol".into(),
+        _ if error.is_some_and(|err| err.is::<WorkerStopped>()) => {
+            "error reason=worker_stopped".into()
+        }
         _ => "error".into(),
     };
     format!(
@@ -254,6 +276,29 @@ mod tests {
         assert!(line.ends_with("test stage=authentication ms=24 result=error ORA-01017\n"));
         assert_eq!(line.lines().count(), 1);
         assert!(!line.contains("private") && !line.contains("host"));
+        for (failure, reason) in [
+            (
+                anyhow::Error::new(WorkerStopped("authentication")),
+                "worker_stopped",
+            ),
+            (
+                oracle_rs::Error::AuthenticationFailed("private".into()).into(),
+                "authentication",
+            ),
+            (oracle_rs::Error::InvalidCredentials.into(), "credentials"),
+            (
+                oracle_rs::Error::Protocol("private".into()).into(),
+                "protocol",
+            ),
+            (
+                oracle_rs::Error::UnsupportedVerifierType(0).into(),
+                "unsupported_verifier",
+            ),
+        ] {
+            let diagnostic = log_line(true, "authentication", Duration::ZERO, Some(&failure));
+            assert!(diagnostic.ends_with(&format!("result=error reason={reason}\n")));
+            assert!(!diagnostic.contains("private"));
+        }
         append(&dir, &line)?;
         let file = dir.join("login.log");
         std::fs::OpenOptions::new()

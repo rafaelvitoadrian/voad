@@ -15,5 +15,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 libx11-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libgl1-mesa-dev pkg-config
       - run: cargo test --all
+      - run: cargo test --manifest-path vendor/oracle-rs/Cargo.toml --lib
       - run: cargo clippy --all-targets -- -W clippy::all
       - run: cargo check --target x86_64-pc-windows-gnu

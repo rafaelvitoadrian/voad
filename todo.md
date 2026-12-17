@@ -1,4 +1,4 @@
-# VOAD · progres v1.4.33 dan pekerjaan berikutnya
+# VOAD · progres v1.4.34 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
@@ -6,7 +6,7 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.33](docs/voad_1_4_33.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.34](docs/voad_1_4_34.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
 
 ## Selisih utama dengan Toad
 
@@ -19,6 +19,12 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 | 3 | SB1 dan Perf1 | Rincian 41 tipe, contoh berisi data, privilege dan waktu pemuatan detail. Ukur respons visual selama fetch dan resize di Windows. |
 | 4 | E1–E3 | Grup hasil simultan, desktop SQL dan PL/SQL, F5, debugger, bind, sesi terpisah dan Query Viewer mandiri. |
 | 5 | Audit1–3 | Alur Query Builder, alat Database, enam asosiasi DFM, dialog dan kesetaraan formatter QPS 5.439. |
+
+## Implementasi v1.4.34
+
+- [x] **Login** Reproduksi [kegagalan autentikasi](docs/voad_1_4_34.md) dari v1.4.33 di XE 21c. Verifikasi Test, Connect, penolakan kata sandi salah, profil tersimpan dan query dengan akun 11G serta 11G/12C.
+- [x] **Login** Tolak ukuran kunci yang tidak didukung tanpa menghentikan worker. Tambahkan alasan terkontrol ke log dan tes regresi driver ke CI.
+- [ ] **Login** Verifikasi interaktif pada Windows dan server pengguna. Jangan menganggap semua error autentikasi memiliki sebab yang sama.
 
 ## Implementasi v1.4.33
 
