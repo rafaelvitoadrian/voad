@@ -1,6 +1,6 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
-> **v1.4.33** — [User dan System Privileges](docs/voad_1_4_33.md). Gunakan identitas SESSION_USER untuk memilih USER_* atau DBA_*. Uji hak langsung, warisan melalui role, data kosong, akses lintas akun dan Script tersamarkan. Lanjutkan Role dan alur yang masih terbuka di [todo](todo.md).
+> **v1.4.33** — [User dan System Privileges](docs/voad_1_4_33.md). Rilis 1daf2bc terverifikasi. Jangan ulangi tag. Lulus 426 tes Linux, 49 tes otomatis Windows dan enam tes XE 21c. Gunakan identitas SESSION_USER untuk memilih USER_* atau DBA_*. Uji hak langsung, warisan melalui role, data kosong, akses lintas akun dan Script tersamarkan. Lanjutkan Role dan alur yang masih terbuka di [todo](todo.md).
 
 > **v1.4.32** — [Latar polos dan Schema Browser](docs/voad_1_4_32.md). Rilis 11b35aa terverifikasi, jangan ulangi tag. Lulus 426 tes reguler Linux, 49 tes otomatis Windows dan lima tes XE terpisah. Pertahankan warna polos tanpa gambar latar pada semua tema sesuai arahan pengguna. Attribute Dimension dibuka pada Info, Analytic View pada Columns. Gunakan ALL_ANALYTIC_VIEW_COLUMNS. Sisa kontrol dan pengujian di [todo](todo.md).
 

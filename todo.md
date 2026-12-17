@@ -23,6 +23,7 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 ## Implementasi v1.4.33
 
 - [x] **SB1** Buka [User → System Privileges](docs/voad_1_4_33.md). Uji 11 tab baca dan Refresh RHS di XE 21c. Bedakan hak langsung, warisan role, hasil kosong dan kegagalan akses. Samarkan nilai verifikasi sandi di Script.
+- [x] **Perf1** Periksa [18 sampel paket Linux v1.4.33](docs/qa/1.4.33/response.tsv) dan [grid kosong pada 680 × 480](docs/qa/1.4.33/compact.png). Respons visual awal maksimum 29,45 ms. Waktu muat penuh dan pengujian interaktif Windows masih terbuka.
 - [ ] **SB1** Petakan Role terlebih dahulu dari 41 tipe yang masih memakai Info dan Script. Verifikasi form, tab awal dan akses akun terbatas. Lanjutkan pohon role User, pemisahan grant masuk dan keluar, dialog serta aksi perubahan hak.
 
 ## Implementasi v1.4.32
