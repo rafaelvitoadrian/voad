@@ -892,6 +892,33 @@ impl OracleBackend for OracleThinBackend {
         object_type: &str,
         name: &str,
     ) -> Result<ObjectDetailResponse> {
+        let mut detail = self.get_browser_detail(schema, object_type, name).await?;
+        if let Some(tab) = detail.tabs.iter_mut().find(|t| t.kind == "lazy_script") {
+            let result = self
+                .get_browser_script(&detail.owner, &detail.object_type, &detail.name)
+                .await;
+            tab.set_script(result.map_err(|e| format!("{e:#}")));
+        }
+        Ok(detail)
+    }
+
+    async fn get_browser_script(&self, owner: &str, kind: &str, name: &str) -> Result<String> {
+        let sql = schema::script_query(owner, kind, name)?;
+        let (_, rows) = self.browser_rows(&sql, 1).await?;
+        rows.first()
+            .and_then(|row| row.first())
+            .and_then(|value| value.as_str())
+            .filter(|text| !text.trim().is_empty())
+            .map(str::to_owned)
+            .ok_or_else(|| anyhow!("No DDL returned for {owner}.{name} ({kind})."))
+    }
+
+    async fn get_browser_detail(
+        &self,
+        schema: &str,
+        object_type: &str,
+        name: &str,
+    ) -> Result<ObjectDetailResponse> {
         let s = schema.replace('\'', "''");
         let n = name.replace('\'', "''");
         let ot = object_type.to_uppercase();
@@ -922,66 +949,75 @@ impl OracleBackend for OracleThinBackend {
         };
         let mut tabs = Vec::new();
 
-        let ddl_type = match ot.as_str() {
-            "TABLES" | "TABLE" => "TABLE",
-            "VIEWS" | "VIEW" => "VIEW",
-            "INDEXES" | "INDEX" => "INDEX",
-            "PROCEDURES" | "PROCEDURE" => "PROCEDURE",
-            "FUNCTIONS" | "FUNCTION" => "FUNCTION",
-            "PACKAGES" | "PACKAGE" => "PACKAGE",
-            "TRIGGERS" | "TRIGGER" => "TRIGGER",
-            "SEQUENCES" | "SEQUENCE" => "SEQUENCE",
-            "DATABASE LINK" => "DB_LINK",
-            "PROGRAM" | "RULE" | "SCHEDULER JOB" | "SCHEDULE" | "WINDOW" | "JOB CLASS"
-            | "WINDOW GROUP" | "RULE SET" | "EVALUATION CONTEXT" => "PROCOBJ",
-            "MATERIALIZED VIEW LOG" => "MATERIALIZED_VIEW_LOG",
-            "XML SCHEMA" => "XMLSCHEMA",
-            "PACKAGE BODY" => "PACKAGE_BODY",
-            "TYPE BODY" => "TYPE_BODY",
-            other => other,
-        };
-        let ddl_type = ddl_type.replace(' ', "_").replace('\'', "''");
-        let args = if matches!(
-            ot.as_str(),
-            "ROLE" | "PROFILE" | "TABLESPACE" | "DIRECTORY" | "CONTEXT" | "EDITION"
-        ) {
-            format!("'{ddl_type}','{n}'")
-        } else {
-            format!("'{ddl_type}','{n}','{s}'")
-        };
-        let ddl = if ot == "ROLE" {
-            format!(
-                "SELECT REGEXP_REPLACE(DBMS_METADATA.GET_DDL({args}), 'IDENTIFIED BY VALUES ''[^'']*''', 'IDENTIFIED BY <password>', 1, 0, 'i') FROM dual"
-            )
-        } else {
-            format!("SELECT DBMS_METADATA.GET_DDL({args}) FROM dual")
-        };
-        let ddl_text = match self.browser_rows(&ddl, 1).await {
-            Ok((_, r)) => r
-                .first()
-                .and_then(|x| x.first())
-                .and_then(|v| v.as_str())
-                .filter(|text| {
-                    !text.is_empty()
-                        && (ot != "ROLE" || !text.to_ascii_uppercase().contains("BY VALUES"))
-                })
-                .unwrap_or("-- DDL unavailable")
-                .to_owned(),
-            Err(e) => format!("-- DBMS_METADATA.GET_DDL error: {e}"),
-        };
-        let script = ObjectDetailTab {
-            tab_id: "script".into(),
-            label: "Script".into(),
-            kind: if ddl_text.starts_with("--") {
-                "error"
-            } else {
-                "code"
+        let script = if schema::deferred_script(&ot) {
+            ObjectDetailTab {
+                tab_id: "script".into(),
+                label: "Script".into(),
+                kind: "lazy_script".into(),
+                columns: vec![],
+                rows: vec![],
+                text: None,
+                kv: vec![],
             }
-            .into(),
-            columns: vec![],
-            rows: vec![],
-            text: Some(ddl_text),
-            kv: vec![],
+        } else {
+            let ddl_type = match ot.as_str() {
+                "PROCEDURES" | "PROCEDURE" => "PROCEDURE",
+                "FUNCTIONS" | "FUNCTION" => "FUNCTION",
+                "PACKAGES" | "PACKAGE" => "PACKAGE",
+                "TRIGGERS" | "TRIGGER" => "TRIGGER",
+                "SEQUENCES" | "SEQUENCE" => "SEQUENCE",
+                "DATABASE LINK" => "DB_LINK",
+                "PROGRAM" | "RULE" | "SCHEDULER JOB" | "SCHEDULE" | "WINDOW" | "JOB CLASS"
+                | "WINDOW GROUP" | "RULE SET" | "EVALUATION CONTEXT" => "PROCOBJ",
+                "MATERIALIZED VIEW LOG" => "MATERIALIZED_VIEW_LOG",
+                "XML SCHEMA" => "XMLSCHEMA",
+                "PACKAGE BODY" => "PACKAGE_BODY",
+                "TYPE BODY" => "TYPE_BODY",
+                other => other,
+            };
+            let ddl_type = ddl_type.replace(' ', "_").replace('\'', "''");
+            let args = if matches!(
+                ot.as_str(),
+                "ROLE" | "PROFILE" | "TABLESPACE" | "DIRECTORY" | "CONTEXT" | "EDITION"
+            ) {
+                format!("'{ddl_type}','{n}'")
+            } else {
+                format!("'{ddl_type}','{n}','{s}'")
+            };
+            let ddl = if ot == "ROLE" {
+                format!(
+                    "SELECT REGEXP_REPLACE(DBMS_METADATA.GET_DDL({args}), 'IDENTIFIED BY VALUES ''[^'']*''', 'IDENTIFIED BY <password>', 1, 0, 'i') FROM dual"
+                )
+            } else {
+                format!("SELECT DBMS_METADATA.GET_DDL({args}) FROM dual")
+            };
+            let ddl_text = match self.browser_rows(&ddl, 1).await {
+                Ok((_, r)) => r
+                    .first()
+                    .and_then(|x| x.first())
+                    .and_then(|v| v.as_str())
+                    .filter(|text| {
+                        !text.is_empty()
+                            && (ot != "ROLE" || !text.to_ascii_uppercase().contains("BY VALUES"))
+                    })
+                    .unwrap_or("-- DDL unavailable")
+                    .to_owned(),
+                Err(e) => format!("-- DBMS_METADATA.GET_DDL error: {e}"),
+            };
+            ObjectDetailTab {
+                tab_id: "script".into(),
+                label: "Script".into(),
+                kind: if ddl_text.starts_with("--") {
+                    "error"
+                } else {
+                    "code"
+                }
+                .into(),
+                columns: vec![],
+                rows: vec![],
+                text: Some(ddl_text),
+                kv: vec![],
+            }
         };
 
         if matches!(ot.as_str(), "INDEX" | "INDEXES") {

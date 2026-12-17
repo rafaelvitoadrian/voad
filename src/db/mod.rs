@@ -68,6 +68,20 @@ pub trait OracleBackend: Send + Sync {
         object_type: &str,
         name: &str,
     ) -> Result<ObjectDetailResponse>;
+    /// Browser-only path. Backends may return lazy_script instead of fetching DDL.
+    async fn get_browser_detail(
+        &self,
+        schema: &str,
+        object_type: &str,
+        name: &str,
+    ) -> Result<ObjectDetailResponse> {
+        self.get_object_detail(schema, object_type, name).await
+    }
+    async fn get_browser_script(&self, _owner: &str, _kind: &str, _name: &str) -> Result<String> {
+        Err(anyhow!(
+            "Separate script loading is unavailable on this connection."
+        ))
+    }
     async fn primary_key_columns(&self, schema: &str, table: &str) -> Result<Vec<String>>;
     async fn edit_table_row(
         &self,

@@ -296,6 +296,10 @@ fn render_filtered_object_detail(
     sorts: &mut HashMap<String, (usize, bool)>,
     mut pick: impl FnMut(&[serde_json::Value]),
 ) {
+    if tab.kind=="lazy_script" {
+        script_loading(ui);
+        return;
+    }
     if tab.kind=="error" {
         let message = tab.text.as_deref().unwrap_or("Unable to load object details.");
         if let Some((label, reason)) = message.split_once(" · ") {
@@ -385,7 +389,116 @@ fn render_filtered_object_detail(
     }
 }
 
+pub(super) fn script_loading(ui: &mut egui::Ui) {
+    ui.horizontal(|ui| {
+        ui.spinner();
+        ui.label("Loading script…");
+    });
+}
+
+impl ConnectionWorkspace {
+    pub(super) fn finish_schema_script(&mut self, request: usize, result: Result<String, String>) {
+        if self.sb_script_request != request || self.sb_script_pending.take().is_none() {
+            return;
+        }
+        let send = std::mem::take(&mut self.sb_show_ddl);
+        let Some(detail) = self.sb_detail.as_mut() else {
+            return;
+        };
+        let Some(tab) = Arc::make_mut(detail)
+            .tabs
+            .iter_mut()
+            .find(|tab| tab.kind == "lazy_script")
+        else {
+            return;
+        };
+        let editor_sql = if send {
+            result.as_ref().ok().cloned()
+        } else {
+            None
+        };
+        if let Err(error) = &result {
+            self.status_text = format!("Script · {}", data_error(error));
+            if send {
+                self.sb_active_tab = "script".into();
+            }
+        }
+        tab.set_script(result);
+        if let Some(sql) = editor_sql {
+            self.open_editor("Object DDL", sql);
+        }
+    }
+}
+
 impl VoadApp {
+    fn script_progress(&mut self, ui: &mut egui::Ui) {
+        if self.workspace.sb_script_pending.is_none() {
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            if self.workspace.sb_active_tab != "script" || !self.sb_prefs.show_rhs {
+                script_loading(ui);
+            }
+            if ui.button("Cancel").clicked() {
+                self.workspace.sb_show_ddl = false;
+                let request = self.workspace.sb_script_request;
+                self.workspace.finish_schema_script(
+                    request,
+                    Err("Script request cancelled. Use Refresh RHS to retry.".into()),
+                );
+            }
+        });
+    }
+
+    fn request_schema_script(&mut self, ctx: &egui::Context) {
+        if self.workspace.sb_script_pending.is_some() {
+            return;
+        }
+        let Some(detail) = &self.workspace.sb_detail else {
+            return;
+        };
+        if !detail.tabs.iter().any(|tab| tab.kind == "lazy_script") {
+            return;
+        }
+        let (owner, kind, name) = (
+            detail.owner.clone(),
+            detail.object_type.clone(),
+            detail.name.clone(),
+        );
+        self.workspace.sb_script_request += 1;
+        let request = self.workspace.sb_script_request;
+        let (pending, mut cancelled) = tokio::sync::oneshot::channel();
+        self.workspace.sb_script_pending = Some(pending);
+        let Some(sid) = self.active_session_id.clone() else {
+            self.workspace
+                .finish_schema_script(request, Err("Connect to load the script.".into()));
+            return;
+        };
+        let sessions = self.sessions.clone();
+        let tx = self.tx.clone();
+        let ctx = ctx.clone();
+        let gate = self.workspace.sb_detail_gate.clone();
+        self.rt.spawn(async move {
+            // Skip cancelled reads in the queue. A started Oracle read must drain its reply.
+            let _guard = tokio::select! {
+                biased;
+                _=&mut cancelled=>return,
+                guard=gate.lock()=>guard,
+            };
+            let result = async {
+                let live = sessions.get(&sid).await?;
+                live.backend.get_browser_script(&owner, &kind, &name).await
+            }
+            .await
+            .map_err(|error| data_error(&format!("{error:#}")).to_owned());
+            let _ = tx.send(AsyncMsg::Workspace(
+                sid,
+                WorkspaceMsg::SchemaScriptLoaded(request, result),
+            ));
+            ctx.request_repaint();
+        });
+    }
+
     fn save_sb_prefs(&mut self) {
         if let Some(path) = &self.sb_prefs_path
             && let Err(err) = schema_browser_prefs::save_prefs_to(path, &self.sb_prefs)
@@ -538,6 +651,11 @@ impl VoadApp {
             .frame(theme::content_frame(ui))
             .show(ui, |ui| {
                 if !self.sb_prefs.show_rhs {
+                    // Open DDL in Editor is also reachable from the left list alone.
+                    if self.workspace.sb_show_ddl {
+                        self.request_schema_script(ctx);
+                        self.script_progress(ui);
+                    }
                     ui.horizontal_wrapped(|ui| {
                         ui.label("RHS panel is hidden (F12).");
                         if ui.button("Show RHS (F12)").clicked() {
@@ -1321,6 +1439,7 @@ impl VoadApp {
                 detail.object_type.as_str(),
                 "TABLE" | "VIEW" | "MATERIALIZED VIEW" | "SYNONYM" | "HIERARCHY" | "ANALYTIC VIEW"
             );
+            let deferred=detail.tabs.iter().any(|tab|tab.kind=="lazy_script");
             let script = detail
                 .tabs
                 .iter()
@@ -1426,11 +1545,14 @@ impl VoadApp {
                             .open_editor("Editor", format!("SELECT * FROM {qualified};"));
                     }
                     if ui
-                        .add_enabled(script.is_some(), egui::Button::new("Send Script to Editor"))
+                        .add_enabled(script.is_some() || (deferred && !app.workspace.sb_show_ddl), egui::Button::new("Send Script to Editor"))
                         .clicked()
-                        && let Some(sql) = script
                     {
-                        app.workspace.open_editor("Editor", sql.clone());
+                        if let Some(sql)=script {
+                            app.workspace.open_editor("Editor", sql.clone());
+                        }else{
+                            app.workspace.sb_show_ddl=true;
+                        }
                     }
                     if ui.button("Describe").clicked() {
                         app.workspace.sb_describe_tab = detail.active_tab.clone();
@@ -1575,6 +1697,7 @@ impl VoadApp {
             theme::object_tabs(ui, &entries, &mut self.workspace.sb_active_tab);
             ui.separator();
 
+            self.script_progress(ui);
             if self.workspace.sb_active_tab == "inspection" {
                 self.render_schema_inspection(ctx, ui);
             } else if visible_tabs.is_empty() {
@@ -1672,6 +1795,15 @@ impl VoadApp {
                     &mut self.workspace.sb_describe_tab,
                     &mut self.workspace.grid_sorts,
                 );
+            }
+
+            if deferred
+                && (self.workspace.sb_show_ddl
+                    || (self.workspace.sb_active_tab == "script"
+                        && visible_tabs.iter().any(|tab| tab.tab_id == "script"))
+                    || (self.workspace.sb_describe && self.workspace.sb_describe_tab == "script"))
+            {
+                self.request_schema_script(ctx);
             }
 
             render_export_dialog(
@@ -2871,6 +3003,175 @@ mod inspection_tests {
         app.workspace.close(WindowId::Tool(ActiveView::SchemaBrowser));
         fail(&mut app, last);
         assert!(app.workspace.sb_data_pending.is_none() && app.workspace.sb_data_error.is_none());
+    }
+
+    #[tokio::test]
+    async fn schema_script_ignores_late_results_after_switch_cancel_and_close() {
+        let (mut app, ctx) = super::super::tests::make_app();
+        app.active_session_id = Some("qa".into());
+        app.workspace.open_tool(ActiveView::SchemaBrowser);
+        let gate = app.workspace.sb_detail_gate.clone();
+        let _blocked = gate.lock().await;
+        let pick = |app: &mut VoadApp, name: &str| {
+            app.workspace.clear_schema_selection();
+            app.workspace.sb_detail = Some(Arc::new(ObjectDetailResponse {
+                name: name.into(),
+                owner: "HR".into(),
+                object_type: "TABLE".into(),
+                active_tab: "script".into(),
+                tabs: vec![crate::models::ObjectDetailTab {
+                    tab_id: "script".into(),
+                    label: "Script".into(),
+                    kind: "lazy_script".into(),
+                    columns: vec![],
+                    rows: vec![],
+                    text: None,
+                    kv: vec![],
+                }],
+            }));
+            app.workspace.sb_active_tab = "script".into();
+            app.workspace.sb_show_ddl = true;
+            app.request_schema_script(&ctx);
+            let id = app.workspace.sb_script_request;
+            app.request_schema_script(&ctx);
+            assert_eq!(id, app.workspace.sb_script_request);
+            id
+        };
+        let first = pick(&mut app, "OLD");
+        let next = pick(&mut app, "B");
+        let deliver = |app: &mut VoadApp, request| {
+            app.receive_workspace_msg(
+                &ctx,
+                "qa",
+                WorkspaceMsg::SchemaScriptLoaded(request, Ok("late".into())),
+            )
+        };
+        deliver(&mut app, first);
+        assert!(app.workspace.sb_script_pending.is_some());
+        app.workspace
+            .finish_schema_script(next, Err("ORA-31603".into()));
+        deliver(&mut app, next);
+        let tab = &app.workspace.sb_detail.as_ref().unwrap().tabs[0];
+        assert_eq!(tab.kind, "error");
+        assert!(tab.text.as_ref().unwrap().contains("ORA-31603"));
+        let last = pick(&mut app, "C");
+        app.workspace
+            .close(WindowId::Tool(ActiveView::SchemaBrowser));
+        deliver(&mut app, last);
+        assert!(app.workspace.sb_detail.is_none());
+        assert_eq!(app.workspace.editor_tabs.len(), 1);
+        app.active_session_id = None;
+        pick(&mut app, "D");
+        assert_eq!(
+            app.workspace.sb_detail.as_ref().unwrap().tabs[0].kind,
+            "error"
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "Requires the VOAD_QA disposable XE v1.4.37 fixture"]
+    async fn oracle_schema_lazy_script_roundtrip() -> anyhow::Result<()> {
+        let (mut app, ctx) = super::super::tests::make_app();
+        let mut req = super::super::tests::oracle_request()?;
+        req.read_only = true;
+        let owner = req.user.clone();
+        let session = app.sessions.connect(req).await?;
+        let live = app.sessions.get(&session.session_id).await?;
+        app.select_connection(Some(session.session_id.clone()), &owner);
+        app.active_sessions.push(session);
+        app.workspace.open_tool(ActiveView::SchemaBrowser);
+        app.workspace.sb_schema = owner.clone();
+        let wait = async |app: &mut VoadApp| {
+            tokio::time::timeout(Duration::from_secs(60), async {
+                while app.workspace.sb_detail_pending.is_some()
+                    || app.workspace.sb_script_pending.is_some()
+                {
+                    app.poll_async(&ctx);
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap()
+        };
+        let frame = |app: &mut VoadApp| {
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                app.render_sb_rhs_panel(&ctx, ui)
+            })
+            .textures_delta
+            .clear();
+        };
+        for (kind, name) in [
+            ("TABLE", "VOAD_RELEASE_TEST"),
+            ("VIEW", "VOAD_VIEW"),
+            ("MATERIALIZED VIEW", "VOAD_MV"),
+            ("INDEX", "VOAD_IX"),
+        ] {
+            app.workspace.sb_object_type = kind.into();
+            app.load_object_detail(&ctx, name.into());
+            wait(&mut app).await;
+            frame(&mut app);
+            let detail = app.workspace.sb_detail.as_ref().unwrap();
+            assert!(
+                detail
+                    .tabs
+                    .iter()
+                    .any(|t| t.kind == "lazy_script" && t.text.is_none())
+            );
+            assert!(app.workspace.sb_script_pending.is_none());
+            if kind == "VIEW" {
+                app.workspace.sb_describe = true;
+                app.workspace.sb_describe_tab = "script".into();
+            } else {
+                app.workspace.sb_active_tab = "script".into();
+            }
+            frame(&mut app);
+            assert!(app.workspace.sb_script_pending.is_some());
+            wait(&mut app).await;
+            let seq = app.workspace.sb_script_request;
+            frame(&mut app);
+            assert_eq!(seq, app.workspace.sb_script_request);
+            let script = app
+                .workspace
+                .sb_detail
+                .as_ref()
+                .unwrap()
+                .tabs
+                .iter()
+                .find(|t| t.tab_id == "script")
+                .unwrap();
+            assert_eq!(script.kind, "code", "{kind} {:?}", script.text);
+            assert!(script.text.as_ref().unwrap().contains(name));
+            assert_eq!(app.workspace.editor_tabs.len(), 1);
+        }
+        app.refresh_sb_rhs_only(&ctx);
+        wait(&mut app).await;
+        frame(&mut app);
+        assert!(app.workspace.sb_script_pending.is_some());
+        wait(&mut app).await;
+        app.sb_prefs.show_rhs = false;
+        app.handle_sb_object_click(
+            &ctx,
+            owner.clone(),
+            "TABLE".into(),
+            "VOAD_RELEASE_TEST".into(),
+            Some(BrowserAction::Ddl),
+        );
+        wait(&mut app).await;
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            app.render_schema_browser(&ctx, ui)
+        })
+        .textures_delta
+        .clear();
+        wait(&mut app).await;
+        assert_eq!(app.workspace.editor_tabs.len(), 2);
+        assert!(app.workspace.editor_tabs[1].sql.contains("CREATE TABLE"));
+        assert!(
+            live.backend
+                .get_browser_script(&owner, "TABLE", "VOAD_NONEXISTENT")
+                .await
+                .is_err()
+        );
+        Ok(())
     }
 
     #[tokio::test]

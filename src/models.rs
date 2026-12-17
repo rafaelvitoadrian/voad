@@ -360,6 +360,17 @@ pub struct ObjectDetailTab {
     pub kv: Vec<(String, String)>,
 }
 
+impl ObjectDetailTab {
+    pub(crate) fn set_script(&mut self, result: Result<String, String>) {
+        let (kind, text) = match result {
+            Ok(sql) => ("code", sql),
+            Err(reason) => ("error", format!("Script · {reason}")),
+        };
+        self.kind = kind.into();
+        self.text = Some(text);
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ObjectDetailResponse {
     pub owner: String,

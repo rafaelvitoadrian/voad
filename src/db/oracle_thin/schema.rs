@@ -3,6 +3,20 @@ use super::{ObjectDetailTab, OracleThinBackend, make_grid};
 use crate::db::sql_literal;
 use serde_json::json;
 
+pub(super) fn deferred_script(kind: &str) -> bool {
+    matches!(kind, "TABLE" | "VIEW" | "MATERIALIZED VIEW" | "INDEX")
+}
+
+pub(super) fn script_query(owner: &str, kind: &str, name: &str) -> anyhow::Result<String> {
+    anyhow::ensure!(deferred_script(kind), "Unsupported script type {kind}");
+    let kind = kind.replace(' ', "_");
+    let owner = sql_literal(&json!(owner));
+    let name = sql_literal(&json!(name));
+    Ok(format!(
+        "SELECT DBMS_METADATA.GET_DDL('{kind}',{name},{owner}) FROM dual"
+    ))
+}
+
 type Page = (&'static str, &'static str);
 pub(in crate::db) fn layout(kind: &str) -> (&'static str, &'static [Page]) {
     match kind {
@@ -687,6 +701,17 @@ mod tests {
             count += 1;
         }
         assert!(count >= 40);
+    }
+
+    #[test]
+    fn schema_script_uses_resolved_names_and_rejects_other_types() {
+        assert_eq!(
+            script_query("O'Neil", "MATERIALIZED VIEW", "v'1").unwrap(),
+            "SELECT DBMS_METADATA.GET_DDL('MATERIALIZED_VIEW','v''1','O''Neil') FROM dual"
+        );
+        for kind in ["USER", "ROLE", "PACKAGE", "TABLE'"] {
+            assert!(script_query("HR", kind, "T").is_err());
+        }
     }
 
     #[test]

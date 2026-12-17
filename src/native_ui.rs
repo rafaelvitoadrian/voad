@@ -456,6 +456,7 @@ enum WorkspaceMsg {
     EditorParameters(usize, Vec<String>, Vec<crate::db::editor::RoutineParameter>),
     EditorDescribe(usize, Result<ObjectDetailResponse, String>),
     ObjectsLoaded(usize, Result<Vec<SchemaObjectSummary>, String>),
+    SchemaScriptLoaded(usize, Result<String, String>),
     ObjectDetailLoaded(usize, Result<ObjectDetailResponse, String>),
     SchemaInspectionLoaded(usize, Result<QueryResult, String>),
     TableDataLoaded(usize, Result<(QueryResult, Vec<String>), String>),
@@ -528,6 +529,8 @@ struct ConnectionWorkspace {
     sb_row: Option<usize>,
     sb_favorites_only: bool,
     sb_favorite_folder: String,
+    sb_script_request: usize,
+    sb_script_pending: Option<tokio::sync::oneshot::Sender<()>>,
     sb_show_ddl: bool,
     sb_describe: bool,
     sb_describe_tab: String,
@@ -696,6 +699,8 @@ impl ConnectionWorkspace {
             sb_row: None,
             sb_favorites_only: false,
             sb_favorite_folder: "Favorites".into(),
+            sb_script_request: 0,
+            sb_script_pending: None,
             sb_show_ddl: false,
             sb_describe: false,
             sb_describe_tab: "columns".into(),
@@ -773,6 +778,7 @@ impl ConnectionWorkspace {
         self.sb_selected_name = None;
         self.sb_detail = None;
         self.sb_describe = false;
+        self.sb_script_pending = None;
         self.sb_show_ddl = false;
         self.sb_where.clear();
         self.sb_row_edit = None;
@@ -829,6 +835,10 @@ impl ConnectionWorkspace {
                 .unwrap();
         }
         if self.active_window != Some(window) {
+            if self.active_window==Some(WindowId::Tool(ActiveView::SchemaBrowser)){
+                // A delayed Script reply must not steal focus from the next tool.
+                self.sb_show_ddl=false;
+            }
             if let Some(old) = self.active_window {
                 self.inactive_status.insert(old, std::mem::take(&mut self.status_text));
             }
@@ -859,7 +869,7 @@ impl ConnectionWorkspace {
             self.session_browser.cancel_read();
         }
         if window == WindowId::Tool(ActiveView::SchemaBrowser) {
-            if self.sb_detail_pending.is_some() || self.sb_data_pending.is_some() {
+            if self.sb_detail_pending.is_some() || self.sb_data_pending.is_some() || self.sb_script_pending.is_some() || self.sb_show_ddl {
                 self.clear_schema_selection();
             } else {
                 self.sb_inspection.clear();
@@ -1133,7 +1143,7 @@ impl VoadApp {
         } else {
             return;
         };
-        if !matches!(&msg, WorkspaceMsg::TableDataLoaded(..) | WorkspaceMsg::ObjectDetailLoaded(..) | WorkspaceMsg::SchemaInspectionLoaded(..) | WorkspaceMsg::TxMessage(..) | WorkspaceMsg::ExplainDone(..) | WorkspaceMsg::SessionBrowser(_) | WorkspaceMsg::QueryJob(..) | WorkspaceMsg::SpoolError(..) | WorkspaceMsg::SchemasLoaded(_) | WorkspaceMsg::TestsDone(_) | WorkspaceMsg::PipelineDone(_) | WorkspaceMsg::TeamCodingDone(_) | WorkspaceMsg::SchemaDesignDone(..) | WorkspaceMsg::VerifyDone(..) | WorkspaceMsg::EditorParameters(..) | WorkspaceMsg::RmanDone(..) | WorkspaceMsg::SessionTuningDone(..) | WorkspaceMsg::DebuggerEvent(..) | WorkspaceMsg::DebuggerDone(..)) {
+        if !matches!(&msg, WorkspaceMsg::TableDataLoaded(..) | WorkspaceMsg::SchemaScriptLoaded(..) | WorkspaceMsg::ObjectDetailLoaded(..) | WorkspaceMsg::SchemaInspectionLoaded(..) | WorkspaceMsg::TxMessage(..) | WorkspaceMsg::ExplainDone(..) | WorkspaceMsg::SessionBrowser(_) | WorkspaceMsg::QueryJob(..) | WorkspaceMsg::SpoolError(..) | WorkspaceMsg::SchemasLoaded(_) | WorkspaceMsg::TestsDone(_) | WorkspaceMsg::PipelineDone(_) | WorkspaceMsg::TeamCodingDone(_) | WorkspaceMsg::SchemaDesignDone(..) | WorkspaceMsg::VerifyDone(..) | WorkspaceMsg::EditorParameters(..) | WorkspaceMsg::RmanDone(..) | WorkspaceMsg::SessionTuningDone(..) | WorkspaceMsg::DebuggerEvent(..) | WorkspaceMsg::DebuggerDone(..)) {
             workspace.busy = false;
         }
         match msg {
@@ -1314,11 +1324,15 @@ impl VoadApp {
                     }
                 }
             }
+            WorkspaceMsg::SchemaScriptLoaded(request,result) => {
+                workspace.finish_schema_script(request,result);
+            }
             WorkspaceMsg::ObjectDetailLoaded(request, result) => {
                 if request == workspace.sb_object_request && workspace.sb_detail_pending.take().is_some() {
                     match result {
                         Ok(detail) => {
-                            if std::mem::take(&mut workspace.sb_show_ddl) {
+                            if !detail.tabs.iter().any(|tab|tab.kind=="lazy_script")
+                                && std::mem::take(&mut workspace.sb_show_ddl) {
                                 let ddl = detail.tabs.iter().find(|tab| tab.tab_id == "script" && tab.kind != "error")
                                     .and_then(|tab| tab.text.as_ref()).filter(|text| !text.trim_start().starts_with("--"));
                                 if let Some(ddl) = ddl {
@@ -1762,7 +1776,7 @@ impl VoadApp {
             let res = match sessions.get(&sid).await {
                 Ok(live) => live
                     .backend
-                    .get_object_detail(&schema, &obj_type, &name)
+                    .get_browser_detail(&schema, &obj_type, &name)
                     .await
                     .map_err(|e| format!("{e:#}")),
                 Err(e) => Err(e.to_string()),
@@ -3491,7 +3505,9 @@ fn render_object_detail(
     tab: &crate::models::ObjectDetailTab,
     sorts: &mut HashMap<String, (usize, bool)>,
 ) {
-    if tab.kind == "lazy_data" {
+    if tab.kind == "lazy_script" {
+        schema_browser::script_loading(ui);
+    } else if tab.kind == "lazy_data" {
         ui.label("Open the Data tab in Schema Browser to fetch rows.");
     } else if tab.kind=="error" {
         theme::error_banner(ui,tab.text.as_deref().unwrap_or("Unable to load object details."));
