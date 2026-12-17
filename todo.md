@@ -1,4 +1,4 @@
-# VOAD · progres v1.4.35 dan pekerjaan berikutnya
+# VOAD · progres v1.4.36 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
@@ -6,7 +6,7 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.35](docs/voad_1_4_35.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.36](docs/voad_1_4_36.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
 
 ## Selisih utama dengan Toad
 
@@ -16,9 +16,16 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 |---|---|---|
 | 1 | S1–S4 dan L1–L3 | Tiga pemisah internal, identitas child cursor, RAC lintas instance, tab panjang, fokus, DPI dan navigasi keyboard. |
 | 2 | Q1–Q6 | Bandingkan F9, pemilihan Data Grid, Messages, Stop dan status per dokumen di Windows interaktif. Uji kapan operasi foreground mengunci input dan bagaimana jalur independen bekerja di koneksi lain. |
-| 3 | SB1 dan Perf1 | Rincian 41 tipe, contoh berisi data, privilege dan waktu pemuatan detail. Ukur respons visual selama fetch dan resize di Windows. |
+| 3 | SB1 dan Perf1 | Pencocokan form tersisa, contoh berisi data, privilege dan waktu pemuatan detail. Ukur respons visual selama fetch dan resize di Windows. |
 | 4 | E1–E3 | Grup hasil simultan, desktop SQL dan PL/SQL, F5, debugger, bind, sesi terpisah dan Query Viewer mandiri. |
 | 5 | Audit1–3 | Alur Query Builder, alat Database, enam asosiasi DFM, dialog dan kesetaraan formatter QPS 5.439. |
+
+## Implementasi v1.4.36
+
+- [x] **SB1** [Schema Browser](docs/voad_1_4_36.md) memetakan 254 posisi tab pada 43 tipe. Periksa 113 kueri Inspect dan 163 proyeksi detail hasil kosong di XE 21c.
+- [x] **SB1** Uji nama berbeda kapitalisasi, Source untuk tiga objek bernama sama, pemuatan Data saat dibuka, perubahan nama tabel dua arah, Enable dan Disable Program mandiri.
+- [x] **SB1** Pisahkan Role Grants dan Granted To, periksa akun terbatas dan uji Grant, Cancel serta Revoke lewat desktop pada XE. Jaga schema asal.
+- [ ] **SB1** Lengkapi dialog Admin/Delegate, pohon hak interaktif, evaluasi kalender, metadata kompleks dan uji Windows per tipe termasuk Rename selain Table. Verifikasi 11 pasangan form dan Synonym.
 
 ## Implementasi v1.4.35
 
@@ -36,7 +43,7 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 
 - [x] **SB1** Buka [User → System Privileges](docs/voad_1_4_33.md). Uji 11 tab baca dan Refresh RHS di XE 21c. Bedakan hak langsung, warisan role, hasil kosong dan kegagalan akses. Samarkan nilai verifikasi sandi di Script.
 - [x] **Perf1** Periksa [18 sampel paket Linux v1.4.33](docs/qa/1.4.33/response.tsv) dan [grid kosong pada 680 × 480](docs/qa/1.4.33/compact.png). Respons visual awal maksimum 29,45 ms. Waktu muat penuh dan pengujian interaktif Windows masih terbuka.
-- [ ] **SB1** Petakan Role terlebih dahulu dari 41 tipe yang masih memakai Info dan Script. Verifikasi form, tab awal dan akses akun terbatas. Lanjutkan pohon role User, pemisahan grant masuk dan keluar, dialog serta aksi perubahan hak.
+- [ ] **SB1** Konfirmasi form dan tab awal Role di Windows. Lanjutkan pohon role User dan opsi perubahan hak setelah v1.4.36.
 
 ## Implementasi v1.4.32
 

@@ -1,5 +1,7 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
+> **v1.4.36** — [Schema Browser](docs/voad_1_4_36.md). Lihat src/db/oracle_thin/schema.rs dan src/db/schema_catalog.rs. Sepuluh tes XE 21c lulus. Jangan menyamakan daftar tab dengan kesetaraan aksi. Role tidak boleh mengubah schema ke SYS.
+
 > **v1.4.35** — [Session Browser](docs/voad_1_4_35.md). Rilis 7361c24 terverifikasi. Jangan ulangi tag. Lulus 429 tes reguler Linux, empat tes XE 21c dan 51 tes otomatis Windows. Long Ops memakai grid bersama. Jaga seleksi SQL dengan SessionKey dan nomor permintaan. Uji SQL aktif, SQL sebelumnya dan balasan kosong terlambat sebelum mengubah refresh.
 
 > **v1.4.34** — [Perbaikan login](docs/voad_1_4_34.md). Tag 4715bf2 terverifikasi. Jangan ulangi rilis. Paket Linux lulus Test, Connect dan F9 pada XE 21c. Ukuran AUTH_SESSKEY dan jenis verifier harus ditangani terpisah. Uji XE 21c dengan akun 11G saja dan akun 11G/12C. Jangan mencatat isi tantangan, kredensial atau pesan mentah ke login.log.

@@ -49,10 +49,18 @@ impl OracleThinBackend {
         } else {
             "DBA_TAB_PRIVS"
         };
+        let roles = if own {
+            "SELECT granted_role, admin_option, default_role FROM user_role_privs ORDER BY granted_role".to_owned()
+        } else {
+            format!(
+                "SELECT granted_role,admin_option,default_role,LEVEL AS grant_depth,
+                grantee, granted_role AS grant_path
+                FROM dba_role_privs START WITH grantee={account}
+                CONNECT BY NOCYCLE PRIOR granted_role=grantee ORDER SIBLINGS BY granted_role"
+            )
+        };
         let queries = [
-            ("role_grants", "Role Grants", format!(
-                "SELECT granted_role, admin_option, default_role FROM {} ORDER BY granted_role",
-                catalog("ROLE_PRIVS", "grantee"))),
+            ("role_grants", "Role Grants", roles),
             ("code_role_grants", "Code Role Grants", format!(
                 "SELECT object_name, object_type, role FROM {} ORDER BY object_name, role",
                 catalog("CODE_ROLE_PRIVS", "owner"))),
@@ -81,7 +89,21 @@ impl OracleThinBackend {
                  FROM dba_container_data WHERE username={account} ORDER BY owner, object_name, container_name")),
         ];
         for (id, label, sql) in queries {
-            let result = self.query_raw(&sql, 500).await;
+            let mut result = self.browser_rows(&sql, 500).await;
+            if id == "role_grants"
+                && !own
+                && let Ok((_, rows)) = &mut result
+            {
+                // ORDER SIBLINGS BY retains depth-first order. Build paths here
+                // without SQL separator restrictions or VARCHAR2 truncation.
+                let mut path = Vec::new();
+                for row in rows {
+                    let depth = row[3].to_string().trim_matches('"').parse::<usize>()?;
+                    path.truncate(depth.saturating_sub(1));
+                    path.push(row[0].as_str().unwrap_or_default().to_owned());
+                    row[5] = serde_json::Value::String(path.join(" → "));
+                }
+            }
             tabs.push(make_grid(id, label, result));
         }
 

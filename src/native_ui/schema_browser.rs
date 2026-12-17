@@ -38,6 +38,7 @@ impl Inspection {
 
 enum BrowserAction {
     Describe,
+    Rename,
     Ddl,
     Favorites,
     CompareData,
@@ -47,8 +48,74 @@ enum BrowserAction {
     Confirm(String, String),
 }
 
+fn rename_supported(kind: &str) -> bool {
+    matches!(
+        kind,
+        "TABLE" | "INDEX" | "TRIGGER" | "ANALYTIC VIEW" | "ATTRIBUTE DIMENSION" | "HIERARCHY"
+    )
+}
+
+fn rename_sql(detail: &ObjectDetailResponse, name: &str) -> Option<String> {
+    if !rename_supported(&detail.object_type)
+        || name == detail.name
+        || name.trim().is_empty()
+        || name.trim() != name
+        || name.len() > 128
+        || name
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '"' | ';'))
+    {
+        return None;
+    }
+    Some(format!(
+        "ALTER {} {} RENAME TO {}",
+        detail.object_type,
+        qualified_name(&detail.owner, &detail.name),
+        crate::db::sql_identifier(name)
+    ))
+}
+
+fn role_change(role: &str, grantee: &str, revoke: bool) -> Option<String> {
+    if [role, grantee].iter().any(|s| {
+        s.trim().is_empty()
+            || s.trim() != *s
+            || s.len() > 128
+            || s.chars().any(|c| c.is_control() || matches!(c, '"' | ';'))
+            || s.eq_ignore_ascii_case("PUBLIC")
+    }) || role == grantee
+    {
+        return None;
+    }
+    let role = crate::db::sql_identifier(role);
+    let grantee = crate::db::sql_identifier(grantee);
+    Some(if revoke {
+        format!("REVOKE {role} FROM {grantee}")
+    } else {
+        format!("GRANT {role} TO {grantee}")
+    })
+}
+
+fn database_wide(kind: &str) -> bool {
+    matches!(
+        kind,
+        "USER"
+            | "ROLE"
+            | "TABLESPACE"
+            | "PROFILE"
+            | "DIRECTORY"
+            | "EDITION"
+            | "CONTEXT"
+            | "RESOURCE PLAN"
+            | "UNIFIED AUDIT POLICY"
+            | "WINDOW GROUP"
+            | "WINDOW"
+            | "JOB CLASS"
+            | "SQL PROFILE"
+    )
+}
+
 fn browser_object_name(owner: &str, kind: &str, name: &str) -> String {
-    if kind == "USER" {
+    if database_wide(kind) {
         crate::db::sql_identifier(name)
     } else {
         qualified_name(owner, name)
@@ -95,10 +162,13 @@ fn schema_object_menu(response: &egui::Response, object: (&str, &str, &str), wri
                 action = Some(BrowserAction::Confirm(sql, qualified.clone()));
             }
         }
+        if rename_supported(kind) && ui.add_enabled(writable,egui::Button::new("Rename…")).clicked(){
+            action=Some(BrowserAction::Rename);
+        }
         let compilation = match kind {
             "PACKAGE BODY" => Some(format!("ALTER PACKAGE {qualified} COMPILE BODY")),
             "TYPE BODY" => Some(format!("ALTER TYPE {qualified} COMPILE BODY")),
-            "PACKAGE" | "TYPE" | "TRIGGER" | "PROCEDURE" | "FUNCTION" | "VIEW" => Some(format!("ALTER {kind} {qualified} COMPILE")),
+            "PACKAGE" | "TYPE" | "TRIGGER" | "PROCEDURE" | "FUNCTION" | "VIEW" | "ANALYTIC VIEW" | "HIERARCHY" | "ATTRIBUTE DIMENSION" => Some(format!("ALTER {kind} {qualified} COMPILE")),
             _ => None,
         };
         if let Some(sql) = compilation && ui.add_enabled(writable, egui::Button::new("Compile")).clicked() {
@@ -224,6 +294,7 @@ fn render_filtered_object_detail(
     tab: &crate::models::ObjectDetailTab,
     filter: &str,
     sorts: &mut HashMap<String, (usize, bool)>,
+    mut pick: impl FnMut(&[serde_json::Value]),
 ) {
     if tab.kind=="error" {
         let message = tab.text.as_deref().unwrap_or("Unable to load object details.");
@@ -276,14 +347,14 @@ fn render_filtered_object_detail(
     } else if !tab.columns.is_empty() {
         let columns: Vec<_> = tab.columns.iter().map(|column| column.name.clone()).collect();
         if needle.is_empty() {
-            render_toad_grid(
+            if let Some(index)=render_toad_grid(
                 ui,
                 &format!("detail_{}", tab.tab_id),
                 &columns,
                 &tab.rows,
                 sorts,
                 None,
-            );
+            ) && let Some(row)=tab.rows.get(index){pick(row);}
         } else {
             let filtered_rows: Vec<Vec<serde_json::Value>> = tab
                 .rows
@@ -300,14 +371,14 @@ fn render_filtered_object_detail(
                 .small()
                 .color(theme::ThemeTokens::of(ui).text_muted),
             );
-            render_toad_grid(
+            if let Some(index)=render_toad_grid(
                 ui,
                 &format!("detail_{}", tab.tab_id),
                 &columns,
                 &filtered_rows,
                 sorts,
                 None,
-            );
+            ) && let Some(row)=filtered_rows.get(index){pick(row);}
         }
     } else {
         ui.label("No rows");
@@ -359,7 +430,7 @@ impl VoadApp {
         }
     }
 
-    fn refresh_sb_rhs_only(&mut self, ctx: &egui::Context) {
+    pub(super) fn refresh_sb_rhs_only(&mut self, ctx: &egui::Context) {
         if self.workspace.sb_active_tab == "inspection"
             && let Some(label) = self.workspace.sb_inspection.label
         {
@@ -891,6 +962,9 @@ impl VoadApp {
         style: schema_browser_prefs::LhsStyle,
         writable: bool,
     ) {
+        if let Some(error)=&self.workspace.sb_list_error {
+            theme::error_banner(ui, data_error(error));
+        }
         let filtered_objects = self.filtered_sb_objects();
 
         // Optional LHS mini-toolbar (TFRMOBJECTS bbLHSToolbars)
@@ -1106,14 +1180,14 @@ impl VoadApp {
             egui::CollapsingHeader::new(folder).default_open(true).show(ui, |ui| {
                 for (owner, kind, name, label) in entries {
                     let selected = self.workspace.sb_selected_name.as_deref() == Some(name)
-                        && self.workspace.sb_schema == owner
+                        && (database_wide(kind) || self.workspace.sb_schema == owner)
                         && self.workspace.sb_object_type == kind;
                     let response = ui
                         .horizontal(|ui| {
                             if show_icons {
                                 ui.add(toad_icons::img(object_type_icon(kind), 13.));
                             }
-                            let btn = ui.add(egui::Button::selectable(selected, &label).truncate());
+                            let btn = ui.add_sized([ui.available_width(),theme::CONTROL_HEIGHT],egui::Button::selectable(selected, &label).truncate().right_text(""));
                             if show_hints {
                                 btn.on_hover_text(&label)
                             } else {
@@ -1152,6 +1226,8 @@ impl VoadApp {
             egui::ScrollArea::vertical().id_salt("sb_lhs_favorite_list").show(ui, |ui| {
                 self.render_sb_favorites_items(ui, writable, show_icons, show_hints, &mut clicked, &mut action);
             });
+        } else if self.workspace.sb_list_error.is_some(){
+            if ui.button("Retry").clicked(){self.refresh_schema_objects(ctx);}
         } else if filtered_objects.is_empty() {
             design::Surface::new(ui.visuals().dark_mode).message(ui, "No matching objects", false, self.workspace.busy);
         } else {
@@ -1174,7 +1250,7 @@ impl VoadApp {
         name: String,
         action: Option<BrowserAction>,
     ) {
-        self.workspace.sb_schema.clone_from(&owner);
+        if !database_wide(&kind){ self.workspace.sb_schema.clone_from(&owner); }
         self.workspace.sb_object_type.clone_from(&kind);
         if matches!(&action, Some(BrowserAction::Inspect(..))) {
             self.workspace.clear_schema_selection();
@@ -1184,6 +1260,7 @@ impl VoadApp {
         }
         self.record_sb_location();
         match action {
+            Some(BrowserAction::Rename) => self.workspace.sb_rename=Some(name.clone()),
             Some(BrowserAction::Describe) => {
                 self.workspace.sb_describe_tab = String::new();
                 self.workspace.sb_describe = true;
@@ -1296,8 +1373,8 @@ impl VoadApp {
                 });
 
                 ui.horizontal_wrapped(|ui| {
-                    if detail.object_type == "USER" {
-                        ui.strong(format!("{} (USER)", detail.name));
+                    if database_wide(&detail.object_type) {
+                        ui.strong(format!("{} ({})", detail.name,detail.object_type));
                     } else {
                         ui.strong(format!("{}.{} ({})", detail.owner, detail.name, detail.object_type));
                     }
@@ -1359,6 +1436,9 @@ impl VoadApp {
                         app.workspace.sb_describe_tab = detail.active_tab.clone();
                         app.workspace.sb_describe = true;
                     }
+                    if rename_supported(&detail.object_type) && ui.add_enabled(!readonly && !app.workspace.busy && app.workspace.sb_confirmation.is_none(),egui::Button::new("Rename…")).clicked(){
+                        app.workspace.sb_rename=Some(detail.name.clone());
+                    }
                     if let Some(drop) = drop_object_ddl(&detail.object_type, &qualified)
                         && ui
                             .add_enabled(!readonly, theme::destructive_button(ui, "Drop"))
@@ -1383,13 +1463,67 @@ impl VoadApp {
                     ui.menu_button("Actions", |ui| {
                         ui.set_width(ui.spacing().text_edit_width);
                         actions(self, ui);
-                    }).response.on_hover_text(&qualified);
-                    ui.horizontal_wrapped(|ui| rhs_filter(ui, &mut self.workspace.sb_rhs_grid_filter));
+                    })
+                    .response
+                    .on_hover_text(&qualified);
+                    ui.horizontal_wrapped(|ui| {
+                        rhs_filter(ui, &mut self.workspace.sb_rhs_grid_filter)
+                    });
                 });
             } else {
                 actions(self, ui);
             }
 
+            if let Some(error) = &self.workspace.sb_action_error {
+                theme::error_banner(ui, data_error(error));
+            }
+            if let Some(mut draft) = self.workspace.sb_rename.take() {
+                let mut open = true;
+                let mut keep = true;
+                crate::native_ui::design::window(format!("Rename {qualified}"))
+                    .id(ui.scope_id().with("rename"))
+                    .open(&mut open)
+                    .show(ctx, |ui| {
+                        ui.label("New name (case sensitive)");
+                        ui.add(theme::text_field(&mut draft));
+                        let sql = rename_sql(&detail, &draft);
+                        if let Some(sql) = &sql {
+                            ui.code(sql);
+                        } else if draft != detail.name {
+                            ui.label("Enter a valid name without quotes or semicolons.");
+                        }
+                        ui.label(
+                            "Oracle DDL can commit pending changes and invalidate dependencies.",
+                        );
+                        ui.horizontal(|ui| {
+                            if ui
+                                .add_enabled(
+                                    sql.is_some()
+                                        && !readonly
+                                        && !self.workspace.busy
+                                        && self.workspace.sb_confirmation.is_none(),
+                                    egui::Button::new("Rename"),
+                                )
+                                .clicked()
+                            {
+                                keep = false;
+                                self.run_schema_change(
+                                    ctx,
+                                    &detail,
+                                    sql,
+                                    None,
+                                    Some(draft.clone()),
+                                );
+                            }
+                            if ui.button("Cancel").clicked() {
+                                keep = false;
+                            }
+                        });
+                    });
+                if open && keep {
+                    self.workspace.sb_rename = Some(draft);
+                }
+            }
             if let Some((sql, title)) = self.workspace.sb_confirmation.clone() {
                 let mut open = true;
                 crate::native_ui::design::window(format!("Confirm {title}"))
@@ -1397,9 +1531,16 @@ impl VoadApp {
                     .open(&mut open)
                     .show(ctx, |ui| {
                         ui.code(&sql);
-                        if ui.button("Confirm").clicked() {
+                        ui.label("Oracle DDL can commit pending changes on this connection.");
+                        if ui
+                            .add_enabled(
+                                !readonly && !self.workspace.busy,
+                                egui::Button::new("Confirm"),
+                            )
+                            .clicked()
+                        {
                             self.workspace.sb_confirmation = None;
-                            self.run_schema_change(ctx, &detail, Some(sql.clone()), None);
+                            self.run_schema_change(ctx, &detail, Some(sql.clone()), None, None);
                         }
                         if ui.button("Cancel").clicked() {
                             self.workspace.sb_confirmation = None;
@@ -1424,9 +1565,14 @@ impl VoadApp {
                 self.workspace.sb_active_tab = first.tab_id.clone();
             }
 
-            let mut entries=visible_tabs.iter().map(|tab|(tab.tab_id.as_str(),tab.label.as_str())).collect::<Vec<_>>();
-            if let Some(label)=self.workspace.sb_inspection.label {entries.push(("inspection",label));}
-            theme::object_tabs(ui,&entries,&mut self.workspace.sb_active_tab);
+            let mut entries = visible_tabs
+                .iter()
+                .map(|tab| (tab.tab_id.as_str(), tab.label.as_str()))
+                .collect::<Vec<_>>();
+            if let Some(label) = self.workspace.sb_inspection.label {
+                entries.push(("inspection", label));
+            }
+            theme::object_tabs(ui, &entries, &mut self.workspace.sb_active_tab);
             ui.separator();
 
             if self.workspace.sb_active_tab == "inspection" {
@@ -1444,20 +1590,58 @@ impl VoadApp {
                 .iter()
                 .find(|tab| tab.tab_id == self.workspace.sb_active_tab)
             {
-                if detail.object_type == "USER" && tab.kind == "error"
-                    && tab.text.as_deref().is_some_and(|s| s.contains("ORA-00942") || s.contains("ORA-01031"))
+                if tab.kind == "error"
+                    && tab
+                        .text
+                        .as_deref()
+                        .is_some_and(|s| s.contains("ORA-00942") || s.contains("ORA-01031"))
                 {
                     ui.label("Check the catalog view and your access to it.");
                 }
-                if detail.object_type == "USER" && tab.kind == "grid" {
+                if tab.kind == "grid" {
                     if tab.tab_id == "system_privileges" {
                         ui.label(format!("Direct grants to {}", detail.name));
                     }
                     if tab.rows.is_empty() {
-                        ui.label("No entries for this user.");
+                        ui.label(format!("No entries in {} for {}.", tab.label, detail.name));
                     } else if tab.rows.len() >= 500 {
                         ui.label("500 entries shown. More may be available.");
                     }
+                }
+                if detail.object_type == "ROLE"
+                    && tab.tab_id == "granted_to"
+                    && tab.kind == "grid"
+                    && self.active_session().is_some_and(|s| !s.is_sandbox)
+                {
+                    let editable = !readonly
+                        && !self.workspace.busy
+                        && self.workspace.sb_confirmation.is_none();
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label("User or role");
+                        ui.add_enabled(
+                            editable,
+                            theme::text_field(&mut self.workspace.sb_grantee)
+                                .hint_text("Exact Oracle name"),
+                        );
+                        let grantee = self.workspace.sb_grantee.as_str();
+                        let granted = tab
+                            .rows
+                            .iter()
+                            .any(|row| row.first().and_then(|v| v.as_str()) == Some(grantee));
+                        for (revoke, label) in [(false, "Grant"), (true, "Revoke")] {
+                            let sql = role_change(&detail.name, grantee, revoke);
+                            if ui
+                                .add_enabled(
+                                    editable && granted == revoke && sql.is_some(),
+                                    egui::Button::new(label),
+                                )
+                                .clicked()
+                                && let Some(sql) = sql
+                            {
+                                self.workspace.sb_confirmation = Some((sql, label.into()));
+                            }
+                        }
+                    });
                 }
                 let rhs_filter = self.workspace.sb_rhs_grid_filter.clone();
                 egui::ScrollArea::both().show(ui, |ui| {
@@ -1466,6 +1650,15 @@ impl VoadApp {
                         tab,
                         &rhs_filter,
                         &mut self.workspace.grid_sorts,
+                        |row| {
+                            if tab.tab_id == "granted_to"
+                                && !readonly
+                                && self.workspace.sb_confirmation.is_none()
+                                && let Some(grantee) = row.first().and_then(|v| v.as_str())
+                            {
+                                self.workspace.sb_grantee = grantee.to_owned();
+                            }
+                        },
                     )
                 });
             }
@@ -1843,8 +2036,7 @@ impl VoadApp {
         let sql = inspection.sql.clone();
         let mut refresh = false;
         let mut close = false;
-        ui.strong(format!("{}.{} — {label}", self.workspace.sb_schema,
-            self.workspace.sb_selected_name.as_deref().unwrap_or_default()));
+        ui.strong(format!("{} — {label}",browser_object_name(&self.workspace.sb_schema,&self.workspace.sb_object_type,self.workspace.sb_selected_name.as_deref().unwrap_or_default())));
         ui.horizontal(|ui| {
             refresh = ui.add_enabled(!running, egui::Button::new("Refresh")).clicked();
             close = ui.button("Close inspection").clicked();
@@ -1899,7 +2091,8 @@ impl VoadApp {
             sql.push_str(&format!(" WHERE ({filter})"));
         }
         let max_rows = self.options.fetch_limit.max(100);
-        sql.push_str(&format!(" FETCH FIRST {max_rows} ROWS ONLY"));
+        sql.push_str(if filter.is_empty() {" WHERE "}else{" AND "});
+        sql.push_str(&format!("ROWNUM <= {max_rows}"));
         let gate = self.workspace.sb_detail_gate.clone();
         let (pending, mut cancelled) = tokio::sync::oneshot::channel();
         self.workspace.sb_data_pending = Some(pending);
@@ -2144,7 +2337,7 @@ impl VoadApp {
                             ctx,
                             object,
                             None,
-                            Some((draft.action, draft.keys, values)),
+                            Some((draft.action, draft.keys, values)),None,
                         );
                     }
                     Ok(_) => {
@@ -2168,6 +2361,7 @@ impl VoadApp {
         object: &ObjectDetailResponse,
         ddl: Option<String>,
         edit: Option<(&'static str, RowValues, RowValues)>,
+        renamed:Option<String>,
     ) {
         let Some(sid) = self.active_session_id.clone() else {
             return;
@@ -2175,6 +2369,7 @@ impl VoadApp {
         let owner = object.owner.clone();
         let name = object.name.clone();
         let request = self.workspace.sb_object_request;
+        self.workspace.sb_action_error=None;
         let dropped = ddl.as_ref().is_some_and(|sql| sql.starts_with("DROP "));
         let sessions = self.sessions.clone();
         let tx = self.tx.clone();
@@ -2196,7 +2391,7 @@ impl VoadApp {
             .map_err(|error| error.to_string());
             let _ = tx.send(AsyncMsg::Workspace(
                 sid,
-                WorkspaceMsg::SchemaChangeDone(request, dropped, result),
+                WorkspaceMsg::SchemaChangeDone(request, dropped, renamed,result),
             ));
             ctx.request_repaint();
         });
@@ -2220,14 +2415,14 @@ fn render_sb_object_row(
         object.name.clone()
     };
     let selected = workspace.sb_selected_name.as_deref() == Some(object.name.as_str())
-        && workspace.sb_schema == object.owner
+        && (database_wide(&object.object_type) || workspace.sb_schema == object.owner)
         && workspace.sb_object_type == object.object_type;
     let response = ui
         .horizontal(|ui| {
             if show_icons {
                 ui.add(toad_icons::img(object_type_icon(&object.object_type), 13.));
             }
-            let btn = ui.add(egui::Button::selectable(selected, &label).truncate());
+            let btn = ui.add_sized([ui.available_width(),theme::CONTROL_HEIGHT],egui::Button::selectable(selected, &label).truncate().right_text(""));
             if show_hints {
                 let hint = if object.last_ddl.is_empty() {
                     format!(
@@ -2482,6 +2677,102 @@ mod inspection_tests {
         assert_eq!(rows.rows.len(), 4);
         assert!(live.backend.execute_statement("SELECT * FROM VOAD_QA.VOAD_GEO", 100).await.is_err());
         Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable VOAD_QA with a disabled VOAD_SINGLE and VOAD_CASE table"]
+    async fn oracle_schema_actions_refresh() -> anyhow::Result<()> {
+        let (mut app, ctx) = super::super::tests::make_app();
+        let mut req = super::super::tests::oracle_request()?;
+        req.read_only = false;
+        assert_eq!(req.user, "VOAD_QA");
+        let info = app.sessions.connect(req).await?;
+        app.active_sessions.push(info.clone());
+        app.select_connection(Some(info.session_id.clone()), "VOAD_QA");
+        let live = app.sessions.get(&info.session_id).await?;
+        let db = &live.backend;
+        app.workspace.sb_schema = "VOAD_QA".into();
+        app.workspace.sb_object_type = "PROGRAM".into();
+        let actions =
+            super::super::schema_actions::object_actions("VOAD_QA", "PROGRAM", "VOAD_SINGLE");
+        for (label, expected) in [("Enable Program", "TRUE"), ("Disable Program", "FALSE")] {
+            let sql = actions
+                .iter()
+                .find_map(|a| match a {
+                    super::super::schema_actions::Action::Execute(l, s) if *l == label => Some(s),
+                    _ => None,
+                })
+                .unwrap();
+            db.execute_statement(sql, 1).await?;
+            let detail = db
+                .get_object_detail("VOAD_QA", "PROGRAM", "VOAD_SINGLE")
+                .await?;
+            assert!(
+                detail.tabs[0]
+                    .kv
+                    .iter()
+                    .any(|(k, v)| k == "ENABLED" && v == expected)
+            );
+        }
+        app.workspace.sb_object_type = "TABLE".into();
+        for (old, new) in [
+            ("VOAD_CASE", "VOAD_CASE_TEMP"),
+            ("VOAD_CASE_TEMP", "VOAD_CASE"),
+        ] {
+            let detail = db.get_object_detail("VOAD_QA", "TABLE", old).await?;
+            let sql = rename_sql(&detail, new).unwrap();
+            app.run_schema_change(&ctx, &detail, Some(sql), None, Some(new.into()));
+            tokio::time::timeout(Duration::from_secs(30), async {
+                loop {
+                    app.poll_async(&ctx);
+                    if !app.workspace.busy && app.workspace.sb_detail_pending.is_none() {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            })
+            .await?;
+            assert_eq!(
+                app.workspace.sb_detail.as_ref().map(|d| d.name.as_str()),
+                Some(new),
+                "{:?}",
+                app.workspace.sb_action_error
+            );
+            assert!(app.workspace.sb_objects.iter().any(|o| o.name == new));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn schema_grants_keep_scope_and_reject_ambiguous_names() {
+        let mut item = ObjectDetailResponse {
+            owner: "Demo".into(),
+            name: "T".into(),
+            object_type: "TABLE".into(),
+            active_tab: "columns".into(),
+            tabs: vec![],
+        };
+        assert_eq!(
+            rename_sql(&item, "New T").unwrap(),
+            r#"ALTER TABLE "Demo"."T" RENAME TO "New T""#
+        );
+        for name in ["", "T", "A;", " X", "a\"b"] {
+            assert!(rename_sql(&item, name).is_none());
+        }
+        item.object_type = "ROLE".into();
+        assert!(rename_sql(&item, "New T").is_none());
+        assert_eq!(browser_object_name("SYS", "ROLE", "Demo"), r#""Demo""#);
+        assert_eq!(
+            role_change("Demo", "QA", false).unwrap(),
+            r#"GRANT "Demo" TO "QA""#
+        );
+        assert_eq!(
+            role_change("Demo", "QA", true).unwrap(),
+            r#"REVOKE "Demo" FROM "QA""#
+        );
+        for name in ["", "  ", "PUBLIC", "Demo", "QA;DROP", "A\n", "X\"", " user"] {
+            assert!(role_change("Demo", name, false).is_none());
+        }
     }
 
     #[test]
@@ -2906,7 +3197,7 @@ mod inspection_tests {
         let mut request = login::blank_login(false);
         request.method = ConnectMethod::Direct;
         request.host = "127.0.0.1".into();
-        request.port = 11521;
+        request.port = std::env::var("VOAD_TEST_ORACLE_PORT").map_or(Ok(11521), |v|v.parse())?;
         request.service_name = "XEPDB1".into();
         request.user = "SYSTEM".into();
         request.password = std::env::var("VOAD_MENU_ORACLE_PASSWORD")?;

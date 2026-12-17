@@ -209,6 +209,8 @@ Data acuan di kolom kedua berasal dari CHM dan nama DFM. Cocokkan dengan `src/db
 
 `TFRMOBJECTS.pagObjects` mendeklarasikan 58 halaman termasuk tabNone, Favorites, recycle dan kelompok administratif. `ActivePage=tabPacks` hanya seleksi desain. Jumlah ini tidak berpadanan satu per satu dengan 55 tipe VOAD. [Matriks 55 tipe](toad_schema_tabs.tsv) mengaitkan 44 tipe ke kandidat form RHS berdasarkan nama dan struktur. Sebelas lainnya belum dipastikan. Kaitan tipe seperti PACKAGE BODY dan keluarga JAVA harus diuji. Kolom `different_labels` adalah selisih label satu arah, termasuk sinonim dan beda kapitalisasi. Periksa semantik sebelum menganggap fitur hilang.
 
+**[v1.4.36](voad_1_4_36.md)** menambah urutan tab untuk 43 tipe termasuk Policies dan Auditing pada Table, dan memisahkan Role Grants dari Granted To. Lihat kolom thin_pages terbaru. Tabel berikut adalah catatan historis.
+
 **Jalur klik biasa pada v1.4.33.** load_object_detail di native_ui.rs memanggil get_object_detail. ObjectDetailLoaded memeriksa request dan mempertahankan tab valid saat Refresh RHS atau memilih tab awal saat ganti objek jika Inspect tidak aktif. schema_browser.rs menyaring tab menggunakan preferensi dan memilih tab pertama yang masih terlihat saat diperlukan. Matriks mencatat urutan sebelum penyaringan.
 
 | Kasus | DFM | Klik biasa di VOAD Thin |

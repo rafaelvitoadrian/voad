@@ -11,101 +11,37 @@ fn literal(text: &str) -> String {
 }
 
 pub(super) fn object_actions(owner: &str, kind: &str, name: &str) -> Vec<Action> {
+    let (label, sql) = crate::db::schema_catalog::catalog(owner, kind, name);
+    let kind_literal = literal(kind);
     let target = format!("{}.{}", sql_identifier(owner), sql_identifier(name));
     let owner = literal(owner);
     let name = literal(name);
-    let kind_literal = literal(kind);
     let query = |label, view, owner_column: &str, name_column: &str| {
-        let scope = if owner_column.is_empty() {
-            String::new()
-        } else {
-            format!("{owner_column} = {owner} AND ")
-        };
-        // Project catalog data explicitly when SELECT * includes a LONG or an
-        // Oracle object type that the scalar grid cannot decode reliably.
-        let fields = match view {
-            "ALL_CONSTRAINTS" => "OWNER, CONSTRAINT_NAME, CONSTRAINT_TYPE, TABLE_NAME, \
-                SEARCH_CONDITION_VC, R_OWNER, R_CONSTRAINT_NAME, DELETE_RULE, STATUS, \
-                DEFERRABLE, DEFERRED, VALIDATED, GENERATED, BAD, RELY, LAST_CHANGE, \
-                INDEX_OWNER, INDEX_NAME, INVALID, VIEW_RELATED",
-            "ALL_SCHEDULER_PROGRAM_ARGS" => "OWNER, PROGRAM_NAME, ARGUMENT_NAME, ARGUMENT_POSITION, \
-                ARGUMENT_TYPE, METADATA_ATTRIBUTE, DEFAULT_VALUE, OUT_ARGUMENT",
-            "ALL_RULES" => "RULE_OWNER, RULE_NAME, RULE_CONDITION, RULE_EVALUATION_CONTEXT_OWNER, \
-                RULE_EVALUATION_CONTEXT_NAME, RULE_COMMENT",
-            "ALL_XML_SCHEMAS" => "OWNER, SCHEMA_URL, LOCAL, INT_OBJNAME, QUAL_SCHEMA_URL, \
-                HIER_TYPE, BINARY, SCHEMA_ID, HIDDEN",
-            _ => "*",
-        };
         Action::Query(
             label,
-            format!("SELECT {fields}\n  FROM {view}\n WHERE {scope}{name_column} = {name};"),
+            crate::db::schema_catalog::query(&owner, &name, view, owner_column, name_column),
         )
     };
-    let catalog = match kind {
-        "TABLE" => ("ALL_TABLES", "OWNER", "TABLE_NAME"),
-        "VIEW" => ("ALL_VIEWS", "OWNER", "VIEW_NAME"),
-        "MATERIALIZED VIEW" => ("ALL_MVIEWS", "OWNER", "MVIEW_NAME"),
-        "INDEX" => ("ALL_INDEXES", "OWNER", "INDEX_NAME"),
-        "CONSTRAINT" => ("ALL_CONSTRAINTS", "OWNER", "CONSTRAINT_NAME"),
-        "TRIGGER" => ("ALL_TRIGGERS", "OWNER", "TRIGGER_NAME"),
-        "SEQUENCE" => ("ALL_SEQUENCES", "SEQUENCE_OWNER", "SEQUENCE_NAME"),
-        "SYNONYM" => ("ALL_SYNONYMS", "OWNER", "SYNONYM_NAME"),
-        "PROCEDURE" | "FUNCTION" | "PACKAGE" => ("ALL_PROCEDURES", "OWNER", "OBJECT_NAME"),
-        "TYPE" => ("ALL_TYPES", "OWNER", "TYPE_NAME"),
-        "DATABASE LINK" => ("ALL_DB_LINKS", "OWNER", "DB_LINK"),
-        "DIRECTORY" => ("ALL_DIRECTORIES", "OWNER", "DIRECTORY_NAME"),
-        "USER" => ("ALL_USERS", "", "USERNAME"),
-        "ROLE" => ("DBA_ROLES", "", "ROLE"),
-        "PROFILE" => ("DBA_PROFILES", "", "PROFILE"),
-        "TABLESPACE" => ("USER_TABLESPACES", "", "TABLESPACE_NAME"),
-        "CLUSTER" => ("ALL_CLUSTERS", "OWNER", "CLUSTER_NAME"),
-        "CONTEXT" => ("ALL_CONTEXT", "SCHEMA", "NAMESPACE"),
-        "DIMENSION" => ("ALL_DIMENSIONS", "OWNER", "DIMENSION_NAME"),
-        "EDITION" => ("ALL_EDITIONS", "", "EDITION_NAME"),
-        "EVALUATION CONTEXT" => (
-            "ALL_EVALUATION_CONTEXTS",
-            "EVALUATION_CONTEXT_OWNER",
-            "EVALUATION_CONTEXT_NAME",
-        ),
-        "INDEXTYPE" => ("ALL_INDEXTYPES", "OWNER", "INDEXTYPE_NAME"),
-        "JOB" => ("USER_JOBS", "", "TO_CHAR(JOB)"),
-        "JOB CLASS" => ("ALL_SCHEDULER_JOB_CLASSES", "", "JOB_CLASS_NAME"),
-        "LIBRARY" => ("ALL_LIBRARIES", "OWNER", "LIBRARY_NAME"),
-        "MATERIALIZED VIEW LOG" => ("ALL_MVIEW_LOGS", "LOG_OWNER", "MASTER"),
-        "OPERATOR" => ("ALL_OPERATORS", "OWNER", "OPERATOR_NAME"),
-        "OUTLINE" => ("USER_OUTLINES", "", "NAME"),
-        "PROGRAM" => ("ALL_SCHEDULER_PROGRAMS", "OWNER", "PROGRAM_NAME"),
-        "QUEUE" => ("ALL_QUEUES", "OWNER", "NAME"),
-        "QUEUE TABLE" => ("ALL_QUEUE_TABLES", "OWNER", "QUEUE_TABLE"),
-        "REFRESH GROUP" => ("ALL_REFRESH", "ROWNER", "RNAME"),
-        "RESOURCE PLAN" => ("DBA_RSRC_PLANS", "", "PLAN"),
-        "RULE" => ("ALL_RULES", "RULE_OWNER", "RULE_NAME"),
-        "RULE SET" => ("ALL_RULE_SETS", "RULE_SET_OWNER", "RULE_SET_NAME"),
-        "SCHEDULE" => ("ALL_SCHEDULER_SCHEDULES", "OWNER", "SCHEDULE_NAME"),
-        "SCHEDULER GROUP" => ("ALL_SCHEDULER_GROUPS", "OWNER", "GROUP_NAME"),
-        "SCHEDULER JOB" => ("ALL_SCHEDULER_JOBS", "OWNER", "JOB_NAME"),
-        "SQL PROFILE" => ("DBA_SQL_PROFILES", "", "NAME"),
-        "SQL TRANSLATION PROFILE" => ("ALL_SQL_TRANSLATION_PROFILES", "OWNER", "PROFILE_NAME"),
-
-        "UNIFIED AUDIT POLICY" => ("AUDIT_UNIFIED_POLICIES", "", "POLICY_NAME"),
-        "WINDOW" => ("ALL_SCHEDULER_WINDOWS", "", "WINDOW_NAME"),
-        "WINDOW GROUP" => ("ALL_SCHEDULER_WINDOW_GROUPS", "", "WINDOW_GROUP_NAME"),
-        "XML SCHEMA" => ("ALL_XML_SCHEMAS", "OWNER", "SCHEMA_URL"),
-        "ANALYTIC VIEW" => ("ALL_ANALYTIC_VIEWS", "OWNER", "ANALYTIC_VIEW_NAME"),
-        "ATTRIBUTE DIMENSION" => ("ALL_ATTRIBUTE_DIMENSIONS", "OWNER", "DIMENSION_NAME"),
-        "HIERARCHY" => ("ALL_HIERARCHIES", "OWNER", "HIER_NAME"),
-        _ => ("", "", ""),
-    };
-    let mut actions = vec![if catalog.0.is_empty() {
+    let mut actions = vec![Action::Query(label, sql)];
+    let errors = || {
         Action::Query(
-            "Object catalog",
+            "Compilation errors",
             format!(
-                "SELECT * FROM ALL_OBJECTS\n WHERE OWNER = {owner} AND OBJECT_NAME = {name} AND OBJECT_TYPE = {kind_literal};"
+                "SELECT * FROM ALL_ERRORS WHERE OWNER={owner} AND NAME={name} AND TYPE={kind_literal} ORDER BY sequence"
             ),
         )
-    } else {
-        query("Catalog properties", catalog.0, catalog.1, catalog.2)
-    }];
+    };
+    if kind == "PROGRAM" {
+        for (label, verb) in [("Enable Program", "ENABLE"), ("Disable Program", "DISABLE")] {
+            actions.push(Action::Execute(
+                label,
+                format!(
+                    "BEGIN DBMS_SCHEDULER.{verb}(name => {}); END;",
+                    literal(&target)
+                ),
+            ));
+        }
+    }
     match kind {
         "TABLE" | "VIEW" | "MATERIALIZED VIEW" => {
             // DATA_DEFAULT is LONG; keep this metadata grid on supported scalar fields.
@@ -175,7 +111,7 @@ pub(super) fn object_actions(owner: &str, kind: &str, name: &str) -> Vec<Action>
                     "OBJECT_NAME"
                 },
             ));
-            actions.push(query("Compilation errors", "ALL_ERRORS", "OWNER", "NAME"));
+            actions.push(errors());
             if kind == "PACKAGE" {
                 actions.push(Action::Execute(
                     "Compile Specification",
@@ -192,9 +128,7 @@ pub(super) fn object_actions(owner: &str, kind: &str, name: &str) -> Vec<Action>
                 ));
             }
         }
-        "PACKAGE BODY" | "TYPE BODY" | "JAVA SOURCE" => {
-            actions.push(query("Compilation errors", "ALL_ERRORS", "OWNER", "NAME"))
-        }
+        "PACKAGE BODY" | "TYPE BODY" | "JAVA SOURCE" => actions.push(errors()),
         "TRIGGER" => {
             actions.push(query(
                 "Trigger columns",
@@ -202,7 +136,7 @@ pub(super) fn object_actions(owner: &str, kind: &str, name: &str) -> Vec<Action>
                 "TRIGGER_OWNER",
                 "TRIGGER_NAME",
             ));
-            actions.push(query("Compilation errors", "ALL_ERRORS", "OWNER", "NAME"));
+            actions.push(errors());
             for transition in ["Enable Trigger", "Disable Trigger"] {
                 let verb = if transition == "Enable Trigger" {
                     "ENABLE"
@@ -219,6 +153,9 @@ pub(super) fn object_actions(owner: &str, kind: &str, name: &str) -> Vec<Action>
             actions.push(query("Role grants", "DBA_ROLE_PRIVS", "", "GRANTEE"));
             actions.push(query("System privileges", "DBA_SYS_PRIVS", "", "GRANTEE"));
             actions.push(query("Object privileges", "DBA_TAB_PRIVS", "", "GRANTEE"));
+            if kind == "ROLE" {
+                actions.push(query("Granted To", "DBA_ROLE_PRIVS", "", "GRANTED_ROLE"));
+            }
             if kind == "USER" {
                 actions.push(query("Tablespace quotas", "DBA_TS_QUOTAS", "", "USERNAME"));
             }
@@ -286,13 +223,20 @@ mod tests {
         let mut checked_pk = false;
         let mut errors = vec![];
         for &kind in super::super::ALL_55_OBJECT_TYPES {
-            let objects = db.list_objects(&owner, kind, Some("VOAD")).await
+            let objects = db
+                .list_objects(&owner, kind, Some("VOAD"))
+                .await
                 .with_context(|| format!("list {kind}"))?;
-            let target = objects.iter().find(|o| o.name == "VOAD_RELEASE_TEST").or_else(|| objects.first());
+            let target = objects
+                .iter()
+                .find(|o| o.name == "VOAD_RELEASE_TEST")
+                .or_else(|| objects.first());
             let name = target.map_or("VOAD_ABSENT_QA", |o| o.name.as_str());
             let mut counts = Vec::new();
             for action in object_actions(&owner, kind, name) {
-                let Action::Query(label, sql) = action else { continue };
+                let Action::Query(label, sql) = action else {
+                    continue;
+                };
                 total += 1;
                 let grid = match db.execute_statement(&sql, 500).await {
                     Ok(grid) => grid,
@@ -305,8 +249,15 @@ mod tests {
                 assert!(!grid.columns.is_empty(), "{kind} / {label}");
                 if kind == "TABLE" && label == "Constraints" {
                     assert_eq!(name, "VOAD_RELEASE_TEST");
-                    let idx = grid.columns.iter().position(|c| c.name == "CONSTRAINT_TYPE").unwrap();
-                    assert!(grid.rows.iter().any(|row| row[idx] == "P"), "missing primary key");
+                    let idx = grid
+                        .columns
+                        .iter()
+                        .position(|c| c.name == "CONSTRAINT_TYPE")
+                        .unwrap();
+                    assert!(
+                        grid.rows.iter().any(|row| row[idx] == "P"),
+                        "missing primary key"
+                    );
                     checked_pk = true;
                 }
                 counts.push(grid.rows.len().to_string());
@@ -325,12 +276,37 @@ mod tests {
         for (kind, label, key, forbidden) in [
             ("TABLE", "Constraints", "TABLE_NAME", "SEARCH_CONDITION"),
             ("VIEW", "Constraints", "TABLE_NAME", "SEARCH_CONDITION"),
-            ("MATERIALIZED VIEW", "Constraints", "TABLE_NAME", "SEARCH_CONDITION"),
-            ("CONSTRAINT", "Catalog properties", "CONSTRAINT_NAME", "SEARCH_CONDITION"),
-            ("PROGRAM", "Program arguments", "PROGRAM_NAME", "DEFAULT_ANYDATA_VALUE"),
-            ("RULE", "Catalog properties", "RULE_NAME", "RULE_ACTION_CONTEXT"),
+            (
+                "MATERIALIZED VIEW",
+                "Constraints",
+                "TABLE_NAME",
+                "SEARCH_CONDITION",
+            ),
+            (
+                "CONSTRAINT",
+                "Catalog properties",
+                "CONSTRAINT_NAME",
+                "SEARCH_CONDITION",
+            ),
+            (
+                "PROGRAM",
+                "Program arguments",
+                "PROGRAM_NAME",
+                "DEFAULT_ANYDATA_VALUE",
+            ),
+            (
+                "RULE",
+                "Catalog properties",
+                "RULE_NAME",
+                "RULE_ACTION_CONTEXT",
+            ),
             ("XML SCHEMA", "Catalog properties", "SCHEMA_URL", "SCHEMA"),
-            ("HIERARCHY", "Catalog properties", "HIER_NAME", "HIERARCHY_NAME"),
+            (
+                "HIERARCHY",
+                "Catalog properties",
+                "HIER_NAME",
+                "HIERARCHY_NAME",
+            ),
         ] {
             let sql = object_actions("My'Owner", kind, "My'Name")
                 .into_iter()

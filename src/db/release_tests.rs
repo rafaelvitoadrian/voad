@@ -1802,3 +1802,112 @@ async fn oracle_browser_long_ops_and_previous_sql() -> Result<()> {
     assert!(report.previous);
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "requires disposable XE 21c and the Schema Browser grant and source fixture"]
+async fn oracle_schema_projections() -> Result<()> {
+    let db = oracle_from_env("VOAD_TEST_ORACLE", true).await?;
+    let mut failures = vec![];
+    let mut count = 0;
+    for &kind in ALL_55_OBJECT_TYPES {
+        for &(id, _) in oracle_thin::schema::layout(kind).1 {
+            if let Some(sql) =
+                oracle_thin::schema::projection(kind, id, "VOAD_QA", "VOAD_ABSENT_QA", false)
+            {
+                count += 1;
+                match db.browser_rows(&sql, 500).await {
+                    Ok((cols, rows)) if !cols.is_empty() && rows.is_empty() => (),
+                    Ok((cols, rows)) => failures.push(format!(
+                        "{kind}.{id} {} columns {} rows",
+                        cols.len(),
+                        rows.len()
+                    )),
+                    Err(e) => failures.push(format!("{kind}.{id} {e:#}")),
+                }
+            }
+        }
+    }
+    eprintln!("Tested {count} projections");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires disposable XE 21c with the v1.4.36 fixture"]
+async fn oracle_schema_identity_and_grants() -> Result<()> {
+    let db = oracle_from_env("VOAD_TEST_ORACLE", true).await?;
+    let owner = std::env::var("VOAD_TEST_ORACLE_USER")?;
+    for (kind, name) in [
+        ("ROLE", "VOAD_PARENT"),
+        ("PACKAGE", "VOAD_CODE"),
+        ("PACKAGE BODY", "VOAD_CODE"),
+        ("TRIGGER", "VOAD_CODE"),
+        ("TABLE", "voad_case"),
+        ("TABLE", "VOAD_CASE"),
+        ("VIEW", "VOAD_VIEW"),
+        ("SEQUENCE", "VOAD_SEQ"),
+        ("SCHEDULER JOB", "VOAD_SCHED"),
+        ("TYPE", "VOAD_TYPE"),
+        ("TABLESPACE", "USERS"),
+        ("PROFILE", "DEFAULT"),
+    ] {
+        let detail = db
+            .get_object_detail(&owner, kind, name)
+            .await
+            .with_context(|| format!("{kind} {name}"))?;
+        let (active, layout) = oracle_thin::schema::layout(kind);
+        assert_eq!(detail.name, name);
+        assert_eq!(detail.active_tab, active);
+        for (idx, &(key, _)) in layout.iter().enumerate() {
+            let page = &detail.tabs[idx];
+            assert_eq!(page.tab_id, key, "{kind} {name}");
+            assert_ne!(page.kind, "error", "{kind} {key} {:?}", page.text);
+        }
+        let tab = |id: &str| detail.tabs.iter().find(|p| p.tab_id == id).unwrap();
+        match kind {
+            "ROLE" => {
+                assert_eq!(tab("role_grants").rows[0][0], "VOAD_CHILD");
+                assert!(
+                    tab("granted_to")
+                        .rows
+                        .iter()
+                        .any(|r| r[0] == "VOAD_LIMITED")
+                );
+                assert_eq!(tab("system_privileges").rows[0][0], "CREATE VIEW");
+                assert_eq!(tab("object_grants").rows[0][1], "VOAD_RELEASE_TEST");
+            }
+            "TRIGGER" | "PACKAGE" | "PACKAGE BODY" => {
+                let source = tab("source").text.as_deref().unwrap().to_uppercase();
+                assert_eq!(source.contains("TRIGGER"), kind == "TRIGGER");
+                assert_eq!(source.contains("PACKAGE BODY"), kind == "PACKAGE BODY");
+                if kind == "TRIGGER" {
+                    assert_eq!(tab("columns").rows[0][2], "NAME");
+                } else {
+                    assert_eq!(tab("arguments").rows[0][3], "P");
+                }
+            }
+            "TABLE" => {
+                assert_eq!(
+                    tab("columns").rows[0][1],
+                    if name == "voad_case" {
+                        "LOWER_FIELD"
+                    } else {
+                        "UPPER_FIELD"
+                    }
+                );
+                assert_eq!(tab("data").kind, "lazy_data");
+            }
+            "VIEW" => assert_eq!(tab("uses").rows[0][1], "VOAD_RELEASE_TEST"),
+            "TYPE" => assert_eq!(tab("attributes_methods").rows[0][1], "N"),
+            _ => (),
+        }
+        eprintln!("Verified {kind} {name}");
+    }
+    let limited = oracle_from_env("VOAD_TEST_LIMITED", true).await?;
+    let error = limited
+        .get_object_detail(&owner, "ROLE", "VOAD_PARENT")
+        .await
+        .unwrap_err();
+    assert!(format!("{error:#}").contains("ORA-00942"), "{error:#}");
+    Ok(())
+}

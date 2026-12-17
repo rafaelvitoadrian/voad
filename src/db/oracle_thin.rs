@@ -4,6 +4,7 @@ mod editor;
 mod reply;
 mod session_browser;
 mod user;
+pub(super) mod schema;
 
 use crate::db::OracleBackend;
 use crate::models::{
@@ -870,7 +871,7 @@ impl OracleBackend for OracleThinBackend {
         ));
         let sql = format!("SELECT * FROM (SELECT * FROM ({sql}) WHERE {filter} IS NULL OR INSTR(UPPER(object_name), {filter}) > 0
                           ORDER BY object_name) WHERE ROWNUM <= 2000");
-        let (_, rows) = self.query_raw(&sql, 2000).await?;
+        let (_, rows) = self.browser_rows(&sql, 2000).await?;
         Ok(rows
             .into_iter()
             .map(|r| SchemaObjectSummary {
@@ -897,12 +898,18 @@ impl OracleBackend for OracleThinBackend {
         if matches!(ot.as_str(), "USER" | "USERS") {
             return self.user_detail(name).await;
         }
-        let object = self
-            .list_objects(schema, &ot, Some(name))
-            .await?
-            .into_iter()
-            .find(|item| item.name == name || item.name.eq_ignore_ascii_case(name))
+        let objects = self.list_objects(schema, &ot, Some(name)).await?;
+        let object = objects
+            .iter()
+            .find(|item| item.name == name)
+            .or_else(|| {
+                objects
+                    .iter()
+                    .find(|item| item.name == name.to_ascii_uppercase())
+            })
+            .cloned()
             .ok_or_else(|| anyhow!("Object {schema}.{name} does not exist or is not accessible"))?;
+        let ot = object.object_type.clone();
         let s = if object.owner == schema {
             s
         } else {
@@ -925,40 +932,101 @@ impl OracleBackend for OracleThinBackend {
             "TRIGGERS" | "TRIGGER" => "TRIGGER",
             "SEQUENCES" | "SEQUENCE" => "SEQUENCE",
             "DATABASE LINK" => "DB_LINK",
-            "PROGRAM" | "RULE" => "PROCOBJ",
+            "PROGRAM" | "RULE" | "SCHEDULER JOB" | "SCHEDULE" | "WINDOW" | "JOB CLASS"
+            | "WINDOW GROUP" | "RULE SET" | "EVALUATION CONTEXT" => "PROCOBJ",
+            "MATERIALIZED VIEW LOG" => "MATERIALIZED_VIEW_LOG",
             "XML SCHEMA" => "XMLSCHEMA",
             "PACKAGE BODY" => "PACKAGE_BODY",
             "TYPE BODY" => "TYPE_BODY",
             other => other,
         };
         let ddl_type = ddl_type.replace(' ', "_").replace('\'', "''");
-        let ddl_text = match self
-            .query_raw(&format!("SELECT DBMS_METADATA.GET_DDL('{}','{}','{}') FROM DUAL", ddl_type, n, s), 1)
-            .await
-        {
-            Ok((_, r)) => r.first().and_then(|x| x.first()).and_then(|v| v.as_str()).unwrap_or("-- DDL unavailable").to_string(),
+        let args = if matches!(
+            ot.as_str(),
+            "ROLE" | "PROFILE" | "TABLESPACE" | "DIRECTORY" | "CONTEXT" | "EDITION"
+        ) {
+            format!("'{ddl_type}','{n}'")
+        } else {
+            format!("'{ddl_type}','{n}','{s}'")
+        };
+        let ddl = if ot == "ROLE" {
+            format!(
+                "SELECT REGEXP_REPLACE(DBMS_METADATA.GET_DDL({args}), 'IDENTIFIED BY VALUES ''[^'']*''', 'IDENTIFIED BY <password>', 1, 0, 'i') FROM dual"
+            )
+        } else {
+            format!("SELECT DBMS_METADATA.GET_DDL({args}) FROM dual")
+        };
+        let ddl_text = match self.browser_rows(&ddl, 1).await {
+            Ok((_, r)) => r
+                .first()
+                .and_then(|x| x.first())
+                .and_then(|v| v.as_str())
+                .filter(|text| {
+                    !text.is_empty()
+                        && (ot != "ROLE" || !text.to_ascii_uppercase().contains("BY VALUES"))
+                })
+                .unwrap_or("-- DDL unavailable")
+                .to_owned(),
             Err(e) => format!("-- DBMS_METADATA.GET_DDL error: {e}"),
+        };
+        let script = ObjectDetailTab {
+            tab_id: "script".into(),
+            label: "Script".into(),
+            kind: if ddl_text.starts_with("--") {
+                "error"
+            } else {
+                "code"
+            }
+            .into(),
+            columns: vec![],
+            rows: vec![],
+            text: Some(ddl_text),
+            kv: vec![],
         };
 
         if matches!(ot.as_str(), "INDEX" | "INDEXES") {
             // On 11g the index owner may be NULL for an implicit primary key.
-            let index_owner = if self.pre_12c { "NVL(index_owner, owner)" } else { "index_owner" };
+            let index_owner = if self.pre_12c {
+                "NVL(index_owner, owner)"
+            } else {
+                "index_owner"
+            };
             let usage = if self.pre_12c {
                 // V$OBJECT_USAGE is always scoped to the logged-in user.
                 if !object.owner.eq_ignore_ascii_case(&self.params.user) {
-                    Err(anyhow!("Oracle 11g shows index usage only for the connected owner."))
+                    Err(anyhow!(
+                        "Oracle 11g shows index usage only for the connected owner."
+                    ))
                 } else {
-                    self.query_raw(&format!("SELECT USER AS owner, index_name, table_name, monitoring, used, start_monitoring, end_monitoring FROM v$object_usage WHERE USER='{s}' AND index_name='{n}'"), 500).await
+                    self.browser_rows(&format!("SELECT USER AS owner, index_name, table_name, monitoring, used, start_monitoring, end_monitoring FROM v$object_usage WHERE USER='{s}' AND index_name='{n}'"), 500).await
                 }
             } else {
-                self.query_raw(&format!("SELECT owner, index_name, table_name, monitoring, used, start_monitoring, end_monitoring FROM dba_object_usage WHERE owner='{s}' AND index_name='{n}'"), 500).await
+                self.browser_rows(&format!("SELECT owner, index_name, table_name, monitoring, used, start_monitoring, end_monitoring FROM dba_object_usage WHERE owner='{s}' AND index_name='{n}'"), 500).await
             };
-            for (id,label,query) in [
-                ("columns","Columns",format!("SELECT column_position, column_name, descend, column_length, table_owner, table_name FROM all_ind_columns WHERE index_owner='{s}' AND index_name='{n}' ORDER BY column_position")),
-                ("constraints","Constraints",format!("SELECT owner, table_name, constraint_name, constraint_type, status FROM all_constraints WHERE {index_owner}='{s}' AND index_name='{n}' ORDER BY owner, constraint_name")),
-                ("partitioning","Partitioning",format!("SELECT partition_position, partition_name, status, tablespace_name, num_rows, last_analyzed FROM all_ind_partitions WHERE index_owner='{s}' AND index_name='{n}' ORDER BY partition_position")),
+            for (id, label, query) in [
+                (
+                    "columns",
+                    "Columns",
+                    format!(
+                        "SELECT column_position, column_name, descend, column_length, table_owner, table_name FROM all_ind_columns WHERE index_owner='{s}' AND index_name='{n}' ORDER BY column_position"
+                    ),
+                ),
+                (
+                    "constraints",
+                    "Constraints",
+                    format!(
+                        "SELECT owner, table_name, constraint_name, constraint_type, status FROM all_constraints WHERE {index_owner}='{s}' AND index_name='{n}' ORDER BY owner, constraint_name"
+                    ),
+                ),
+                (
+                    "partitioning",
+                    "Partitioning",
+                    format!(
+                        "SELECT partition_position, partition_name, status, tablespace_name, num_rows, last_analyzed FROM all_ind_partitions WHERE index_owner='{s}' AND index_name='{n}' ORDER BY partition_position"
+                    ),
+                ),
             ] {
-                tabs.push(make_grid(id,label,self.query_raw(&query, 500).await));
+                tabs.push(make_grid(id, label, self.browser_rows(&query, 500).await));
             }
             tabs.push(make_grid("usage", "Usage", usage));
         }
@@ -966,128 +1034,106 @@ impl OracleBackend for OracleThinBackend {
             ot.as_str(),
             "TABLE" | "TABLES" | "VIEW" | "VIEWS" | "MATERIALIZED VIEW"
         ) {
-            let qualified = format!(
-                "{}.{}",
-                super::sql_identifier(&object.owner),
-                super::sql_identifier(&object.name)
-            );
-            tabs.push(make_grid("columns", "Columns", self.query_raw(&format!("SELECT column_id, column_name, data_type, data_length, nullable FROM all_tab_columns WHERE owner='{}' AND table_name='{}' ORDER BY column_id", s, n), 500).await));
-            tabs.push(make_grid("indexes", "Indexes", self.query_raw(&format!("SELECT index_name, index_type, uniqueness, status, tablespace_name FROM all_indexes WHERE table_owner='{}' AND table_name='{}'", s, n), 200).await));
-            let condition = if self.pre_12c { "search_condition AS search_condition_vc" } else { "search_condition_vc" };
-            tabs.push(make_grid("constraints", "Constraints", self.browser_rows(&format!("SELECT constraint_name, constraint_type, status, {condition}, r_constraint_name FROM all_constraints WHERE owner='{}' AND table_name='{}'", s, n), 200).await));
-            tabs.push(make_grid("triggers", "Triggers", self.query_raw(&format!("SELECT trigger_name, trigger_type, triggering_event, status FROM all_triggers WHERE table_owner='{}' AND table_name='{}'", s, n), 200).await));
-            tabs.push(make_grid(
-                "data",
-                "Data",
-                self.query_raw(
-                    &format!("SELECT * FROM {qualified} WHERE ROWNUM <= 200"),
-                    200,
-                )
-                .await,
-            ));
+            tabs.push(make_grid("columns", "Columns", self.browser_rows(&format!("SELECT column_id, column_name, data_type, data_length, nullable FROM all_tab_columns WHERE owner='{}' AND table_name='{}' ORDER BY column_id", s, n), 500).await));
+            tabs.push(make_grid("indexes", "Indexes", self.browser_rows(&format!("SELECT index_name, index_type, uniqueness, status, tablespace_name FROM all_indexes WHERE table_owner='{}' AND table_name='{}'", s, n), 500).await));
+            let condition = if self.pre_12c {
+                "search_condition AS search_condition_vc"
+            } else {
+                "search_condition_vc"
+            };
+            tabs.push(make_grid("constraints", "Constraints", self.browser_rows(&format!("SELECT constraint_name, constraint_type, status, {condition}, r_constraint_name FROM all_constraints WHERE owner='{}' AND table_name='{}'", s, n), 500).await));
+            tabs.push(make_grid("triggers", "Triggers", self.browser_rows(&format!("SELECT trigger_name, trigger_type, triggering_event, status FROM all_triggers WHERE table_owner='{}' AND table_name='{}'", s, n), 500).await));
+            // Fetch data only on activation with the current WHERE and Limit.
             tabs.push(ObjectDetailTab {
-                tab_id: "script".into(),
-                label: "Script".into(),
-                kind: "code".into(),
+                tab_id: "data".into(),
+                label: "Data".into(),
+                kind: "lazy_data".into(),
                 columns: vec![],
                 rows: vec![],
-                text: Some(ddl_text),
+                text: None,
                 kv: vec![],
             });
-            tabs.push(make_grid("grants", "Grants", self.query_raw(&format!("SELECT grantee, grantor, privilege, grantable FROM all_tab_privs WHERE table_schema='{}' AND table_name='{}'", s, n), 200).await));
-            tabs.push(make_grid("used_by", "Used By", self.query_raw(&format!("SELECT owner, name, type, dependency_type FROM all_dependencies WHERE referenced_owner='{}' AND referenced_name='{}'", s, n), 200).await));
-            tabs.push(make_grid("synonyms","Synonyms",self.query_raw(&format!(
+            tabs.push(script);
+            if ot == "MATERIALIZED VIEW" {
+                tabs.push(make_grid("info","Info",self.browser_rows(&format!("SELECT refresh_mode,refresh_method,build_mode,last_refresh_date,staleness,compile_state FROM all_mviews WHERE owner='{s}' AND mview_name='{n}'"),1).await));
+            }
+            tabs.push(make_grid("grants", "Grants", self.browser_rows(&format!("SELECT grantee, grantor, privilege, grantable FROM all_tab_privs WHERE table_schema='{}' AND table_name='{}'", s, n), 500).await));
+            tabs.push(make_grid("used_by", "Used By", self.browser_rows(&format!("SELECT owner, name, type, dependency_type FROM all_dependencies WHERE referenced_owner='{s}' AND referenced_name='{n}' AND referenced_type='{ot}'"), 500).await));
+            tabs.push(make_grid("synonyms","Synonyms",self.browser_rows(&format!(
                 "SELECT owner, synonym_name, db_link FROM all_synonyms WHERE table_owner='{s}' AND table_name='{n}' ORDER BY owner,synonym_name"),500).await));
             if matches!(ot.as_str(), "TABLE" | "TABLES" | "MATERIALIZED VIEW") {
-                tabs.push(make_grid("partitioning","Partitioning",self.query_raw(&format!(
+                tabs.push(make_grid("partitioning","Partitioning",self.browser_rows(&format!(
                     "SELECT partition_position, partition_name, tablespace_name, num_rows, last_analyzed FROM all_tab_partitions WHERE table_owner='{s}' AND table_name='{n}' ORDER BY partition_position"),500).await));
             }
             if matches!(ot.as_str(), "TABLE" | "TABLES") {
-                tabs.push(make_grid("referential","Referential",self.query_raw(&format!(
+                tabs.push(make_grid("referential","Referential",self.browser_rows(&format!(
                     "SELECT fk.owner, fk.table_name, fk.constraint_name, fk.delete_rule, fk.status FROM all_constraints fk JOIN all_constraints pk ON pk.owner=fk.r_owner AND pk.constraint_name=fk.r_constraint_name WHERE pk.owner='{s}' AND pk.table_name='{n}' AND fk.constraint_type='R' ORDER BY fk.owner, fk.table_name"),500).await));
-                if let Ok((columns, rows)) = self.query_raw(&format!(
+                let mut stats=make_grid("stats_size","Stats/Size",self.browser_rows(&format!(
                     "SELECT num_rows, blocks, avg_row_len, last_analyzed, tablespace_name FROM all_tables
-                     WHERE owner='{s}' AND table_name='{n}'"), 1).await
-                    && let Some(row) = rows.first()
-                {
-                    tabs.push(ObjectDetailTab {
-                        tab_id: "stats_size".into(), label: "Stats/Size".into(), kind: "kv".into(),
-                        columns: vec![], rows: vec![], text: None,
-                        kv: columns.iter().zip(row).map(|(column, value)| (column.name.clone(),
-                            value.as_str().map(str::to_owned).unwrap_or_else(|| value.to_string()))).collect(),
-                    });
+                     WHERE owner='{s}' AND table_name='{n}'"),1).await);
+                if let Some(row) = stats.rows.pop() {
+                    stats.kind = "kv".into();
+                    stats.kv = stats
+                        .columns
+                        .drain(..)
+                        .zip(row)
+                        .map(|(col, v)| {
+                            (
+                                col.name,
+                                v.as_str()
+                                    .map(str::to_owned)
+                                    .unwrap_or_else(|| v.to_string()),
+                            )
+                        })
+                        .collect();
                 }
+                tabs.push(stats);
             }
-            let order: &[&str] = match ot.as_str() {
-                "VIEW" | "VIEWS" => &["columns","script","data","grants","synonyms","used_by","triggers","constraints"],
-                "MATERIALIZED VIEW" => &["columns","indexes","data","grants","partitioning","script","synonyms","used_by"],
-                _ => &["columns","indexes","constraints","triggers","data","script","partitioning","grants","synonyms","stats_size","referential","used_by"],
-            };
-            tabs.sort_by_key(|t|order.iter().position(|&key|key==t.tab_id).unwrap_or(order.len()));
+            let active_tab = self
+                .complete_pages(&ot, &object.owner, &object.name, &mut tabs)
+                .await;
             return Ok(ObjectDetailResponse {
                 owner: object.owner,
                 name: object.name,
-                object_type: object.object_type,
-                active_tab: if ot=="MATERIALIZED VIEW" {"indexes"} else {"columns"}.into(),
+                object_type: ot,
+                active_tab,
                 tabs,
             });
         }
 
-        // Source-based objects
-        if ot.contains("PROC") || ot.contains("FUNC") || ot.contains("PACK") || ot.contains("TRIG") {
-            let src = match self
-                .query_raw(&format!("SELECT text FROM all_source WHERE owner='{}' AND name='{}' ORDER BY type, line", s, n), 5000)
-                .await
-            {
-                Ok((_, rows)) => rows.into_iter().filter_map(|r| r.first().and_then(|v| v.as_str()).map(|x| x.to_string())).collect::<String>(),
-                Err(_) => ddl_text.clone(),
-            };
+        if !matches!(
+            ot.as_str(),
+            "ROLE"
+                | "PROCEDURE"
+                | "FUNCTION"
+                | "PACKAGE"
+                | "PACKAGE BODY"
+                | "TRIGGER"
+                | "JAVA CLASS"
+                | "JAVA SOURCE"
+                | "JAVA RESOURCE"
+                | "QUEUE"
+                | "QUEUE TABLE"
+                | "TABLESPACE"
+                | "UNIFIED AUDIT POLICY"
+        ) {
             tabs.push(ObjectDetailTab {
-                tab_id: "source".into(),
-                label: "Source".into(),
-                kind: "code".into(),
+                tab_id: "info".into(),
+                label: "Info".into(),
+                kind: "kv".into(),
                 columns: vec![],
                 rows: vec![],
-                text: Some(src),
-                kv: vec![],
+                text: None,
+                kv: vec![
+                    ("Owner".into(), object.owner.clone()),
+                    ("Object".into(), object.name.clone()),
+                    ("Type".into(), object.object_type.clone()),
+                    ("Status".into(), object.status),
+                    ("Created".into(), object.created),
+                    ("Last DDL".into(), object.last_ddl),
+                ],
             });
-            tabs.push(ObjectDetailTab {
-                tab_id: "script".into(),
-                label: "Script".into(),
-                kind: "code".into(),
-                columns: vec![],
-                rows: vec![],
-                text: Some(ddl_text),
-                kv: vec![],
-            });
-            tabs.push(make_grid("errors", "Errors", self.query_raw(&format!("SELECT line, position, text FROM all_errors WHERE owner='{}' AND name='{}' ORDER BY sequence", s, n), 200).await));
-            tabs.push(make_grid("used_by", "Deps (Used By)", self.query_raw(&format!("SELECT owner, name, type FROM all_dependencies WHERE referenced_owner='{}' AND referenced_name='{}'", s, n), 200).await));
-            return Ok(ObjectDetailResponse {
-                owner: object.owner,
-                name: object.name,
-                object_type: object.object_type,
-                active_tab: "source".into(),
-                tabs,
-            });
-        }
-
-        tabs.push(ObjectDetailTab {
-            tab_id: "info".into(),
-            label: "Info".into(),
-            kind: "kv".into(),
-            columns: vec![],
-            rows: vec![],
-            text: None,
-            kv: vec![
-                ("Owner".into(), object.owner.clone()),
-                ("Object".into(), object.name.clone()),
-                ("Type".into(), object.object_type.clone()),
-                ("Status".into(), object.status),
-                ("Created".into(), object.created),
-                ("Last DDL".into(), object.last_ddl),
-            ],
-        });
-        let properties = match ot.as_str() {
+            let properties = match ot.as_str() {
             "ATTRIBUTE DIMENSION" => Some(format!(
                 "SELECT dimension_type, all_member_name, all_member_caption, compile_state
                  FROM all_attribute_dimensions WHERE owner='{s}' AND dimension_name='{n}'"
@@ -1114,15 +1160,41 @@ impl OracleBackend for OracleThinBackend {
             )),
             _ => None,
         };
-        if let Some(sql) = properties {
-            let (fields, values) = self.query_raw(&sql, 1).await?;
-            let row = values.first().ok_or_else(|| anyhow!("{ot} {s}.{n} is no longer available"))?;
-            let info = tabs.last_mut().expect("Info tab was just added");
-            info.kv.extend(fields.iter().zip(row).map(|(column, value)| {
-                (column.name.clone(), value.as_str().map(str::to_owned).unwrap_or_else(|| value.to_string()))
-            }));
+            if let Some(sql) = properties {
+                let (fields, values) = self.browser_rows(&sql, 1).await?;
+                let row = values
+                    .first()
+                    .ok_or_else(|| anyhow!("{ot} {s}.{n} is no longer available"))?;
+                let info = tabs.last_mut().expect("Info tab was just added");
+                info.kv
+                    .extend(fields.iter().zip(row).map(|(column, value)| {
+                        (
+                            column.name.clone(),
+                            value
+                                .as_str()
+                                .map(str::to_owned)
+                                .unwrap_or_else(|| value.to_string()),
+                        )
+                    }));
+            } else if !matches!(ot.as_str(), "INDEX" | "TYPE BODY" | "JAVA RESOURCE") {
+                let (_, sql) = super::schema_catalog::catalog(&object.owner, &ot, &object.name);
+                let sql = if self.pre_12c {
+                    sql.replace("SEARCH_CONDITION_VC", "SEARCH_CONDITION")
+                } else {
+                    sql
+                };
+                tabs.pop();
+                tabs.push(make_grid(
+                    "info",
+                    "Info",
+                    self.browser_rows(sql.trim_end_matches(';'), 500).await,
+                ));
+            }
         }
-        if matches!(ot.as_str(), "ATTRIBUTE DIMENSION" | "HIERARCHY" | "ANALYTIC VIEW") {
+        if matches!(
+            ot.as_str(),
+            "ATTRIBUTE DIMENSION" | "HIERARCHY" | "ANALYTIC VIEW"
+        ) {
             // Attribute dimensions expose metadata only. The two queryable objects
             // put Info after Used By, and get columns from their own catalogs.
             let columns = match ot.as_str() {
@@ -1138,34 +1210,67 @@ impl OracleBackend for OracleThinBackend {
             };
             let info = if let Some(sql) = columns {
                 let info = tabs.pop();
-                tabs.push(make_grid("columns", "Columns", self.query_raw(&sql, 500).await));
+                tabs.push(make_grid(
+                    "columns",
+                    "Columns",
+                    self.browser_rows(&sql, 500).await,
+                ));
                 // Only render_schema_data fetches rows, with the user's filter and limit.
                 tabs.push(ObjectDetailTab {
-                    tab_id: "data".into(), label: "Data".into(), kind: "lazy_data".into(),
-                    columns: vec![], rows: vec![], text: None, kv: vec![],
+                    tab_id: "data".into(),
+                    label: "Data".into(),
+                    kind: "lazy_data".into(),
+                    columns: vec![],
+                    rows: vec![],
+                    text: None,
+                    kv: vec![],
                 });
                 info
             } else {
                 None
             };
-            tabs.push(make_grid("uses", "Uses", self.query_raw(&format!(
+            tabs.push(make_grid(
+                "uses",
+                "Uses",
+                self.browser_rows(
+                    &format!(
                 "SELECT referenced_owner, referenced_name, referenced_type FROM all_dependencies
                  WHERE owner='{s}' AND name='{n}' AND type='{ot}'
                  ORDER BY referenced_owner, referenced_name, referenced_type"
-            ), 500).await));
-            tabs.push(make_grid("used_by", "Used By", self.query_raw(&format!(
-                "SELECT owner, name, type FROM all_dependencies
+            ),
+                    500,
+                )
+                .await,
+            ));
+            tabs.push(make_grid(
+                "used_by",
+                "Used By",
+                self.browser_rows(
+                    &format!(
+                        "SELECT owner, name, type FROM all_dependencies
                  WHERE referenced_owner='{s}' AND referenced_name='{n}' AND referenced_type='{ot}'
                  ORDER BY owner, name, type"
-            ), 500).await));
+                    ),
+                    500,
+                )
+                .await,
+            ));
             if let Some(info) = info {
                 tabs.push(info);
             }
-            tabs.push(make_grid("grants", "Grants", self.query_raw(&format!(
-                "SELECT grantee, grantor, privilege, grantable FROM all_tab_privs
+            tabs.push(make_grid(
+                "grants",
+                "Grants",
+                self.browser_rows(
+                    &format!(
+                        "SELECT grantee, grantor, privilege, grantable FROM all_tab_privs
                  WHERE table_schema='{s}' AND table_name='{n}' AND type='{ot}'
                  ORDER BY grantee, privilege"
-            ), 500).await));
+                    ),
+                    500,
+                )
+                .await,
+            ));
         }
         if ot == "PROGRAM" {
             // XE 21c reports Scheduler grants as UNKNOWN in ALL_TAB_PRIVS.
@@ -1189,32 +1294,18 @@ impl OracleBackend for OracleThinBackend {
                 )),
             ];
             for (id, label, sql) in pages {
-                tabs.push(make_grid(id, label, self.query_raw(&sql, 500).await));
+                tabs.push(make_grid(id, label, self.browser_rows(&sql, 500).await));
             }
         }
-        tabs.push(ObjectDetailTab {
-            tab_id: "script".into(),
-            label: "Script".into(),
-            kind: "code".into(),
-            columns: vec![],
-            rows: vec![],
-            text: Some(ddl_text),
-            kv: vec![],
-        });
-        if matches!(ot.as_str(),"INDEX"|"INDEXES") {
-            // Keep the pre-existing Info page after the native index tabs.
-            let last=tabs.len()-1;
-            tabs.swap(last-1,last);
-        }
+        tabs.push(script);
+        let active_tab = self
+            .complete_pages(&ot, &object.owner, &object.name, &mut tabs)
+            .await;
         Ok(ObjectDetailResponse {
             owner: object.owner,
             name: object.name,
-            object_type: object.object_type,
-            active_tab: match ot.as_str() {
-                "INDEX" | "INDEXES" | "ANALYTIC VIEW" => "columns",
-                "HIERARCHY" => "data",
-                _ => "info",
-            }.into(),
+            object_type: ot,
+            active_tab,
             tabs,
         })
     }

@@ -459,7 +459,7 @@ enum WorkspaceMsg {
     ObjectDetailLoaded(usize, Result<ObjectDetailResponse, String>),
     SchemaInspectionLoaded(usize, Result<QueryResult, String>),
     TableDataLoaded(usize, Result<(QueryResult, Vec<String>), String>),
-    SchemaChangeDone(usize, bool, Result<String, String>),
+    SchemaChangeDone(usize, bool, Option<String>, Result<String, String>),
     CompileInvalidDone(Result<serde_json::Value, String>),
     SessionBrowser(session_browser::Message),
     SessionTuningDone(String, Result<String, String>),
@@ -515,6 +515,10 @@ struct ConnectionWorkspace {
     sb_inspection: schema_browser::Inspection,
     sb_active_tab: String,
     sb_list_request: usize,
+    sb_list_error: Option<String>,
+    sb_rename: Option<String>,
+    sb_grantee: String,
+    sb_action_error: Option<String>,
     sb_object_request: usize,
     sb_data_request: usize,
     sb_data_pending: Option<tokio::sync::oneshot::Sender<()>>,
@@ -679,6 +683,10 @@ impl ConnectionWorkspace {
             sb_inspection: Default::default(),
             sb_active_tab: "columns".into(),
             sb_list_request: 0,
+            sb_list_error: None,
+            sb_rename: None,
+            sb_grantee: String::new(),
+            sb_action_error: None,
             sb_object_request: 0,
             sb_data_request: 0,
             sb_data_pending: None,
@@ -769,6 +777,9 @@ impl ConnectionWorkspace {
         self.sb_where.clear();
         self.sb_row_edit = None;
         self.sb_confirmation = None;
+        self.sb_action_error = None;
+        self.sb_rename=None;
+        self.sb_grantee.clear();
         self.sb_export_file = None;
     }
 
@@ -1296,6 +1307,8 @@ impl VoadApp {
                     match result {
                         Ok(objects) => workspace.sb_objects = objects,
                         Err(error) => {
+                            workspace.sb_objects.clear();
+                            workspace.sb_list_error=Some(error.clone());
                             workspace.status_text = format!("Schema Browser error: {error}")
                         }
                     }
@@ -1343,19 +1356,26 @@ impl VoadApp {
                     }
                 }
             }
-            WorkspaceMsg::SchemaChangeDone(request, dropped, result) => match result {
+            WorkspaceMsg::SchemaChangeDone(request, dropped, renamed, result) => match result {
                 Ok(message) => {
                     workspace.status_text = message;
                     if request == workspace.sb_object_request {
-                        if dropped {
+                        if dropped || renamed.is_some() {
                             workspace.clear_schema_selection();
+                            workspace.sb_objects.clear();
+                            workspace.sb_selected_name.clone_from(&renamed);
                         } else {
                             workspace.reset_schema_data();
                         }
-                        refresh_schema = Some(dropped);
+                        refresh_schema = Some((dropped,renamed));
                     }
                 }
-                Err(error) => workspace.status_text = format!("Schema action failed: {error}"),
+                Err(error) => {
+                    if request==workspace.sb_object_request {
+                        workspace.sb_action_error=Some(error.clone());
+                    }
+                    workspace.status_text=format!("Schema action failed: {error}");
+                }
             },
             WorkspaceMsg::CompileInvalidDone(Ok(result)) => {
                 let total = result
@@ -1473,13 +1493,16 @@ impl VoadApp {
                 }
             }
         }
-        if let Some(dropped) = refresh_schema
+        if let Some((dropped,renamed)) = refresh_schema
             && active
         {
-            if dropped {
+            if let Some(name)=renamed {
+                self.refresh_schema_objects(ctx);
+                self.load_object_detail(ctx,name);
+            } else if dropped {
                 self.refresh_schema_objects(ctx);
             } else {
-                self.load_schema_data(ctx);
+                self.refresh_sb_rhs_only(ctx);
             }
         }
         if refresh_sessions && active && self.workspace.view()==Some(ActiveView::SessionBrowser) {
@@ -1674,6 +1697,7 @@ impl VoadApp {
         let Some(sid) = self.active_session_id.clone() else {
             return;
         };
+        self.workspace.sb_list_error=None;
         self.workspace.sb_list_request += 1;
         let request = self.workspace.sb_list_request;
         let schema = self.workspace.sb_schema.clone();
