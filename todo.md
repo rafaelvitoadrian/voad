@@ -22,6 +22,8 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 
 ## Implementasi v1.4.36
 
+- [x] **Perf1** Pisahkan [sorotan dan detail di paket Linux](docs/voad_1_4_36.md#verifikasi-paket) dan reproduksi objek salah pada v1.4.35. Pengujian Windows interaktif dan cache terkontrol masih terbuka.
+
 - [x] **SB1** [Schema Browser](docs/voad_1_4_36.md) memetakan 254 posisi tab pada 43 tipe. Periksa 113 kueri Inspect dan 163 proyeksi detail hasil kosong di XE 21c.
 - [x] **SB1** Uji nama berbeda kapitalisasi, Source untuk tiga objek bernama sama, pemuatan Data saat dibuka, perubahan nama tabel dua arah, Enable dan Disable Program mandiri.
 - [x] **SB1** Pisahkan Role Grants dan Granted To, periksa akun terbatas dan uji Grant, Cancel serta Revoke lewat desktop pada XE. Jaga schema asal.
