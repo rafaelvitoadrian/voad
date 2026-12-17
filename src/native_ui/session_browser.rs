@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod layout;
+mod long_ops;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -93,7 +94,7 @@ type DetailResult = Vec<(SessionKey, Result<Value, String>)>;
 pub(super) enum Message {
     Snapshot(u64, Result<Value, String>),
     Details(u64, String, DetailResult),
-    Sql(u64, Result<SqlInspection, String>),
+    Sql(u64, SessionKey, Result<SqlInspection, String>),
     Estimate(u64, Result<String, String>),
     Batch(Vec<(SessionKey, Result<String, String>)>),
     Probe(u64, Result<Value, String>),
@@ -176,6 +177,7 @@ pub(super) struct State {
     sql_id: u64,
     probe_id: u64,
     snapshot_request: Option<SnapshotRequest>,
+    long_ops_due: Option<Instant>,
     detail_running: bool,
     action_running: bool,
     refresh_at: Option<Instant>,
@@ -223,6 +225,7 @@ pub(super) struct State {
     cursor_full_grid: bool,
     cursor_sql: bool,
     total_waits: bool,
+    sql_session: Option<SessionKey>,
     sql_running: bool,
     sql: Option<Result<SqlInspection, String>>,
     formatted_statement: Option<String>,
@@ -256,6 +259,7 @@ impl Default for State {
             sql_id: 0,
             probe_id: 0,
             snapshot_request: None,
+            long_ops_due: None,
             detail_running: false,
             action_running: false,
             refresh_at: None,
@@ -304,6 +308,7 @@ impl Default for State {
             cursor_sql: false,
             total_waits: false,
             sql: None,
+            sql_session: None,
             sql_running: false,
             formatted_statement: None,
             formatted_options: None,
@@ -344,9 +349,20 @@ impl State {
         })
     }
 
+    fn long_ops_wait(&self, now: Instant) -> Option<Duration> {
+        if self.top != "sessions" || self.detail != "long_ops" || !self.prefs.auto_refresh
+            || !self.prefs.fetch_details || self.detail_running || self.snapshot_request.is_some()
+            || self.snapshot_stale || self.selection.len() != 1
+        {
+            return None;
+        }
+        self.long_ops_due.map(|due| due.saturating_duration_since(now))
+    }
+
     fn reset_details(&mut self) {
         self.details_id += 1;
         self.detail_running = false;
+        self.long_ops_due = None;
         self.details.clear();
         self.cursor_sql = false;
         self.cursor = None;
@@ -356,6 +372,7 @@ impl State {
 
     fn clear_sql(&mut self) {
         self.sql_id += 1;
+        self.sql_session = None;
         self.sql = None;
         self.sql_running = false;
         self.formatted_statement = None;
@@ -376,6 +393,7 @@ impl State {
             }
         }
         self.reset_details();
+        self.sql_tab = SqlTab::Statement;
     }
 
     pub(super) fn cancel_read(&mut self) {
@@ -449,9 +467,15 @@ impl State {
                     self.cursor_sql = false;
                     self.clear_sql();
                 }
+                if section == "long_ops" {
+                    self.long_ops_due = result.iter().any(|(_, item)| {
+                        item.as_ref().is_ok_and(|v| v["long_ops"]["rows"].is_array())
+                    }).then(|| Instant::now() + Duration::from_secs(self.prefs.seconds.clamp(1, 3)));
+                }
                 self.details = result;
             }
-            Message::Sql(id, result) if id == self.sql_id && self.prefs.fetch_details => {
+            Message::Sql(id, key, result) if id == self.sql_id && self.prefs.fetch_details
+                && self.selection.contains(&key) && self.sql_session == Some(key) => {
                 self.formatted_statement = None;
                 self.sql_running=false;
                 self.sql = Some(result)
@@ -675,13 +699,14 @@ impl VoadApp {
         // Keep the last successful text in place only while refreshing that same target.
         let cursor_id = cursor.as_ref().map(|(_, id)| id.clone());
         let cursor_session = cursor.as_ref().map(|(key, _)| *key);
-        if state.cursor != cursor_id || state.cursor_session != cursor_session
-            || !matches!(state.sql, Some(Ok(_))) {
+        if state.sql_session != Some(key) || state.cursor != cursor_id || state.cursor_session != cursor_session
+            || !matches!(&state.sql, Some(Ok(data)) if !data.text.is_empty()) {
             state.clear_sql();
         } else {
             state.sql_id += 1;
             state.estimated_plan = None;
         }
+        state.sql_session = Some(key);
         state.cursor = cursor_id;
         state.cursor_session = cursor_session;
         state.sql_running = true;
@@ -694,7 +719,7 @@ impl VoadApp {
                 Err(error)=>Err(error),
             };
             tracing::info!(target:"voad::session_browser",has_cursor=cursor.is_some(),ok=result.is_ok(),"SQL inspection");
-            let _=tx.send(AsyncMsg::Workspace(sid,WorkspaceMsg::SessionBrowser(Message::Sql(generation,result.map_err(|error|error.to_string())))));
+            let _=tx.send(AsyncMsg::Workspace(sid,WorkspaceMsg::SessionBrowser(Message::Sql(generation,key,result.map_err(|error|error.to_string())))));
             ctx.request_repaint();
         });
     }
@@ -862,7 +887,8 @@ impl VoadApp {
                 state.prefs.dock_menu(ui);
             }
             let options = |ui: &mut egui::Ui| {
-                ui.checkbox(&mut state.prefs.auto_refresh, "Auto Refresh");
+                ui.checkbox(&mut state.prefs.auto_refresh, "Auto Refresh")
+                    .on_hover_text("Long Ops refreshes every 1–3 seconds for a single selected session.");
                 ui.add(
                     egui::DragValue::new(&mut state.prefs.seconds)
                         .range(1..=3600)
@@ -915,7 +941,13 @@ impl VoadApp {
         }
         let reading_detail = self.workspace.session_browser.detail_running
             || self.workspace.session_browser.sql_running;
-        if (details && !reading_detail) || change_fetch {
+        // Keep just the visible Long Ops panel fresh between full snapshots.
+        let state = &self.workspace.session_browser;
+        let poll_ops = state.long_ops_wait(Instant::now()).is_some_and(|delay| {
+            if !delay.is_zero() { ctx.request_repaint_after(delay); }
+            delay.is_zero()
+        });
+        if (details && !reading_detail) || change_fetch || poll_ops {
             self.load_session_detail(ctx);
         }
         let top = self.workspace.session_browser.top.clone();
@@ -1266,6 +1298,7 @@ impl VoadApp {
                     ui.spacing_mut().button_padding.y = 2.;
                 }
                 let mut table = design::table(ui)
+                    .sense(egui::Sense::click())
                     .resizable(true)
                     .cell_layout(egui::Layout::left_to_right(Align::Center))
                     .id_salt("classic_session_tree")
@@ -1443,6 +1476,11 @@ impl VoadApp {
                                                 ));
                                             }
                                         });
+                                    }
+                                    if row.response().clicked() {
+                                        select = Some((vec![key], ctx.input(|i| {
+                                            i.modifiers.ctrl || i.modifiers.command
+                                        })));
                                     }
                                 }
                             },
@@ -1817,6 +1855,17 @@ impl VoadApp {
             }
             return;
         }
+        if state.detail == "long_ops" {
+            let selected = successful_details(ui, &state.details);
+            let (columns, rows) = merge_details(&selected, "long_ops", true);
+            ui.push_id(&state.selection, |ui| {
+                if !state.prefs.auto_refresh || state.snapshot_stale {
+                    ui.style_mut().animation_time = 0.;
+                }
+                long_ops::render(ui, &columns, rows, state.rac, &mut self.workspace.grid_sorts);
+            });
+            return;
+        }
         let section = state.detail.as_str();
         if matches!(section, "session_kv" | "process_kv" | "io") {
             let mut reload = false;
@@ -2041,7 +2090,12 @@ impl VoadApp {
             }
         };
         if inspection.text.is_empty() {
-            ui.label("The SQL text is unavailable or has aged out of the shared pool.");
+            let target = state.sql_session.map(|k| k.to_string()).unwrap_or_default();
+            if inspection.sql_id.is_empty() {
+                ui.label(format!("{target} · No current or previous SQL ID reported."));
+            } else {
+                ui.label(format!("{target} · SQL {} · Text unavailable in the shared pool. Press F6 to retry.", inspection.sql_id));
+            }
             return;
         }
         let mut edit = false;
@@ -2051,8 +2105,8 @@ impl VoadApp {
         let mut more = |ui: &mut egui::Ui, tab: &mut SqlTab| {
             if !inspection.sql_id.is_empty() {
                 ui.label(format!(
-                    "SQL {}  Child {}",
-                    inspection.sql_id,
+                    "{} {}  Child {}",
+                    if inspection.previous { "Previous SQL" } else { "SQL" }, inspection.sql_id,
                     inspection.child.map_or("—".into(), |c| c.to_string())
                 ));
             }
@@ -3058,6 +3112,52 @@ mod tests {
         assert_eq!(result["rows"][0][7], 2);
     }
     #[test]
+    fn long_ops_timer_is_scoped_to_an_idle_visible_single_session() {
+        let key = SessionKey { instance: 1, sid: 42, serial: 2, container: 3 };
+        let now = Instant::now();
+        let mut state = State {
+            detail: "long_ops".into(), snapshot_stale: false, long_ops_due: Some(now),
+            selection: BTreeSet::from([key]), ..State::default()
+        };
+        assert_eq!(state.long_ops_wait(now), Some(Duration::ZERO));
+        state.prefs.auto_refresh = false;
+        assert_eq!(state.long_ops_wait(now), None);
+        state.prefs.auto_refresh = true;
+        state.detail_running = true;
+        assert_eq!(state.long_ops_wait(now), None);
+        state.detail_running = false;
+        state.top = "locks".into();
+        assert_eq!(state.long_ops_wait(now), None);
+        state.top = "sessions".into();
+        state.select([SessionKey { serial: 3, ..key }], false);
+        assert_eq!(state.long_ops_wait(now), None);
+    }
+
+    #[test]
+    fn empty_statement_cannot_follow_selection_even_with_same_generation() {
+        let a = SessionKey { instance: 1, sid: 42, serial: 2, container: 3 };
+        let b = SessionKey { instance: 2, ..a };
+        let mut state = State { detail: "current_statement".into(), ..State::default() };
+        let mut status = String::new();
+        state.select([a], false);
+        state.sql_session = Some(a);
+        let old = state.sql_id;
+        state.receive(Message::Sql(old, a, Ok(SqlInspection::default())), &mut status);
+        assert!(state.sql.as_ref().unwrap().as_ref().unwrap().text.is_empty());
+        state.select([b], false);
+        assert!(state.sql.is_none());
+        state.sql_session = Some(b);
+        state.sql_running = true;
+        state.receive(Message::Sql(state.sql_id, a, Ok(SqlInspection::default())), &mut status);
+        assert!(state.sql_running && state.sql.is_none());
+        state.receive(Message::Sql(state.sql_id, b, Ok(SqlInspection {
+            text: "SELECT 42 FROM DUAL".into(), ..Default::default()
+        })), &mut status);
+        state.receive(Message::Sql(old, a, Ok(SqlInspection::default())), &mut status);
+        assert_eq!(state.sql.unwrap().unwrap().text, "SELECT 42 FROM DUAL");
+    }
+
+    #[test]
     fn refreshed_sessions_reject_reused_sid_and_late_sql() {
         let mut state = State::default();
         let data = |serial| {
@@ -3089,7 +3189,7 @@ mod tests {
         assert!(state.selection.is_empty());
         assert!(!state.valid_selection(key));
         state.receive(refresh(0, 42), &mut status);
-        state.receive(Message::Sql(old_sql, Err("obsolete".into())), &mut status);
+        state.receive(Message::Sql(old_sql, key, Err("obsolete".into())), &mut status);
         assert!(!state.valid_selection(key));
         assert!(state.sql.is_none());
         assert!(state.action_targets(SessionAction::CancelSql).is_empty());
@@ -3118,7 +3218,7 @@ mod tests {
         state.receive(Message::Details(1, "open_cursors".into(), vec![
             (other, detail("abc")), (key, detail("xyz")),
         ]), &mut status);
-        state.receive(Message::Sql(old, Ok(SqlInspection::default())), &mut status);
+        state.receive(Message::Sql(old, key, Ok(SqlInspection::default())), &mut status);
         assert!(state.cursor_session.is_none() && state.cursor.is_none());
         assert!(state.sql.is_none() && !state.cursor_sql);
     }
@@ -3284,6 +3384,7 @@ async fn oracle_session_resize_during_refresh() -> anyhow::Result<()> {
     state.select([key], false);
     let initial = reader.backend.browser_sql(key, false, None).await?;
     assert!(initial.text.contains("7623"));
+    state.sql_session = Some(key);
     state.sql = Some(Ok(initial));
     source
         .backend
@@ -3439,6 +3540,7 @@ async fn oracle_session_resize_during_refresh() -> anyhow::Result<()> {
         state.select([key], false);
         state.sql = Some(Ok(SqlInspection {
             sql_id: "sample".into(),
+            previous: false,
             child: Some(0),
             text: "SELECT 704\nFROM DUAL\nWHERE 1=1".into(),
             plan: String::new(),

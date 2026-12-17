@@ -431,8 +431,8 @@ impl OracleThinBackend {
             "long_ops" => {
                 let ops = self.browser_view(rac, "session_longops");
                 self.browser_table(&format!("SELECT l.inst_id,l.sid,l.serial#,l.con_id,l.context,l.opname,l.target,
-                    ROUND(100*l.sofar/NULLIF(l.totalwork,0),2) AS pct_complete,l.sofar,l.totalwork,l.units,l.start_time,
-                    l.time_remaining,l.elapsed_seconds,l.message
+                    CASE WHEN l.totalwork > 0 THEN TRUNC(100*l.sofar/l.totalwork,2) END AS pct_complete,l.sofar,l.totalwork,l.units,l.start_time,
+                    l.time_remaining,l.elapsed_seconds,l.message,l.sql_id,l.sql_exec_id
                     FROM {ops} l JOIN {session} s ON s.inst_id=l.inst_id AND s.sid=l.sid AND s.serial#=l.serial#
                     WHERE {scope} ORDER BY l.start_time DESC,l.context,l.opname"),200).await
             }
@@ -457,9 +457,9 @@ impl OracleThinBackend {
         cursor: Option<&str>,
     ) -> Result<SqlInspection> {
         let current = self.verified_session(key, rac).await?;
-        let active = current["SQL_ID"]
-            .as_str()
-            .or_else(|| current["PREV_SQL_ID"].as_str());
+        let current_id = current["SQL_ID"].as_str().filter(|s| !s.is_empty());
+        let previous = cursor.is_none() && current_id.is_none();
+        let active = current_id.or_else(|| current["PREV_SQL_ID"].as_str().filter(|s| !s.is_empty()));
         let Some(id) = cursor.or(active) else {
             return Ok(SqlInspection::default());
         };
@@ -487,19 +487,34 @@ impl OracleThinBackend {
             "q.inst_id={} AND q.con_id IN (0,{}) AND q.sql_id={id_literal} {child_filter}",
             key.instance, key.container
         );
-        let (cols,rows)=self.query_raw(&format!("SELECT * FROM (SELECT q.child_number,q.sql_fulltext,q.parsing_schema_name,q.plan_hash_value,
+        let (cols,rows)=self.browser_rows(&format!("SELECT * FROM (SELECT q.child_number,q.sql_fulltext,q.parsing_schema_name,q.plan_hash_value,
             q.executions,q.rows_processed,q.buffer_gets,q.disk_reads,q.direct_writes,q.cpu_time,q.elapsed_time,q.parse_calls,
             q.fetches,q.loads,q.invalidations,q.application_wait_time,q.concurrency_wait_time,q.cluster_wait_time,q.user_io_wait_time,
             q.first_load_time,q.last_active_time FROM {sql} q WHERE {filter}
             ORDER BY q.con_id DESC,q.last_active_time DESC) WHERE ROWNUM=1"),1).await?;
+        // A child can disappear before its parent. Recover only the text for
+        // this SQL ID in the same instance/container, never another child's plan.
+        let mut statement = rows.first().and_then(|r| r.get(1)).and_then(Json::as_str)
+            .unwrap_or_default().to_owned();
+        if statement.is_empty() {
+            let area = self.browser_view(rac, "sqlarea");
+            let (_, parents) = self.browser_rows(&format!(
+                "SELECT sql_fulltext FROM (SELECT q.sql_fulltext FROM {area} q
+                 WHERE q.inst_id={} AND q.con_id IN (0,{}) AND q.sql_id={id_literal}
+                 ORDER BY q.con_id DESC) WHERE ROWNUM=1", key.instance, key.container), 1).await?;
+            statement = parents.first().and_then(|r| r.first()).and_then(Json::as_str)
+                .unwrap_or_default().to_owned();
+        }
         let Some(row) = rows.first() else {
             return Ok(SqlInspection {
+                previous,
                 sql_id: id.into(),
+                child: pinned_child,
+                text: statement,
                 ..Default::default()
             });
         };
         let child = row[0].as_i64();
-        let statement = row[1].as_str().unwrap_or_default().to_owned();
         let executions = row[4].as_f64().unwrap_or_default();
         let processed = row[5].as_f64().unwrap_or_default();
         let numeric_metrics = [
@@ -553,6 +568,7 @@ impl OracleThinBackend {
             "Actual cursor plan requires a connection to the cursor's instance.".into()
         };
         Ok(SqlInspection {
+            previous,
             sql_id: id.into(),
             child,
             text: statement,

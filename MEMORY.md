@@ -1,5 +1,7 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
+> **v1.4.35** — [Session Browser](docs/voad_1_4_35.md). Long Ops memakai grid bersama. Jaga seleksi SQL dengan SessionKey dan nomor permintaan. Uji SQL aktif, SQL sebelumnya dan balasan kosong terlambat sebelum mengubah refresh.
+
 > **v1.4.34** — [Perbaikan login](docs/voad_1_4_34.md). Tag 4715bf2 terverifikasi. Jangan ulangi rilis. Paket Linux lulus Test, Connect dan F9 pada XE 21c. Ukuran AUTH_SESSKEY dan jenis verifier harus ditangani terpisah. Uji XE 21c dengan akun 11G saja dan akun 11G/12C. Jangan mencatat isi tantangan, kredensial atau pesan mentah ke login.log.
 
 > **v1.4.33** — [User dan System Privileges](docs/voad_1_4_33.md). Rilis 1daf2bc terverifikasi. Jangan ulangi tag. Lulus 426 tes Linux, 49 tes otomatis Windows dan enam tes XE 21c. Gunakan identitas SESSION_USER untuk memilih USER_* atau DBA_*. Uji hak langsung, warisan melalui role, data kosong, akses lintas akun dan Script tersamarkan. Lanjutkan Role dan alur yang masih terbuka di [todo](todo.md).
@@ -57,7 +59,7 @@
 ---
 
 ## 1. Project Identity & User Preferences
-- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.34`)
+- **Repo**: `https://github.com/rafaelvitoadrian/voad` (public, branch `main`, version `v1.4.35`)
 - **Goal**: 100% feature & visual parity with **Toad for Oracle 2020 R2 (14.0.75.662 x64)** in **100% Pure Native Rust Desktop** (`eframe` / `egui` / `glow`).
 - **User Rights**: User explicitly stated they have full rights & authorization to replicate Toad including its visual theme and icon assets.
 - **Hard Architecture Requirements**:

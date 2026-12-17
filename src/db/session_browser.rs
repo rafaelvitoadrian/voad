@@ -502,6 +502,7 @@ impl TraceStats {
 
 #[derive(Debug, Clone, Default)]
 pub struct SqlInspection {
+    pub previous: bool,
     pub sql_id: String,
     pub child: Option<i64>,
     pub text: String,

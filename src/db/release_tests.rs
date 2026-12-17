@@ -1777,3 +1777,28 @@ async fn oracle_11g_login_sid_query_error_chunks_and_rollback() -> Result<()> {
     assert_eq!(check.rows[0][0], "fixture");
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "requires disposable XE with DBMS_APPLICATION_INFO and catalog access"]
+async fn oracle_browser_long_ops_and_previous_sql() -> Result<()> {
+    use super::session_browser::{self as browser, SessionKey, SnapshotRequest};
+    let monitor = oracle_from_env("VOAD_TEST_ORACLE", false).await?;
+    let worker = oracle_from_env("VOAD_TEST_ORACLE", false).await?;
+    worker.execute_statement("DECLARE r BINARY_INTEGER := DBMS_APPLICATION_INFO.SET_SESSION_LONGOPS_NOHINT;
+        n BINARY_INTEGER := 0;
+        BEGIN DBMS_APPLICATION_INFO.SET_MODULE('VOAD_PROGRESS_TEST',NULL);
+        DBMS_APPLICATION_INFO.SET_SESSION_LONGOPS(r,n,'VOAD progress',0,35,9811,10000,'Batch','Rows');
+        END;", 1).await?;
+    let sessions = monitor.browser_snapshot(&SnapshotRequest::default()).await?;
+    let (cols, rows) = browser::read_table(&sessions["sessions"]).unwrap();
+    let key = rows.iter().find(|row| browser::cell(&cols,row,"MODULE").and_then(Value::as_str) == Some("VOAD_PROGRESS_TEST"))
+        .and_then(|row| SessionKey::read(&cols,row)).context("progress session")?;
+    let detail = monitor.browser_details(key, false, "long_ops").await?;
+    let (cols, rows) = browser::read_table(&detail["long_ops"]).unwrap();
+    assert!(rows.iter().any(|row| browser::cell(&cols,row,"PCT_COMPLETE") == Some(&json!(98.11))), "{detail}");
+    worker.execute_statement("SELECT 35123 FROM DUAL", 1).await?;
+    let report = monitor.browser_sql(key, false, None).await?;
+    assert!(report.text.contains("35123"), "id={} previous={} text={}",report.sql_id,report.previous,report.text);
+    assert!(report.previous);
+    Ok(())
+}

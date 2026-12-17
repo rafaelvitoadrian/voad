@@ -258,9 +258,11 @@ pub(super) fn render_table(
     let data = GridData {
         headers: Headers::Names(columns),
         rows,
-        percent: columns.iter().position(|name| {
-            name.eq_ignore_ascii_case("PCT_USED") || name.eq_ignore_ascii_case("% USED")
-        }),
+        percent: if matches!(name, "long_ops" | "long_ops_rac") {
+            columns.iter().position(|column| column == "% Complete")
+        } else {
+            columns.iter().position(|column| column.eq_ignore_ascii_case("PCT_USED") || column.eq_ignore_ascii_case("% USED"))
+        },
     };
     let mut view = GridView {
         columns: ui
@@ -907,6 +909,56 @@ fn move_selection(
     None
 }
 
+fn paint_completion(ui: &egui::Ui, painter: &Painter, cell: Rect, data: GridData<'_>, row: usize, value: Option<f64>) {
+    let palette = ThemeTokens::of(ui);
+    let track = cell.shrink2(Vec2::new(4., 4.));
+    painter.rect_filled(track, 2., palette.bg_chrome);
+    let font = egui::FontId::proportional(12.5);
+    let Some(percent) = value.filter(|v| v.is_finite() && *v >= 0.) else {
+        painter.text(cell.center(), Align2::CENTER_CENTER, "—", font, palette.text_muted);
+        return;
+    };
+    // The same operation can move when Oracle returns new rows or the user sorts.
+    let mut id = ui.scope_id().with("operation");
+    for (i, value) in data.rows[row].iter().enumerate() {
+        if matches!(data.headers.name(i), "SID" | "Context" | "Start Time" | "Instance"
+            | "INST_ID" | "SERIAL#" | "CON_ID" | "OPNAME" | "TARGET" | "SQL_EXEC_ID" | "SQL_ID") {
+            id = id.with(value);
+        }
+    }
+    let duration = ui.style().animation_time;
+    let target = (percent.min(100.) / 100.) as f32;
+    if duration > 0. && ui.data_mut(|store| {
+        let first = store.get_temp::<bool>(id).is_none();
+        if first { store.insert_temp(id, true); }
+        first
+    }) {
+        ui.ctx().animate_value_with_time(id, 0., 0.);
+    }
+    let fraction = ui.ctx().animate_value_with_time(id, target, duration);
+    let mut fill = track;
+    fill.set_width(track.width() * fraction);
+    if fraction > 0. {
+        painter.rect_filled(fill, 2., palette.success);
+        if duration > 0. && target < 1. && ui.is_rect_visible(cell) {
+            let phase = ui.input(|i| (i.time / 1.6).fract() as f32);
+            let mut gleam = fill;
+            gleam.set_width(12.);
+            gleam = gleam.translate(Vec2::new(phase * (fill.width() + 12.) - 12., 0.));
+            painter.with_clip_rect(fill).rect_filled(gleam, 2., palette.bg_content.gamma_multiply(0.22));
+            ui.ctx().request_repaint_after(Duration::from_millis(40));
+        }
+    }
+    let painter = painter.with_clip_rect(cell);
+    let label = format!("{} %", percent.min(100.));
+    let galley = painter.layout_no_wrap(label, font, palette.text_primary);
+    let pos = cell.center() - galley.size() * 0.5;
+    painter.galley(pos, galley.clone(), palette.text_primary);
+    if fraction > 0. {
+        painter.with_clip_rect(fill).galley_with_override_text_color(pos, galley, palette.bg_content);
+    }
+}
+
 fn paint_body(
     ui: &egui::Ui,
     content: Rect,
@@ -992,6 +1044,10 @@ fn paint_body(
             let x = cell_painter.round_to_pixel_center(cell.right() - 0.5);
             cell_painter.vline(x, cell.y_range(), stroke);
             if let Some(value) = result.rows[source].get(current) {
+                if result.percent == Some(current) && result.headers.name(current) == "% Complete" {
+                    paint_completion(ui, &cell_painter, cell, result, source, value.as_f64());
+                    continue;
+                }
                 if result.percent == Some(current)
                     && let Some(percent) = value.as_f64()
                 {

@@ -1,5 +1,7 @@
 # Session Browser
 
+[Long Ops progress, refresh intervals and Current Statement in v1.4.35](voad_1_4_35.md)
+
 Connect to Oracle and choose **Database → Monitor → Session Browser**. Open a second connection to see its independent set of window tabs and session selections. The title bar shows the selected connection and window name.
 
 ## Oracle 11g
