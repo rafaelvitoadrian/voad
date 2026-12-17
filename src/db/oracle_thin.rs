@@ -3,6 +3,7 @@ mod debugger;
 mod editor;
 mod reply;
 mod session_browser;
+mod user;
 
 use crate::db::OracleBackend;
 use crate::models::{
@@ -71,6 +72,26 @@ impl OracleConnectParams {
                 .map_err(|e| anyhow!("Oracle TCPS TLS config error: {e}"))?;
         }
         Ok(cfg)
+    }
+}
+
+fn make_grid(id: &str, label: &str, res: Result<(Vec<ColumnMeta>, Vec<Vec<serde_json::Value>>)>) -> ObjectDetailTab {
+    let (columns, rows) = match res {
+        Ok(grid) => grid,
+        Err(error) => return ObjectDetailTab {
+            tab_id: id.into(), label: label.into(), kind: "error".into(),
+            columns: vec![], rows: vec![],
+            text: Some(format!("{label} · {error:#}")), kv: vec![],
+        },
+    };
+    ObjectDetailTab {
+        tab_id: id.into(),
+        label: label.into(),
+        kind: "grid".into(),
+        columns,
+        rows,
+        text: None,
+        kv: Vec::new(),
     }
 }
 
@@ -873,6 +894,9 @@ impl OracleBackend for OracleThinBackend {
         let s = schema.replace('\'', "''");
         let n = name.replace('\'', "''");
         let ot = object_type.to_uppercase();
+        if matches!(ot.as_str(), "USER" | "USERS") {
+            return self.user_detail(name).await;
+        }
         let object = self
             .list_objects(schema, &ot, Some(name))
             .await?
@@ -890,26 +914,6 @@ impl OracleBackend for OracleThinBackend {
             object.name.replace('\'', "''")
         };
         let mut tabs = Vec::new();
-
-        let make_grid = |id: &str, label: &str, res: Result<(Vec<ColumnMeta>, Vec<Vec<serde_json::Value>>)>| {
-            let (columns, rows) = match res {
-                Ok(grid) => grid,
-                Err(error) => return ObjectDetailTab {
-                    tab_id: id.into(), label: label.into(), kind: "error".into(),
-                    columns: vec![], rows: vec![],
-                    text: Some(format!("{label} · {error:#}")), kv: vec![],
-                },
-            };
-            ObjectDetailTab {
-                tab_id: id.into(),
-                label: label.into(),
-                kind: "grid".into(),
-                columns,
-                rows,
-                text: None,
-                kv: Vec::new(),
-            }
-        };
 
         let ddl_type = match ot.as_str() {
             "TABLES" | "TABLE" => "TABLE",

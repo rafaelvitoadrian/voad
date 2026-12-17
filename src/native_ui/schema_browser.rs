@@ -47,11 +47,19 @@ enum BrowserAction {
     Confirm(String, String),
 }
 
+fn browser_object_name(owner: &str, kind: &str, name: &str) -> String {
+    if kind == "USER" {
+        crate::db::sql_identifier(name)
+    } else {
+        qualified_name(owner, name)
+    }
+}
+
 fn schema_object_menu(response: &egui::Response, object: (&str, &str, &str), writable: bool) -> Option<BrowserAction> {
     let (owner, kind, name) = object;
     let mut action = None;
     response.context_menu(|ui| {
-        let qualified = qualified_name(owner, name);
+        let qualified = browser_object_name(owner, kind, name);
         if ui.button("Describe").clicked() { action = Some(BrowserAction::Describe); }
         if ui.button("Open DDL in Editor").clicked() { action = Some(BrowserAction::Ddl); }
         if ui.button("Copy Qualified Name").clicked() { ui.ctx().copy_text(qualified.clone()); ui.close(); }
@@ -218,7 +226,12 @@ fn render_filtered_object_detail(
     sorts: &mut HashMap<String, (usize, bool)>,
 ) {
     if tab.kind=="error" {
-        theme::error_banner(ui,tab.text.as_deref().unwrap_or("Unable to load object details."));
+        let message = tab.text.as_deref().unwrap_or("Unable to load object details.");
+        if let Some((label, reason)) = message.split_once(" · ") {
+            theme::error_banner(ui, format!("{label} · {}", data_error(reason)));
+        } else {
+            theme::error_banner(ui, data_error(message));
+        }
         return;
     }
     let needle = filter.trim().to_lowercase();
@@ -1224,7 +1237,7 @@ impl VoadApp {
 
     fn render_sb_rhs_panel(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
         if let Some(detail) = self.workspace.sb_detail.clone() {
-            let qualified = qualified_name(&detail.owner, &detail.name);
+            let qualified = browser_object_name(&detail.owner, &detail.object_type, &detail.name);
             let readonly = self.active_session().is_some_and(|session| session.read_only);
             let is_table = detail.object_type == "TABLE";
             let selectable = matches!(
@@ -1234,7 +1247,7 @@ impl VoadApp {
             let script = detail
                 .tabs
                 .iter()
-                .find(|tab| tab.tab_id == "script")
+                .find(|tab| tab.tab_id == "script" && tab.kind != "error")
                 .and_then(|tab| tab.text.as_ref())
                 .filter(|sql| !sql.trim_start().starts_with("--"));
             let favorite = self
@@ -1283,10 +1296,11 @@ impl VoadApp {
                 });
 
                 ui.horizontal_wrapped(|ui| {
-                    ui.strong(format!(
-                        "{}.{} ({})",
-                        detail.owner, detail.name, detail.object_type
-                    ));
+                    if detail.object_type == "USER" {
+                        ui.strong(format!("{} (USER)", detail.name));
+                    } else {
+                        ui.strong(format!("{}.{} ({})", detail.owner, detail.name, detail.object_type));
+                    }
                     if toad_icons::icon_text_btn(
                         ui,
                         schema_browser_prefs::icon_refresh_rhs(),
@@ -1328,8 +1342,7 @@ impl VoadApp {
                             }
                         }
                     }
-                    if ui
-                        .add_enabled(selectable, egui::Button::new("Select * in Editor"))
+                    if selectable && ui.button("Select * in Editor")
                         .clicked()
                     {
                         app.workspace
@@ -1353,9 +1366,9 @@ impl VoadApp {
                     {
                         app.workspace.sb_confirmation = Some((drop, qualified.clone()));
                     }
-                    if ui
+                    if is_table && ui
                         .add_enabled(
-                            is_table && !readonly,
+                            !readonly,
                             theme::destructive_button(ui, "Truncate"),
                         )
                         .clicked()
@@ -1431,6 +1444,21 @@ impl VoadApp {
                 .iter()
                 .find(|tab| tab.tab_id == self.workspace.sb_active_tab)
             {
+                if detail.object_type == "USER" && tab.kind == "error"
+                    && tab.text.as_deref().is_some_and(|s| s.contains("ORA-00942") || s.contains("ORA-01031"))
+                {
+                    ui.label("Check the catalog view and your access to it.");
+                }
+                if detail.object_type == "USER" && tab.kind == "grid" {
+                    if tab.tab_id == "system_privileges" {
+                        ui.label(format!("Direct grants to {}", detail.name));
+                    }
+                    if tab.rows.is_empty() {
+                        ui.label("No entries for this user.");
+                    } else if tab.rows.len() >= 500 {
+                        ui.label("500 entries shown. More may be available.");
+                    }
+                }
                 let rhs_filter = self.workspace.sb_rhs_grid_filter.clone();
                 egui::ScrollArea::both().show(ui, |ui| {
                     render_filtered_object_detail(
@@ -1462,7 +1490,7 @@ impl VoadApp {
         } else if !self.workspace.sb_inspection.label_is_absent() {
             self.render_schema_inspection(ctx, ui);
         } else if let Some(name) = self.workspace.sb_selected_name.clone() {
-            let object = qualified_name(&self.workspace.sb_schema, &name);
+            let object = browser_object_name(&self.workspace.sb_schema, &self.workspace.sb_object_type, &name);
             if self.workspace.sb_detail_pending.is_some() {
                 ui.horizontal_wrapped(|ui| {
                     ui.spinner();
@@ -2248,6 +2276,66 @@ mod inspection_tests {
             last_ddl: String::new(),
             extra: String::new(),
         }
+    }
+
+    #[tokio::test]
+    #[ignore = "Requires the disposable XE user.sql fixture"]
+    async fn oracle_schema_user_privileges_and_refresh() -> anyhow::Result<()> {
+        let (mut app, ctx) = super::super::tests::make_app();
+        let mut request = super::super::tests::oracle_request()?;
+        request.read_only = true;
+        let mut limited = request.clone();
+        limited.user = std::env::var("VOAD_TEST_LIMITED_USER")?;
+        limited.password = std::env::var("VOAD_TEST_LIMITED_PASSWORD")?;
+        let session = app.sessions.connect(request).await?;
+        app.select_connection(Some(session.session_id.clone()), "VOAD_QA");
+        app.active_sessions.push(session);
+        app.workspace.open_tool(ActiveView::SchemaBrowser);
+        app.workspace.sb_schema = "VOAD_QA".into();
+        app.workspace.sb_object_type = "USER".into();
+        let wait = async |app: &mut VoadApp| {
+            tokio::time::timeout(Duration::from_secs(60), async {
+                while app.workspace.sb_detail_pending.is_some() {
+                    app.poll_async(&ctx);
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            }).await
+        };
+        app.load_object_detail(&ctx, "VOAD_LIMITED".into());
+        wait(&mut app).await?;
+        assert_eq!(app.workspace.sb_active_tab, "system_privileges", "{:?}", app.workspace.sb_detail_error);
+        let pages = &app.workspace.sb_detail.as_ref().unwrap().tabs;
+        assert_eq!(pages.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(),
+            ["Info", "Role Grants", "Code Role Grants", "System Privileges", "Object Grants",
+             "Objects", "Quotas", "Resource Groups", "Proxies", "Container Data Restrictions", "Script"]);
+        for page in &pages[..10] {
+            assert_ne!(page.kind, "error", "{:?}", page.text);
+        }
+        assert!(pages[1].rows.iter().any(|r| r[0] == "VOAD_READER"));
+        assert!(pages[3].rows.iter().any(|r| r[0] == "CREATE SESSION"));
+        assert!(!pages[3].rows.iter().any(|r| r[0] == "CREATE VIEW"));
+        assert!(pages[4].rows.iter().flatten().any(|v| v == "VOAD_RELEASE_TEST"));
+        assert_eq!(pages[10].kind, "code");
+        let script = pages[10].text.as_deref().unwrap();
+        assert!(script.contains("VOAD_LIMITED") && !script.contains("BY VALUES"));
+        app.workspace.sb_active_tab = "role_grants".into();
+        app.refresh_sb_rhs_only(&ctx);
+        wait(&mut app).await?;
+        assert_eq!(app.workspace.sb_active_tab, "role_grants");
+        app.load_object_detail(&ctx, "VOAD_EMPTY".into());
+        wait(&mut app).await?;
+        let empty = &app.workspace.sb_detail.as_ref().unwrap().tabs[3];
+        assert!(empty.kind == "grid" && empty.rows.is_empty() && !empty.columns.is_empty());
+        let reader = app.sessions.connect(limited).await?;
+        let live = app.sessions.get(&reader.session_id).await?;
+        let own = live.backend.get_object_detail("VOAD_QA", "USER", "VOAD_LIMITED").await?;
+        assert!(own.tabs[3].rows.iter().any(|r| r[0] == "CREATE SESSION"));
+        let denied = live.backend.get_object_detail("VOAD_LIMITED", "USER", "VOAD_QA").await?;
+        assert_eq!(denied.tabs[3].kind, "error");
+        assert!(denied.tabs[3].text.as_deref().unwrap().contains("ORA-"));
+        assert_eq!(denied.tabs[0].kind, "kv");
+        assert!(live.backend.get_object_detail("VOAD_QA","USER","VOAD_MISSING").await.is_err());
+        Ok(())
     }
 
     #[tokio::test]

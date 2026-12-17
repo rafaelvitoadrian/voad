@@ -1306,7 +1306,7 @@ impl VoadApp {
                     match result {
                         Ok(detail) => {
                             if std::mem::take(&mut workspace.sb_show_ddl) {
-                                let ddl = detail.tabs.iter().find(|tab| tab.tab_id == "script")
+                                let ddl = detail.tabs.iter().find(|tab| tab.tab_id == "script" && tab.kind != "error")
                                     .and_then(|tab| tab.text.as_ref()).filter(|text| !text.trim_start().starts_with("--"));
                                 if let Some(ddl) = ddl {
                                     workspace.open_editor("Object DDL", ddl.clone());
