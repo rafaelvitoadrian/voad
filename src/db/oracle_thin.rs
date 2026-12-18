@@ -898,6 +898,9 @@ impl OracleBackend for OracleThinBackend {
         name: &str,
     ) -> Result<ObjectDetailResponse> {
         let mut detail = self.get_browser_detail(schema, object_type, name).await?;
+        for tab in detail.tabs.iter_mut().filter(|tab| tab.kind == "lazy_grid") {
+            *tab = self.get_browser_grid(&detail.owner, &detail.object_type, &detail.name, &tab.tab_id).await?;
+        }
         if let Some(tab) = detail.tabs.iter_mut().find(|t| t.kind == "lazy_script") {
             let result = self
                 .get_browser_script(&detail.owner, &detail.object_type, &detail.name)
@@ -905,6 +908,16 @@ impl OracleBackend for OracleThinBackend {
             tab.set_script(result.map_err(|e| format!("{e:#}")));
         }
         Ok(detail)
+    }
+
+    async fn get_browser_grid(
+        &self, owner: &str, kind: &str, name: &str, page: &str,
+    ) -> Result<ObjectDetailTab> {
+        let label = schema::grid_label(kind, page)
+            .ok_or_else(|| anyhow!("Unsupported metadata page {kind}.{page}"))?;
+        let sql = schema::projection(kind, page, owner, name, self.pre_12c)
+            .ok_or_else(|| anyhow!("Missing metadata query for {kind}.{page}"))?;
+        Ok(make_grid(page, label, self.browser_rows(&sql, 500).await))
     }
 
     async fn get_browser_script(&self, owner: &str, kind: &str, name: &str) -> Result<String> {
@@ -1027,11 +1040,6 @@ impl OracleBackend for OracleThinBackend {
 
         if matches!(ot.as_str(), "INDEX" | "INDEXES") {
             // On 11g the index owner may be NULL for an implicit primary key.
-            let index_owner = if self.pre_12c {
-                "NVL(index_owner, owner)"
-            } else {
-                "index_owner"
-            };
             let usage = if self.pre_12c {
                 // V$OBJECT_USAGE is always scoped to the logged-in user.
                 if !object.owner.eq_ignore_ascii_case(&self.params.user) {
@@ -1053,13 +1061,6 @@ impl OracleBackend for OracleThinBackend {
                     ),
                 ),
                 (
-                    "constraints",
-                    "Constraints",
-                    format!(
-                        "SELECT owner, table_name, constraint_name, constraint_type, status FROM all_constraints WHERE {index_owner}='{s}' AND index_name='{n}' ORDER BY owner, constraint_name"
-                    ),
-                ),
-                (
                     "partitioning",
                     "Partitioning",
                     format!(
@@ -1077,12 +1078,10 @@ impl OracleBackend for OracleThinBackend {
         ) {
             tabs.push(make_grid("columns", "Columns", self.browser_rows(&format!("SELECT column_id, column_name, data_type, data_length, nullable FROM all_tab_columns WHERE owner='{}' AND table_name='{}' ORDER BY column_id", s, n), 500).await));
             tabs.push(make_grid("indexes", "Indexes", self.browser_rows(&format!("SELECT index_name, index_type, uniqueness, status, tablespace_name FROM all_indexes WHERE table_owner='{}' AND table_name='{}'", s, n), 500).await));
-            let condition = if self.pre_12c {
-                "search_condition AS search_condition_vc"
-            } else {
-                "search_condition_vc"
-            };
-            tabs.push(make_grid("constraints", "Constraints", self.browser_rows(&format!("SELECT constraint_name, constraint_type, status, {condition}, r_constraint_name FROM all_constraints WHERE owner='{}' AND table_name='{}'", s, n), 500).await));
+            // This extra page predates the materialized view layout.
+            if ot == "MATERIALIZED VIEW" {
+                tabs.push(schema::lazy_grid("constraints", "Constraints"));
+            }
             tabs.push(make_grid("triggers", "Triggers", self.browser_rows(&format!("SELECT trigger_name, trigger_type, triggering_event, status FROM all_triggers WHERE table_owner='{}' AND table_name='{}'", s, n), 500).await));
             // Fetch data only on activation with the current WHERE and Limit.
             tabs.push(ObjectDetailTab {
@@ -1100,15 +1099,11 @@ impl OracleBackend for OracleThinBackend {
             }
             tabs.push(make_grid("grants", "Grants", self.browser_rows(&format!("SELECT grantee, grantor, privilege, grantable FROM all_tab_privs WHERE table_schema='{}' AND table_name='{}'", s, n), 500).await));
             tabs.push(make_grid("used_by", "Used By", self.browser_rows(&format!("SELECT owner, name, type, dependency_type FROM all_dependencies WHERE referenced_owner='{s}' AND referenced_name='{n}' AND referenced_type='{ot}'"), 500).await));
-            tabs.push(make_grid("synonyms","Synonyms",self.browser_rows(&format!(
-                "SELECT owner, synonym_name, db_link FROM all_synonyms WHERE table_owner='{s}' AND table_name='{n}' ORDER BY owner,synonym_name"),500).await));
             if matches!(ot.as_str(), "TABLE" | "TABLES" | "MATERIALIZED VIEW") {
                 tabs.push(make_grid("partitioning","Partitioning",self.browser_rows(&format!(
                     "SELECT partition_position, partition_name, tablespace_name, num_rows, last_analyzed FROM all_tab_partitions WHERE table_owner='{s}' AND table_name='{n}' ORDER BY partition_position"),500).await));
             }
             if matches!(ot.as_str(), "TABLE" | "TABLES") {
-                tabs.push(make_grid("referential","Referential",self.browser_rows(&format!(
-                    "SELECT fk.owner, fk.table_name, fk.constraint_name, fk.delete_rule, fk.status FROM all_constraints fk JOIN all_constraints pk ON pk.owner=fk.r_owner AND pk.constraint_name=fk.r_constraint_name WHERE pk.owner='{s}' AND pk.table_name='{n}' AND fk.constraint_type='R' ORDER BY fk.owner, fk.table_name"),500).await));
                 let mut stats=make_grid("stats_size","Stats/Size",self.browser_rows(&format!(
                     "SELECT num_rows, blocks, avg_row_len, last_analyzed, tablespace_name FROM all_tables
                      WHERE owner='{s}' AND table_name='{n}'"),1).await);

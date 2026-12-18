@@ -1,4 +1,4 @@
-# VOAD · progres v1.4.38 dan pekerjaan berikutnya
+# VOAD · progres v1.4.39 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
@@ -6,7 +6,7 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.38](docs/voad_1_4_38.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.39](docs/voad_1_4_39.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
 
 ## Selisih utama dengan Toad
 
@@ -20,11 +20,17 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 | 4 | E1–E3 | Grup hasil simultan, desktop SQL dan PL/SQL, F5, debugger, bind, sesi terpisah dan Query Viewer mandiri. |
 | 5 | Audit1–3 | Alur Query Builder, alat Database, enam asosiasi DFM, dialog dan kesetaraan formatter QPS 5.439. |
 
+## Implementasi v1.4.39
+
+- [x] **Perf1** Muat [Synonyms, Referential dan Constraints](docs/voad_1_4_39.md) saat dibuka sehingga Columns tidak menunggu ketiga kueri.
+- [x] **SB1** Uji hasil berisi data, pemakaian ulang di Describe dan panel kanan, Refresh RHS serta API lengkap di XE 21c. Uji Cancel, error dan respons lama secara terpisah.
+- [ ] **Perf1** Verifikasi cache terkontrol, resize dan respons visual saat pengambilan data di Windows interaktif.
+
 ## Implementasi v1.4.38
 
 - [x] **SB1** Pisahkan filter daftar dari [pencarian detail](docs/voad_1_4_38.md). Uji 2.003 nama, kapitalisasi dan input yang hanya cocok sebagian di XE.
 - [x] **Perf1** Ukur 13 pembacaan metadata Table sebelum Columns tampil pada XE 21c lokal.
-- [ ] **Perf1** Kurangi waktu tunggu Synonyms, Referential dan Constraints. Uji cache terkontrol, resize dan respons visual selama fetch di Windows.
+- [x] **Perf1** Pisahkan waktu tunggu Synonyms, Referential dan Constraints dari pembukaan tabel. Pengujian Windows dicatat terpisah di v1.4.39.
 
 ## Implementasi v1.4.37
 

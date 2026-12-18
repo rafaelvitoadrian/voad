@@ -456,6 +456,7 @@ enum WorkspaceMsg {
     EditorParameters(usize, Vec<String>, Vec<crate::db::editor::RoutineParameter>),
     EditorDescribe(usize, Result<ObjectDetailResponse, String>),
     ObjectsLoaded(usize, Result<Vec<SchemaObjectSummary>, String>),
+    SchemaGridLoaded(usize, String, Result<crate::models::ObjectDetailTab, String>),
     SchemaScriptLoaded(usize, Result<String, String>),
     ObjectDetailLoaded(usize, Result<ObjectDetailResponse, String>),
     SchemaInspectionLoaded(usize, Result<QueryResult, String>),
@@ -529,6 +530,7 @@ struct ConnectionWorkspace {
     sb_row: Option<usize>,
     sb_favorites_only: bool,
     sb_favorite_folder: String,
+    sb_grid_pending: HashMap<String, tokio::sync::oneshot::Sender<()>>,
     sb_script_request: usize,
     sb_script_pending: Option<tokio::sync::oneshot::Sender<()>>,
     sb_show_ddl: bool,
@@ -699,6 +701,7 @@ impl ConnectionWorkspace {
             sb_row: None,
             sb_favorites_only: false,
             sb_favorite_folder: "Favorites".into(),
+            sb_grid_pending: HashMap::new(),
             sb_script_request: 0,
             sb_script_pending: None,
             sb_show_ddl: false,
@@ -778,6 +781,7 @@ impl ConnectionWorkspace {
         self.sb_selected_name = None;
         self.sb_detail = None;
         self.sb_describe = false;
+        self.sb_grid_pending.clear();
         self.sb_script_pending = None;
         self.sb_show_ddl = false;
         self.sb_where.clear();
@@ -869,7 +873,7 @@ impl ConnectionWorkspace {
             self.session_browser.cancel_read();
         }
         if window == WindowId::Tool(ActiveView::SchemaBrowser) {
-            if self.sb_detail_pending.is_some() || self.sb_data_pending.is_some() || self.sb_script_pending.is_some() || self.sb_show_ddl {
+            if self.sb_detail_pending.is_some() || self.sb_data_pending.is_some() || self.sb_script_pending.is_some() || !self.sb_grid_pending.is_empty() || self.sb_show_ddl {
                 self.clear_schema_selection();
             } else {
                 self.sb_inspection.clear();
@@ -1143,7 +1147,7 @@ impl VoadApp {
         } else {
             return;
         };
-        if !matches!(&msg, WorkspaceMsg::TableDataLoaded(..) | WorkspaceMsg::SchemaScriptLoaded(..) | WorkspaceMsg::ObjectDetailLoaded(..) | WorkspaceMsg::SchemaInspectionLoaded(..) | WorkspaceMsg::TxMessage(..) | WorkspaceMsg::ExplainDone(..) | WorkspaceMsg::SessionBrowser(_) | WorkspaceMsg::QueryJob(..) | WorkspaceMsg::SpoolError(..) | WorkspaceMsg::SchemasLoaded(_) | WorkspaceMsg::TestsDone(_) | WorkspaceMsg::PipelineDone(_) | WorkspaceMsg::TeamCodingDone(_) | WorkspaceMsg::SchemaDesignDone(..) | WorkspaceMsg::VerifyDone(..) | WorkspaceMsg::EditorParameters(..) | WorkspaceMsg::RmanDone(..) | WorkspaceMsg::SessionTuningDone(..) | WorkspaceMsg::DebuggerEvent(..) | WorkspaceMsg::DebuggerDone(..)) {
+        if !matches!(&msg, WorkspaceMsg::TableDataLoaded(..) | WorkspaceMsg::SchemaGridLoaded(..) | WorkspaceMsg::SchemaScriptLoaded(..) | WorkspaceMsg::ObjectDetailLoaded(..) | WorkspaceMsg::SchemaInspectionLoaded(..) | WorkspaceMsg::TxMessage(..) | WorkspaceMsg::ExplainDone(..) | WorkspaceMsg::SessionBrowser(_) | WorkspaceMsg::QueryJob(..) | WorkspaceMsg::SpoolError(..) | WorkspaceMsg::SchemasLoaded(_) | WorkspaceMsg::TestsDone(_) | WorkspaceMsg::PipelineDone(_) | WorkspaceMsg::TeamCodingDone(_) | WorkspaceMsg::SchemaDesignDone(..) | WorkspaceMsg::VerifyDone(..) | WorkspaceMsg::EditorParameters(..) | WorkspaceMsg::RmanDone(..) | WorkspaceMsg::SessionTuningDone(..) | WorkspaceMsg::DebuggerEvent(..) | WorkspaceMsg::DebuggerDone(..)) {
             workspace.busy = false;
         }
         match msg {
@@ -1323,6 +1327,9 @@ impl VoadApp {
                         }
                     }
                 }
+            }
+            WorkspaceMsg::SchemaGridLoaded(request, page, result) => {
+                workspace.finish_schema_grid(request, &page, result);
             }
             WorkspaceMsg::SchemaScriptLoaded(request,result) => {
                 workspace.finish_schema_script(request,result);
@@ -3482,7 +3489,8 @@ fn render_description(
     detail: &ObjectDetailResponse,
     selected: &mut String,
     sorts: &mut HashMap<String, (usize, bool)>,
-) -> bool {
+) -> (bool, Option<String>) {
+    let mut cancelled = None;
     let mut open = true;
     crate::native_ui::design::window(format!("Describe {}.{}", detail.owner, detail.name))
         .id(id)
@@ -3492,12 +3500,18 @@ fn render_description(
             let entries=detail.tabs.iter().map(|tab|(tab.tab_id.as_str(),tab.label.as_str())).collect::<Vec<_>>();
             theme::object_tabs(ui,&entries,selected);
             if let Some(tab) = detail.tabs.iter().find(|tab| &tab.tab_id == selected) {
+                if tab.kind == "lazy_grid" {
+                    if schema_browser::grid_loading(ui, &tab.label) {
+                        cancelled = Some(tab.tab_id.clone());
+                    }
+                    return;
+                }
                 egui::ScrollArea::both()
                     .max_height(450.0)
                     .show(ui, |ui| render_object_detail(ui, tab, sorts));
             }
         });
-    open
+    (open, cancelled)
 }
 
 fn render_object_detail(

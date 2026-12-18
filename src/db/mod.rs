@@ -68,7 +68,7 @@ pub trait OracleBackend: Send + Sync {
         object_type: &str,
         name: &str,
     ) -> Result<ObjectDetailResponse>;
-    /// Browser-only path. Backends may return lazy_script instead of fetching DDL.
+    /// Browser-only path. Backends may defer DDL and metadata until a page is visible.
     async fn get_browser_detail(
         &self,
         schema: &str,
@@ -76,6 +76,15 @@ pub trait OracleBackend: Send + Sync {
         name: &str,
     ) -> Result<ObjectDetailResponse> {
         self.get_object_detail(schema, object_type, name).await
+    }
+    async fn get_browser_grid(
+        &self,
+        _owner: &str,
+        _kind: &str,
+        _name: &str,
+        _page: &str,
+    ) -> Result<crate::models::ObjectDetailTab> {
+        Err(anyhow!("Separate metadata loading is unavailable on this connection."))
     }
     async fn get_browser_script(&self, _owner: &str, _kind: &str, _name: &str) -> Result<String> {
         Err(anyhow!(

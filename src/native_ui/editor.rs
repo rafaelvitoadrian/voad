@@ -3518,7 +3518,7 @@ impl VoadApp {
                 detail,
                 &mut tab.tools.describe_tab,
                 &mut self.workspace.grid_sorts,
-            )
+            ).0
         {
             tab.tools.describe = None;
         }

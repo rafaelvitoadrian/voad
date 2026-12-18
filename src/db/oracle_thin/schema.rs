@@ -403,6 +403,32 @@ pub(in crate::db) fn layout(kind: &str) -> (&'static str, &'static [Page]) {
 }
 
 // All SQL identifiers below are fixed catalog names. Object names are literals.
+pub(super) fn grid_label(kind: &str, id: &str) -> Option<&'static str> {
+    if !matches!(id, "constraints" | "referential" | "synonyms") {
+        return None;
+    }
+    if (kind, id) == ("MATERIALIZED VIEW", "constraints") {
+        return Some("Constraints");
+    }
+    layout(kind)
+        .1
+        .iter()
+        .find(|(key, _)| *key == id)
+        .map(|&(_, label)| label)
+}
+
+pub(super) fn lazy_grid(id: &str, label: &str) -> ObjectDetailTab {
+    ObjectDetailTab {
+        tab_id: id.into(),
+        label: label.into(),
+        kind: "lazy_grid".into(),
+        columns: vec![],
+        rows: vec![],
+        text: None,
+        kv: vec![],
+    }
+}
+
 pub(in crate::db) fn projection(
     kind: &str,
     id: &str,
@@ -418,6 +444,33 @@ pub(in crate::db) fn projection(
     let queue = format!("owner={s} AND queue_table={n}");
     let plan = format!("FROM dba_rsrc_plan_directives WHERE plan={n} ORDER BY group_or_subplan");
     let sql = match (kind, id) {
+        ("INDEX", "constraints") => {
+            let index_owner = if legacy {
+                "NVL(index_owner, owner)"
+            } else {
+                "index_owner"
+            };
+            format!(
+                "SELECT owner, table_name, constraint_name, constraint_type, status FROM all_constraints WHERE {index_owner}={s} AND index_name={n} ORDER BY owner, constraint_name"
+            )
+        }
+        ("TABLE" | "VIEW" | "MATERIALIZED VIEW", "constraints") => {
+            let condition = if legacy {
+                "search_condition AS search_condition_vc"
+            } else {
+                "search_condition_vc"
+            };
+            format!(
+                "SELECT constraint_name, constraint_type, status, {condition}, r_constraint_name FROM all_constraints WHERE owner={s} AND table_name={n}"
+            )
+        }
+        ("TABLE", "referential") => format!(
+            "SELECT fk.owner, fk.table_name, fk.constraint_name, fk.delete_rule, fk.status
+             FROM all_constraints fk JOIN all_constraints pk
+             ON pk.owner=fk.r_owner AND pk.constraint_name=fk.r_constraint_name
+             WHERE pk.owner={s} AND pk.table_name={n} AND fk.constraint_type='R'
+             ORDER BY fk.owner, fk.table_name"
+        ),
         ("ROLE", "info") => format!(
             "SELECT role,password_required,authentication_type FROM dba_roles WHERE role={n}"
         ),
@@ -642,6 +695,10 @@ impl OracleThinBackend {
         for &(id, label) in pages {
             if let Some(tab) = tabs.iter_mut().find(|tab| tab.tab_id == id) {
                 tab.label = label.into();
+                continue;
+            }
+            if grid_label(kind, id).is_some() {
+                tabs.push(lazy_grid(id, label));
                 continue;
             }
             let Some(sql) = projection(kind, id, owner, name, self.pre_12c) else {

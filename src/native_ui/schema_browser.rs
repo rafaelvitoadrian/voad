@@ -396,6 +396,111 @@ pub(super) fn script_loading(ui: &mut egui::Ui) {
     });
 }
 
+pub(super) fn grid_loading(ui: &mut egui::Ui, label: &str) -> bool {
+    ui.horizontal_wrapped(|ui| {
+        ui.spinner();
+        ui.label(format!("Loading {label}…"));
+        ui.button("Cancel").clicked()
+    })
+    .inner
+}
+
+impl ConnectionWorkspace {
+    pub(super) fn finish_schema_grid(
+        &mut self,
+        request: usize,
+        page: &str,
+        result: Result<crate::models::ObjectDetailTab, String>,
+    ) {
+        if self.sb_object_request != request || self.sb_grid_pending.remove(page).is_none() {
+            return;
+        }
+        let Some(detail) = self.sb_detail.as_mut() else {
+            return;
+        };
+        let Some(tab) = Arc::make_mut(detail)
+            .tabs
+            .iter_mut()
+            .find(|tab| tab.tab_id == page && tab.kind == "lazy_grid")
+        else {
+            return;
+        };
+        match result {
+            Ok(grid) => *tab = grid,
+            Err(error) => {
+                tab.kind = "error".into();
+                tab.text = Some(format!("{} · {}", tab.label, data_error(&error)));
+            }
+        }
+    }
+
+    fn cancel_schema_grid(&mut self, page: &str) {
+        self.finish_schema_grid(
+            self.sb_object_request,
+            page,
+            Err("Request cancelled. Use Refresh RHS to retry.".into()),
+        );
+    }
+}
+
+impl VoadApp {
+    fn request_schema_grid(&mut self, ctx: &egui::Context, page: &str) {
+        let Some(detail) = self.workspace.sb_detail.as_ref() else {
+            return;
+        };
+        if self.workspace.sb_grid_pending.contains_key(page)
+            || !detail
+                .tabs
+                .iter()
+                .any(|tab| tab.tab_id == page && tab.kind == "lazy_grid")
+        {
+            return;
+        }
+        let (owner, kind, name) = (
+            detail.owner.clone(),
+            detail.object_type.clone(),
+            detail.name.clone(),
+        );
+        let request = self.workspace.sb_object_request;
+        let (pending, mut cancelled) = tokio::sync::oneshot::channel();
+        self.workspace.sb_grid_pending.insert(page.into(), pending);
+        let Some(sid) = self.active_session_id.clone() else {
+            self.workspace.finish_schema_grid(
+                request,
+                page,
+                Err("Connect to load metadata.".into()),
+            );
+            return;
+        };
+        let sessions = self.sessions.clone();
+        let tx = self.tx.clone();
+        let ctx = ctx.clone();
+        let page = page.to_owned();
+        let gate = self.workspace.sb_detail_gate.clone();
+        self.rt.spawn(async move {
+            // Skip abandoned queued reads. In-flight Oracle replies still need draining.
+            let _guard = tokio::select! {
+                biased;
+                _ = &mut cancelled => return,
+                guard = gate.lock() => guard,
+            };
+            let result = async {
+                let live = sessions.get(&sid).await?;
+                live.backend
+                    .get_browser_grid(&owner, &kind, &name, &page)
+                    .await
+            }
+            .await
+            .map_err(|error| format!("{error:#}"));
+            let _ = tx.send(AsyncMsg::Workspace(
+                sid,
+                WorkspaceMsg::SchemaGridLoaded(request, page, result),
+            ));
+            ctx.request_repaint();
+        });
+    }
+}
+
 impl ConnectionWorkspace {
     pub(super) fn finish_schema_script(&mut self, request: usize, result: Result<String, String>) {
         if self.sb_script_request != request || self.sb_script_pending.take().is_none() {
@@ -1766,35 +1871,50 @@ impl VoadApp {
                         }
                     });
                 }
-                let rhs_filter = self.workspace.sb_rhs_grid_filter.clone();
-                egui::ScrollArea::both().show(ui, |ui| {
-                    render_filtered_object_detail(
-                        ui,
-                        tab,
-                        &rhs_filter,
-                        &mut self.workspace.grid_sorts,
-                        |row| {
-                            if tab.tab_id == "granted_to"
-                                && !readonly
-                                && self.workspace.sb_confirmation.is_none()
-                                && let Some(grantee) = row.first().and_then(|v| v.as_str())
-                            {
-                                self.workspace.sb_grantee = grantee.to_owned();
-                            }
-                        },
-                    )
-                });
+                if tab.kind == "lazy_grid" {
+                    if grid_loading(ui, &tab.label) {
+                        self.workspace.cancel_schema_grid(&tab.tab_id);
+                    } else {
+                        self.request_schema_grid(ctx, &tab.tab_id);
+                    }
+                } else {
+                    let rhs_filter = self.workspace.sb_rhs_grid_filter.clone();
+                    egui::ScrollArea::both().show(ui, |ui| {
+                        render_filtered_object_detail(
+                            ui,
+                            tab,
+                            &rhs_filter,
+                            &mut self.workspace.grid_sorts,
+                            |row| {
+                                if tab.tab_id == "granted_to"
+                                    && !readonly
+                                    && self.workspace.sb_confirmation.is_none()
+                                    && let Some(grantee) = row.first().and_then(|v| v.as_str())
+                                {
+                                    self.workspace.sb_grantee = grantee.to_owned();
+                                }
+                            },
+                        )
+                    });
+                }
+
             }
 
             let scope = egui::Id::unique(("schema_window", &self.active_session_id));
             if self.workspace.sb_describe {
-                self.workspace.sb_describe = render_description(
+                let (open, cancelled) = render_description(
                     ctx,
                     scope.with("describe"),
                     &detail,
                     &mut self.workspace.sb_describe_tab,
                     &mut self.workspace.grid_sorts,
                 );
+                self.workspace.sb_describe = open;
+                if let Some(page) = cancelled {
+                    self.workspace.cancel_schema_grid(&page);
+                } else if open {
+                    self.request_schema_grid(ctx, &self.workspace.sb_describe_tab.clone());
+                }
             }
 
             if deferred
@@ -3003,6 +3123,170 @@ mod inspection_tests {
         app.workspace.close(WindowId::Tool(ActiveView::SchemaBrowser));
         fail(&mut app, last);
         assert!(app.workspace.sb_data_pending.is_none() && app.workspace.sb_data_error.is_none());
+    }
+
+    #[tokio::test]
+    async fn schema_grid_is_scoped_to_selection_page_and_connection() {
+        let (mut app, ctx) = super::super::tests::make_app();
+        app.active_session_id = Some("qa".into());
+        app.workspace.open_tool(ActiveView::SchemaBrowser);
+        let gate = app.workspace.sb_detail_gate.clone();
+        let _blocked = gate.lock().await;
+        let pick = |app: &mut VoadApp, name: &str| {
+            app.workspace.clear_schema_selection();
+            app.workspace.sb_detail = Some(Arc::new(ObjectDetailResponse {
+                name: name.into(),
+                owner: "HR".into(),
+                object_type: "TABLE".into(),
+                active_tab: "constraints".into(),
+                tabs: ["constraints", "synonyms"]
+                    .into_iter()
+                    .map(|id| crate::models::ObjectDetailTab {
+                        tab_id: id.into(),
+                        label: id.into(),
+                        kind: "lazy_grid".into(),
+                        columns: vec![],
+                        rows: vec![],
+                        text: None,
+                        kv: vec![],
+                    })
+                    .collect(),
+            }));
+            app.request_schema_grid(&ctx, "constraints");
+            app.workspace.sb_object_request
+        };
+        let old = pick(&mut app, "A");
+        let now = pick(&mut app, "B");
+        app.request_schema_grid(&ctx, "synonyms");
+        app.request_schema_grid(&ctx, "constraints");
+        let fail = |app: &mut VoadApp, id, sid| {
+            app.receive_workspace_msg(
+                &ctx,
+                sid,
+                WorkspaceMsg::SchemaGridLoaded(id, "constraints".into(), Err("ORA-01031".into())),
+            )
+        };
+        fail(&mut app, old, "qa");
+        fail(&mut app, now, "another");
+        assert_eq!(app.workspace.sb_grid_pending.len(), 2);
+        app.workspace.cancel_schema_grid("synonyms");
+        fail(&mut app, now, "qa");
+        app.workspace
+            .finish_schema_grid(now, "synonyms", Err("late".into()));
+        let detail = app.workspace.sb_detail.as_ref().unwrap();
+        assert!(detail.tabs[0].text.as_ref().unwrap().contains("ORA-01031"));
+        assert!(detail.tabs[1].text.as_ref().unwrap().contains("cancelled"));
+        assert!(app.workspace.sb_grid_pending.is_empty());
+        let last = pick(&mut app, "C");
+        app.workspace
+            .close(WindowId::Tool(ActiveView::SchemaBrowser));
+        fail(&mut app, last, "qa");
+        assert!(app.workspace.sb_detail.is_none());
+        app.active_session_id = None;
+        pick(&mut app, "D");
+        assert_eq!(
+            app.workspace.sb_detail.as_ref().unwrap().tabs[0].kind,
+            "error"
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "Requires disposable XE with VOAD_FAST_SYN, VOAD_FAST_FK and VOAD_FAST_CHECK"]
+    async fn oracle_schema_deferred_grids() -> anyhow::Result<()> {
+        let (mut app, ctx) = super::super::tests::make_app();
+        let mut req = super::super::tests::oracle_request()?;
+        req.read_only = true;
+        let owner = req.user.clone();
+        let session = app.sessions.connect(req).await?;
+        let live = app.sessions.get(&session.session_id).await?;
+        app.select_connection(Some(session.session_id.clone()), &owner);
+        app.active_sessions.push(session);
+        app.workspace.open_tool(ActiveView::SchemaBrowser);
+        app.workspace.sb_schema = owner.clone();
+        app.workspace.sb_object_type = "TABLE".into();
+        let wait = async |app: &mut VoadApp| {
+            tokio::time::timeout(Duration::from_secs(60), async {
+                while app.workspace.sb_detail_pending.is_some()
+                    || !app.workspace.sb_grid_pending.is_empty()
+                {
+                    app.poll_async(&ctx);
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap()
+        };
+        let frame = |app: &mut VoadApp| {
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                app.render_sb_rhs_panel(&ctx, ui)
+            })
+            .textures_delta
+            .clear();
+        };
+        let table = "VOAD_RELEASE_TEST";
+        app.load_object_detail(&ctx, table.into());
+        wait(&mut app).await;
+        frame(&mut app);
+        assert!(app.workspace.sb_grid_pending.is_empty());
+        let expected = [
+            ("synonyms", "VOAD_FAST_SYN"),
+            ("referential", "VOAD_FAST_FK"),
+            ("constraints", "VOAD_FAST_CHECK"),
+        ];
+        for (id, value) in expected {
+            let page = |app: &VoadApp| {
+                app.workspace
+                    .sb_detail
+                    .as_ref()
+                    .unwrap()
+                    .tabs
+                    .iter()
+                    .find(|t| t.tab_id == id)
+                    .unwrap()
+                    .clone()
+            };
+            assert_eq!(page(&app).kind, "lazy_grid");
+            if id == "referential" {
+                app.workspace.sb_describe = true;
+                app.workspace.sb_describe_tab = id.into();
+            } else {
+                app.workspace.sb_active_tab = id.into();
+            }
+            frame(&mut app);
+            assert!(app.workspace.sb_grid_pending.contains_key(id));
+            app.workspace.sb_active_tab = id.into();
+            frame(&mut app);
+            assert_eq!(app.workspace.sb_grid_pending.len(), 1);
+            wait(&mut app).await;
+            app.workspace.sb_describe = false;
+            assert!(
+                page(&app).rows.iter().flatten().any(|v| v == value),
+                "{:?}",
+                page(&app)
+            );
+            frame(&mut app);
+            assert!(app.workspace.sb_grid_pending.is_empty());
+        }
+        app.refresh_sb_rhs_only(&ctx);
+        wait(&mut app).await;
+        frame(&mut app);
+        assert!(app.workspace.sb_grid_pending.contains_key("constraints"));
+        wait(&mut app).await;
+        let full = live
+            .backend
+            .get_object_detail(&owner, "TABLE", table)
+            .await?;
+        for (id, value) in expected {
+            let tab = full.tabs.iter().find(|t| t.tab_id == id).unwrap();
+            assert!(tab.rows.iter().flatten().any(|v| v == value));
+        }
+        assert!(
+            live.backend
+                .get_browser_grid(&owner, "TABLE", table, "data")
+                .await
+                .is_err()
+        );
+        Ok(())
     }
 
     #[tokio::test]
