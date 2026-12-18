@@ -376,6 +376,183 @@ impl OracleThinBackend {
         Ok(())
     }
 
+    async fn catalog_objects(
+        &self,
+        schema: &str,
+        object_type: &str,
+        selection: schema::Selection<'_>,
+    ) -> Result<Vec<SchemaObjectSummary>> {
+        let ot_upper = object_type.to_uppercase();
+        let ora_type = match ot_upper.as_str() {
+            "TABLES" => "TABLE",
+            "VIEWS" => "VIEW",
+            "INDEXES" => "INDEX",
+            "PROCEDURES" => "PROCEDURE",
+            "FUNCTIONS" => "FUNCTION",
+            "PACKAGES" => "PACKAGE",
+            "TRIGGERS" => "TRIGGER",
+            "SEQUENCES" => "SEQUENCE",
+            "SYNONYMS" => "SYNONYM",
+            "MATERIALIZED VIEWS" => "MATERIALIZED VIEW",
+            "TYPES" => "TYPE",
+            "DB LINKS" => "DATABASE LINK",
+            "DIRECTORIES" => "DIRECTORY",
+            "JOBS" => "JOB",
+            "SCHEDULER JOBS" => "SCHEDULER JOB",
+            "USERS" => "USER",
+            "TABLESPACES" => "TABLESPACE",
+            other => other,
+        };
+        if self.pre_12c && matches!(ora_type, "SQL TRANSLATION PROFILE" | "UNIFIED AUDIT POLICY") {
+            anyhow::bail!("{ora_type} requires Oracle 12c or later. This database uses Oracle 11g.");
+        }
+        // Some Toad categories are dictionary collections rather than ALL_OBJECTS types.
+        let catalog = match ora_type {
+            "CONSTRAINT" => Some((
+                "all_constraints",
+                "owner",
+                "constraint_name",
+                "status",
+                true,
+            )),
+            "DATABASE LINK" => Some(("all_db_links", "owner", "db_link", "'VALID'", true)),
+            "USER" => Some(("all_users", "username", "username", "'VALID'", false)),
+            "ROLE" => Some(("dba_roles", "'SYS'", "role", "'VALID'", false)),
+            "PROFILE" => Some(("dba_profiles", "'SYS'", "profile", "'VALID'", false)),
+            "TABLESPACE" => Some((
+                "user_tablespaces",
+                "'SYS'",
+                "tablespace_name",
+                "status",
+                false,
+            )),
+            "CONTEXT" => Some(("all_context", "schema", "namespace", "'VALID'", true)),
+            "EDITION" => Some(("all_editions", "'SYS'", "edition_name", "usable", false)),
+            "EVALUATION CONTEXT" => Some((
+                "all_evaluation_contexts",
+                "evaluation_context_owner",
+                "evaluation_context_name",
+                "'VALID'",
+                true,
+            )),
+            "JOB" => Some(("user_jobs", "schema_user", "TO_CHAR(job)", "broken", true)),
+            "SCHEDULER JOB" => Some(("all_scheduler_jobs", "owner", "job_name", "state", true)),
+            "JOB CLASS" => Some((
+                "all_scheduler_job_classes",
+                if self.pre_12c { "'SYS'" } else { "owner" },
+                "job_class_name",
+                "'VALID'",
+                false,
+            )),
+            "MATERIALIZED VIEW LOG" => {
+                Some(("all_mview_logs", "log_owner", "master", "'VALID'", true))
+            }
+            "OUTLINE" => Some(("user_outlines", "USER", "name", "used", false)),
+            "PROGRAM" => Some((
+                "all_scheduler_programs",
+                "owner",
+                "program_name",
+                "enabled",
+                true,
+            )),
+            "QUEUE" => Some(("all_queues", "owner", "name", "'VALID'", true)),
+            "QUEUE TABLE" => Some(("all_queue_tables", "owner", "queue_table", "'VALID'", true)),
+            "REFRESH GROUP" => Some(("all_refresh", "rowner", "rname", "broken", true)),
+            "RESOURCE PLAN" => Some(("dba_rsrc_plans", "'SYS'", "plan", "'VALID'", false)),
+            "RULE" => Some(("all_rules", "rule_owner", "rule_name", "'VALID'", true)),
+            "RULE SET" => Some((
+                "all_rule_sets",
+                "rule_set_owner",
+                "rule_set_name",
+                "'VALID'",
+                true,
+            )),
+            "SCHEDULE" => Some((
+                "all_scheduler_schedules",
+                "owner",
+                "schedule_name",
+                "'VALID'",
+                true,
+            )),
+            "SCHEDULER GROUP" => Some((
+                "all_scheduler_groups",
+                "owner",
+                "group_name",
+                "enabled",
+                true,
+            )),
+            "SQL PROFILE" => Some(("dba_sql_profiles", "'SYS'", "name", "status", false)),
+            "SQL TRANSLATION PROFILE" => Some((
+                "all_sql_translation_profiles",
+                "owner",
+                "profile_name",
+                "'VALID'",
+                true,
+            )),
+            "UNIFIED AUDIT POLICY" => Some((
+                "audit_unified_policies",
+                "'SYS'",
+                "policy_name",
+                "'VALID'",
+                false,
+            )),
+            "WINDOW" => Some((
+                "all_scheduler_windows",
+                if self.pre_12c { "'SYS'" } else { "owner" },
+                "window_name",
+                "enabled",
+                false,
+            )),
+            "WINDOW GROUP" => Some((
+                "all_scheduler_window_groups",
+                "'SYS'",
+                "window_group_name",
+                "enabled",
+                false,
+            )),
+            // XE 11g grants SELECT on the SYS view without a public synonym.
+            "XML SCHEMA" => Some((
+                if self.pre_12c { "sys.all_xml_schemas" } else { "all_xml_schemas" },
+                "owner", "schema_url", "'VALID'", true,
+            )),
+            _ => None,
+        };
+        let object_type = super::sql_literal(&serde_json::json!(ora_type));
+        let schema = super::sql_literal(&serde_json::json!(schema));
+        let sql = if let Some((view, owner, name, status, scoped)) = catalog {
+            let condition = if scoped {
+                format!(" WHERE {owner} = {schema}")
+            } else {
+                String::new()
+            };
+            format!("SELECT DISTINCT {owner} AS object_owner, {name} AS object_name, {object_type} AS object_type,
+                    {status} AS status, CAST(NULL AS VARCHAR2(10)) AS created, CAST(NULL AS VARCHAR2(10)) AS last_ddl, CAST(NULL AS VARCHAR2(1)) AS extra FROM {view}{condition}")
+        } else {
+            let condition = if ora_type == "INVALID OBJECTS" {
+                "status <> 'VALID'".to_string()
+            } else {
+                format!("object_type = {object_type}")
+            };
+            format!("SELECT owner AS object_owner, object_name, object_type, status,
+                    TO_CHAR(created,'YYYY-MM-DD') AS created, TO_CHAR(last_ddl_time,'YYYY-MM-DD') AS last_ddl,
+                    CAST(NULL AS VARCHAR2(1)) AS extra FROM all_objects WHERE owner = {schema} AND {condition}")
+        };
+        let (sql, limit) = selection.query(&sql);
+        let (_, rows) = self.browser_rows(&sql, limit).await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| SchemaObjectSummary {
+                owner: r.first().and_then(|v| v.as_str()).unwrap_or("").into(),
+                name: r.get(1).and_then(|v| v.as_str()).unwrap_or("").into(),
+                object_type: r.get(2).and_then(|v| v.as_str()).unwrap_or("").into(),
+                status: r.get(3).and_then(|v| v.as_str()).unwrap_or("VALID").into(),
+                created: r.get(4).and_then(|v| v.as_str()).unwrap_or("").into(),
+                last_ddl: r.get(5).and_then(|v| v.as_str()).unwrap_or("").into(),
+                extra: r.get(6).and_then(|v| v.as_str()).unwrap_or("").into(),
+            })
+            .collect())
+    }
+
     async fn query_raw(&self, sql: &str, max_rows: usize) -> Result<(Vec<ColumnMeta>, Vec<Vec<serde_json::Value>>)> {
         let mut conn = self.conn.lock().await;
         if conn.is_closed() {
@@ -711,179 +888,7 @@ impl OracleBackend for OracleThinBackend {
         object_type: &str,
         filter: Option<&str>,
     ) -> Result<Vec<SchemaObjectSummary>> {
-        let ot_upper = object_type.to_uppercase();
-        let ora_type = match ot_upper.as_str() {
-            "TABLES" => "TABLE",
-            "VIEWS" => "VIEW",
-            "INDEXES" => "INDEX",
-            "PROCEDURES" => "PROCEDURE",
-            "FUNCTIONS" => "FUNCTION",
-            "PACKAGES" => "PACKAGE",
-            "TRIGGERS" => "TRIGGER",
-            "SEQUENCES" => "SEQUENCE",
-            "SYNONYMS" => "SYNONYM",
-            "MATERIALIZED VIEWS" => "MATERIALIZED VIEW",
-            "TYPES" => "TYPE",
-            "DB LINKS" => "DATABASE LINK",
-            "DIRECTORIES" => "DIRECTORY",
-            "JOBS" => "JOB",
-            "SCHEDULER JOBS" => "SCHEDULER JOB",
-            "USERS" => "USER",
-            "TABLESPACES" => "TABLESPACE",
-            other => other,
-        };
-        if self.pre_12c && matches!(ora_type, "SQL TRANSLATION PROFILE" | "UNIFIED AUDIT POLICY") {
-            anyhow::bail!("{ora_type} requires Oracle 12c or later. This database uses Oracle 11g.");
-        }
-        // Some Toad categories are dictionary collections rather than ALL_OBJECTS types.
-        let catalog = match ora_type {
-            "CONSTRAINT" => Some((
-                "all_constraints",
-                "owner",
-                "constraint_name",
-                "status",
-                true,
-            )),
-            "DATABASE LINK" => Some(("all_db_links", "owner", "db_link", "'VALID'", true)),
-            "USER" => Some(("all_users", "username", "username", "'VALID'", false)),
-            "ROLE" => Some(("dba_roles", "'SYS'", "role", "'VALID'", false)),
-            "PROFILE" => Some(("dba_profiles", "'SYS'", "profile", "'VALID'", false)),
-            "TABLESPACE" => Some((
-                "user_tablespaces",
-                "'SYS'",
-                "tablespace_name",
-                "status",
-                false,
-            )),
-            "CONTEXT" => Some(("all_context", "schema", "namespace", "'VALID'", true)),
-            "EDITION" => Some(("all_editions", "'SYS'", "edition_name", "usable", false)),
-            "EVALUATION CONTEXT" => Some((
-                "all_evaluation_contexts",
-                "evaluation_context_owner",
-                "evaluation_context_name",
-                "'VALID'",
-                true,
-            )),
-            "JOB" => Some(("user_jobs", "schema_user", "TO_CHAR(job)", "broken", true)),
-            "SCHEDULER JOB" => Some(("all_scheduler_jobs", "owner", "job_name", "state", true)),
-            "JOB CLASS" => Some((
-                "all_scheduler_job_classes",
-                if self.pre_12c { "'SYS'" } else { "owner" },
-                "job_class_name",
-                "'VALID'",
-                false,
-            )),
-            "MATERIALIZED VIEW LOG" => {
-                Some(("all_mview_logs", "log_owner", "master", "'VALID'", true))
-            }
-            "OUTLINE" => Some(("user_outlines", "USER", "name", "used", false)),
-            "PROGRAM" => Some((
-                "all_scheduler_programs",
-                "owner",
-                "program_name",
-                "enabled",
-                true,
-            )),
-            "QUEUE" => Some(("all_queues", "owner", "name", "'VALID'", true)),
-            "QUEUE TABLE" => Some(("all_queue_tables", "owner", "queue_table", "'VALID'", true)),
-            "REFRESH GROUP" => Some(("all_refresh", "rowner", "rname", "broken", true)),
-            "RESOURCE PLAN" => Some(("dba_rsrc_plans", "'SYS'", "plan", "'VALID'", false)),
-            "RULE" => Some(("all_rules", "rule_owner", "rule_name", "'VALID'", true)),
-            "RULE SET" => Some((
-                "all_rule_sets",
-                "rule_set_owner",
-                "rule_set_name",
-                "'VALID'",
-                true,
-            )),
-            "SCHEDULE" => Some((
-                "all_scheduler_schedules",
-                "owner",
-                "schedule_name",
-                "'VALID'",
-                true,
-            )),
-            "SCHEDULER GROUP" => Some((
-                "all_scheduler_groups",
-                "owner",
-                "group_name",
-                "enabled",
-                true,
-            )),
-            "SQL PROFILE" => Some(("dba_sql_profiles", "'SYS'", "name", "status", false)),
-            "SQL TRANSLATION PROFILE" => Some((
-                "all_sql_translation_profiles",
-                "owner",
-                "profile_name",
-                "'VALID'",
-                true,
-            )),
-            "UNIFIED AUDIT POLICY" => Some((
-                "audit_unified_policies",
-                "'SYS'",
-                "policy_name",
-                "'VALID'",
-                false,
-            )),
-            "WINDOW" => Some((
-                "all_scheduler_windows",
-                if self.pre_12c { "'SYS'" } else { "owner" },
-                "window_name",
-                "enabled",
-                false,
-            )),
-            "WINDOW GROUP" => Some((
-                "all_scheduler_window_groups",
-                "'SYS'",
-                "window_group_name",
-                "enabled",
-                false,
-            )),
-            // XE 11g grants SELECT on the SYS view without a public synonym.
-            "XML SCHEMA" => Some((
-                if self.pre_12c { "sys.all_xml_schemas" } else { "all_xml_schemas" },
-                "owner", "schema_url", "'VALID'", true,
-            )),
-            _ => None,
-        };
-        let object_type = super::sql_literal(&serde_json::json!(ora_type));
-        let schema = super::sql_literal(&serde_json::json!(schema));
-        let sql = if let Some((view, owner, name, status, scoped)) = catalog {
-            let condition = if scoped {
-                format!(" WHERE {owner} = {schema}")
-            } else {
-                String::new()
-            };
-            format!("SELECT DISTINCT {owner} AS object_owner, {name} AS object_name, {object_type} AS object_type,
-                    {status} AS status, CAST(NULL AS VARCHAR2(10)) AS created, CAST(NULL AS VARCHAR2(10)) AS last_ddl, CAST(NULL AS VARCHAR2(1)) AS extra FROM {view}{condition}")
-        } else {
-            let condition = if ora_type == "INVALID OBJECTS" {
-                "status <> 'VALID'".to_string()
-            } else {
-                format!("object_type = {object_type}")
-            };
-            format!("SELECT owner AS object_owner, object_name, object_type, status,
-                    TO_CHAR(created,'YYYY-MM-DD') AS created, TO_CHAR(last_ddl_time,'YYYY-MM-DD') AS last_ddl,
-                    CAST(NULL AS VARCHAR2(1)) AS extra FROM all_objects WHERE owner = {schema} AND {condition}")
-        };
-        let filter = super::sql_literal(&serde_json::json!(
-            filter.unwrap_or_default().trim().to_uppercase()
-        ));
-        let sql = format!("SELECT * FROM (SELECT * FROM ({sql}) WHERE {filter} IS NULL OR INSTR(UPPER(object_name), {filter}) > 0
-                          ORDER BY object_name) WHERE ROWNUM <= 2000");
-        let (_, rows) = self.browser_rows(&sql, 2000).await?;
-        Ok(rows
-            .into_iter()
-            .map(|r| SchemaObjectSummary {
-                owner: r.first().and_then(|v| v.as_str()).unwrap_or("").into(),
-                name: r.get(1).and_then(|v| v.as_str()).unwrap_or("").into(),
-                object_type: r.get(2).and_then(|v| v.as_str()).unwrap_or("").into(),
-                status: r.get(3).and_then(|v| v.as_str()).unwrap_or("VALID").into(),
-                created: r.get(4).and_then(|v| v.as_str()).unwrap_or("").into(),
-                last_ddl: r.get(5).and_then(|v| v.as_str()).unwrap_or("").into(),
-                extra: r.get(6).and_then(|v| v.as_str()).unwrap_or("").into(),
-            })
-            .collect())
+        self.catalog_objects(schema, object_type, schema::Selection::List(filter)).await
     }
 
     async fn get_object_detail(
@@ -925,7 +930,7 @@ impl OracleBackend for OracleThinBackend {
         if matches!(ot.as_str(), "USER" | "USERS") {
             return self.user_detail(name).await;
         }
-        let objects = self.list_objects(schema, &ot, Some(name)).await?;
+        let objects = self.catalog_objects(schema, &ot, schema::Selection::Detail(name)).await?;
         let object = objects
             .iter()
             .find(|item| item.name == name)

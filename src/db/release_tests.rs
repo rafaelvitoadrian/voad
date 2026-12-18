@@ -1911,3 +1911,66 @@ async fn oracle_schema_identity_and_grants() -> Result<()> {
     assert!(format!("{error:#}").contains("ORA-00942"), "{error:#}");
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "requires disposable XE with VOAD_RELEASE_TEST and both VOAD_CASE tables"]
+async fn oracle_schema_metadata_read() -> Result<()> {
+    let db = oracle_from_env("VOAD_TEST_ORACLE", true).await?;
+    let owner = std::env::var("VOAD_TEST_ORACLE_USER")?;
+    for round in 1..=4 {
+        let start = std::time::Instant::now();
+        let detail = db
+            .get_browser_detail(&owner, "TABLE", "VOAD_RELEASE_TEST")
+            .await?;
+        eprintln!("Table detail round {round} took {:?}", start.elapsed());
+        assert_eq!(detail.active_tab, "columns");
+        let page = |id: &str| detail.tabs.iter().find(|t| t.tab_id == id).unwrap();
+        assert_eq!(page("columns").rows[0][1], "ID");
+        assert_eq!(page("script").kind, "lazy_script");
+        assert_eq!(page("data").kind, "lazy_data");
+    }
+    let matches = db.list_objects(&owner, "TABLE", Some("oad_cas")).await?;
+    for name in ["VOAD_CASE", "voad_case"] {
+        assert!(matches.iter().any(|o| o.name == name));
+    }
+    for (input, expected) in [
+        ("voad_case", "voad_case"),
+        ("VOAD_CASE", "VOAD_CASE"),
+        ("Voad_Case", "VOAD_CASE"),
+    ] {
+        let detail = db.get_browser_detail(&owner, "TABLE", input).await?;
+        assert_eq!(detail.name, expected);
+    }
+    for missing in ["oad_cas", "VOAD_CASE' OR '1'='1"] {
+        assert!(
+            db.get_browser_detail(&owner, "TABLE", missing)
+                .await
+                .is_err()
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires XE, generates a read-only catalog from DUAL"]
+async fn oracle_schema_detail_beyond_first_page() -> Result<()> {
+    use oracle_thin::schema::Selection;
+    let db = oracle_from_env("VOAD_TEST_ORACLE", true).await?;
+    let catalog =
+        "SELECT 'A_' || LEVEL || '_TARGET' AS object_name FROM dual CONNECT BY LEVEL <= 2001
+                   UNION ALL SELECT 'TARGET' FROM dual UNION ALL SELECT 'target' FROM dual";
+    let (list, limit) = Selection::List(Some("target")).query(catalog);
+    let (_, rows) = db.browser_rows(&list, limit).await?;
+    assert_eq!(rows.len(), 2000);
+    assert!(
+        rows.iter()
+            .all(|r| r[0].as_str().unwrap().starts_with("A_"))
+    );
+    let (lookup, limit) = Selection::Detail("target").query(catalog);
+    let (_, rows) = db.browser_rows(&lookup, limit).await?;
+    assert_eq!(rows.len(), 2);
+    for name in ["target", "TARGET"] {
+        assert!(rows.iter().any(|r| r[0] == name));
+    }
+    Ok(())
+}

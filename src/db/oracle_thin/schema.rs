@@ -3,6 +3,38 @@ use super::{ObjectDetailTab, OracleThinBackend, make_grid};
 use crate::db::sql_literal;
 use serde_json::json;
 
+pub(in crate::db) enum Selection<'a> {
+    List(Option<&'a str>),
+    Detail(&'a str),
+}
+
+impl Selection<'_> {
+    pub(in crate::db) fn query(self, catalog: &str) -> (String, usize) {
+        let (predicate, limit) = match self {
+            Self::List(filter) => {
+                let text = filter.unwrap_or_default().trim().to_uppercase();
+                let filter = sql_literal(&json!(text));
+                (
+                    format!("{filter} IS NULL OR INSTR(UPPER(object_name), {filter}) > 0"),
+                    2000,
+                )
+            }
+            // Resolve both spellings before limiting. A quoted object may sort
+            // after thousands of partial matches. The caller prefers exact case.
+            Self::Detail(name) => {
+                let exact = sql_literal(&json!(name));
+                let upper = sql_literal(&json!(name.to_ascii_uppercase()));
+                (format!("object_name IN ({exact}, {upper})"), 2)
+            }
+        };
+        let sql = format!(
+            "SELECT * FROM (SELECT * FROM ({catalog}) WHERE {predicate}
+             ORDER BY object_name) WHERE ROWNUM <= {limit}"
+        );
+        (sql, limit)
+    }
+}
+
 pub(super) fn deferred_script(kind: &str) -> bool {
     matches!(kind, "TABLE" | "VIEW" | "MATERIALIZED VIEW" | "INDEX")
 }
@@ -720,5 +752,22 @@ mod tests {
         assert!(sql.contains("owner='O''Neil' AND name='A''B' AND type='PACKAGE BODY'"));
         assert!(projection("ROLE", "drop", "SYS", "R", false).is_none());
         assert!(projection("TABLE", "properties", "HR", "T", false).is_none());
+    }
+
+    #[test]
+    fn detail_filter_preserves_quoted_names_and_skips_partial_matches() {
+        let (sql, limit) = Selection::Detail(" Mi'x_% ").query("catalog");
+        assert_eq!(limit, 2);
+        assert!(sql.contains("object_name IN (' Mi''x_% ', ' MI''X_% ')"));
+        assert!(!sql.contains("INSTR"));
+        let (sql, limit) = Selection::List(Some(" Mi'x_% ")).query("catalog");
+        assert_eq!(limit, 2000);
+        assert!(sql.contains("INSTR(UPPER(object_name), 'MI''X_%')"));
+        assert!(
+            Selection::List(None)
+                .query("catalog")
+                .0
+                .contains("'' IS NULL")
+        );
     }
 }
