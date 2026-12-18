@@ -24,6 +24,8 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 
 - [x] **Perf1** Muat [Synonyms, Referential dan Constraints](docs/voad_1_4_39.md) saat dibuka sehingga Columns tidak menunggu ketiga kueri.
 - [x] **SB1** Uji hasil berisi data, pemakaian ulang di Describe dan panel kanan, Refresh RHS serta API lengkap di XE 21c. Uji Cancel, error dan respons lama secara terpisah.
+- [x] **Perf1** Bandingkan paket Linux sebelum dan sesudah reset shared pool XE, hitung eksekusi dengan V$SQLAREA dan uji Cancel dengan respons terlambat.
+- [ ] **Perf1** Kurangi biaya kueri pertama, terutama Referential setelah reset shared pool (2,02 detik pada XE uji).
 - [ ] **Perf1** Verifikasi cache terkontrol, resize dan respons visual saat pengambilan data di Windows interaktif.
 
 ## Implementasi v1.4.38

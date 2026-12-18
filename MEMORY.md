@@ -1,6 +1,6 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
-> **v1.4.39** — [Metadata saat tab dibuka](docs/voad_1_4_39.md). Synonyms, Referential dan Constraints memakai lazy_grid untuk Schema Browser. Jaga get_object_detail lengkap, pemakaian bersama Describe dan penolakan hasil lama berdasarkan sesi, objek dan halaman.
+> **v1.4.39** — [Metadata saat tab dibuka](docs/voad_1_4_39.md). Tag deb2466 terverifikasi. Jangan ulangi rilis. Synonyms, Referential dan Constraints memakai lazy_grid untuk Schema Browser. Jaga get_object_detail lengkap, pemakaian bersama Describe dan penolakan hasil lama berdasarkan sesi, objek dan halaman.
 
 > **v1.4.38** — [Pencarian detail dan biaya metadata](docs/voad_1_4_38.md). Tag 1053e97 terverifikasi. Jangan ulangi rilis. Pertahankan pemisahan Selection::Detail dan List. Selanjutnya periksa Synonyms saat cache terisi serta Referential dan Constraints pada pembacaan pertama. Verifikasi Windows interaktif tetap terbuka.
 
