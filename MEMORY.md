@@ -1,6 +1,6 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
-> **v1.4.38** — [Pencarian detail dan biaya metadata](docs/voad_1_4_38.md). Pertahankan pemisahan Selection::Detail dan List. Selanjutnya periksa Synonyms saat cache terisi serta Referential dan Constraints pada pembacaan pertama. Verifikasi Windows interaktif tetap terbuka.
+> **v1.4.38** — [Pencarian detail dan biaya metadata](docs/voad_1_4_38.md). Tag 1053e97 terverifikasi. Jangan ulangi rilis. Pertahankan pemisahan Selection::Detail dan List. Selanjutnya periksa Synonyms saat cache terisi serta Referential dan Constraints pada pembacaan pertama. Verifikasi Windows interaktif tetap terbuka.
 
 > **v1.4.37** — [Script sesuai permintaan](docs/voad_1_4_37.md). Tag 6ca149a terverifikasi. Jangan ulangi rilis. Schema Browser memakai get_browser_detail. Pertahankan get_object_detail lengkap untuk pemanggil lain. XE mengonfirmasi 0 → 1 → 1 panggilan GET_DDL. Periksa biaya metadata lain secara terpisah.
 
