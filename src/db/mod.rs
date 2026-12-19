@@ -77,6 +77,7 @@ pub trait OracleBackend: Send + Sync {
     ) -> Result<ObjectDetailResponse> {
         self.get_object_detail(schema, object_type, name).await
     }
+    async fn prepare_table_keys(&self, _owner: &str, _table: &str) {}
     async fn get_browser_grid(
         &self,
         _owner: &str,

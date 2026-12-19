@@ -1,4 +1,4 @@
-# VOAD · progres v1.4.40 dan pekerjaan berikutnya
+# VOAD · progres v1.4.41 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
@@ -6,7 +6,7 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.40](docs/voad_1_4_40.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.41](docs/voad_1_4_41.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
 
 ## Selisih utama dengan Toad
 
@@ -20,6 +20,14 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 | 4 | E1–E3 | Grup hasil simultan, desktop SQL dan PL/SQL, F5, debugger, bind, sesi terpisah dan Query Viewer mandiri. |
 | 5 | Audit1–3 | Alur Query Builder, alat Database, enam asosiasi DFM, dialog dan kesetaraan formatter QPS 5.439. |
 
+## Implementasi v1.4.41
+
+- [x] **SB1** [Grant per kolom dan penerima jamak](docs/voad_1_4_41.md) pada Table. Uji INSERT, UPDATE dan REFERENCES pada dua kolom untuk dua penerima, baca ulang grid dan periksa Revoke seluruh objek di XE 21c.
+- [x] **SB1** Uji pemilihan penerima, nama berulang, kolom tidak dikenal dan pencegahan Revoke ketika Specific columns aktif. Uji pembentukan SQL Role → Granted To untuk dua penerima.
+- [x] **Perf1** Siapkan TABLE_KEYS sekali di latar belakang pada sesi katalog normal, pertahankan pembacaan aktual lewat sesi pengguna dan jalur LONG lama.
+- [ ] **SB1** Uji View dan Role dari desktop, daftar di atas 500 baris, hak gabungan dan Apply lintas objek. Queue memakai satu penerima.
+- [ ] **Perf1** Uji klik sebelum persiapan selesai, batas sesi, RAC, database besar dan waktu frame di Windows.
+
 ## Implementasi v1.4.40
 
 - [x] **Perf1** Optimalkan [pembacaan metadata pertama](docs/voad_1_4_40.md) dengan bind, prefetch, satu sumber ALL_CONSTRAINTS dan penggunaan ulang SQL saat membuka Constraints setelah Referential. Jalur pertama Constraints tetap terpisah jika belum pernah membuka Referential.
@@ -27,7 +35,7 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 - [x] **SB1** Periksa perubahan grid di XE 21c untuk 53 kombinasi privilege pada 21 tipe, opsi GRANT, ADMIN dan DELEGATE, serta Code Role Grants dari sisi kode, User dan Role. Uji klik Grant dan Revoke pada Table di desktop Linux.
 - [x] **SB1** Uji Rename View, Sequence, Synonym privat dan Constraint, aktivasi Constraint, status Index, Scheduler Job, Queue, User, kompilasi body Type dan refresh Materialized View di XE.
 - [x] **SB1** Verifikasi SQL di XE untuk Job, Run dan Stop Scheduler Job, Window dan grupnya, Refresh Group, Coalesce dan Rename Tablespace. Lihat kolom SQL pada matriks.
-- [ ] **SB1** Uji tiga tipe Java dengan JVM Oracle, grant kolom dan penerima jamak, Apply per kelompok, klik desktop Window dan Job, kecocokan dialog, ikon dan 11 kandidat form yang belum diketahui.
+- [ ] **SB1** Uji tiga tipe Java dengan JVM Oracle, Apply per kelompok, klik desktop Window dan Job, kecocokan dialog, ikon dan 11 kandidat form yang belum diketahui.
 - [x] **Perf1** [Ukur paket Linux](docs/qa/1.4.40/timings.tsv) tiga kali per versi setelah reset shared pool. Median grid Synonyms 338 → 145 ms, Referential 2.236 → 1.199 ms dan Constraints setelahnya 412 → 54 ms. Uji juga urutan terbalik dan shared pool terisi masing-masing sekali.
 - [x] **SB1** Periksa [Grant, Cancel, Revoke dan hasil grid](docs/voad_1_4_40.md) di paket Linux, serta penolakan akun tanpa GRANT OPTION di build pengembangan.
 - [ ] **Perf1** Optimalkan Constraints saat dibuka paling awal (772 → 723 ms pada satu sampel). Profilkan skema besar, waktu render dan resize saat fetch di Windows interaktif.

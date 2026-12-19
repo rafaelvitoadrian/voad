@@ -1850,7 +1850,12 @@ impl VoadApp {
                     .id(ui.scope_id().with("ddl"))
                     .open(&mut open)
                     .show(ctx, |ui| {
-                        ui.code(&sql);
+                        egui::ScrollArea::vertical().max_height(ctx.content_rect().height()*0.4).show(ui, |ui|{
+                            ui.code(&sql);
+                        });
+                        if sql.starts_with("REVOKE ") && matches!(detail.object_type.as_str(),"TABLE"|"VIEW") {
+                            ui.label("This revokes the privilege across the object, including column grants.");
+                        }
                         ui.label("Oracle DDL can commit pending changes on this connection.");
                         if ui
                             .add_enabled(

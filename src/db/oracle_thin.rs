@@ -103,6 +103,7 @@ pub struct OracleThinBackend {
     // Accessed only under conn. A replacement session cannot resolve the old transaction.
     write_pending: AtomicBool,
     table_keys_prepared: AtomicBool,
+    table_keys_attempted: AtomicBool,
     editor_catalog: Mutex<Option<Connection>>,
     pub(super) pre_12c: bool,
     pub server_version: String,
@@ -320,6 +321,7 @@ impl OracleThinBackend {
             conn: Mutex::new(conn),
             write_pending: AtomicBool::new(false),
             table_keys_prepared: AtomicBool::new(false),
+            table_keys_attempted: AtomicBool::new(false),
             editor_catalog: Mutex::new(None),
             pre_12c: si.protocol_version < oracle_rs::constants::version::MIN_LARGE_SDU,
             server_version,
@@ -913,13 +915,46 @@ impl OracleBackend for OracleThinBackend {
         Ok(detail)
     }
 
+    // Pay the dictionary hard parse once, off the foreground connection. Never
+    // use rows from a different session for display or permission checks.
+    async fn prepare_table_keys(&self, owner: &str, table: &str) {
+        if self.pre_12c || !matches!(self.params.connect_as, ConnectAs::Normal)
+            || self.table_keys_prepared.load(Ordering::Relaxed)
+            || self.table_keys_attempted.swap(true, Ordering::Relaxed)
+        {
+            return;
+        }
+        let Ok(mut slot) = self.editor_catalog.try_lock() else { return };
+        // Take ownership so a timeout cannot leave a half-read cursor in the pool.
+        let existing = slot.take();
+        drop(slot);
+        let prepare = async {
+            let conn = match existing {
+                Some(conn) if !conn.is_closed() => conn,
+                _ => Connection::connect_with_config(
+                    self.params.build_config()?.with_statement_cache_size(0)
+                ).await?,
+            };
+            let binds = ["C",owner,owner,table].map(|v| Value::String(v.into()));
+            let page = conn.query_prefetched(schema::TABLE_KEYS, &binds, 1).await?;
+            conn.discard_query_cursor(page.cursor_id).await;
+            Ok::<_,anyhow::Error>(conn)
+        };
+        if let Ok(Ok(conn)) = tokio::time::timeout(Duration::from_secs(4),prepare).await {
+            if let Ok(mut slot) = self.editor_catalog.try_lock() && slot.is_none() {
+                *slot = Some(conn);
+            }
+            self.table_keys_prepared.store(true,Ordering::Relaxed);
+        }
+    }
+
     async fn get_browser_grid(
         &self, owner: &str, kind: &str, name: &str, page: &str,
     ) -> Result<ObjectDetailTab> {
         let label = schema::grid_label(kind, page)
             .ok_or_else(|| anyhow!("Unsupported metadata page {kind}.{page}"))?;
         // Keep the simple Constraints query on a first visit and for 11g LONG.
-        // Only reuse the shared statement after a successful Referential read.
+        // Reuse the shared statement after warmup or a successful Referential read.
         // This flag is just a plan preference. No rows are retained here.
         let references = page == "referential";
         if !self.pre_12c && kind == "TABLE"
@@ -1119,7 +1154,12 @@ impl OracleBackend for OracleThinBackend {
             if ot == "MATERIALIZED VIEW" {
                 tabs.push(make_grid("info","Info",self.browser_rows(&format!("SELECT refresh_mode,refresh_method,build_mode,last_refresh_date,staleness,compile_state FROM all_mviews WHERE owner='{s}' AND mview_name='{n}'"),1).await));
             }
-            tabs.push(make_grid("grants", "Grants", self.browser_rows(&format!("SELECT grantee, grantor, privilege, grantable FROM all_tab_privs WHERE table_schema='{}' AND table_name='{}'", s, n), 500).await));
+            let grants = format!("SELECT grantee, grantor, privilege, grantable, NULL AS column_name
+                FROM all_tab_privs WHERE table_schema='{s}' AND table_name='{n}'
+                UNION ALL SELECT grantee, grantor, privilege, grantable, column_name
+                FROM all_col_privs WHERE table_schema='{s}' AND table_name='{n}'
+                ORDER BY 1,3,5");
+            tabs.push(make_grid("grants", "Grants", self.browser_rows(&grants, 500).await));
             tabs.push(make_grid("used_by", "Used By", self.browser_rows(&format!("SELECT owner, name, type, dependency_type FROM all_dependencies WHERE referenced_owner='{s}' AND referenced_name='{n}' AND referenced_type='{ot}'"), 500).await));
             if matches!(ot.as_str(), "TABLE" | "TABLES" | "MATERIALIZED VIEW") {
                 tabs.push(make_grid("partitioning","Partitioning",self.browser_rows(&format!(

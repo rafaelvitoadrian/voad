@@ -1742,11 +1742,17 @@ impl VoadApp {
                     .map_err(|e| e.to_string()),
                 Err(e) => Err(e.to_string()),
             };
+            let warm = res.as_ref().ok().and_then(|list| list.first())
+                .filter(|item| item.object_type == "TABLE")
+                .map(|item| (item.owner.clone(),item.name.clone()));
             let _ = tx.send(AsyncMsg::Workspace(
-                sid,
+                sid.clone(),
                 WorkspaceMsg::ObjectsLoaded(request, res),
             ));
             ctx.request_repaint();
+            if let Some((owner, name)) = warm && let Ok(live) = sessions.get(&sid).await {
+                live.backend.prepare_table_keys(&owner, &name).await;
+            }
         });
     }
 

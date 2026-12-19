@@ -108,6 +108,9 @@ pub(super) struct Draft {
     owner: String,
     object: String,
     search: String,
+    others: Vec<String>,
+    by_column: bool,
+    columns: Vec<String>,
     pub tree: bool,
 }
 
@@ -116,12 +119,13 @@ fn object_sql(
     owner: &str,
     name: &str,
     privilege: &str,
-    grantee: &str,
+    grantees: &[String],
     option: &str,
     revoke: bool,
 ) -> Option<String> {
     if !choices(kind).contains(&privilege)
-        || !valid(grantee)
+        || grantees.is_empty()
+        || grantees.iter().any(|g| !valid(g))
         || !valid(name)
         || (!matches!(kind, "DIRECTORY" | "EDITION") && !valid(owner))
         || !matches!(option, "" | "GRANT")
@@ -130,6 +134,7 @@ fn object_sql(
     }
     let obj = super::schema_browser::browser_object_name(owner, kind, name);
     if kind == "QUEUE" {
+        let [grantee] = grantees else { return None };
         let queue = sql_literal(&json!(obj));
         let recipient = sql_literal(&json!(grantee));
         return Some(if revoke {
@@ -157,7 +162,11 @@ fn object_sql(
     };
     Some(statement(
         &format!("{privilege} ON {target}"),
-        &ident(grantee),
+        &grantees
+            .iter()
+            .map(|v| ident(v))
+            .collect::<Vec<_>>()
+            .join(", "),
         option,
         revoke,
     ))
@@ -187,6 +196,81 @@ impl Draft {
         }
     }
 
+    fn toggle_recipient(&mut self, name: &str, selected: bool) {
+        if selected {
+            if self.principal.is_empty() {
+                self.principal = name.into();
+            } else if let Some(empty) = self.others.iter_mut().find(|s| s.is_empty()) {
+                *empty = name.into();
+            } else {
+                self.others.push(name.into());
+            }
+        } else {
+            self.others.retain(|s| s != name);
+            if self.principal == name {
+                self.principal = if self.others.is_empty() {
+                    String::new()
+                } else {
+                    self.others.remove(0)
+                };
+            }
+        }
+    }
+
+    fn recipients(&self) -> Option<Vec<String>> {
+        let mut names = vec![self.principal.clone()];
+        names.extend(self.others.iter().cloned());
+        if names
+            .iter()
+            .enumerate()
+            .any(|(i, n)| !valid(n) || names[..i].contains(n))
+        {
+            return None;
+        }
+        Some(names)
+    }
+
+    fn supports_columns(&self, kind: &str) -> bool {
+        matches!(kind, "TABLE" | "VIEW")
+            && matches!(self.privilege.as_str(), "INSERT" | "UPDATE" | "REFERENCES")
+    }
+
+    fn grant_sql(&self, d: &ObjectDetailResponse, option: &str, revoke: bool) -> Option<String> {
+        let names = self.recipients()?;
+        let sql = object_sql(
+            &d.object_type,
+            &d.owner,
+            &d.name,
+            &self.privilege,
+            &names,
+            option,
+            revoke,
+        )?;
+        if !self.by_column {
+            return Some(sql);
+        }
+        // Oracle REVOKE has no column list. Never silently widen a request.
+        if revoke || !self.supports_columns(&d.object_type) || self.columns.is_empty() {
+            return None;
+        }
+        let available = column_names(d);
+        if self
+            .columns
+            .iter()
+            .any(|c| !available.contains(&c.as_str()))
+        {
+            return None;
+        }
+        let list = self
+            .columns
+            .iter()
+            .map(|c| ident(c))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let rest = sql.strip_prefix(&format!("GRANT {} ON ", self.privilege))?;
+        Some(format!("GRANT {} ({list}) ON {rest}", self.privilege))
+    }
+
     fn sql(&self, d: &ObjectDetailResponse, revoke: bool) -> Option<String> {
         let kind = d.object_type.as_str();
         let option = if revoke { "" } else { self.option.as_str() };
@@ -201,30 +285,34 @@ impl Draft {
         }
         let role = self.principal.as_str();
         match self.page.as_str() {
-            "grants" => object_sql(
-                kind,
-                &d.owner,
-                &d.name,
-                &self.privilege,
-                role,
-                option,
-                revoke,
-            ),
+            "grants" => self.grant_sql(d, option, revoke),
+            "granted_to" if kind == "ROLE" => {
+                let recipients = self.recipients()?;
+                for who in &recipients {
+                    super::schema_browser::role_change(&d.name, who, revoke)?;
+                }
+                Some(statement(
+                    &ident(&d.name),
+                    &recipients
+                        .iter()
+                        .map(|s| ident(s))
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    option,
+                    revoke,
+                ))
+            }
             "object_grants" if matches!(kind, "ROLE" | "USER") => object_sql(
                 &self.kind,
                 &self.owner,
                 &self.object,
                 &self.privilege,
-                &d.name,
+                std::slice::from_ref(&d.name),
                 option,
                 revoke,
             ),
-            "role_grants" | "granted_to" if matches!(kind, "ROLE" | "USER") => {
-                let (what, who) = if self.page == "granted_to" && kind == "ROLE" {
-                    (d.name.as_str(), role)
-                } else {
-                    (role, d.name.as_str())
-                };
+            "role_grants" if matches!(kind, "USER" | "ROLE") => {
+                let (what, who) = (role, d.name.as_str());
                 let mut sql = super::schema_browser::role_change(what, who, revoke)?;
                 if !option.is_empty() {
                     sql.push_str(&format!(" WITH {option} OPTION"))
@@ -274,6 +362,13 @@ impl Draft {
                 .unwrap_or_default()
         };
         self.option.clear();
+        self.others.clear();
+        self.columns.clear();
+        self.by_column = false;
+        if self.page == "grants" && !cell("COLUMN_NAME").is_empty() {
+            self.by_column = true;
+            self.columns.push(cell("COLUMN_NAME").into());
+        }
         match self.page.as_str() {
             "granted_to" | "grants" => self.principal = cell("GRANTEE").into(),
             "role_grants" => {
@@ -345,6 +440,70 @@ impl Draft {
                             .hint_text("Exact Oracle name"),
                     );
                 }
+                if matches!(id, "grants" | "granted_to") && kind != "QUEUE" {
+                    ui.menu_button("Recipients", |ui| {
+                        let names = d
+                            .tabs
+                            .iter()
+                            .filter(|t| t.tab_id == id)
+                            .flat_map(|t| {
+                                let pos = t.columns.iter().position(|c| c.name == "GRANTEE");
+                                t.rows.iter().filter_map(move |row| row.get(pos?)?.as_str())
+                            })
+                            .filter(|n| valid(n))
+                            .collect::<std::collections::BTreeSet<_>>();
+                        if names.is_empty() {
+                            ui.label("No existing recipients.");
+                        }
+                        egui::ScrollArea::vertical()
+                            .max_height(ui.spacing().interact_size.y * 8.)
+                            .show(ui, |ui| {
+                                for name in names {
+                                    let mut selected = self.principal == name
+                                        || self.others.iter().any(|n| n == name);
+                                    if ui.checkbox(&mut selected, name).changed() {
+                                        self.toggle_recipient(name, selected);
+                                    }
+                                }
+                            });
+                    });
+                    let mut remove = None;
+                    for (idx, name) in self.others.iter_mut().enumerate() {
+                        ui.add(
+                            theme::text_field(name)
+                                .desired_width(width)
+                                .hint_text("User or role"),
+                        );
+                        if ui
+                            .small_button("×")
+                            .on_hover_text("Remove recipient")
+                            .clicked()
+                        {
+                            remove = Some(idx);
+                        }
+                    }
+                    if let Some(idx) = remove {
+                        self.others.remove(idx);
+                    }
+                    if ui
+                        .add_enabled(
+                            self.recipients().is_some(),
+                            egui::Button::new("+ Recipient"),
+                        )
+                        .clicked()
+                    {
+                        self.others.push(String::new());
+                    }
+                    if self.others.iter().any(|n| n == &self.principal)
+                        || self
+                            .others
+                            .iter()
+                            .enumerate()
+                            .any(|(i, n)| self.others[..i].contains(n))
+                    {
+                        ui.label("Enter each recipient once.");
+                    }
+                }
                 if id == "code_role_grants" && matches!(kind, "USER" | "ROLE") {
                     select(ui, "Code type", &mut self.kind, UNITS);
                     if kind == "ROLE" {
@@ -402,8 +561,43 @@ impl Draft {
                     "object_grants" => choices(&self.kind),
                     _ => &[],
                 };
-                if !available.is_empty() {
-                    select(ui, "Privilege", &mut self.privilege, available);
+                if !available.is_empty()
+                    && select(ui, "Privilege", &mut self.privilege, available)
+                    && !self.supports_columns(kind)
+                {
+                    self.by_column = false;
+                    self.columns.clear();
+                }
+                if id == "grants" && (self.supports_columns(kind) || self.by_column) {
+                    if ui
+                        .checkbox(&mut self.by_column, "Specific columns")
+                        .changed()
+                    {
+                        self.columns.clear();
+                    }
+                    if self.by_column {
+                        ui.menu_button(format!("Columns ({})", self.columns.len()), |ui| {
+                            egui::ScrollArea::vertical()
+                                .max_height(ui.spacing().interact_size.y * 8.)
+                                .show(ui, |ui| {
+                                    let choices = column_names(d);
+                                    if choices.is_empty() {
+                                        ui.label("No visible columns.");
+                                    }
+                                    for c in choices {
+                                        let mut on = self.columns.iter().any(|v| v == c);
+                                        if ui.checkbox(&mut on, c).changed() {
+                                            if on {
+                                                self.columns.push(c.into());
+                                            } else {
+                                                self.columns.retain(|v| v != c);
+                                            }
+                                        }
+                                    }
+                                });
+                        });
+                        ui.weak("Oracle can only revoke this privilege for all columns.");
+                    }
                 }
                 for &opt in self.options(kind) {
                     let mut on = self.option == opt;
@@ -425,6 +619,23 @@ impl Draft {
         });
         change
     }
+}
+
+fn column_names(d: &ObjectDetailResponse) -> Vec<&str> {
+    let Some(tab) = d
+        .tabs
+        .iter()
+        .find(|t| t.tab_id == "columns" && t.kind == "grid")
+    else {
+        return vec![];
+    };
+    let Some(pos) = tab.columns.iter().position(|c| c.name == "COLUMN_NAME") else {
+        return vec![];
+    };
+    tab.rows
+        .iter()
+        .filter_map(|row| row.get(pos)?.as_str())
+        .collect()
 }
 
 fn select(ui: &mut egui::Ui, label: &str, current: &mut String, values: &[&str]) -> bool {
@@ -522,6 +733,115 @@ mod tests {
             tabs: vec![],
             active_tab: "grants".into(),
         }
+    }
+
+    #[test]
+    fn column_grants_are_explicit_and_never_widen_revoke() {
+        let mut selection = Draft::default();
+        selection.toggle_recipient("A", true);
+        selection.toggle_recipient("B", true);
+        selection.toggle_recipient("A", false);
+        assert_eq!(selection.recipients().unwrap(), vec!["B"]);
+        selection.toggle_recipient("B", false);
+        assert!(selection.recipients().is_none());
+        let mut d = item("TABLE", "T");
+        let mut tab = crate::models::ObjectDetailTab {
+            tab_id: "columns".into(),
+            label: "Columns".into(),
+            kind: "grid".into(),
+            columns: vec![crate::models::ColumnMeta {
+                name: "COLUMN_NAME".into(),
+                data_type: "VARCHAR2".into(),
+                nullable: false,
+            }],
+            rows: vec![],
+            text: None,
+            kv: vec![],
+        };
+        tab.rows.push(vec![json!("Mixed Case")]);
+        d.tabs.push(tab);
+        let mut draft = Draft {
+            page: "grants".into(),
+            principal: "A,B".into(),
+            others: vec!["C".into()],
+            by_column: true,
+            privilege: "UPDATE".into(),
+            ..Default::default()
+        };
+        assert!(draft.sql(&d, false).is_none());
+        draft.columns.push("Mixed Case".into());
+        assert_eq!(
+            draft.sql(&d, false).unwrap(),
+            r#"GRANT UPDATE ("Mixed Case") ON "VOAD_QA"."T" TO "A,B", "C""#
+        );
+        assert!(draft.sql(&d, true).is_none());
+        draft.columns.push("missing".into());
+        assert!(draft.sql(&d, false).is_none());
+        draft.columns.pop();
+        draft.privilege = "SELECT".into();
+        assert!(draft.sql(&d, false).is_none());
+        draft.by_column = false;
+        for invalid in ["A,B", "PUBLIC", "", "bad;name"] {
+            draft.others[0] = invalid.into();
+            assert!(draft.sql(&d, false).is_none());
+        }
+        draft.others[0] = "D".into();
+        draft.page = "granted_to".into();
+        assert_eq!(
+            draft.sql(&item("ROLE", "R"), true).unwrap(),
+            r#"REVOKE "R" FROM "A,B", "D""#
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "Disposable VOAD_QA with two dedicated accounts VOAD_AUX and VOAD_TWO"]
+    async fn oracle_schema_column_recipients() -> anyhow::Result<()> {
+        let (app, _) = super::super::tests::make_app();
+        let mut req = super::super::tests::oracle_request()?;
+        assert_eq!(req.user, "VOAD_QA");
+        req.read_only = false;
+        let session = app.sessions.connect(req).await?;
+        let live = app.sessions.get(&session.session_id).await?;
+        let db = &live.backend;
+        let name = "VOAD_RELEASE_TEST";
+        let d = db.get_browser_detail("VOAD_QA", "TABLE", name).await?;
+        for priv_name in ["UPDATE", "INSERT", "REFERENCES"] {
+            let mut draft = Draft {
+                page: "grants".into(),
+                principal: "VOAD_AUX".into(),
+                others: vec!["VOAD_TWO".into()],
+                by_column: true,
+                columns: vec!["SEQ".into(), "NAME".into()],
+                privilege: priv_name.into(),
+                ..Default::default()
+            };
+            for revoke in [false, true] {
+                draft.by_column = !revoke;
+                let sql = draft.sql(&d, revoke).unwrap();
+                db.execute_statement(&sql, 1).await?;
+                let detail = db.get_browser_detail("VOAD_QA", "TABLE", name).await?;
+                let tab = detail.tabs.iter().find(|t| t.tab_id == "grants").unwrap();
+                assert_eq!(tab.kind, "grid", "{:?}", tab.text);
+                for who in ["VOAD_AUX", "VOAD_TWO"] {
+                    for col in ["SEQ", "NAME"] {
+                        let row = tab
+                            .rows
+                            .iter()
+                            .find(|r| r[0] == who && r[2] == priv_name && r[4] == col);
+                        assert_eq!(row.is_some(), !revoke, "{:?}", tab.rows);
+                        if let Some(r) = row {
+                            let mut selected = Draft {
+                                page: "grants".into(),
+                                ..Default::default()
+                            };
+                            selected.pick(tab, r);
+                            assert!(selected.sql(&d, true).is_none());
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     #[test]
