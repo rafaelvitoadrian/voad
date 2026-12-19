@@ -796,6 +796,10 @@ impl VoadApp {
         }
 
         let writable = self.active_session().is_some_and(|session| !session.read_only);
+        if self.workspace.sb_batch.refresh && !self.workspace.busy {
+            self.workspace.sb_batch.refresh=false;
+            self.refresh_sb_rhs_only(ctx);
+        }
         self.render_sb_top_toolbar(ctx, ui, writable);
         ui.separator();
 
@@ -846,6 +850,8 @@ impl VoadApp {
             });
 
         self.render_sb_modals(ctx);
+        self.manage_dialog(ctx);
+        self.privilege_preview(ctx);
     }
 
     fn render_sb_top_toolbar(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, writable: bool) {
@@ -858,6 +864,8 @@ impl VoadApp {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 3.;
 
+                    self.manage_button(ui,true);
+                    self.workspace.sb_batch.toolbar(ui);
                     // Change Session (TFRMOBJECTS bbChangeSessions idx=17)
                     let active_sessions = self.active_sessions.clone();
                     let active_sid = self.active_session_id.clone();
@@ -1756,6 +1764,7 @@ impl VoadApp {
                             }
                         }
                     }
+                    app.manage_button(ui,false);
                     if rename_supported(&detail.object_type) && ui.add_enabled(!readonly && !app.workspace.busy && app.workspace.sb_confirmation.is_none(),egui::Button::new("Rename…")).clicked(){
                         app.workspace.sb_rename=Some(detail.name.clone());
                     }
@@ -1930,12 +1939,12 @@ impl VoadApp {
                     }
                     if tab.rows.is_empty() {
                         ui.label(format!("No entries in {} for {}.", tab.label, detail.name));
-                    } else if tab.rows.len() >= 500 {
-                        ui.label("500 entries shown. More may be available.");
+                    } else if tab.rows.len() >= crate::db::SCHEMA_DETAIL_LIMIT {
+                        ui.label(format!("{} entries shown. More may be available.",tab.rows.len()));
                     }
                 }
                 let can_edit = !readonly && !self.workspace.busy
-                    && self.workspace.sb_confirmation.is_none()
+                    && self.workspace.sb_confirmation.is_none() && self.workspace.sb_manage.is_none() && !self.workspace.sb_batch.locked()
                     && self.active_session().is_some_and(|s| !s.is_sandbox);
                 let live_grid = tab.kind == "grid"
                     && matches!(tab.tab_id.as_str(), "grants" | "granted_to" | "role_grants"
@@ -1945,12 +1954,12 @@ impl VoadApp {
                 let draft = self.workspace.sb_privileges.entry(tab.tab_id.clone()).or_default();
                 if live_grid
                     && let Some(change) = ui.push_id(scope, |ui| {
-                        draft.controls(ui, &detail, &tab.tab_id, can_edit)
+                        draft.controls(ui, &detail, &tab.tab_id, can_edit, &self.workspace.sb_objects)
                     }).inner
                 {
-                    self.workspace.sb_confirmation = Some(change);
+                    self.workspace.sb_batch.review(change);
                 }
-                let role_tree = detail.object_type == "USER" && tab.tab_id == "role_grants"
+                let role_tree = matches!(detail.object_type.as_str(),"USER"|"ROLE") && matches!(tab.tab_id.as_str(),"role_grants"|"granted_to")
                     && tab.columns.iter().any(|c|c.name=="GRANT_DEPTH");
                 if role_tree {
                     ui.horizontal_wrapped(|ui| {
@@ -1963,7 +1972,7 @@ impl VoadApp {
                 }
                 if role_tree && draft.tree && self.workspace.sb_rhs_grid_filter.is_empty() {
                     egui::ScrollArea::both().show(ui, |ui| {
-                        draft.show_tree(ui,tab,can_edit && self.workspace.sb_confirmation.is_none());
+                        ui.push_id(scope,|ui|draft.show_tree(ui,tab,can_edit && self.workspace.sb_confirmation.is_none()));
                     });
                 } else if tab.kind == "lazy_grid" {
                     if grid_loading(ui, &tab.label) {
@@ -2363,7 +2372,7 @@ impl VoadApp {
         let (sessions, tx, ctx) = (self.sessions.clone(), self.tx.clone(), ctx.clone());
         self.rt.spawn(async move {
             let result = match sessions.get(&sid).await {
-                Ok(live) => live.backend.execute_statement(&sql, 500).await.map_err(|e| format!("{e:#}")),
+                Ok(live) => live.backend.execute_statement(&sql, crate::db::SCHEMA_DETAIL_LIMIT).await.map_err(|e| format!("{e:#}")),
                 Err(error) => Err(format!("{error:#}")),
             };
             let _ = tx.send(AsyncMsg::Workspace(sid, WorkspaceMsg::SchemaInspectionLoaded(request, result)));
@@ -2387,7 +2396,7 @@ impl VoadApp {
         if let Some(result) = &inspection.result {
             match result {
                 Ok(grid) => {
-                    theme::status_label(ui, &format!("{} row(s) · {} ms · maximum 500 rows", grid.rows.len(), grid.elapsed_ms));
+                    theme::status_label(ui, &format!("{} row(s) · {} ms · maximum {} rows", grid.rows.len(), grid.elapsed_ms,crate::db::SCHEMA_DETAIL_LIMIT));
                     for warning in &grid.warnings { ui.label(warning); }
                     let columns = grid.columns.iter().map(|column| column.name.clone()).collect::<Vec<_>>();
                     let needle = self.workspace.sb_rhs_grid_filter.trim().to_lowercase();
@@ -2697,7 +2706,7 @@ impl VoadApp {
         }
     }
 
-    fn run_schema_change(
+    pub(super) fn run_schema_change(
         &mut self,
         ctx: &egui::Context,
         object: &ObjectDetailResponse,
@@ -2712,7 +2721,7 @@ impl VoadApp {
         let name = object.name.clone();
         let request = self.workspace.sb_object_request;
         self.workspace.sb_action_error=None;
-        let dropped = ddl.as_ref().is_some_and(|sql| sql.starts_with("DROP "));
+        let dropped = ddl.as_ref().is_some_and(|sql| sql.starts_with("DROP ") || sql.starts_with("BEGIN DBMS_SCHEDULER.DROP_"));
         let sessions = self.sessions.clone();
         let tx = self.tx.clone();
         let ctx = ctx.clone();

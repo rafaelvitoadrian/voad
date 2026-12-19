@@ -523,6 +523,72 @@ pub(super) fn bound_grid(
     ))
 }
 
+/// Evaluate stored Oracle calendaring expressions in the database's time zone.
+/// Keep the original timing columns even for a one-off or expired schedule.
+pub(crate) fn calendar(kind: &str, owner: &str, name: &str) -> Option<String> {
+    let s = sql_literal(&json!(owner));
+    let n = sql_literal(&json!(name));
+    let source = match kind {
+        "SCHEDULE" => format!(
+            "SELECT start_date, repeat_interval, end_date FROM all_scheduler_schedules WHERE owner={s} AND schedule_name={n}"
+        ),
+        "SCHEDULER JOB" | "WINDOW" => {
+            let (view, filter, history) = if kind == "WINDOW" {
+                (
+                    "all_scheduler_windows",
+                    format!("j.window_name={n}"),
+                    "j.next_start_date,",
+                )
+            } else {
+                (
+                    "all_scheduler_jobs",
+                    format!("j.owner={s} AND j.job_name={n}"),
+                    "j.next_run_date,j.last_start_date,j.last_run_duration,",
+                )
+            };
+            format!(
+                "SELECT {history} COALESCE(j.start_date,s.start_date) start_date,
+                COALESCE(j.repeat_interval,s.repeat_interval) repeat_interval,
+                COALESCE(j.end_date,s.end_date) end_date
+                FROM {view} j LEFT JOIN all_scheduler_schedules s ON
+                s.owner=j.schedule_owner AND s.schedule_name=j.schedule_name WHERE {filter}"
+            )
+        }
+        _ => return None,
+    };
+    // The thin transport cannot decode region IDs. Preserve the zone name
+    // in displayed values and keep native timestamps for Oracle evaluation.
+    let history = match kind {
+        "WINDOW" => "TO_CHAR(t.next_start_date,'YYYY-MM-DD HH24:MI:SS TZR') next_start_date,",
+        "SCHEDULER JOB" => "TO_CHAR(t.next_run_date,'YYYY-MM-DD HH24:MI:SS TZR') next_run_date,
+            TO_CHAR(t.last_start_date,'YYYY-MM-DD HH24:MI:SS TZR') last_start_date,TO_CHAR(t.last_run_duration) last_run_duration,",
+        _ => "",
+    };
+    Some(format!(
+        "WITH FUNCTION run_at(expr VARCHAR2, first_run TIMESTAMP WITH TIME ZONE,
+        last_run TIMESTAMP WITH TIME ZONE, idx NUMBER) RETURN VARCHAR2 IS
+        after_time TIMESTAMP WITH TIME ZONE := SYSTIMESTAMP;
+        dt TIMESTAMP WITH TIME ZONE;
+    BEGIN
+        IF expr IS NULL THEN
+            IF idx=1 AND first_run >= after_time THEN dt := first_run; END IF;
+        ELSE
+            FOR i IN 1..idx LOOP
+                DBMS_SCHEDULER.EVALUATE_CALENDAR_STRING(expr,first_run,after_time,dt);
+                IF dt IS NULL OR dt > last_run THEN RETURN NULL; END IF;
+                after_time := dt;
+            END LOOP;
+        END IF;
+        RETURN TO_CHAR(dt,'YYYY-MM-DD HH24:MI:SS TZR');
+    END;
+    SELECT * FROM (SELECT run_at(t.repeat_interval,t.start_date,t.end_date,k.num) run_time,
+        k.num occurrence,{history} TO_CHAR(t.start_date,'YYYY-MM-DD HH24:MI:SS TZR') start_date,
+        t.repeat_interval,TO_CHAR(t.end_date,'YYYY-MM-DD HH24:MI:SS TZR') end_date FROM ({source}) t CROSS JOIN
+        (SELECT LEVEL num FROM dual CONNECT BY LEVEL<=10) k)
+    WHERE occurrence=1 OR run_time IS NOT NULL ORDER BY occurrence"
+    ))
+}
+
 pub(in crate::db) fn projection(
     kind: &str,
     id: &str,
@@ -537,6 +603,14 @@ pub(in crate::db) fn projection(
     }
     let k = sql_literal(&json!(kind));
     let object = format!("owner={s} AND name={n}");
+    if !legacy
+        && matches!(
+            (kind, id),
+            ("SCHEDULE", "run_times") | ("SCHEDULER JOB", "scheduled_run_times")
+        )
+    {
+        return calendar(kind, owner, name);
+    }
     let job = format!("owner={s} AND job_name={n}");
     let queue = format!("owner={s} AND queue_table={n}");
     let plan = format!("FROM dba_rsrc_plan_directives WHERE plan={n} ORDER BY group_or_subplan");
@@ -546,10 +620,10 @@ pub(in crate::db) fn projection(
             "SELECT role,password_required,authentication_type FROM dba_roles WHERE role={n}"
         ),
         ("ROLE", "role_grants") => format!(
-            "SELECT granted_role,admin_option,default_role{delegate} FROM dba_role_privs WHERE grantee={n} ORDER BY granted_role"
+            "SELECT granted_role,admin_option,default_role,LEVEL AS grant_depth,grantee,granted_role AS grant_path{delegate} FROM dba_role_privs START WITH grantee={n} CONNECT BY NOCYCLE PRIOR granted_role=grantee ORDER SIBLINGS BY granted_role"
         ),
         ("ROLE", "granted_to") => format!(
-            "SELECT grantee,admin_option,default_role{delegate} FROM dba_role_privs WHERE granted_role={n} ORDER BY grantee"
+            "SELECT grantee,admin_option,default_role,LEVEL AS grant_depth,granted_role,grantee AS grant_path{delegate} FROM dba_role_privs START WITH granted_role={n} CONNECT BY NOCYCLE PRIOR grantee=granted_role ORDER SIBLINGS BY grantee"
         ),
         ("ROLE", "system_privileges") => format!(
             "SELECT privilege,admin_option FROM dba_sys_privs WHERE grantee={n} ORDER BY privilege"
@@ -627,6 +701,17 @@ pub(in crate::db) fn projection(
                 &k
             }
         ),
+        ("JAVA CLASS", "source") => format!(
+            "SELECT text FROM all_source WHERE owner={s} AND type='JAVA SOURCE' AND name IN
+             (SELECT source FROM all_java_classes WHERE owner={s} AND name={n}) ORDER BY line"
+        ),
+        ("JAVA RESOURCE", "source") => format!(
+            "SELECT object_name,object_type,status,created,last_ddl_time FROM all_objects
+             WHERE owner={s} AND object_name={n} AND object_type={k}"
+        ),
+        ("JAVA SOURCE" | "JAVA CLASS" | "JAVA RESOURCE", "grants") if !legacy => format!(
+            "SELECT grantee,grantor,privilege,grantable FROM all_tab_privs WHERE table_schema={s} AND table_name={n} AND type={k} ORDER BY 1,3"
+        ),
         (_, "source" | "spec" | "body") => {
             let t = match id {
                 "spec" => "'TYPE'",
@@ -660,10 +745,10 @@ pub(in crate::db) fn projection(
             "SELECT owner,job_name,state,enabled FROM all_scheduler_jobs WHERE job_class={n} ORDER BY owner,job_name"
         ),
         ("SCHEDULE", "jobs") => format!(
-            "SELECT owner,job_name,state,next_run_date FROM all_scheduler_jobs WHERE schedule_owner={s} AND schedule_name={n} ORDER BY owner,job_name"
+            "SELECT owner,job_name,state,TO_CHAR(next_run_date,'YYYY-MM-DD HH24:MI:SS TZR') next_run_date FROM all_scheduler_jobs WHERE schedule_owner={s} AND schedule_name={n} ORDER BY owner,job_name"
         ),
         ("SCHEDULE", "windows") => format!(
-            "SELECT window_name,enabled,next_start_date FROM all_scheduler_windows WHERE schedule_owner={s} AND schedule_name={n}"
+            "SELECT window_name,enabled,TO_CHAR(next_start_date,'YYYY-MM-DD HH24:MI:SS TZR') next_start_date FROM all_scheduler_windows WHERE schedule_owner={s} AND schedule_name={n}"
         ),
         ("SCHEDULE", "run_times") => format!(
             "SELECT start_date,repeat_interval,end_date FROM all_scheduler_schedules WHERE owner={s} AND schedule_name={n}"
@@ -675,13 +760,13 @@ pub(in crate::db) fn projection(
             "SELECT recipient,sender,subject,event FROM all_scheduler_notifications WHERE {job}"
         ),
         ("SCHEDULER JOB", "run_log") => format!(
-            "SELECT log_id,log_date,status,actual_start_date,run_duration,error#,additional_info FROM all_scheduler_job_run_details WHERE {job} ORDER BY log_id DESC"
+            "SELECT log_id,TO_CHAR(log_date,'YYYY-MM-DD HH24:MI:SS TZR') log_date,status,TO_CHAR(actual_start_date,'YYYY-MM-DD HH24:MI:SS TZR') actual_start_date,run_duration,error#,additional_info FROM all_scheduler_job_run_details WHERE {job} ORDER BY log_id DESC"
         ),
         ("WINDOW GROUP", "windows") => format!(
             "SELECT window_name FROM all_scheduler_wingroup_members WHERE window_group_name={n} ORDER BY window_name"
         ),
         ("WINDOW", "open_close_details") => format!(
-            "SELECT log_id,log_date,operation,status,additional_info FROM all_scheduler_window_log WHERE window_name={n} ORDER BY log_id DESC"
+            "SELECT log_id,TO_CHAR(log_date,'YYYY-MM-DD HH24:MI:SS TZR') log_date,operation,status,additional_info FROM all_scheduler_window_log WHERE window_name={n} ORDER BY log_id DESC"
         ),
         ("RESOURCE PLAN", "levels") => format!(
             "SELECT group_or_subplan,type,mgmt_p1,mgmt_p2,mgmt_p3,mgmt_p4,mgmt_p5,mgmt_p6,mgmt_p7,mgmt_p8 {plan}"
@@ -773,13 +858,29 @@ impl OracleThinBackend {
             let Some(sql) = projection(kind, id, owner, name, self.pre_12c) else {
                 continue;
             };
-            let source = matches!(id, "source" | "spec" | "body");
+            let source = kind != "JAVA RESOURCE" && matches!(id, "source" | "spec" | "body");
             let mut grid = make_grid(
                 id,
                 label,
-                self.browser_rows(&sql, if source { 50001 } else { 500 })
-                    .await,
+                self.browser_rows(
+                    &sql,
+                    if source {
+                        50001
+                    } else {
+                        crate::db::SCHEMA_DETAIL_LIMIT
+                    },
+                )
+                .await,
             );
+            if kind == "ROLE"
+                && matches!(id, "role_grants" | "granted_to")
+                && grid.kind == "grid"
+                && let Err(error) = super::user::role_paths(&mut grid.rows)
+            {
+                grid.kind = "error".into();
+                grid.text = Some(error.to_string());
+                grid.rows.clear();
+            }
             if source && grid.kind == "grid" && !grid.rows.is_empty() {
                 if grid.rows.len() > 50000 {
                     grid.kind = "error".into();

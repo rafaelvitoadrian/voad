@@ -22,6 +22,8 @@ mod rman;
 mod schema_actions;
 mod schema_browser;
 mod schema_privileges;
+mod schema_batch;
+mod schema_manage;
 mod schema_browser_prefs;
 mod schema_design;
 mod session_browser;
@@ -462,6 +464,7 @@ enum WorkspaceMsg {
     ObjectDetailLoaded(usize, Result<ObjectDetailResponse, String>),
     SchemaInspectionLoaded(usize, Result<QueryResult, String>),
     TableDataLoaded(usize, Result<(QueryResult, Vec<String>), String>),
+    PrivilegesDone(Result<(),String>),
     SchemaChangeDone(usize, bool, Option<String>, Result<String, String>),
     CompileInvalidDone(Result<serde_json::Value, String>),
     SessionBrowser(session_browser::Message),
@@ -520,6 +523,8 @@ struct ConnectionWorkspace {
     sb_list_request: usize,
     sb_list_error: Option<String>,
     sb_rename: Option<String>,
+    sb_manage: Option<schema_manage::Dialog>,
+    sb_batch: schema_batch::Batch,
     sb_privileges: HashMap<String, schema_privileges::Draft>,
     sb_action_error: Option<String>,
     sb_object_request: usize,
@@ -691,6 +696,8 @@ impl ConnectionWorkspace {
             sb_list_request: 0,
             sb_list_error: None,
             sb_rename: None,
+            sb_manage:None,
+            sb_batch: Default::default(),
             sb_privileges: Default::default(),
             sb_action_error: None,
             sb_object_request: 0,
@@ -791,6 +798,7 @@ impl ConnectionWorkspace {
         self.sb_action_error = None;
         self.sb_rename=None;
         self.sb_privileges.clear();
+        self.sb_manage=None;
         self.sb_export_file = None;
     }
 
@@ -1378,10 +1386,14 @@ impl VoadApp {
                     }
                 }
             }
+            WorkspaceMsg::PrivilegesDone(result) => {
+                workspace.status_text = workspace.sb_batch.finish(result);
+            }
             WorkspaceMsg::SchemaChangeDone(request, dropped, renamed, result) => match result {
                 Ok(message) => {
                     workspace.status_text = message;
                     if request == workspace.sb_object_request {
+                        workspace.sb_manage=None;
                         if dropped || renamed.is_some() {
                             workspace.clear_schema_selection();
                             workspace.sb_objects.clear();
@@ -1394,6 +1406,7 @@ impl VoadApp {
                 }
                 Err(error) => {
                     if request==workspace.sb_object_request {
+                        if let Some(form)=workspace.sb_manage.as_mut(){form.submitted=false;}
                         workspace.sb_action_error=Some(error.clone());
                     }
                     workspace.status_text=format!("Schema action failed: {error}");
@@ -3614,7 +3627,16 @@ fn qualified_name(owner: &str, name: &str) -> String {
 fn drop_object_ddl(kind: &str, qualified: &str) -> Option<String> {
     let verb = match kind {
         "TABLE" | "VIEW" | "MATERIALIZED VIEW" | "INDEX" | "SEQUENCE" | "SYNONYM" | "PROCEDURE"
-        | "FUNCTION" | "PACKAGE" | "PACKAGE BODY" | "TRIGGER" | "TYPE" | "TYPE BODY" => kind,
+        | "FUNCTION" | "PACKAGE" | "PACKAGE BODY" | "TRIGGER" | "TYPE" | "TYPE BODY"
+        | "HIERARCHY" | "ATTRIBUTE DIMENSION" | "ANALYTIC VIEW" | "DIMENSION" | "LIBRARY"
+        | "JAVA SOURCE" | "JAVA CLASS" | "JAVA RESOURCE" | "OPERATOR" | "INDEXTYPE" | "DIRECTORY"
+        | "PROFILE" | "CONTEXT" | "SQL TRANSLATION PROFILE" | "CLUSTER" | "EDITION" => kind,
+        "ROLE"|"USER" if !matches!(qualified.to_uppercase().as_str(),"\"SYS\""|"\"SYSTEM\""|"\"PUBLIC\""|"\"DBA\"") && !qualified.to_uppercase().starts_with("\"C##")=>kind,
+        "PROGRAM" | "SCHEDULE" | "SCHEDULER JOB" | "WINDOW" | "WINDOW GROUP" | "JOB CLASS" => {
+            let suffix=if kind=="SCHEDULER JOB" {"JOB".to_string()}else{kind.replace(' ',"_")};
+            let target=crate::db::sql_literal(&serde_json::Value::String(qualified.into()));
+            return Some(format!("BEGIN DBMS_SCHEDULER.DROP_{suffix}({target}); END;"));
+        }
         _ => return None,
     };
     Some(format!("DROP {verb} {qualified}"))

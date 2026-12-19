@@ -4,7 +4,7 @@ mod editor;
 mod reply;
 mod session_browser;
 mod user;
-pub(super) mod schema;
+pub(crate) mod schema;
 
 use crate::db::OracleBackend;
 use crate::models::{
@@ -962,7 +962,7 @@ impl OracleBackend for OracleThinBackend {
         {
             let mode = if references { "R" } else { "C" };
             let binds = [mode, owner, owner, name].map(|v| Value::String(v.into()));
-            let mut grid = self.browser_rows_bound(schema::TABLE_KEYS, &binds, 500).await;
+            let mut grid = self.browser_rows_bound(schema::TABLE_KEYS, &binds, crate::db::SCHEMA_DETAIL_LIMIT).await;
             if references && let Ok((columns, _)) = &mut grid {
                 let labels = ["OWNER", "TABLE_NAME", "CONSTRAINT_NAME", "DELETE_RULE", "STATUS"];
                 for (column, label) in columns.iter_mut().zip(labels) {
@@ -974,7 +974,7 @@ impl OracleBackend for OracleThinBackend {
         }
         let (sql, bindings) = schema::bound_grid(kind, page, owner, name, self.pre_12c)
             .ok_or_else(|| anyhow!("Missing metadata query for {kind}.{page}"))?;
-        Ok(make_grid(page, label, self.browser_rows_bound(&sql, &bindings, 500).await))
+        Ok(make_grid(page, label, self.browser_rows_bound(&sql, &bindings, crate::db::SCHEMA_DETAIL_LIMIT).await))
     }
 
     async fn get_browser_script(&self, owner: &str, kind: &str, name: &str) -> Result<String> {
@@ -1104,10 +1104,10 @@ impl OracleBackend for OracleThinBackend {
                         "Oracle 11g shows index usage only for the connected owner."
                     ))
                 } else {
-                    self.browser_rows(&format!("SELECT USER AS owner, index_name, table_name, monitoring, used, start_monitoring, end_monitoring FROM v$object_usage WHERE USER='{s}' AND index_name='{n}'"), 500).await
+                    self.browser_rows(&format!("SELECT USER AS owner, index_name, table_name, monitoring, used, start_monitoring, end_monitoring FROM v$object_usage WHERE USER='{s}' AND index_name='{n}'"), crate::db::SCHEMA_DETAIL_LIMIT).await
                 }
             } else {
-                self.browser_rows(&format!("SELECT owner, index_name, table_name, monitoring, used, start_monitoring, end_monitoring FROM dba_object_usage WHERE owner='{s}' AND index_name='{n}'"), 500).await
+                self.browser_rows(&format!("SELECT owner, index_name, table_name, monitoring, used, start_monitoring, end_monitoring FROM dba_object_usage WHERE owner='{s}' AND index_name='{n}'"), crate::db::SCHEMA_DETAIL_LIMIT).await
             };
             for (id, label, query) in [
                 (
@@ -1125,7 +1125,7 @@ impl OracleBackend for OracleThinBackend {
                     ),
                 ),
             ] {
-                tabs.push(make_grid(id, label, self.browser_rows(&query, 500).await));
+                tabs.push(make_grid(id, label, self.browser_rows(&query, crate::db::SCHEMA_DETAIL_LIMIT).await));
             }
             tabs.push(make_grid("usage", "Usage", usage));
         }
@@ -1133,13 +1133,13 @@ impl OracleBackend for OracleThinBackend {
             ot.as_str(),
             "TABLE" | "TABLES" | "VIEW" | "VIEWS" | "MATERIALIZED VIEW"
         ) {
-            tabs.push(make_grid("columns", "Columns", self.browser_rows(&format!("SELECT column_id, column_name, data_type, data_length, nullable FROM all_tab_columns WHERE owner='{}' AND table_name='{}' ORDER BY column_id", s, n), 500).await));
-            tabs.push(make_grid("indexes", "Indexes", self.browser_rows(&format!("SELECT index_name, index_type, uniqueness, status, tablespace_name FROM all_indexes WHERE table_owner='{}' AND table_name='{}'", s, n), 500).await));
+            tabs.push(make_grid("columns", "Columns", self.browser_rows(&format!("SELECT column_id, column_name, data_type, data_length, nullable FROM all_tab_columns WHERE owner='{}' AND table_name='{}' ORDER BY column_id", s, n), crate::db::SCHEMA_DETAIL_LIMIT).await));
+            tabs.push(make_grid("indexes", "Indexes", self.browser_rows(&format!("SELECT index_name, index_type, uniqueness, status, tablespace_name FROM all_indexes WHERE table_owner='{}' AND table_name='{}'", s, n), crate::db::SCHEMA_DETAIL_LIMIT).await));
             // This extra page predates the materialized view layout.
             if ot == "MATERIALIZED VIEW" {
                 tabs.push(schema::lazy_grid("constraints", "Constraints"));
             }
-            tabs.push(make_grid("triggers", "Triggers", self.browser_rows(&format!("SELECT trigger_name, trigger_type, triggering_event, status FROM all_triggers WHERE table_owner='{}' AND table_name='{}'", s, n), 500).await));
+            tabs.push(make_grid("triggers", "Triggers", self.browser_rows(&format!("SELECT trigger_name, trigger_type, triggering_event, status FROM all_triggers WHERE table_owner='{}' AND table_name='{}'", s, n), crate::db::SCHEMA_DETAIL_LIMIT).await));
             // Fetch data only on activation with the current WHERE and Limit.
             tabs.push(ObjectDetailTab {
                 tab_id: "data".into(),
@@ -1159,11 +1159,11 @@ impl OracleBackend for OracleThinBackend {
                 UNION ALL SELECT grantee, grantor, privilege, grantable, column_name
                 FROM all_col_privs WHERE table_schema='{s}' AND table_name='{n}'
                 ORDER BY 1,3,5");
-            tabs.push(make_grid("grants", "Grants", self.browser_rows(&grants, 500).await));
-            tabs.push(make_grid("used_by", "Used By", self.browser_rows(&format!("SELECT owner, name, type, dependency_type FROM all_dependencies WHERE referenced_owner='{s}' AND referenced_name='{n}' AND referenced_type='{ot}'"), 500).await));
+            tabs.push(make_grid("grants", "Grants", self.browser_rows(&grants, crate::db::SCHEMA_DETAIL_LIMIT).await));
+            tabs.push(make_grid("used_by", "Used By", self.browser_rows(&format!("SELECT owner, name, type, dependency_type FROM all_dependencies WHERE referenced_owner='{s}' AND referenced_name='{n}' AND referenced_type='{ot}'"), crate::db::SCHEMA_DETAIL_LIMIT).await));
             if matches!(ot.as_str(), "TABLE" | "TABLES" | "MATERIALIZED VIEW") {
                 tabs.push(make_grid("partitioning","Partitioning",self.browser_rows(&format!(
-                    "SELECT partition_position, partition_name, tablespace_name, num_rows, last_analyzed FROM all_tab_partitions WHERE table_owner='{s}' AND table_name='{n}' ORDER BY partition_position"),500).await));
+                    "SELECT partition_position, partition_name, tablespace_name, num_rows, last_analyzed FROM all_tab_partitions WHERE table_owner='{s}' AND table_name='{n}' ORDER BY partition_position"),crate::db::SCHEMA_DETAIL_LIMIT).await));
             }
             if matches!(ot.as_str(), "TABLE" | "TABLES") {
                 let mut stats=make_grid("stats_size","Stats/Size",self.browser_rows(&format!(
@@ -1285,7 +1285,7 @@ impl OracleBackend for OracleThinBackend {
                 tabs.push(make_grid(
                     "info",
                     "Info",
-                    self.browser_rows(sql.trim_end_matches(';'), 500).await,
+                    self.browser_rows(sql.trim_end_matches(';'), crate::db::SCHEMA_DETAIL_LIMIT).await,
                 ));
             }
         }
@@ -1311,7 +1311,7 @@ impl OracleBackend for OracleThinBackend {
                 tabs.push(make_grid(
                     "columns",
                     "Columns",
-                    self.browser_rows(&sql, 500).await,
+                    self.browser_rows(&sql, crate::db::SCHEMA_DETAIL_LIMIT).await,
                 ));
                 // Only render_schema_data fetches rows, with the user's filter and limit.
                 tabs.push(ObjectDetailTab {
@@ -1336,7 +1336,7 @@ impl OracleBackend for OracleThinBackend {
                  WHERE owner='{s}' AND name='{n}' AND type='{ot}'
                  ORDER BY referenced_owner, referenced_name, referenced_type"
             ),
-                    500,
+                    crate::db::SCHEMA_DETAIL_LIMIT,
                 )
                 .await,
             ));
@@ -1349,7 +1349,7 @@ impl OracleBackend for OracleThinBackend {
                  WHERE referenced_owner='{s}' AND referenced_name='{n}' AND referenced_type='{ot}'
                  ORDER BY owner, name, type"
                     ),
-                    500,
+                    crate::db::SCHEMA_DETAIL_LIMIT,
                 )
                 .await,
             ));
@@ -1365,7 +1365,7 @@ impl OracleBackend for OracleThinBackend {
                  WHERE table_schema='{s}' AND table_name='{n}' AND type='{ot}'
                  ORDER BY grantee, privilege"
                     ),
-                    500,
+                    crate::db::SCHEMA_DETAIL_LIMIT,
                 )
                 .await,
             ));
@@ -1392,7 +1392,7 @@ impl OracleBackend for OracleThinBackend {
                 )),
             ];
             for (id, label, sql) in pages {
-                tabs.push(make_grid(id, label, self.browser_rows(&sql, 500).await));
+                tabs.push(make_grid(id, label, self.browser_rows(&sql, crate::db::SCHEMA_DETAIL_LIMIT).await));
             }
         }
         tabs.push(script);

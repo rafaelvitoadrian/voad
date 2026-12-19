@@ -98,11 +98,13 @@ fn valid(s: &str) -> bool {
         && !s.eq_ignore_ascii_case("PUBLIC")
 }
 
-#[derive(Default, Debug)]
+#[derive(Default, Debug, Clone)]
 pub(super) struct Draft {
     page: String,
     principal: String,
     privilege: String,
+    extra: Vec<String>,
+    targets: Vec<String>,
     option: String,
     kind: String,
     owner: String,
@@ -150,12 +152,7 @@ fn object_sql(
     }
     let target = match kind {
         "JOB CLASS" => format!("{}.{}", ident("SYS"), ident(name)),
-        "DIRECTORY"
-        | "EDITION"
-        | "ATTRIBUTE DIMENSION"
-        | "JAVA CLASS"
-        | "JAVA SOURCE"
-        | "JAVA RESOURCE" => {
+        "DIRECTORY" | "EDITION" | "ATTRIBUTE DIMENSION" | "JAVA SOURCE" | "JAVA RESOURCE" => {
             format!("{kind} {obj}")
         }
         _ => obj,
@@ -271,7 +268,93 @@ impl Draft {
         Some(format!("GRANT {} ({list}) ON {rest}", self.privilege))
     }
 
+    // Build each right through the same typed validator before combining it.
+    // No tokenization of quoted object names or parsing SQL supplied by a user.
     fn sql(&self, d: &ObjectDetailResponse, revoke: bool) -> Option<String> {
+        let first = self.single_sql(d, revoke)?;
+        if self.extra.is_empty() {
+            return Some(first);
+        }
+        if !matches!(
+            self.page.as_str(),
+            "grants" | "object_grants" | "system_privileges"
+        ) || d.object_type == "QUEUE"
+            || self.kind == "QUEUE"
+        {
+            return None;
+        }
+        let verb = if revoke { "REVOKE " } else { "GRANT " };
+        let suffix = first.strip_prefix(verb)?.strip_prefix(&self.privilege)?;
+        let mut rights = vec![self.privilege.clone()];
+        let mut one = self.clone();
+        one.extra.clear();
+        for privilege in &self.extra {
+            if rights.contains(privilege) {
+                return None;
+            }
+            one.privilege.clone_from(privilege);
+            if one.single_sql(d, revoke)? != format!("{verb}{privilege}{suffix}") {
+                return None;
+            }
+            rights.push(privilege.clone());
+        }
+        let columns = if self.by_column {
+            format!(
+                " ({})",
+                self.columns
+                    .iter()
+                    .map(|n| ident(n))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        } else {
+            String::new()
+        };
+        let rest = suffix.strip_prefix(&columns)?;
+        Some(format!(
+            "{verb}{}{rest}",
+            rights
+                .iter()
+                .map(|r| format!("{r}{columns}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ))
+    }
+
+    fn plan(
+        &self,
+        d: &ObjectDetailResponse,
+        objects: &[crate::models::SchemaObjectSummary],
+        revoke: bool,
+    ) -> Option<Vec<String>> {
+        let mut list = vec![self.sql(d, revoke)?];
+        if !self.targets.is_empty() {
+            if self.page != "grants" || self.by_column {
+                return None;
+            }
+            for name in &self.targets {
+                if !objects.iter().any(|o| {
+                    o.owner == d.owner && o.object_type == d.object_type && o.name == *name
+                }) {
+                    return None;
+                }
+                let other = ObjectDetailResponse {
+                    owner: d.owner.clone(),
+                    name: name.clone(),
+                    object_type: d.object_type.clone(),
+                    tabs: vec![],
+                    active_tab: String::new(),
+                };
+                let sql = self.sql(&other, revoke)?;
+                if !list.contains(&sql) {
+                    list.push(sql);
+                }
+            }
+        }
+        Some(list)
+    }
+
+    fn single_sql(&self, d: &ObjectDetailResponse, revoke: bool) -> Option<String> {
         let kind = d.object_type.as_str();
         let option = if revoke { "" } else { self.option.as_str() };
         if !option.is_empty() && !self.options(kind).contains(&option) {
@@ -363,6 +446,8 @@ impl Draft {
         };
         self.option.clear();
         self.others.clear();
+        self.extra.clear();
+        self.targets.clear();
         self.columns.clear();
         self.by_column = false;
         if self.page == "grants" && !cell("COLUMN_NAME").is_empty() {
@@ -370,6 +455,7 @@ impl Draft {
             self.columns.push(cell("COLUMN_NAME").into());
         }
         match self.page.as_str() {
+            "granted_to" if role_depth(row) > 1 => self.principal.clear(),
             "granted_to" | "grants" => self.principal = cell("GRANTEE").into(),
             "role_grants" => {
                 self.principal = if role_depth(row) == 1 {
@@ -404,7 +490,8 @@ impl Draft {
         d: &ObjectDetailResponse,
         id: &str,
         editable: bool,
-    ) -> Option<(String, String)> {
+        objects: &[crate::models::SchemaObjectSummary],
+    ) -> Option<Vec<String>> {
         if id != self.page {
             *self = Self {
                 page: id.into(),
@@ -521,6 +608,7 @@ impl Draft {
                 if id == "object_grants" {
                     if select(ui, "Object type", &mut self.kind, OBJECTS) {
                         self.privilege.clear();
+                        self.extra.clear();
                     }
                     if self.kind == "JOB CLASS" {
                         self.owner = "SYS".into();
@@ -548,26 +636,100 @@ impl Draft {
                         .changed()
                     {
                         self.privilege.clear();
+                        self.extra.clear();
                     }
                     let needle = self.search.trim().to_ascii_uppercase();
                     let filtered: Vec<_> = system_choices(kind)
                         .filter(|name| name.contains(&needle))
                         .collect();
-                    select(ui, "Privilege", &mut self.privilege, &filtered);
+                    if select(ui, "Privilege", &mut self.privilege, &filtered) {
+                        self.extra.clear();
+                    }
                 }
                 let available = match id {
                     "grants" => choices(kind),
                     "object_grants" => choices(&self.kind),
                     _ => &[],
                 };
-                if !available.is_empty()
-                    && select(ui, "Privilege", &mut self.privilege, available)
-                    && !self.supports_columns(kind)
+                if !available.is_empty() && select(ui, "Privilege", &mut self.privilege, available)
                 {
-                    self.by_column = false;
-                    self.columns.clear();
+                    self.extra.clear();
+                    if !self.supports_columns(kind) {
+                        self.by_column = false;
+                        self.columns.clear();
+                    }
                 }
-                if id == "grants" && (self.supports_columns(kind) || self.by_column) {
+                if !self.privilege.is_empty()
+                    && kind != "QUEUE"
+                    && self.kind != "QUEUE"
+                    && (available.len() > 1 || id == "system_privileges")
+                {
+                    let primary = &self.privilege;
+                    let extra = &mut self.extra;
+                    checklist(
+                        ui,
+                        "Privileges",
+                        &format!("Privileges ({})", 1 + extra.len()),
+                        || {
+                            if id == "system_privileges" {
+                                system_choices(kind).collect()
+                            } else {
+                                available.to_vec()
+                            }
+                        },
+                        |ui, name| {
+                            let mut checked = name == primary || extra.iter().any(|n| n == name);
+                            if ui
+                                .add_enabled(
+                                    name != primary,
+                                    egui::Checkbox::new(&mut checked, name),
+                                )
+                                .changed()
+                            {
+                                if checked {
+                                    extra.push(name.into())
+                                } else {
+                                    extra.retain(|n| n != name)
+                                }
+                            }
+                        },
+                    );
+                }
+                if id == "grants" && !self.by_column && objects.len() > 1 {
+                    checklist(
+                        ui,
+                        "Objects",
+                        &format!("Objects ({})", 1 + self.targets.len()),
+                        || {
+                            objects
+                                .iter()
+                                .filter(|o| o.owner == d.owner && o.object_type == d.object_type)
+                                .map(|o| o.name.as_str())
+                                .collect()
+                        },
+                        |ui, name| {
+                            let mut checked =
+                                name == d.name || self.targets.iter().any(|n| n == name);
+                            if ui
+                                .add_enabled(
+                                    name != d.name,
+                                    egui::Checkbox::new(&mut checked, name),
+                                )
+                                .changed()
+                            {
+                                if checked {
+                                    self.targets.push(name.into())
+                                } else {
+                                    self.targets.retain(|n| n != name)
+                                }
+                            }
+                        },
+                    );
+                }
+                if id == "grants"
+                    && self.targets.is_empty()
+                    && (self.supports_columns(kind) || self.by_column)
+                {
                     if ui
                         .checkbox(&mut self.by_column, "Specific columns")
                         .changed()
@@ -601,13 +763,13 @@ impl Draft {
                     }
                 }
                 for (revoke, label) in [(false, "Grant"), (true, "Revoke")] {
-                    let sql = self.sql(d, revoke);
+                    let sql = self.plan(d, objects, revoke);
                     if ui
                         .add_enabled(sql.is_some(), egui::Button::new(label))
                         .clicked()
                         && let Some(sql) = sql
                     {
-                        change = Some((sql, label.into()));
+                        change = Some(sql);
                     }
                 }
             })
@@ -718,6 +880,17 @@ impl Draft {
         tab: &crate::models::ObjectDetailTab,
         editable: bool,
     ) {
+        let mut set_folded = None;
+        ui.horizontal_wrapped(|ui| {
+            for (folded, label, icon) in [
+                (false, "Expand nodes", crate::toad_icons::SCHEMA_EXPAND),
+                (true, "Collapse nodes", crate::toad_icons::SCHEMA_COLLAPSE),
+            ] {
+                if crate::toad_icons::icon_text_btn(ui, icon, label, false).clicked() {
+                    set_folded = Some(folded);
+                }
+            }
+        });
         let mut hidden_below = None;
         for (i, row) in tab.rows.iter().enumerate() {
             if row.len() < 6 {
@@ -727,12 +900,15 @@ impl Draft {
                 continue;
             };
             let depth = role_depth(row);
+            let id = ui.make_persistent_id(("role_path", i, &row[5]));
+            if let Some(folded) = set_folded {
+                ui.data_mut(|d| d.insert_temp(id, folded));
+            }
             if hidden_below.is_some_and(|level| depth > level) {
                 continue;
             }
             hidden_below = None;
             let children = tab.rows.get(i + 1).is_some_and(|r| role_depth(r) > depth);
-            let id = ui.make_persistent_id(("role_path", i, &row[5]));
             ui.horizontal(|ui| {
                 ui.add_space((depth.saturating_sub(1).min(12) as f32) * ui.spacing().indent);
                 if children {
@@ -752,8 +928,7 @@ impl Draft {
                     && editable
                     && depth == 1
                 {
-                    self.principal = role.into();
-                    self.option.clear();
+                    self.pick(tab, row);
                 }
                 if depth > 1 {
                     ui.weak("Inherited");
@@ -776,6 +951,108 @@ fn role_depth(row: &[Value]) -> usize {
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    #[ignore = "Disposable VOAD_QA, VOAD_AUX and Oracle JVM"]
+    async fn oracle_schema_java_roundtrip() -> anyhow::Result<()> {
+        use anyhow::Context;
+        let (app, _) = super::super::tests::make_app();
+        let mut req = super::super::tests::oracle_request()?;
+        assert_eq!(req.user, "VOAD_QA");
+        req.read_only = false;
+        let session = app.sessions.connect(req).await?;
+        let live = app.sessions.get(&session.session_id).await?;
+        let db = live.backend.as_ref();
+        let name = "VoadProbe43";
+        let resource = "VoadProbe43.txt";
+        db.execute_statement(
+            r#"CREATE AND COMPILE JAVA SOURCE NAMED "VOAD_QA"."VoadProbe43" AS
+            public class VoadProbe43 {public static int version(){return 43;}}"#,
+            1,
+        )
+        .await?;
+        let result=async{
+            db.execute_statement(r#"CREATE JAVA RESOURCE NAMED "VOAD_QA"."VoadProbe43.txt" USING BLOB (SELECT TO_BLOB(UTL_RAW.CAST_TO_RAW('resource')) FROM DUAL)"#,1).await?;
+            for (kind,obj) in [("JAVA SOURCE",name),("JAVA CLASS",name),("JAVA RESOURCE",resource)]{
+                for op in super::super::schema_actions::object_actions("VOAD_QA",kind,obj) {
+                    if let super::super::schema_actions::Action::Execute(_,sql)=op {
+                        db.execute_statement(&sql,1).await.with_context(||sql.clone())?;
+                    }
+                }
+                let objects=db.list_objects("VOAD_QA",kind,Some("VoadProbe43")).await?;
+                anyhow::ensure!(objects.iter().any(|o|o.name==obj&&o.status=="VALID"),"{kind}: {objects:?}");
+                let d=db.get_browser_detail("VOAD_QA",kind,obj).await?;
+                anyhow::ensure!(d.tabs.iter().all(|t|t.kind!="error"),"{kind}: {:?}",d.tabs);
+                let src=d.tabs.iter().find(|t|t.tab_id=="source").unwrap();
+                if kind=="JAVA RESOURCE"{
+                    anyhow::ensure!(src.rows.len()==1 && src.rows[0][0]==resource,"{src:?}");
+                }else{anyhow::ensure!(src.text.as_deref().unwrap_or_default().contains("return 43"),"{kind}: {src:?}");}
+                let draft=Draft{page:"grants".into(),privilege:"EXECUTE".into(),extra:vec!["DEBUG".into()],principal:"VOAD_AUX".into(),..Default::default()};
+                let sql=draft.sql(&d,false).unwrap();
+                db.execute_statement(&sql,1).await.with_context(||sql.clone())?;
+                let detail=db.get_browser_detail("VOAD_QA",kind,obj).await?;
+                let tab=detail.tabs.iter().find(|t|t.tab_id=="grants").unwrap();
+                anyhow::ensure!(tab.rows.iter().filter(|r|r[0]=="VOAD_AUX").count()==2,"{kind} {tab:?}");
+            }
+            for (kind,obj) in [("JAVA RESOURCE",resource),("JAVA CLASS",name),("JAVA SOURCE",name)]{
+                let d=db.get_browser_detail("VOAD_QA",kind,obj).await?;
+                let draft=Draft{page:"grants".into(),privilege:"EXECUTE".into(),extra:vec!["DEBUG".into()],principal:"VOAD_AUX".into(),..Default::default()};
+                let sql=draft.sql(&d,true).unwrap();
+                db.execute_statement(&sql,1).await.with_context(||sql.clone())?;
+                let detail=db.get_browser_detail("VOAD_QA",kind,obj).await?;
+                anyhow::ensure!(detail.tabs.iter().find(|t|t.tab_id=="grants").unwrap().rows.is_empty(),"{kind}");
+            }
+            Ok::<_,anyhow::Error>(())
+        }.await;
+        let resource_drop = db
+            .execute_statement(r#"DROP JAVA RESOURCE "VOAD_QA"."VoadProbe43.txt""#, 1)
+            .await;
+        db.execute_statement(r#"DROP JAVA SOURCE "VOAD_QA"."VoadProbe43""#, 1)
+            .await?;
+        result?;
+        resource_drop?;
+        Ok(())
+    }
+    #[test]
+    fn combined_grants_validate_every_target_and_right() {
+        let mut draft = Draft {
+            page: "grants".into(),
+            principal: "ONE".into(),
+            others: vec!["TWO".into()],
+            privilege: "SELECT".into(),
+            extra: vec!["UPDATE".into()],
+            targets: vec!["Second".into()],
+            ..Default::default()
+        };
+        let d = item("TABLE", "First");
+        let mut objects = [crate::models::SchemaObjectSummary {
+            owner: "VOAD_QA".into(),
+            name: "Second".into(),
+            object_type: "TABLE".into(),
+            status: String::new(),
+            created: String::new(),
+            last_ddl: String::new(),
+            extra: String::new(),
+        }];
+        assert_eq!(
+            draft.plan(&d, &objects, false).unwrap(),
+            [
+                r#"GRANT SELECT, UPDATE ON "VOAD_QA"."First" TO "ONE", "TWO""#,
+                r#"GRANT SELECT, UPDATE ON "VOAD_QA"."Second" TO "ONE", "TWO""#
+            ]
+        );
+        assert_eq!(
+            draft.plan(&d, &objects, true).unwrap()[1],
+            r#"REVOKE SELECT, UPDATE ON "VOAD_QA"."Second" FROM "ONE", "TWO""#
+        );
+        objects[0].owner = "OTHER".into();
+        assert!(draft.plan(&d, &objects, false).is_none());
+        draft.extra.push("EXECUTE".into());
+        assert!(draft.sql(&d, false).is_none());
+        draft.extra = vec!["UPDATE".into()];
+        draft.by_column = true;
+        assert!(draft.plan(&d, &objects, true).is_none());
+        assert!(draft.plan(&d, &objects, false).is_none());
+    }
     use super::*;
     fn item(k: &str, n: &str) -> ObjectDetailResponse {
         ObjectDetailResponse {
@@ -828,7 +1105,7 @@ mod tests {
                         ..Default::default()
                     },
                     |ui| {
-                        assert!(draft.controls(ui, &d, "grants", true).is_none());
+                        assert!(draft.controls(ui, &d, "grants", true, &[]).is_none());
                     },
                 );
                 out.textures_delta.clear();
@@ -958,7 +1235,7 @@ mod tests {
         {
             let draft = ws.sb_privileges.entry(id.into()).or_default();
             ctx.run_ui(Default::default(), |ui| {
-                draft.controls(ui, &role, id, true);
+                draft.controls(ui, &role, id, true, &[]);
             })
             .textures_delta
             .clear();

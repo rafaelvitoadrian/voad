@@ -62,8 +62,12 @@ pub(super) fn object_actions(owner: &str, kind: &str, name: &str) -> Vec<Action>
         "USER"
             if !matches!(raw_name, "SYS" | "SYSTEM" | "PUBLIC") && !raw_name.starts_with("C##") =>
         {
-            for (label, verb) in [("Lock Account", "LOCK"), ("Unlock Account", "UNLOCK")] {
-                let ddl = literal(&format!("ALTER USER {global} ACCOUNT {verb}"));
+            for (label, verb) in [
+                ("Lock Account", "ACCOUNT LOCK"),
+                ("Unlock Account", "ACCOUNT UNLOCK"),
+                ("Expire Account", "PASSWORD EXPIRE"),
+            ] {
+                let ddl = literal(&format!("ALTER USER {global} {verb}"));
                 actions.push(Action::Execute(
                     label,
                     format!(
@@ -168,6 +172,43 @@ END;"
                 ),
             ));
         }
+    }
+    if kind == "WINDOW" {
+        if let Some(sql) = crate::db::oracle_thin::schema::calendar(kind, "SYS", raw_name) {
+            actions.push(Action::Query("Run Times", sql));
+        }
+        actions.push(Action::Execute(
+            "Close Window",
+            format!(
+                "BEGIN DBMS_SCHEDULER.CLOSE_WINDOW(window_name => {}); END;",
+                literal(&global)
+            ),
+        ));
+    }
+    for (label, view, col) in match kind {
+        "ANALYTIC VIEW" => vec![
+            (
+                "Calculated measures",
+                "ALL_ANALYTIC_VIEW_CALC_MEAS",
+                "ANALYTIC_VIEW_NAME",
+            ),
+            (
+                "Base measures",
+                "ALL_ANALYTIC_VIEW_BASE_MEAS",
+                "ANALYTIC_VIEW_NAME",
+            ),
+        ],
+        "HIERARCHY" => vec![
+            ("Levels", "ALL_HIER_LEVELS", "HIER_NAME"),
+            ("Level attributes", "ALL_HIER_LEVEL_ID_ATTRS", "HIER_NAME"),
+        ],
+        "ATTRIBUTE DIMENSION" => vec![
+            ("Attributes", "ALL_ATTRIBUTE_DIM_ATTRS", "DIMENSION_NAME"),
+            ("Levels", "ALL_ATTRIBUTE_DIM_LEVELS", "DIMENSION_NAME"),
+        ],
+        _ => vec![],
+    } {
+        actions.push(query(label, view, "OWNER", col));
     }
     if kind == "QUEUE" {
         for (label, verb, enqueue, dequeue) in [
@@ -292,6 +333,27 @@ END;"
             }
         }
         "USER" | "ROLE" => {
+            for (caption, view, columns) in [
+                (
+                    "Inherited system privileges",
+                    "DBA_SYS_PRIVS",
+                    "p.privilege",
+                ),
+                (
+                    "Inherited object privileges",
+                    "DBA_TAB_PRIVS",
+                    "p.owner,p.table_name,p.privilege",
+                ),
+                (
+                    "Inherited column privileges",
+                    "DBA_COL_PRIVS",
+                    "p.owner,p.table_name,p.column_name,p.privilege",
+                ),
+            ] {
+                actions.push(Action::Query(caption,format!("SELECT DISTINCT p.grantee AS via_role,{columns} FROM {view} p
+                    WHERE p.grantee IN (SELECT granted_role FROM dba_role_privs START WITH grantee={name}
+                    CONNECT BY NOCYCLE PRIOR granted_role=grantee) ORDER BY 1,2")));
+            }
             actions.push(query("Role grants", "DBA_ROLE_PRIVS", "", "GRANTEE"));
             actions.push(query("System privileges", "DBA_SYS_PRIVS", "", "GRANTEE"));
             actions.push(query("Object privileges", "DBA_TAB_PRIVS", "", "GRANTEE"));

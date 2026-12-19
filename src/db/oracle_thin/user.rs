@@ -49,9 +49,15 @@ impl OracleThinBackend {
         } else {
             "DBA_TAB_PRIVS"
         };
-        let delegate = if self.pre_12c { "" } else { ", delegate_option" };
+        let delegate = if self.pre_12c {
+            ""
+        } else {
+            ", delegate_option"
+        };
         let roles = if own {
-            format!("SELECT granted_role, admin_option, default_role{delegate} FROM user_role_privs ORDER BY granted_role")
+            format!(
+                "SELECT granted_role, admin_option, default_role{delegate} FROM user_role_privs ORDER BY granted_role"
+            )
         } else {
             format!(
                 "SELECT granted_role,admin_option,default_role,LEVEL AS grant_depth,
@@ -90,20 +96,14 @@ impl OracleThinBackend {
                  FROM dba_container_data WHERE username={account} ORDER BY owner, object_name, container_name")),
         ];
         for (id, label, sql) in queries {
-            let mut result = self.browser_rows(&sql, 500).await;
+            let mut result = self
+                .browser_rows(&sql, crate::db::SCHEMA_DETAIL_LIMIT)
+                .await;
             if id == "role_grants"
                 && !own
                 && let Ok((_, rows)) = &mut result
             {
-                // ORDER SIBLINGS BY retains depth-first order. Build paths here
-                // without SQL separator restrictions or VARCHAR2 truncation.
-                let mut path = Vec::new();
-                for row in rows {
-                    let depth = row[3].to_string().trim_matches('"').parse::<usize>()?;
-                    path.truncate(depth.saturating_sub(1));
-                    path.push(row[0].as_str().unwrap_or_default().to_owned());
-                    row[5] = serde_json::Value::String(path.join(" → "));
-                }
+                role_paths(rows)?;
             }
             tabs.push(make_grid(id, label, result));
         }
@@ -150,4 +150,17 @@ impl OracleThinBackend {
             tabs,
         })
     }
+}
+
+pub(super) fn role_paths(rows: &mut [Vec<serde_json::Value>]) -> Result<()> {
+    // ORDER SIBLINGS BY retains depth-first order. Build paths here
+    // without SQL separator restrictions or VARCHAR2 truncation.
+    let mut path = Vec::new();
+    for row in rows {
+        let depth = row[3].to_string().trim_matches('"').parse::<usize>()?;
+        path.truncate(depth.saturating_sub(1));
+        path.push(row[0].as_str().unwrap_or_default().to_owned());
+        row[5] = serde_json::Value::String(path.join(" → "));
+    }
+    Ok(())
 }

@@ -176,6 +176,13 @@ pub const ED_STRIP_CODE: (&str, &[u8]) = ("bytes://ed_strip_code.png", include_b
 pub const MAIN_DISCONNECT: (&str, &[u8]) = ("bytes://main_disconnect.png", include_bytes!("../assets/toad/icons/main_disconnect.png"));
 pub const WORKSPACE_SAVE: (&str, &[u8]) = ("bytes://workspace_save.png", include_bytes!("../assets/toad/icons/workspace_save.png"));
 
+// TFRMUSEROBJECT and TFRMSCHEDULERJOBOBJECT, Toad 14 image indexes.
+pub const SCHEMA_CREATE: Icon = ("bytes://schema_052.png", include_bytes!("../assets/toad/icons/schema_052.png"));
+pub const SCHEMA_ALTER: Icon = ("bytes://schema_093.png", include_bytes!("../assets/toad/icons/schema_093.png"));
+pub const SCHEMA_COLLAPSE: Icon = ("bytes://schema_184.png", include_bytes!("../assets/toad/icons/schema_184.png"));
+pub const SCHEMA_EXPAND: Icon = ("bytes://schema_185.png", include_bytes!("../assets/toad/icons/schema_185.png"));
+pub const SCHEMA_OPEN_WINDOW: Icon = ("bytes://schema_205.png", include_bytes!("../assets/toad/icons/schema_205.png"));
+
 #[cfg(test)]
 mod tests {
     use super::*;

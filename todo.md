@@ -1,4 +1,4 @@
-# VOAD · progres v1.4.42 dan pekerjaan berikutnya
+# VOAD · progres v1.4.43 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
@@ -6,7 +6,7 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.42](docs/voad_1_4_42.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.43](docs/voad_1_4_43.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
 
 ## Selisih utama dengan Toad
 
@@ -20,6 +20,26 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 | 4 | E1–E3 | Grup hasil simultan, desktop SQL dan PL/SQL, F5, debugger, bind, sesi terpisah dan Query Viewer mandiri. |
 | 5 | Audit1–3 | Alur Query Builder, alat Database, enam asosiasi DFM, dialog dan kesetaraan formatter QPS 5.439. |
 
+## Implementasi v1.4.43
+
+Prioritas SB1 tetap fitur. Lihat [alur, uji dan screenshot](docs/voad_1_4_43.md) serta [cakupan tiap tipe](docs/schema_dialogs_1_4_43.tsv).
+
+- [x] **SB1** Pilih beberapa privilege sekaligus dan uji SELECT serta INSERT untuk dua tabel.
+- [x] **SB1** Grant dan Revoke lintas objek, dengan draf per koneksi, pilihan satu tipe atau penambahan perintah tipe lain.
+- [x] **SB1** Tinjau SQL gabungan, hapus satu perintah atau batalkan sebelum Apply. Periksa hasil dan refresh grid dari desktop Linux.
+- [x] **SB1** Hentikan antrean saat perintah gagal atau setelah operasi aktif saat diminta. Uji ORA-00942 dan hasil parsial pada katalog XE. Perintah yang sudah commit tetap berlaku.
+- [x] **SB1** Baca 520 kolom dan 520 hak kolom di XE. Batas detail 5.000, daftar kiri 2.000 per filter.
+- [x] **SB1** Uji Create dan Drop 25 tipe serta perubahan 15 tipe via backend Oracle. Tambahkan inspeksi level, atribut dan pengukuran analitik.
+- [x] **SB1** Uji jalur role masuk dan keluar, serta hak sistem warisan. Larang pemilihan baris warisan sebagai hak langsung.
+- [x] **SB1** Evaluasi hingga sepuluh waktu kalender Schedule, Scheduler Job dan Window, serta perubahan keanggotaan Window Group.
+- [x] **SB1** Verifikasi Java Source, Class dan Resource di XE Full dengan JVM aktif. Periksa nama identik, detail, Grant dan Revoke.
+- [x] **SB1** Telusuri 11 kandidat di [dispatcher Toad](docs/toad_schema_dispatch.tsv). Konfirmasi Role berbagi TFRMUSEROBJECT dengan User.
+- [ ] **SB1** Lengkapi dialog dan aksi khusus pada matriks 55 tipe. Saat ini ada 27 jalur Create, 22 perubahan atau aksi berparameter dan 37 konfirmasi Drop. Lengkapi field, opsi, izin, ikon, jalur menu dan tes desktop per tipe.
+- [ ] **SB1** User dan Role masih memerlukan alur Clone, pengaturan autentikasi, default role, serta perbandingan hak bertingkat dan opsi delegasi dengan Toad Windows.
+- [ ] **SB1** Lanjutkan Job klasik, wizard Scheduler, event, kalender nonstandar, Open dan Close Window serta uji interaktif.
+- [ ] **SB1** Hierarchy, Analytic View dan Attribute Dimension masih perlu perancang multilevel, ekspresi kalkulasi, alias dan ringkasan.
+- [ ] **SB1** Periksa runtime Toad untuk [sepuluh tipe tanpa form spesifik yang teramati](docs/toad_schema_resolution.tsv). Verifikasi juga tab awal Role.
+
 ## Implementasi v1.4.42
 
 Prioritas pengguna adalah membenahi fitur Schema Browser. Pekerjaan performa ditunda.
@@ -28,7 +48,7 @@ Prioritas pengguna adalah membenahi fitur Schema Browser. Pekerjaan performa dit
 - [x] **SB1** Cari nama di daftar panjang tanpa menghilangkan pilihan dan kosongkan filter saat menu ditutup.
 - [x] **SB1** Pisahkan draf tiap tab privilege dan hapus saat pilihan objek direset.
 - [x] **SB1** Sertakan tes privilege pada regresi Windows. Ketiga tes baru lulus di Linux dan Windows.
-- [ ] **SB1** Lanjutkan alur hak gabungan dan Apply lintas objek, termasuk tinjauan SQL, pembatalan, kegagalan parsial dan refresh.
+- [x] **SB1** Uji alur hak gabungan dan Apply lintas objek di v1.4.43, termasuk tinjauan SQL, pembatalan, kegagalan parsial dan refresh.
 
 ## Implementasi v1.4.41
 
@@ -38,7 +58,7 @@ Prioritas pengguna adalah membenahi fitur Schema Browser. Pekerjaan performa dit
 - [x] **SB1** Uji [Grant dan Revoke di paket Linux](docs/voad_1_4_41.md) untuk dua kolom dan dua penerima. Verifikasi SQL View dan Role terpisah.
 - [x] **Perf1** [Ukur tiga putaran per urutan dan versi](docs/qa/1.4.41/timings.tsv) setelah reset shared pool. Grid pertama Referential 1.215 → 64 ms dan Constraints 791 → 73 ms setelah persiapan.
 - [ ] **Perf1** Selidiki regresi Columns 1.322 → 1.856 ms saat memilih tabel. Ukur biaya ALL_COL_PRIVS dan cek kemungkinan pemuatan saat Grants dibuka.
-- [ ] **SB1** Uji View dan Role dari desktop, daftar di atas 500 baris, hak gabungan dan Apply lintas objek. Queue memakai satu penerima.
+- [ ] **SB1** Uji View dan Role dari desktop. Queue memakai satu penerima per perintah.
 - [ ] **Perf1** Uji klik sebelum persiapan selesai, batas sesi, RAC, database besar dan waktu frame di Windows.
 
 ## Implementasi v1.4.40
@@ -48,7 +68,7 @@ Prioritas pengguna adalah membenahi fitur Schema Browser. Pekerjaan performa dit
 - [x] **SB1** Periksa perubahan grid di XE 21c untuk 53 kombinasi privilege pada 21 tipe, opsi GRANT, ADMIN dan DELEGATE, serta Code Role Grants dari sisi kode, User dan Role. Uji klik Grant dan Revoke pada Table di desktop Linux.
 - [x] **SB1** Uji Rename View, Sequence, Synonym privat dan Constraint, aktivasi Constraint, status Index, Scheduler Job, Queue, User, kompilasi body Type dan refresh Materialized View di XE.
 - [x] **SB1** Verifikasi SQL di XE untuk Job, Run dan Stop Scheduler Job, Window dan grupnya, Refresh Group, Coalesce dan Rename Tablespace. Lihat kolom SQL pada matriks.
-- [ ] **SB1** Uji tiga tipe Java dengan JVM Oracle, Apply per kelompok, klik desktop Window dan Job, kecocokan dialog, ikon dan 11 kandidat form yang belum diketahui.
+- [ ] **SB1** Uji klik desktop Window dan Job serta kecocokan dialog dan ikon per tipe.
 - [x] **Perf1** [Ukur paket Linux](docs/qa/1.4.40/timings.tsv) tiga kali per versi setelah reset shared pool. Median grid Synonyms 338 → 145 ms, Referential 2.236 → 1.199 ms dan Constraints setelahnya 412 → 54 ms. Uji juga urutan terbalik dan shared pool terisi masing-masing sekali.
 - [x] **SB1** Periksa [Grant, Cancel, Revoke dan hasil grid](docs/voad_1_4_40.md) di paket Linux, serta penolakan akun tanpa GRANT OPTION di build pengembangan.
 - [x] **Perf1** Optimalkan Constraints saat dibuka paling awal. Bukti dan batas pengukuran Linux ada di v1.4.41. Pengujian Windows dan skema besar masih terbuka.
@@ -79,7 +99,7 @@ Prioritas pengguna adalah membenahi fitur Schema Browser. Pekerjaan performa dit
 - [x] **SB1** [Schema Browser](docs/voad_1_4_36.md) memetakan 254 posisi tab pada 43 tipe. Periksa 113 kueri Inspect dan 163 proyeksi detail hasil kosong di XE 21c.
 - [x] **SB1** Uji nama berbeda kapitalisasi, Source untuk tiga objek bernama sama, pemuatan Data saat dibuka, perubahan nama tabel dua arah, Enable dan Disable Program mandiri.
 - [x] **SB1** Pisahkan Role Grants dan Granted To, periksa akun terbatas dan uji Grant, Cancel serta Revoke lewat desktop pada XE. Jaga schema asal.
-- [ ] **SB1** Lengkapi dialog Admin/Delegate, pohon hak interaktif, evaluasi kalender, metadata kompleks dan uji Windows per tipe termasuk Rename selain Table. Verifikasi 11 pasangan form dan Synonym.
+- [ ] **SB1** Lengkapi dialog Admin/Delegate, pohon hak interaktif, evaluasi kalender, metadata kompleks dan uji Windows per tipe termasuk Rename selain Table. Verifikasi sepuluh tipe tanpa pasangan form dan Synonym.
 
 ## Implementasi v1.4.35
 

@@ -1359,7 +1359,13 @@ async fn oracle_schema_browser_index_and_table_tabs() -> Result<()> {
         assert!(!page.columns.is_empty(),"{:?}",page.text);
     }
     let indexes=table.tabs.iter().find(|p|p.tab_id=="indexes").unwrap();
-    let index=indexes.rows[0][0].as_str().unwrap();
+    // ALL_INDEXES has no implicit ordering. The fixture also has a NAME index.
+    let pk = db.execute_statement(
+        "SELECT index_name FROM user_constraints WHERE table_name='VOAD_RELEASE_TEST' AND constraint_type='P'",
+        1,
+    ).await?;
+    let index = pk.rows.first().and_then(|r| r[0].as_str()).context("missing fixture primary key")?;
+    assert!(indexes.rows.iter().any(|row| row[0] == index), "missing primary index {index}");
     let detail=db.get_object_detail(&owner,"INDEX",index).await.context("loading index")?;
     assert_eq!(detail.active_tab,"columns");
     assert_eq!(detail.tabs[0].rows[0][1],"ID");

@@ -1,0 +1,56 @@
+type	rhs_reference	create_dialog	change_dialog	drop_confirmation	xe21_integration_1_4_43
+TABLE	TFRMTABLEOBJECT	yes	Add column	yes	Create|Drop|Change|Batch|520 rows
+VIEW	TFRMVIEWOBJECT	yes	Replace	yes	Create|Drop|Change
+MATERIALIZED VIEW	TFRMSNAPOBJECT	yes	-	yes	Create|Drop
+INDEX	TFRMINDEXOBJECT	yes	Rebuild	yes	Create|Drop|Change
+CONSTRAINT	TFRMCONSTRAINTOBJECT	-	-	-	-
+TRIGGER	TFRMTRIGGEROBJECT	yes	Replace	yes	Create|Drop
+SEQUENCE	TFRMSEQOBJECT	yes	Increment by	yes	Create|Drop|Change
+SYNONYM	TFRMSYNOBJECT	yes	Replace	yes	Create|Drop|Change
+PROCEDURE	TFRMPROCOBJECT	yes	Replace	yes	Create|Drop|Change
+FUNCTION	TFRMPROCOBJECT	yes	Replace	yes	Create|Drop|Change
+PACKAGE	TFRMPROCOBJECT	yes	Replace	yes	Create|Drop
+PACKAGE BODY	TFRMPROCOBJECT	yes	Replace	yes	Create|Drop
+TYPE	TFRMUSERTYPEOBJECT	yes	Add attribute CASCADE	yes	Create|Drop|Change
+TYPE BODY	TFRMUSERTYPEOBJECT	yes	Replace	yes	-
+DATABASE LINK	TFRMLINKOBJECT	-	-	-	-
+DIRECTORY	TFRMDIROBJECT	yes	Replace	yes	Create|Drop|Change
+USER	TFRMUSEROBJECT	yes	Profile	yes	Create|Drop|Change
+ROLE	TFRMUSEROBJECT	yes	-	yes	Create|Drop|Grant tree
+PROFILE	TFRMPROFOBJECT	yes	Sessions per user	yes	Create|Drop|Change
+TABLESPACE	TFRMSPACEOBJECT	-	-	-	-
+CLUSTER	TFRMCLUSTEROBJECT	-	-	yes	-
+CONTEXT	TFRMCONTEXTOBJECT	-	-	yes	-
+DIMENSION	TFRMDIMOBJECT	-	-	yes	-
+EDITION	TFRMEDITIONOBJECT	-	-	yes	-
+EVALUATION CONTEXT	-	-	-	-	-
+INDEXTYPE	-	-	-	yes	-
+JAVA CLASS	TFRMJAVAOBJECT	-	-	yes	Detail|Grant|Revoke
+JAVA RESOURCE	TFRMJAVAOBJECT	-	-	yes	Detail|Grant|Revoke
+JAVA SOURCE	TFRMJAVAOBJECT	yes	Replace	yes	Detail|Grant|Revoke
+JOB	TFRMJOBSOBJECT	-	WHAT	-	-
+JOB CLASS	TFRMJOBCLASSOBJECT	yes	-	yes	Create|Drop
+LIBRARY	TFRMLIBOBJECT	-	-	yes	-
+MATERIALIZED VIEW LOG	TFRMSNAPLOGOBJECT	-	-	-	-
+OPERATOR	-	-	-	yes	-
+OUTLINE	-	-	-	-	-
+PROGRAM	TFRMPROGRAMOBJECT	yes	Program action	yes	Create|Drop|Change
+QUEUE	TFRMQUEUEOBJECT	-	-	-	-
+QUEUE TABLE	TFRMQUEUETABLEOBJECT	-	-	-	-
+REFRESH GROUP	TFRMREFRESHGROUPOBJECT	-	-	-	-
+RESOURCE PLAN	TFRMRPLANOBJECT	-	-	-	-
+RULE	-	-	-	-	-
+RULE SET	-	-	-	-	-
+SCHEDULE	TFRMSCHEDULEOBJECT	yes	Repeat interval	yes	Create|Drop|Change|Calendar
+SCHEDULER GROUP	-	-	-	-	-
+SCHEDULER JOB	TFRMSCHEDULERJOBOBJECT	yes	Repeat interval	yes	Create|Drop|Change|Calendar
+SQL PROFILE	-	-	-	-	-
+SQL TRANSLATION PROFILE	-	-	-	yes	-
+TRANSFORM	TFRMTRANSFORMATIONOBJECT	-	-	-	-
+UNIFIED AUDIT POLICY	TFRMUNIFIEDAUDITPOLICYOBJECT	-	-	-	-
+WINDOW	TFRMWINDOWOBJECT	yes	Open with duration	yes	Create|Drop|Calendar
+WINDOW GROUP	TFRMWINDOWGROUPOBJECT	yes	Add or remove member	yes	Create|Drop|Change
+XML SCHEMA	-	-	-	-	-
+ANALYTIC VIEW	TFRMANALYTICVIEWOBJECT	yes	-	yes	Create|Drop|Compile|Inspect
+ATTRIBUTE DIMENSION	TFRMATTRIBUTEDIMENSIONOBJECT	yes	-	yes	Create|Drop|Compile|Inspect
+HIERARCHY	TFRMHIERARCHYOBJECT	yes	-	yes	Create|Drop|Compile|Inspect

@@ -248,6 +248,8 @@ pub trait OracleBackend: Send + Sync {
     async fn close(&self) -> Result<()>;
 }
 
+pub(crate) const SCHEMA_DETAIL_LIMIT: usize = 5_000;
+
 pub struct LiveSession {
     pub info: RwLock<ActiveSessionInfo>,
     pub backend: Arc<dyn OracleBackend>,

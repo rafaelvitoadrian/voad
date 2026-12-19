@@ -1,0 +1,12 @@
+voad_type	db_enum	ordinal_hex	lhs	rhs	static_result
+ROLE	dbRole	0x1a	tabRoles	TFRMUSEROBJECT	shared form · RVA 0x3ff5eb0
+EVALUATION CONTEXT	dbEvaluationContext	0x34	-	-	enum present · no dedicated dispatch or LHS tab found
+INDEXTYPE	dbIndexType	0x44	-	-	enum present · no dedicated dispatch or LHS tab found
+OPERATOR	dbOperator	0x2a	-	-	enum present · no dedicated dispatch or LHS tab found
+OUTLINE	dbOutline	0x28	-	-	enum present · no dedicated dispatch or LHS tab found
+RULE	dbRule	0x35	-	-	enum present · no dedicated dispatch or LHS tab found
+RULE SET	dbRuleSet	0x36	-	-	enum present · no dedicated dispatch or LHS tab found
+SCHEDULER GROUP	-	-	-	-	no matching enum, dedicated dispatch or LHS tab found
+SQL PROFILE	-	-	-	-	no matching enum, dedicated dispatch or LHS tab found
+SQL TRANSLATION PROFILE	-	-	-	-	no matching enum, dedicated dispatch or LHS tab found
+XML SCHEMA	dbXMLSchema	0x4a	-	-	enum present · no dedicated dispatch or LHS tab found
