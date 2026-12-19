@@ -34,6 +34,7 @@ Prioritas SB1 tetap fitur. Lihat [alur, uji dan screenshot](docs/voad_1_4_43.md)
 - [x] **SB1** Evaluasi hingga sepuluh waktu kalender Schedule, Scheduler Job dan Window, serta perubahan keanggotaan Window Group.
 - [x] **SB1** Verifikasi Java Source, Class dan Resource di XE Full dengan JVM aktif. Periksa nama identik, detail, Grant dan Revoke.
 - [x] **SB1** Telusuri 11 kandidat di [dispatcher Toad](docs/toad_schema_dispatch.tsv). Konfirmasi Role berbagi TFRMUSEROBJECT dengan User.
+- [x] **SB1** Verifikasi [regresi Windows dan paket v1.4.43](docs/voad_1_4_43.md#verifikasi-distribusi). Sebanyak 64 tes Windows lulus, termasuk klik pratinjau dan validasi formulir.
 - [ ] **SB1** Lengkapi dialog dan aksi khusus pada matriks 55 tipe. Saat ini ada 27 jalur Create, 22 perubahan atau aksi berparameter dan 37 konfirmasi Drop. Lengkapi field, opsi, izin, ikon, jalur menu dan tes desktop per tipe.
 - [ ] **SB1** User dan Role masih memerlukan alur Clone, pengaturan autentikasi, default role, serta perbandingan hak bertingkat dan opsi delegasi dengan Toad Windows.
 - [ ] **SB1** Lanjutkan Job klasik, wizard Scheduler, event, kalender nonstandar, Open dan Close Window serta uji interaktif.

@@ -1,6 +1,6 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
-> **v1.4.43** — [Schema Browser](docs/voad_1_4_43.md) dan [matriks 55 tipe](docs/schema_dialogs_1_4_43.tsv). Fokus fitur SB1, performa ditunda. Jangan ulangi batch DDL setelah gagal. Hak Java Class memakai nama tanpa awalan dan perlu filter TYPE. Gunakan XE Full dengan JAVAVM VALID. [Role berbagi TfrmUserObject](docs/toad_schema_resolution.tsv), sepuluh tipe lain belum punya bukti form RHS khusus. Lanjutkan dari todo.md. Kesetaraan QPS 5.439 tetap terbuka.
+> **v1.4.43** — Tag 13cac1a terverifikasi. Jangan ulangi rilis. [Schema Browser](docs/voad_1_4_43.md) dan [matriks 55 tipe](docs/schema_dialogs_1_4_43.tsv). Fokus fitur SB1, performa ditunda. Jangan ulangi batch DDL setelah gagal. Hak Java Class memakai nama tanpa awalan dan perlu filter TYPE. Gunakan XE Full dengan JAVAVM VALID. [Role berbagi TfrmUserObject](docs/toad_schema_resolution.tsv), sepuluh tipe lain belum punya bukti form RHS khusus. Lanjutkan dari todo.md. Kesetaraan QPS 5.439 tetap terbuka.
 
 > **v1.4.42** — Tag f5af13d terverifikasi. Jangan ulangi rilis. [Pemilih jamak dan draf privilege](docs/voad_1_4_42.md). Arahan terbaru memprioritaskan fitur dan menunda optimasi. Lanjutkan SB1. Pertahankan draf per tab dan batas reset per objek. Done hanya menutup menu.
 
