@@ -429,21 +429,17 @@ pub(super) fn lazy_grid(id: &str, label: &str) -> ObjectDetailTab {
     }
 }
 
-pub(in crate::db) fn projection(
+// Each key is unique within its owner. Restrict both branches to the same
+// referenced owner, but keep referencing tables in other visible schemas.
+fn metadata_sql(
     kind: &str,
     id: &str,
-    owner: &str,
-    name: &str,
+    s: &str,
+    n: &str,
+    parent: &str,
     legacy: bool,
 ) -> Option<String> {
-    let s = sql_literal(&json!(owner));
-    let n = sql_literal(&json!(name));
-    let k = sql_literal(&json!(kind));
-    let object = format!("owner={s} AND name={n}");
-    let job = format!("owner={s} AND job_name={n}");
-    let queue = format!("owner={s} AND queue_table={n}");
-    let plan = format!("FROM dba_rsrc_plan_directives WHERE plan={n} ORDER BY group_or_subplan");
-    let sql = match (kind, id) {
+    Some(match (kind, id) {
         ("INDEX", "constraints") => {
             let index_owner = if legacy {
                 "NVL(index_owner, owner)"
@@ -465,26 +461,102 @@ pub(in crate::db) fn projection(
             )
         }
         ("TABLE", "referential") => format!(
-            "SELECT fk.owner, fk.table_name, fk.constraint_name, fk.delete_rule, fk.status
-             FROM all_constraints fk JOIN all_constraints pk
-             ON pk.owner=fk.r_owner AND pk.constraint_name=fk.r_constraint_name
-             WHERE pk.owner={s} AND pk.table_name={n} AND fk.constraint_type='R'
-             ORDER BY fk.owner, fk.table_name"
+            "SELECT owner, table_name, constraint_name, delete_rule, status
+             FROM (
+                 SELECT owner, table_name, constraint_name, delete_rule, status, constraint_type,
+                        MAX(CASE WHEN constraint_type IN ('P','U') THEN 1 ELSE 0 END)
+                        OVER (PARTITION BY CASE WHEN constraint_type='R' THEN r_constraint_name
+                                               ELSE constraint_name END) AS matched
+                 FROM all_constraints
+                 WHERE (r_owner={s} AND constraint_type='R')
+                    OR (owner={parent} AND table_name={n} AND constraint_type IN ('P','U'))
+             ) WHERE matched=1 AND constraint_type='R'
+             ORDER BY owner, table_name"
         ),
+        (_, "synonyms") => format!(
+            "SELECT /*+ NO_QUERY_TRANSFORMATION */ owner,synonym_name,db_link FROM all_synonyms WHERE table_owner={s} AND table_name={n} ORDER BY 1,2"
+        ),
+        _ => return None,
+    })
+}
+
+// Oracle can reuse this cursor across both pages and across tables. The
+// page bind restricts both the input and output, so a click fetches just
+// one grid. SELECT names match Constraints and are relabelled for FKs.
+pub(super) const TABLE_KEYS: &str = "
+ SELECT CASE WHEN mode_id='R' THEN owner ELSE constraint_name END AS constraint_name,
+        CASE WHEN mode_id='R' THEN table_name ELSE constraint_type END AS constraint_type,
+        CASE WHEN mode_id='R' THEN constraint_name ELSE status END AS status,
+        CASE WHEN mode_id='R' THEN delete_rule ELSE search_condition_vc END AS search_condition_vc,
+        CASE WHEN mode_id='R' THEN status ELSE r_constraint_name END AS r_constraint_name
+ FROM (
+    SELECT mode_id, owner, table_name, constraint_name, status, delete_rule,
+           search_condition_vc, r_constraint_name, constraint_type,
+           MAX(CASE WHEN constraint_type IN ('P','U') THEN 1 ELSE 0 END)
+           OVER (PARTITION BY CASE WHEN constraint_type='R' THEN r_constraint_name
+                                   ELSE constraint_name END) AS matched
+    FROM all_constraints CROSS JOIN (SELECT :1 AS mode_id FROM dual)
+    WHERE (mode_id='R' AND r_owner=:2 AND constraint_type='R')
+       OR (owner=:3 AND table_name=:4 AND (mode_id='C' OR constraint_type IN ('P','U')))
+ ) WHERE mode_id='C' OR (matched=1 AND constraint_type='R')
+ ORDER BY 1,2";
+
+pub(super) fn bound_grid(
+    kind: &str,
+    id: &str,
+    owner: &str,
+    name: &str,
+    legacy: bool,
+) -> Option<(String, Vec<super::Value>)> {
+    grid_label(kind, id)?;
+    let mut bindings = vec![super::Value::String(owner.into())];
+    let name_slot = if id == "referential" {
+        bindings.push(super::Value::String(owner.into()));
+        ":3"
+    } else {
+        ":2"
+    };
+    bindings.push(super::Value::String(name.into()));
+    Some((
+        metadata_sql(kind, id, ":1", name_slot, ":2", legacy)?,
+        bindings,
+    ))
+}
+
+pub(in crate::db) fn projection(
+    kind: &str,
+    id: &str,
+    owner: &str,
+    name: &str,
+    legacy: bool,
+) -> Option<String> {
+    let s = sql_literal(&json!(owner));
+    let n = sql_literal(&json!(name));
+    if let Some(sql) = metadata_sql(kind, id, &s, &n, &s, legacy) {
+        return Some(sql);
+    }
+    let k = sql_literal(&json!(kind));
+    let object = format!("owner={s} AND name={n}");
+    let job = format!("owner={s} AND job_name={n}");
+    let queue = format!("owner={s} AND queue_table={n}");
+    let plan = format!("FROM dba_rsrc_plan_directives WHERE plan={n} ORDER BY group_or_subplan");
+    let delegate = if legacy { "" } else { ",delegate_option" };
+    let sql = match (kind, id) {
         ("ROLE", "info") => format!(
             "SELECT role,password_required,authentication_type FROM dba_roles WHERE role={n}"
         ),
         ("ROLE", "role_grants") => format!(
-            "SELECT granted_role,admin_option,default_role FROM dba_role_privs WHERE grantee={n} ORDER BY granted_role"
+            "SELECT granted_role,admin_option,default_role{delegate} FROM dba_role_privs WHERE grantee={n} ORDER BY granted_role"
         ),
         ("ROLE", "granted_to") => format!(
-            "SELECT grantee,admin_option,default_role FROM dba_role_privs WHERE granted_role={n} ORDER BY grantee"
+            "SELECT grantee,admin_option,default_role{delegate} FROM dba_role_privs WHERE granted_role={n} ORDER BY grantee"
         ),
         ("ROLE", "system_privileges") => format!(
             "SELECT privilege,admin_option FROM dba_sys_privs WHERE grantee={n} ORDER BY privilege"
         ),
         ("ROLE", "object_grants") => format!(
-            "SELECT owner,table_name,privilege,grantor,grantable FROM dba_tab_privs WHERE grantee={n} ORDER BY owner,table_name,privilege"
+            "SELECT owner,table_name,privilege,grantor,grantable,{} FROM dba_tab_privs WHERE grantee={n} ORDER BY owner,table_name,privilege",
+            if legacy { "NULL AS type" } else { "type" }
         ),
         ("ROLE", "code_role_grants") => format!(
             "SELECT owner,object_name,object_type FROM dba_code_role_privs WHERE role={n} ORDER BY owner,object_name"
@@ -574,9 +646,6 @@ pub(in crate::db) fn projection(
         ),
         (_, "used_by") => format!(
             "SELECT owner,name,type FROM all_dependencies WHERE referenced_owner={s} AND referenced_name={n} AND referenced_type={k} ORDER BY 1,2,3"
-        ),
-        (_, "synonyms") => format!(
-            "SELECT owner,synonym_name,db_link FROM all_synonyms WHERE table_owner={s} AND table_name={n} ORDER BY 1,2"
         ),
         (_, "grants") => format!(
             "SELECT grantee,grantor,privilege,grantable FROM all_tab_privs WHERE table_schema={s} AND table_name={n} ORDER BY 1,3"

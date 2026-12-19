@@ -49,12 +49,13 @@ impl OracleThinBackend {
         } else {
             "DBA_TAB_PRIVS"
         };
+        let delegate = if self.pre_12c { "" } else { ", delegate_option" };
         let roles = if own {
-            "SELECT granted_role, admin_option, default_role FROM user_role_privs ORDER BY granted_role".to_owned()
+            format!("SELECT granted_role, admin_option, default_role{delegate} FROM user_role_privs ORDER BY granted_role")
         } else {
             format!(
                 "SELECT granted_role,admin_option,default_role,LEVEL AS grant_depth,
-                grantee, granted_role AS grant_path
+                grantee, granted_role AS grant_path{delegate}
                 FROM dba_role_privs START WITH grantee={account}
                 CONNECT BY NOCYCLE PRIOR granted_role=grantee ORDER SIBLINGS BY granted_role"
             )
@@ -69,9 +70,9 @@ impl OracleThinBackend {
                 catalog("SYS_PRIVS", "grantee"))),
             ("object_grants", "Object Grants", format!(
                 "SELECT CASE WHEN grantee={account} THEN 'Received' ELSE 'Made' END AS direction,
-                        owner, table_name, privilege, grantee, grantor, grantable
+                        owner, table_name, privilege, grantee, grantor, grantable, {}
                  FROM {grants} WHERE grantee={account} OR grantor={account}
-                 ORDER BY direction DESC, owner, table_name, privilege, grantee")),
+                 ORDER BY direction DESC, owner, table_name, privilege, grantee",if self.pre_12c {"NULL AS type"}else{"type"})),
             ("objects", "Objects", format!(
                 "SELECT object_name, object_type, status, created, last_ddl_time FROM {}
                  ORDER BY object_type, object_name, object_id", catalog("OBJECTS", "owner"))),

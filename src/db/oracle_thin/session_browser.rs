@@ -44,6 +44,15 @@ impl OracleThinBackend {
         sql: &str,
         max_rows: usize,
     ) -> Result<(Vec<ColumnMeta>, browser::Rows)> {
+        self.browser_rows_bound(sql, &[], max_rows).await
+    }
+
+    pub(super) async fn browser_rows_bound(
+        &self,
+        sql: &str,
+        bindings: &[Value],
+        max_rows: usize,
+    ) -> Result<(Vec<ColumnMeta>, browser::Rows)> {
         let mut conn = self.conn.lock().await;
         if conn.is_closed() {
             self.reconnect_locked(&mut conn).await?;
@@ -51,7 +60,7 @@ impl OracleThinBackend {
         let mut columns = Vec::new();
         let mut rows = Vec::new();
         let result = editor::read_pages(
-            &conn, sql, &[], None,
+            &conn, sql, bindings, None,
             &mut |page| {
                 columns.extend(page.columns);
                 rows.extend(page.rows);

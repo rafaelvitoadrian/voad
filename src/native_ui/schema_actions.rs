@@ -14,6 +14,8 @@ pub(super) fn object_actions(owner: &str, kind: &str, name: &str) -> Vec<Action>
     let (label, sql) = crate::db::schema_catalog::catalog(owner, kind, name);
     let kind_literal = literal(kind);
     let target = format!("{}.{}", sql_identifier(owner), sql_identifier(name));
+    let global = sql_identifier(name);
+    let raw_name = name;
     let owner = literal(owner);
     let name = literal(name);
     let query = |label, view, owner_column: &str, name_column: &str| {
@@ -31,8 +33,105 @@ pub(super) fn object_actions(owner: &str, kind: &str, name: &str) -> Vec<Action>
             ),
         )
     };
-    if kind == "PROGRAM" {
-        for (label, verb) in [("Enable Program", "ENABLE"), ("Disable Program", "DISABLE")] {
+    match kind {
+        "TYPE" | "TYPE BODY" => {
+            for (label, part) in [
+                ("Compile Specification", "SPECIFICATION"),
+                ("Compile Body", "BODY"),
+            ] {
+                if (part == "BODY") == (kind == "TYPE BODY") {
+                    continue;
+                }
+                actions.push(Action::Execute(
+                    label,
+                    format!("ALTER TYPE {target} COMPILE {part}"),
+                ));
+            }
+        }
+        "INDEX" => {
+            for (label, verb) in [
+                ("Monitor Usage", "MONITORING"),
+                ("Stop Monitoring", "NOMONITORING"),
+            ] {
+                actions.push(Action::Execute(
+                    label,
+                    format!("ALTER INDEX {target} {verb} USAGE"),
+                ));
+            }
+        }
+        "USER"
+            if !matches!(raw_name, "SYS" | "SYSTEM" | "PUBLIC") && !raw_name.starts_with("C##") =>
+        {
+            for (label, verb) in [("Lock Account", "LOCK"), ("Unlock Account", "UNLOCK")] {
+                let ddl = literal(&format!("ALTER USER {global} ACCOUNT {verb}"));
+                actions.push(Action::Execute(
+                    label,
+                    format!(
+                        "BEGIN
+  IF SYS_CONTEXT('USERENV','SESSION_USER') = {name} THEN
+    RAISE_APPLICATION_ERROR(-20002, 'Cannot change the signed-in account here.');
+  END IF;
+  EXECUTE IMMEDIATE {ddl};
+END;"
+                    ),
+                ));
+            }
+        }
+        "TABLESPACE" if !matches!(raw_name, "SYSTEM" | "SYSAUX") => {
+            actions.push(Action::Execute(
+                "Coalesce",
+                format!("ALTER TABLESPACE {global} COALESCE"),
+            ));
+        }
+        "REFRESH GROUP" => {
+            actions.push(Action::Execute(
+                "Refresh Group",
+                format!(
+                    "BEGIN DBMS_REFRESH.REFRESH(name => {}); END;",
+                    literal(&target)
+                ),
+            ));
+        }
+        "MATERIALIZED VIEW" => {
+            actions.push(Action::Execute(
+                "Refresh Materialized View",
+                format!(
+                    "BEGIN DBMS_MVIEW.REFRESH(list => {}); END;",
+                    literal(&target)
+                ),
+            ));
+        }
+        "JOB" => {
+            if let Ok(number) = raw_name.parse::<u64>() {
+                for (label, broken) in [("Offline", "TRUE"), ("Online", "FALSE")] {
+                    actions.push(Action::Execute(
+                        label,
+                        format!("BEGIN DBMS_JOB.BROKEN(job => {number}, broken => {broken}); END;"),
+                    ));
+                }
+                actions.push(Action::Execute(
+                    "Run Job",
+                    format!("BEGIN DBMS_JOB.RUN(job => {number}); END;"),
+                ));
+            }
+        }
+        "JAVA SOURCE" => actions.push(Action::Execute(
+            "Compile",
+            format!("ALTER JAVA SOURCE {target} COMPILE"),
+        )),
+        "JAVA CLASS" => actions.push(Action::Execute(
+            "Resolve",
+            format!("ALTER JAVA CLASS {target} RESOLVE"),
+        )),
+        _ => {}
+    }
+    if matches!(kind, "PROGRAM" | "SCHEDULER JOB") {
+        let labels = if kind == "PROGRAM" {
+            [("Enable Program", "ENABLE"), ("Disable Program", "DISABLE")]
+        } else {
+            [("Enable Job", "ENABLE"), ("Disable Job", "DISABLE")]
+        };
+        for (label, verb) in labels {
             actions.push(Action::Execute(
                 label,
                 format!(
@@ -40,6 +139,49 @@ pub(super) fn object_actions(owner: &str, kind: &str, name: &str) -> Vec<Action>
                     literal(&target)
                 ),
             ));
+        }
+    }
+    if kind == "SCHEDULER JOB" {
+        for (label, call) in [
+            (
+                "Run Job",
+                "RUN_JOB(job_name => {}, use_current_session => FALSE)",
+            ),
+            ("Stop Job", "STOP_JOB(job_name => {}, force => FALSE)"),
+        ] {
+            actions.push(Action::Execute(
+                label,
+                format!(
+                    "BEGIN DBMS_SCHEDULER.{}; END;",
+                    call.replace("{}", &literal(&target))
+                ),
+            ));
+        }
+    }
+    if matches!(kind, "WINDOW" | "WINDOW GROUP") {
+        for (label, verb) in [("Enable", "ENABLE"), ("Disable", "DISABLE")] {
+            actions.push(Action::Execute(
+                label,
+                format!(
+                    "BEGIN DBMS_SCHEDULER.{verb}(name => {}); END;",
+                    literal(&target)
+                ),
+            ));
+        }
+    }
+    if kind == "QUEUE" {
+        for (label, verb, enqueue, dequeue) in [
+            ("Start Enqueue", "START_QUEUE", "TRUE", "FALSE"),
+            ("Stop Enqueue", "STOP_QUEUE", "TRUE", "FALSE"),
+            ("Start Dequeue", "START_QUEUE", "FALSE", "TRUE"),
+            ("Stop Dequeue", "STOP_QUEUE", "FALSE", "TRUE"),
+        ] {
+            let wait = if verb == "STOP_QUEUE" {
+                ", wait => FALSE"
+            } else {
+                ""
+            };
+            actions.push(Action::Execute(label,format!("BEGIN DBMS_AQADM.{verb}(queue_name => {}, enqueue => {enqueue}, dequeue => {dequeue}{wait}); END;",literal(&target))));
         }
     }
     match kind {
@@ -330,6 +472,24 @@ mod tests {
             assert!(matches!(object_actions("D'Angelo", kind, "Object").first(),
                 Some(Action::Query(_, sql)) if sql.starts_with("SELECT ")));
         }
+        for (kind, name) in [
+            ("JOB", "3; DELETE"),
+            ("USER", "SYS"),
+            ("USER", "SYSTEM"),
+            ("USER", "C##ADMIN"),
+            ("TABLESPACE", "SYSAUX"),
+        ] {
+            assert!(
+                !object_actions("HR", kind, name)
+                    .iter()
+                    .any(|a| matches!(a, Action::Execute(..)))
+            );
+        }
+        assert!(
+            object_actions("HR", "JOB", "3")
+                .iter()
+                .any(|a| matches!(a,Action::Execute("Offline",sql) if sql.contains("job => 3,")))
+        );
         let index = object_actions("HR", "INDEX", "name\"literal");
         assert!(index.iter().any(
             |action| matches!(action, Action::Execute("Rebuild Index", sql)

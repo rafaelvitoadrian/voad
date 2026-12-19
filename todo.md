@@ -1,4 +1,4 @@
-# VOAD · progres v1.4.39 dan pekerjaan berikutnya
+# VOAD · progres v1.4.40 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
@@ -6,7 +6,7 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.39](docs/voad_1_4_39.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.40](docs/voad_1_4_40.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
 
 ## Selisih utama dengan Toad
 
@@ -20,12 +20,21 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 | 4 | E1–E3 | Grup hasil simultan, desktop SQL dan PL/SQL, F5, debugger, bind, sesi terpisah dan Query Viewer mandiri. |
 | 5 | Audit1–3 | Alur Query Builder, alat Database, enam asosiasi DFM, dialog dan kesetaraan formatter QPS 5.439. |
 
+## Implementasi v1.4.40
+
+- [x] **Perf1** Optimalkan [pembacaan metadata pertama](docs/voad_1_4_40.md) dengan bind, prefetch, satu sumber ALL_CONSTRAINTS dan penggunaan ulang SQL saat membuka Constraints setelah Referential. Jalur pertama Constraints tetap terpisah jika belum pernah membuka Referential.
+- [x] **SB1** Catat aksi, hak dan cakupan uji untuk [55 tipe objek](docs/schema_actions_1_4_40.tsv). Sediakan Grant dan Revoke pada 24 tipe dengan tab Grants.
+- [x] **SB1** Periksa perubahan grid di XE 21c untuk 53 kombinasi privilege pada 21 tipe, opsi GRANT, ADMIN dan DELEGATE, serta Code Role Grants dari sisi kode, User dan Role. Uji klik Grant dan Revoke pada Table di desktop Linux.
+- [x] **SB1** Uji Rename View, Sequence, Synonym privat dan Constraint, aktivasi Constraint, status Index, Scheduler Job, Queue, User, kompilasi body Type dan refresh Materialized View di XE.
+- [ ] **SB1** Uji tiga tipe Java dengan JVM Oracle, grant kolom dan penerima jamak, Apply per kelompok, aksi Window dan Job, kecocokan dialog, ikon dan 11 kandidat form yang belum diketahui.
+- [ ] **Perf1** Profilkan Constraints bila dibuka paling awal, skema besar, waktu render dan resize saat fetch di Windows interaktif.
+
 ## Implementasi v1.4.39
 
 - [x] **Perf1** Muat [Synonyms, Referential dan Constraints](docs/voad_1_4_39.md) saat dibuka sehingga Columns tidak menunggu ketiga kueri.
 - [x] **SB1** Uji hasil berisi data, pemakaian ulang di Describe dan panel kanan, Refresh RHS serta API lengkap di XE 21c. Uji Cancel, error dan respons lama secara terpisah.
 - [x] **Perf1** Bandingkan paket Linux sebelum dan sesudah reset shared pool XE, hitung eksekusi dengan V$SQLAREA dan uji Cancel dengan respons terlambat.
-- [ ] **Perf1** Kurangi biaya kueri pertama, terutama Referential setelah reset shared pool (2,02 detik pada XE uji).
+- [x] **Perf1** Kurangi biaya kueri pertama, terutama Referential setelah reset shared pool (2,02 detik pada XE uji). Lihat [v1.4.40](docs/voad_1_4_40.md).
 - [ ] **Perf1** Verifikasi cache terkontrol, resize dan respons visual saat pengambilan data di Windows interaktif.
 
 ## Implementasi v1.4.38

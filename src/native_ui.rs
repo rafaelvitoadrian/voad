@@ -21,6 +21,7 @@ mod quest_optimizer;
 mod rman;
 mod schema_actions;
 mod schema_browser;
+mod schema_privileges;
 mod schema_browser_prefs;
 mod schema_design;
 mod session_browser;
@@ -519,7 +520,7 @@ struct ConnectionWorkspace {
     sb_list_request: usize,
     sb_list_error: Option<String>,
     sb_rename: Option<String>,
-    sb_grantee: String,
+    sb_privileges: schema_privileges::Draft,
     sb_action_error: Option<String>,
     sb_object_request: usize,
     sb_data_request: usize,
@@ -690,7 +691,7 @@ impl ConnectionWorkspace {
             sb_list_request: 0,
             sb_list_error: None,
             sb_rename: None,
-            sb_grantee: String::new(),
+            sb_privileges: Default::default(),
             sb_action_error: None,
             sb_object_request: 0,
             sb_data_request: 0,
@@ -789,7 +790,7 @@ impl ConnectionWorkspace {
         self.sb_confirmation = None;
         self.sb_action_error = None;
         self.sb_rename=None;
-        self.sb_grantee.clear();
+        self.sb_privileges = Default::default();
         self.sb_export_file = None;
     }
 

@@ -215,7 +215,14 @@ pub(super) async fn read_pages(
     start: Instant,
     limit: usize,
 ) -> Result<Outcome> {
-    let response = conn.query_prefetched(sql, bindings, 1).await;
+    // Bound Schema Browser metadata is delivered as one grid. Keep Editor's
+    // immediate first row and the legacy LONG fetch path unchanged.
+    let prefetch = if cancel.is_none() && !bindings.is_empty() && !sql.contains("search_condition AS") {
+        limit.clamp(1, 32) as u32
+    } else {
+        1
+    };
+    let response = conn.query_prefetched(sql, bindings, prefetch).await;
     // Keep the Oracle code in the top-level message of monitor errors.
     let mut response = if cancel.is_some() {
         response.context(Execution("Execute query"))?

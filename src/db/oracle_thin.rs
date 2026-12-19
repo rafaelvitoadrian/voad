@@ -102,6 +102,7 @@ pub struct OracleThinBackend {
     conn: Mutex<Connection>,
     // Accessed only under conn. A replacement session cannot resolve the old transaction.
     write_pending: AtomicBool,
+    table_keys_prepared: AtomicBool,
     editor_catalog: Mutex<Option<Connection>>,
     pub(super) pre_12c: bool,
     pub server_version: String,
@@ -318,6 +319,7 @@ impl OracleThinBackend {
             params,
             conn: Mutex::new(conn),
             write_pending: AtomicBool::new(false),
+            table_keys_prepared: AtomicBool::new(false),
             editor_catalog: Mutex::new(None),
             pre_12c: si.protocol_version < oracle_rs::constants::version::MIN_LARGE_SDU,
             server_version,
@@ -427,6 +429,7 @@ impl OracleThinBackend {
                 false,
             )),
             "CONTEXT" => Some(("all_context", "schema", "namespace", "'VALID'", true)),
+            "DIRECTORY" => Some(("all_directories", "owner", "directory_name", "'VALID'", false)),
             "EDITION" => Some(("all_editions", "'SYS'", "edition_name", "usable", false)),
             "EVALUATION CONTEXT" => Some((
                 "all_evaluation_contexts",
@@ -915,9 +918,28 @@ impl OracleBackend for OracleThinBackend {
     ) -> Result<ObjectDetailTab> {
         let label = schema::grid_label(kind, page)
             .ok_or_else(|| anyhow!("Unsupported metadata page {kind}.{page}"))?;
-        let sql = schema::projection(kind, page, owner, name, self.pre_12c)
+        // Keep the simple Constraints query on a first visit and for 11g LONG.
+        // Only reuse the shared statement after a successful Referential read.
+        // This flag is just a plan preference. No rows are retained here.
+        let references = page == "referential";
+        if !self.pre_12c && kind == "TABLE"
+            && (references || (page == "constraints" && self.table_keys_prepared.load(Ordering::Relaxed)))
+        {
+            let mode = if references { "R" } else { "C" };
+            let binds = [mode, owner, owner, name].map(|v| Value::String(v.into()));
+            let mut grid = self.browser_rows_bound(schema::TABLE_KEYS, &binds, 500).await;
+            if references && let Ok((columns, _)) = &mut grid {
+                let labels = ["OWNER", "TABLE_NAME", "CONSTRAINT_NAME", "DELETE_RULE", "STATUS"];
+                for (column, label) in columns.iter_mut().zip(labels) {
+                    column.name = label.into();
+                }
+                self.table_keys_prepared.store(true, Ordering::Relaxed);
+            }
+            return Ok(make_grid(page, label, grid));
+        }
+        let (sql, bindings) = schema::bound_grid(kind, page, owner, name, self.pre_12c)
             .ok_or_else(|| anyhow!("Missing metadata query for {kind}.{page}"))?;
-        Ok(make_grid(page, label, self.browser_rows(&sql, 500).await))
+        Ok(make_grid(page, label, self.browser_rows_bound(&sql, &bindings, 500).await))
     }
 
     async fn get_browser_script(&self, owner: &str, kind: &str, name: &str) -> Result<String> {

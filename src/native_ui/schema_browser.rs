@@ -37,6 +37,7 @@ impl Inspection {
 }
 
 enum BrowserAction {
+    Privileges(&'static str),
     Describe,
     Rename,
     Ddl,
@@ -51,8 +52,48 @@ enum BrowserAction {
 fn rename_supported(kind: &str) -> bool {
     matches!(
         kind,
-        "TABLE" | "INDEX" | "TRIGGER" | "ANALYTIC VIEW" | "ATTRIBUTE DIMENSION" | "HIERARCHY"
+        "TABLE"
+            | "INDEX"
+            | "TRIGGER"
+            | "CONSTRAINT"
+            | "VIEW"
+            | "SEQUENCE"
+            | "SYNONYM"
+            | "TABLESPACE"
+            | "ANALYTIC VIEW"
+            | "ATTRIBUTE DIMENSION"
+            | "HIERARCHY"
     )
+}
+
+fn constraint_table(detail: &ObjectDetailResponse) -> Option<String> {
+    if detail.object_type != "CONSTRAINT" {
+        return None;
+    }
+    let info = detail
+        .tabs
+        .iter()
+        .find(|t| t.tab_id == "info" && t.kind == "grid")?;
+    let [row] = info.rows.as_slice() else {
+        return None;
+    };
+    let value = |key: &str| {
+        row.get(info.columns.iter().position(|c| c.name == key)?)?
+            .as_str()
+    };
+    if value("OWNER")? != detail.owner || value("CONSTRAINT_NAME")? != detail.name {
+        return None;
+    }
+    Some(qualified_name(&detail.owner, value("TABLE_NAME")?))
+}
+
+fn constraint_state(detail: &ObjectDetailResponse, enable: bool) -> Option<String> {
+    let verb = if enable { "ENABLE" } else { "DISABLE" };
+    Some(format!(
+        "ALTER TABLE {} {verb} CONSTRAINT {}",
+        constraint_table(detail)?,
+        crate::db::sql_identifier(&detail.name)
+    ))
 }
 
 fn rename_sql(detail: &ObjectDetailResponse, name: &str) -> Option<String> {
@@ -67,6 +108,32 @@ fn rename_sql(detail: &ObjectDetailResponse, name: &str) -> Option<String> {
     {
         return None;
     }
+    if detail.object_type == "TABLESPACE" {
+        return Some(format!("ALTER TABLESPACE {} RENAME TO {}",
+            crate::db::sql_identifier(&detail.name),crate::db::sql_identifier(name)));
+    }
+    if matches!(detail.object_type.as_str(),"VIEW" | "SEQUENCE" | "SYNONYM") {
+        if detail.owner.eq_ignore_ascii_case("PUBLIC") {return None;}
+        // Oracle RENAME accepts only an unqualified name. Guard both identities
+        // in the same server call so switching the schema cannot retarget it.
+        let owner=crate::db::sql_literal(&serde_json::json!(detail.owner));
+        let sql=format!("RENAME {} TO {}",crate::db::sql_identifier(&detail.name),crate::db::sql_identifier(name));
+        let ddl=crate::db::sql_literal(&serde_json::json!(sql));
+        return Some(format!("BEGIN
+  IF SYS_CONTEXT('USERENV','SESSION_USER') <> {owner} OR SYS_CONTEXT('USERENV','CURRENT_SCHEMA') <> {owner} THEN
+    RAISE_APPLICATION_ERROR(-20001, 'Rename requires the signed-in owner and matching current schema.');
+  END IF;
+  EXECUTE IMMEDIATE {ddl};
+END;"));
+    }
+    if detail.object_type == "CONSTRAINT" {
+        return Some(format!(
+            "ALTER TABLE {} RENAME CONSTRAINT {} TO {}",
+            constraint_table(detail)?,
+            crate::db::sql_identifier(&detail.name),
+            crate::db::sql_identifier(name)
+        ));
+    }
     Some(format!(
         "ALTER {} {} RENAME TO {}",
         detail.object_type,
@@ -75,7 +142,7 @@ fn rename_sql(detail: &ObjectDetailResponse, name: &str) -> Option<String> {
     ))
 }
 
-fn role_change(role: &str, grantee: &str, revoke: bool) -> Option<String> {
+pub(super) fn role_change(role: &str, grantee: &str, revoke: bool) -> Option<String> {
     if [role, grantee].iter().any(|s| {
         s.trim().is_empty()
             || s.trim() != *s
@@ -114,7 +181,7 @@ fn database_wide(kind: &str) -> bool {
     )
 }
 
-fn browser_object_name(owner: &str, kind: &str, name: &str) -> String {
+pub(super) fn browser_object_name(owner: &str, kind: &str, name: &str) -> String {
     if database_wide(kind) {
         crate::db::sql_identifier(name)
     } else {
@@ -128,6 +195,11 @@ fn schema_object_menu(response: &egui::Response, object: (&str, &str, &str), wri
     response.context_menu(|ui| {
         let qualified = browser_object_name(owner, kind, name);
         if ui.button("Describe").clicked() { action = Some(BrowserAction::Describe); }
+        if let Some(page) = schema_privileges::page(kind)
+            && ui.button("View/Edit Privileges…").clicked()
+        {
+            action = Some(BrowserAction::Privileges(page));
+        }
         if ui.button("Open DDL in Editor").clicked() { action = Some(BrowserAction::Ddl); }
         if ui.button("Copy Qualified Name").clicked() { ui.ctx().copy_text(qualified.clone()); ui.close(); }
         if ui.button("Add to Favorite Folder").clicked() { action = Some(BrowserAction::Favorites); }
@@ -168,7 +240,7 @@ fn schema_object_menu(response: &egui::Response, object: (&str, &str, &str), wri
         let compilation = match kind {
             "PACKAGE BODY" => Some(format!("ALTER PACKAGE {qualified} COMPILE BODY")),
             "TYPE BODY" => Some(format!("ALTER TYPE {qualified} COMPILE BODY")),
-            "PACKAGE" | "TYPE" | "TRIGGER" | "PROCEDURE" | "FUNCTION" | "VIEW" | "ANALYTIC VIEW" | "HIERARCHY" | "ATTRIBUTE DIMENSION" => Some(format!("ALTER {kind} {qualified} COMPILE")),
+            "PACKAGE" | "TYPE" | "TRIGGER" | "PROCEDURE" | "FUNCTION" | "VIEW" | "MATERIALIZED VIEW" | "SYNONYM" | "DIMENSION" | "ANALYTIC VIEW" | "HIERARCHY" | "ATTRIBUTE DIMENSION" => Some(format!("ALTER {kind} {qualified} COMPILE")),
             _ => None,
         };
         if let Some(sql) = compilation && ui.add_enabled(writable, egui::Button::new("Compile")).clicked() {
@@ -1483,6 +1555,11 @@ impl VoadApp {
         }
         self.record_sb_location();
         match action {
+            Some(BrowserAction::Privileges(page)) => {
+                self.sb_prefs.show_rhs = true;
+                self.sb_prefs.set_rhs_tab_visible(page, true);
+                self.workspace.sb_active_tab = page.into();
+            }
             Some(BrowserAction::Rename) => self.workspace.sb_rename=Some(name.clone()),
             Some(BrowserAction::Describe) => {
                 self.workspace.sb_describe_tab = String::new();
@@ -1594,6 +1671,12 @@ impl VoadApp {
                     if !compact {
                         rhs_filter(ui, &mut app.workspace.sb_rhs_grid_filter);
                     }
+                    if let Some(page) = schema_privileges::page(&detail.object_type)
+                        && ui.button("View/Edit Privileges…").clicked()
+                    {
+                        app.sb_prefs.set_rhs_tab_visible(page, true);
+                        app.workspace.sb_active_tab = page.into();
+                    }
                 });
 
                 ui.horizontal_wrapped(|ui| {
@@ -1662,6 +1745,16 @@ impl VoadApp {
                     if ui.button("Describe").clicked() {
                         app.workspace.sb_describe_tab = detail.active_tab.clone();
                         app.workspace.sb_describe = true;
+                    }
+                    if detail.object_type=="CONSTRAINT" {
+                        for verb in ["ENABLE", "DISABLE"] {
+                            let writable = !readonly && !app.workspace.busy && app.workspace.sb_confirmation.is_none();
+                            let sql = constraint_state(&detail,verb=="ENABLE");
+                            if ui.add_enabled(writable && sql.is_some(), egui::Button::new(verb)).clicked()
+                                && let Some(sql)=sql {
+                                app.workspace.sb_confirmation=Some((sql,qualified.clone()));
+                            }
+                        }
                     }
                     if rename_supported(&detail.object_type) && ui.add_enabled(!readonly && !app.workspace.busy && app.workspace.sb_confirmation.is_none(),egui::Button::new("Rename…")).clicked(){
                         app.workspace.sb_rename=Some(detail.name.clone());
@@ -1836,42 +1929,33 @@ impl VoadApp {
                         ui.label("500 entries shown. More may be available.");
                     }
                 }
-                if detail.object_type == "ROLE"
-                    && tab.tab_id == "granted_to"
-                    && tab.kind == "grid"
+                let can_edit = !readonly && !self.workspace.busy
+                    && self.workspace.sb_confirmation.is_none()
+                    && self.active_session().is_some_and(|s| !s.is_sandbox);
+                if tab.kind == "grid"
                     && self.active_session().is_some_and(|s| !s.is_sandbox)
+                    && let Some(change) = self.workspace.sb_privileges.controls(
+                        ui, &detail, &tab.tab_id, can_edit,
+                    )
                 {
-                    let editable = !readonly
-                        && !self.workspace.busy
-                        && self.workspace.sb_confirmation.is_none();
+                    self.workspace.sb_confirmation = Some(change);
+                }
+                let role_tree = detail.object_type == "USER" && tab.tab_id == "role_grants"
+                    && tab.columns.iter().any(|c|c.name=="GRANT_DEPTH");
+                if role_tree {
                     ui.horizontal_wrapped(|ui| {
-                        ui.label("User or role");
-                        ui.add_enabled(
-                            editable,
-                            theme::text_field(&mut self.workspace.sb_grantee)
-                                .hint_text("Exact Oracle name"),
-                        );
-                        let grantee = self.workspace.sb_grantee.as_str();
-                        let granted = tab
-                            .rows
-                            .iter()
-                            .any(|row| row.first().and_then(|v| v.as_str()) == Some(grantee));
-                        for (revoke, label) in [(false, "Grant"), (true, "Revoke")] {
-                            let sql = role_change(&detail.name, grantee, revoke);
-                            if ui
-                                .add_enabled(
-                                    editable && granted == revoke && sql.is_some(),
-                                    egui::Button::new(label),
-                                )
-                                .clicked()
-                                && let Some(sql) = sql
-                            {
-                                self.workspace.sb_confirmation = Some((sql, label.into()));
-                            }
+                        ui.selectable_value(&mut self.workspace.sb_privileges.tree, false, "List");
+                        ui.selectable_value(&mut self.workspace.sb_privileges.tree, true, "Tree");
+                        if !self.workspace.sb_rhs_grid_filter.is_empty() {
+                            ui.weak("Filtered roles appear as a list.");
                         }
                     });
                 }
-                if tab.kind == "lazy_grid" {
+                if role_tree && self.workspace.sb_privileges.tree && self.workspace.sb_rhs_grid_filter.is_empty() {
+                    egui::ScrollArea::both().show(ui, |ui| {
+                        self.workspace.sb_privileges.show_tree(ui,tab,can_edit && self.workspace.sb_confirmation.is_none());
+                    });
+                } else if tab.kind == "lazy_grid" {
                     if grid_loading(ui, &tab.label) {
                         self.workspace.cancel_schema_grid(&tab.tab_id);
                     } else {
@@ -1886,12 +1970,8 @@ impl VoadApp {
                             &rhs_filter,
                             &mut self.workspace.grid_sorts,
                             |row| {
-                                if tab.tab_id == "granted_to"
-                                    && !readonly
-                                    && self.workspace.sb_confirmation.is_none()
-                                    && let Some(grantee) = row.first().and_then(|v| v.as_str())
-                                {
-                                    self.workspace.sb_grantee = grantee.to_owned();
+                                if can_edit && self.workspace.sb_confirmation.is_none() {
+                                    self.workspace.sb_privileges.pick(tab, row);
                                 }
                             },
                         )
@@ -2991,6 +3071,121 @@ mod inspection_tests {
                 app.workspace.sb_action_error
             );
             assert!(app.workspace.sb_objects.iter().any(|o| o.name == new));
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "Disposable XE with VOAD_FAST_CHECK, VOAD_JOB_SWITCH and VOAD_TEST_QUEUE"]
+    async fn oracle_schema_switch_actions() -> anyhow::Result<()> {
+        let (app, _) = super::super::tests::make_app();
+        let mut req = super::super::tests::oracle_request()?;
+        assert_eq!(req.user, "VOAD_QA");
+        req.read_only = false;
+        let session = app.sessions.connect(req).await?;
+        let live = app.sessions.get(&session.session_id).await?;
+        let db = &live.backend;
+        for (kind, name, label, check, value) in [
+            ("INDEX","VOAD_IX","Monitor Usage","SELECT monitoring FROM user_object_usage WHERE index_name='VOAD_IX'","YES"),
+            ("INDEX","VOAD_IX","Stop Monitoring","SELECT monitoring FROM user_object_usage WHERE index_name='VOAD_IX'","NO"),
+            ("USER","VOAD_RECEIVER","Lock Account","SELECT account_status FROM dba_users WHERE username='VOAD_RECEIVER'","LOCKED"),
+            ("USER","VOAD_RECEIVER","Unlock Account","SELECT account_status FROM dba_users WHERE username='VOAD_RECEIVER'","OPEN"),
+            ("TYPE","VOAD_BASE2","Compile Body","SELECT status FROM user_objects WHERE object_name='VOAD_BASE2' AND object_type='TYPE BODY'","VALID"),
+            ("MATERIALIZED VIEW","VOAD_MV","Refresh Materialized View","SELECT compile_state FROM user_mviews WHERE mview_name='VOAD_MV'","VALID"),
+            (
+                "SCHEDULER JOB",
+                "VOAD_JOB_SWITCH",
+                "Enable Job",
+                "SELECT enabled FROM user_scheduler_jobs WHERE job_name='VOAD_JOB_SWITCH'",
+                "TRUE",
+            ),
+            (
+                "SCHEDULER JOB",
+                "VOAD_JOB_SWITCH",
+                "Disable Job",
+                "SELECT enabled FROM user_scheduler_jobs WHERE job_name='VOAD_JOB_SWITCH'",
+                "FALSE",
+            ),
+            (
+                "QUEUE",
+                "VOAD_TEST_QUEUE",
+                "Start Enqueue",
+                "SELECT enqueue_enabled FROM user_queues WHERE name='VOAD_TEST_QUEUE'",
+                "YES",
+            ),
+            (
+                "QUEUE",
+                "VOAD_TEST_QUEUE",
+                "Stop Enqueue",
+                "SELECT enqueue_enabled FROM user_queues WHERE name='VOAD_TEST_QUEUE'",
+                "NO",
+            ),
+            (
+                "QUEUE",
+                "VOAD_TEST_QUEUE",
+                "Start Dequeue",
+                "SELECT dequeue_enabled FROM user_queues WHERE name='VOAD_TEST_QUEUE'",
+                "YES",
+            ),
+            (
+                "QUEUE",
+                "VOAD_TEST_QUEUE",
+                "Stop Dequeue",
+                "SELECT dequeue_enabled FROM user_queues WHERE name='VOAD_TEST_QUEUE'",
+                "NO",
+            ),
+        ] {
+            let sql = schema_actions::object_actions("VOAD_QA", kind, name)
+                .into_iter()
+                .find_map(|a| match a {
+                    schema_actions::Action::Execute(l, sql) if l == label => Some(sql),
+                    _ => None,
+                })
+                .unwrap();
+            db.execute_statement(&sql, 1).await?;
+            assert_eq!(
+                db.execute_statement(check, 1).await?.rows[0][0].as_str().unwrap().trim(),
+                value,
+                "{label}"
+            );
+        }
+        for (kind,name) in [("VIEW","VOAD_VIEW"),("SEQUENCE","VOAD_SEQ"),("SYNONYM","VOAD_FAST_SYN")] {
+            let mut detail=db.get_browser_detail("VOAD_QA",kind,name).await?;
+            detail.owner="OTHER_OWNER".into();
+            let invalid=rename_sql(&detail,"VOAD_TEMP_NAME").unwrap();
+            assert!(db.execute_statement(&invalid,1).await.unwrap_err().to_string().contains("ORA-20001"));
+            detail.owner="VOAD_QA".into();
+            db.execute_statement(&rename_sql(&detail,"VOAD_TEMP_NAME").unwrap(),1).await?;
+            let renamed=db.get_browser_detail("VOAD_QA",kind,"VOAD_TEMP_NAME").await?;
+            db.execute_statement(&rename_sql(&renamed,name).unwrap(),1).await?;
+        }
+        for (old, new) in [
+            ("VOAD_FAST_CHECK", "VOAD_FAST_RENAMED"),
+            ("VOAD_FAST_RENAMED", "VOAD_FAST_CHECK"),
+        ] {
+            let detail = db.get_browser_detail("VOAD_QA", "CONSTRAINT", old).await?;
+            assert_eq!(
+                constraint_table(&detail).as_deref(),
+                Some(r#""VOAD_QA"."VOAD_RELEASE_TEST""#)
+            );
+            let sql = rename_sql(&detail, new).unwrap();
+            db.execute_statement(&sql, 1).await?;
+        }
+        let detail = db
+            .get_browser_detail("VOAD_QA", "CONSTRAINT", "VOAD_FAST_CHECK")
+            .await?;
+        for (enable, expected) in [(false, "DISABLED"), (true, "ENABLED")] {
+            let sql = constraint_state(&detail, enable).unwrap();
+            db.execute_statement(&sql, 1).await?;
+            assert_eq!(
+                db.execute_statement(
+                    "SELECT status FROM user_constraints WHERE constraint_name='VOAD_FAST_CHECK'",
+                    1
+                )
+                .await?
+                .rows[0][0],
+                expected
+            );
         }
         Ok(())
     }
