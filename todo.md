@@ -27,6 +27,7 @@ Prioritas pengguna adalah membenahi fitur Schema Browser. Pekerjaan performa dit
 - [x] **SB1** Pertahankan menu [Columns dan Recipients](docs/voad_1_4_42.md) saat mencentang beberapa nama. Uji Done dan klik di luar dengan input pointer egui.
 - [x] **SB1** Cari nama di daftar panjang tanpa menghilangkan pilihan dan kosongkan filter saat menu ditutup.
 - [x] **SB1** Pisahkan draf tiap tab privilege dan hapus saat pilihan objek direset.
+- [x] **SB1** Sertakan tes privilege pada regresi Windows. Ketiga tes baru lulus di Linux dan Windows.
 - [ ] **SB1** Lanjutkan alur hak gabungan dan Apply lintas objek, termasuk tinjauan SQL, pembatalan, kegagalan parsial dan refresh.
 
 ## Implementasi v1.4.41

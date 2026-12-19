@@ -1,6 +1,6 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
-> **v1.4.42** — [Pemilih jamak dan draf privilege](docs/voad_1_4_42.md). Arahan terbaru memprioritaskan fitur dan menunda optimasi. Lanjutkan SB1. Pertahankan draf per tab dan batas reset per objek. Done hanya menutup menu.
+> **v1.4.42** — Tag f5af13d terverifikasi. Jangan ulangi rilis. [Pemilih jamak dan draf privilege](docs/voad_1_4_42.md). Arahan terbaru memprioritaskan fitur dan menunda optimasi. Lanjutkan SB1. Pertahankan draf per tab dan batas reset per objek. Done hanya menutup menu.
 
 > **v1.4.41** — Tag b32608b terverifikasi. Jangan ulangi rilis. Selanjutnya profilkan regresi Columns 1.322 → 1.856 ms dan perbaiki menu pilihan yang menutup setelah tiap centang. [Kolom, penerima jamak dan persiapan TABLE_KEYS](docs/voad_1_4_41.md). Persiapan melalui editor_catalog boleh gagal. Jangan tampilkan data sesi katalog, selalu baca ulang saat klik. REVOKE Oracle mencakup seluruh objek. Jangan ubah pilihan kolom menjadi pencabutan menyeluruh secara otomatis.
 
