@@ -520,7 +520,7 @@ struct ConnectionWorkspace {
     sb_list_request: usize,
     sb_list_error: Option<String>,
     sb_rename: Option<String>,
-    sb_privileges: schema_privileges::Draft,
+    sb_privileges: HashMap<String, schema_privileges::Draft>,
     sb_action_error: Option<String>,
     sb_object_request: usize,
     sb_data_request: usize,
@@ -790,7 +790,7 @@ impl ConnectionWorkspace {
         self.sb_confirmation = None;
         self.sb_action_error = None;
         self.sb_rename=None;
-        self.sb_privileges = Default::default();
+        self.sb_privileges.clear();
         self.sb_export_file = None;
     }
 

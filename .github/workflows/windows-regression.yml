@@ -31,6 +31,7 @@ jobs:
           native_ui::diagnostics::tests::
           native_ui::schema_browser::inspection_tests::
           native_ui::schema_actions::tests::
+          native_ui::schema_privileges::tests::
           native_ui::session_browser::tests::
           native_ui::session_browser::layout::tests::
           native_ui::theme::tests::

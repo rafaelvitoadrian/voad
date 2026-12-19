@@ -1,4 +1,4 @@
-# VOAD · progres v1.4.41 dan pekerjaan berikutnya
+# VOAD · progres v1.4.42 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
@@ -6,7 +6,7 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.41](docs/voad_1_4_41.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.42](docs/voad_1_4_42.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
 
 ## Selisih utama dengan Toad
 
@@ -20,6 +20,15 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 | 4 | E1–E3 | Grup hasil simultan, desktop SQL dan PL/SQL, F5, debugger, bind, sesi terpisah dan Query Viewer mandiri. |
 | 5 | Audit1–3 | Alur Query Builder, alat Database, enam asosiasi DFM, dialog dan kesetaraan formatter QPS 5.439. |
 
+## Implementasi v1.4.42
+
+Prioritas pengguna adalah membenahi fitur Schema Browser. Pekerjaan performa ditunda.
+
+- [x] **SB1** Pertahankan menu [Columns dan Recipients](docs/voad_1_4_42.md) saat mencentang beberapa nama. Uji Done dan klik di luar dengan input pointer egui.
+- [x] **SB1** Cari nama di daftar panjang tanpa menghilangkan pilihan dan kosongkan filter saat menu ditutup.
+- [x] **SB1** Pisahkan draf tiap tab privilege dan hapus saat pilihan objek direset.
+- [ ] **SB1** Lanjutkan alur hak gabungan dan Apply lintas objek, termasuk tinjauan SQL, pembatalan, kegagalan parsial dan refresh.
+
 ## Implementasi v1.4.41
 
 - [x] **SB1** [Grant per kolom dan penerima jamak](docs/voad_1_4_41.md) pada Table. Uji INSERT, UPDATE dan REFERENCES pada dua kolom untuk dua penerima, baca ulang grid dan periksa Revoke seluruh objek di XE 21c.
@@ -28,7 +37,7 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 - [x] **SB1** Uji [Grant dan Revoke di paket Linux](docs/voad_1_4_41.md) untuk dua kolom dan dua penerima. Verifikasi SQL View dan Role terpisah.
 - [x] **Perf1** [Ukur tiga putaran per urutan dan versi](docs/qa/1.4.41/timings.tsv) setelah reset shared pool. Grid pertama Referential 1.215 → 64 ms dan Constraints 791 → 73 ms setelah persiapan.
 - [ ] **Perf1** Selidiki regresi Columns 1.322 → 1.856 ms saat memilih tabel. Ukur biaya ALL_COL_PRIVS dan cek kemungkinan pemuatan saat Grants dibuka.
-- [ ] **SB1** Pertahankan menu Columns dan Recipients tetap terbuka saat mencentang beberapa pilihan. Uji View dan Role dari desktop, daftar di atas 500 baris, hak gabungan dan Apply lintas objek. Queue memakai satu penerima.
+- [ ] **SB1** Uji View dan Role dari desktop, daftar di atas 500 baris, hak gabungan dan Apply lintas objek. Queue memakai satu penerima.
 - [ ] **Perf1** Uji klik sebelum persiapan selesai, batas sesi, RAC, database besar dan waktu frame di Windows.
 
 ## Implementasi v1.4.40

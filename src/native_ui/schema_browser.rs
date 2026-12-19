@@ -1937,11 +1937,16 @@ impl VoadApp {
                 let can_edit = !readonly && !self.workspace.busy
                     && self.workspace.sb_confirmation.is_none()
                     && self.active_session().is_some_and(|s| !s.is_sandbox);
-                if tab.kind == "grid"
-                    && self.active_session().is_some_and(|s| !s.is_sandbox)
-                    && let Some(change) = self.workspace.sb_privileges.controls(
-                        ui, &detail, &tab.tab_id, can_edit,
-                    )
+                let live_grid = tab.kind == "grid"
+                    && matches!(tab.tab_id.as_str(), "grants" | "granted_to" | "role_grants"
+                        | "code_role_grants" | "system_privileges" | "object_grants")
+                    && self.active_session().is_some_and(|s| !s.is_sandbox);
+                let scope = (&self.active_session_id, self.workspace.sb_object_request, &tab.tab_id);
+                let draft = self.workspace.sb_privileges.entry(tab.tab_id.clone()).or_default();
+                if live_grid
+                    && let Some(change) = ui.push_id(scope, |ui| {
+                        draft.controls(ui, &detail, &tab.tab_id, can_edit)
+                    }).inner
                 {
                     self.workspace.sb_confirmation = Some(change);
                 }
@@ -1949,16 +1954,16 @@ impl VoadApp {
                     && tab.columns.iter().any(|c|c.name=="GRANT_DEPTH");
                 if role_tree {
                     ui.horizontal_wrapped(|ui| {
-                        ui.selectable_value(&mut self.workspace.sb_privileges.tree, false, "List");
-                        ui.selectable_value(&mut self.workspace.sb_privileges.tree, true, "Tree");
+                        ui.selectable_value(&mut draft.tree, false, "List");
+                        ui.selectable_value(&mut draft.tree, true, "Tree");
                         if !self.workspace.sb_rhs_grid_filter.is_empty() {
                             ui.weak("Filtered roles appear as a list.");
                         }
                     });
                 }
-                if role_tree && self.workspace.sb_privileges.tree && self.workspace.sb_rhs_grid_filter.is_empty() {
+                if role_tree && draft.tree && self.workspace.sb_rhs_grid_filter.is_empty() {
                     egui::ScrollArea::both().show(ui, |ui| {
-                        self.workspace.sb_privileges.show_tree(ui,tab,can_edit && self.workspace.sb_confirmation.is_none());
+                        draft.show_tree(ui,tab,can_edit && self.workspace.sb_confirmation.is_none());
                     });
                 } else if tab.kind == "lazy_grid" {
                     if grid_loading(ui, &tab.label) {
@@ -1975,8 +1980,8 @@ impl VoadApp {
                             &rhs_filter,
                             &mut self.workspace.grid_sorts,
                             |row| {
-                                if can_edit && self.workspace.sb_confirmation.is_none() {
-                                    self.workspace.sb_privileges.pick(tab, row);
+                                if live_grid && can_edit && self.workspace.sb_confirmation.is_none() {
+                                    draft.pick(tab, row);
                                 }
                             },
                         )

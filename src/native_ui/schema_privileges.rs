@@ -441,32 +441,31 @@ impl Draft {
                     );
                 }
                 if matches!(id, "grants" | "granted_to") && kind != "QUEUE" {
-                    ui.menu_button("Recipients", |ui| {
-                        let names = d
-                            .tabs
-                            .iter()
-                            .filter(|t| t.tab_id == id)
-                            .flat_map(|t| {
-                                let pos = t.columns.iter().position(|c| c.name == "GRANTEE");
-                                t.rows.iter().filter_map(move |row| row.get(pos?)?.as_str())
-                            })
-                            .filter(|n| valid(n))
-                            .collect::<std::collections::BTreeSet<_>>();
-                        if names.is_empty() {
-                            ui.label("No existing recipients.");
-                        }
-                        egui::ScrollArea::vertical()
-                            .max_height(ui.spacing().interact_size.y * 8.)
-                            .show(ui, |ui| {
-                                for name in names {
-                                    let mut selected = self.principal == name
-                                        || self.others.iter().any(|n| n == name);
-                                    if ui.checkbox(&mut selected, name).changed() {
-                                        self.toggle_recipient(name, selected);
-                                    }
-                                }
-                            });
-                    });
+                    checklist(
+                        ui,
+                        "Recipients",
+                        "Recipients",
+                        || {
+                            d.tabs
+                                .iter()
+                                .filter(|t| t.tab_id == id)
+                                .flat_map(|t| {
+                                    let pos = t.columns.iter().position(|c| c.name == "GRANTEE");
+                                    t.rows.iter().filter_map(move |row| row.get(pos?)?.as_str())
+                                })
+                                .filter(|n| valid(n))
+                                .collect::<std::collections::BTreeSet<_>>()
+                                .into_iter()
+                                .collect()
+                        },
+                        |ui, name| {
+                            let mut selected =
+                                self.principal == name || self.others.iter().any(|n| n == name);
+                            if ui.checkbox(&mut selected, name).changed() {
+                                self.toggle_recipient(name, selected);
+                            }
+                        },
+                    );
                     let mut remove = None;
                     for (idx, name) in self.others.iter_mut().enumerate() {
                         ui.add(
@@ -576,26 +575,22 @@ impl Draft {
                         self.columns.clear();
                     }
                     if self.by_column {
-                        ui.menu_button(format!("Columns ({})", self.columns.len()), |ui| {
-                            egui::ScrollArea::vertical()
-                                .max_height(ui.spacing().interact_size.y * 8.)
-                                .show(ui, |ui| {
-                                    let choices = column_names(d);
-                                    if choices.is_empty() {
-                                        ui.label("No visible columns.");
+                        checklist(
+                            ui,
+                            "Columns",
+                            &format!("Columns ({})", self.columns.len()),
+                            || column_names(d),
+                            |ui, c| {
+                                let mut on = self.columns.iter().any(|v| v == c);
+                                if ui.checkbox(&mut on, c).changed() {
+                                    if on {
+                                        self.columns.push(c.into());
+                                    } else {
+                                        self.columns.retain(|v| v != c);
                                     }
-                                    for c in choices {
-                                        let mut on = self.columns.iter().any(|v| v == c);
-                                        if ui.checkbox(&mut on, c).changed() {
-                                            if on {
-                                                self.columns.push(c.into());
-                                            } else {
-                                                self.columns.retain(|v| v != c);
-                                            }
-                                        }
-                                    }
-                                });
-                        });
+                                }
+                            },
+                        );
                         ui.weak("Oracle can only revoke this privilege for all columns.");
                     }
                 }
@@ -618,6 +613,63 @@ impl Draft {
             })
         });
         change
+    }
+}
+
+// The label and the positions of preceding fields can both change after a click.
+// Anchor popup state to the logical picker within this connection, object and page.
+fn checklist<'a>(
+    ui: &mut egui::Ui,
+    key: &'static str,
+    label: &str,
+    choices: impl FnOnce() -> Vec<&'a str>,
+    mut row: impl FnMut(&mut egui::Ui, &str),
+) {
+    let button = ui.button(label);
+    let id = ui.make_persistent_id(("privilege_picker", key));
+    egui::Popup::menu(&button)
+        .id(id)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            let choices = choices();
+            let mut filter = ui
+                .data(|data| data.get_temp::<String>(id))
+                .unwrap_or_default();
+            if choices.len() > 8 {
+                ui.add(
+                    theme::text_field(&mut filter)
+                        .hint_text(format!("Find {}", key.to_lowercase())),
+                );
+            } else {
+                filter.clear();
+            }
+            let needle = filter.trim().to_lowercase();
+            egui::ScrollArea::vertical()
+                .max_height(ui.spacing().interact_size.y * 8.)
+                .show(ui, |ui| {
+                    let mut any = false;
+                    for value in choices {
+                        if needle.is_empty() || value.to_lowercase().contains(&needle) {
+                            row(ui, value);
+                            any = true;
+                        }
+                    }
+                    if !any {
+                        ui.weak(if needle.is_empty() {
+                            "No entries available."
+                        } else {
+                            "No matches."
+                        });
+                    }
+                });
+            ui.separator();
+            if ui.button("Done").clicked() {
+                ui.close();
+            }
+            ui.data_mut(|data| data.insert_temp(id, filter));
+        });
+    if !egui::Popup::is_id_open(ui.ctx(), id) {
+        ui.data_mut(|data| data.remove::<String>(id));
     }
 }
 
@@ -733,6 +785,191 @@ mod tests {
             tabs: vec![],
             active_tab: "grants".into(),
         }
+    }
+
+    #[test]
+    fn multiple_choices_stay_open_until_done_or_outside_click() {
+        for (dark, width) in [(false, 1440.), (true, 680.)] {
+            let ctx = egui::Context::default();
+            theme::apply_theme(&ctx, dark);
+            let mut d = item("TABLE", "T");
+            for (id, col, options) in [
+                ("grants", "GRANTEE", ["USER_A", "USER_B"]),
+                ("columns", "COLUMN_NAME", ["FIELD_A", "FIELD_B"]),
+            ] {
+                d.tabs.push(crate::models::ObjectDetailTab {
+                    tab_id: id.into(),
+                    label: id.into(),
+                    kind: "grid".into(),
+                    columns: vec![crate::models::ColumnMeta {
+                        name: col.into(),
+                        data_type: "VARCHAR2".into(),
+                        nullable: false,
+                    }],
+                    rows: options.iter().map(|v| vec![json!(v)]).collect(),
+                    text: None,
+                    kv: vec![],
+                });
+            }
+            let mut draft = Draft {
+                page: "grants".into(),
+                privilege: "UPDATE".into(),
+                by_column: true,
+                ..Default::default()
+            };
+            let mut frame = |events| {
+                let mut out = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(width, 480.),
+                        )),
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| {
+                        assert!(draft.controls(ui, &d, "grants", true).is_none());
+                    },
+                );
+                out.textures_delta.clear();
+                out.shapes
+                    .into_iter()
+                    .filter_map(|s| {
+                        if let egui::Shape::Text(t) = s.shape {
+                            let p = t.visual_bounding_rect().center();
+                            if s.clip_rect.contains(p) {
+                                return Some((t.galley.text().to_owned(), p));
+                            }
+                        }
+                        None
+                    })
+                    .collect::<Vec<_>>()
+            };
+            for label in [
+                "Recipients",
+                "USER_A",
+                "USER_B",
+                "Done",
+                "Columns (0)",
+                "FIELD_A",
+                "FIELD_B",
+                "outside",
+            ] {
+                frame(vec![]);
+                let painted = frame(vec![]);
+                let pos = if label == "outside" {
+                    assert!(painted.iter().any(|(l, _)| l == "Done"));
+                    egui::pos2(10., 465.)
+                } else {
+                    painted
+                        .iter()
+                        .rev()
+                        .find(|(l, _)| l == label)
+                        .unwrap_or_else(|| panic!("Missing {label}: {painted:?}"))
+                        .1
+                };
+                let pointer = |pressed| egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                };
+                frame(vec![egui::Event::PointerMoved(pos), pointer(true)]);
+                frame(vec![pointer(false)]);
+                if matches!(label, "Done" | "outside") {
+                    assert!(!frame(vec![]).iter().any(|(l, _)| l == "Done"));
+                }
+            }
+            assert_eq!(
+                draft.sql(&d, false).unwrap(),
+                r#"GRANT UPDATE ("FIELD_A", "FIELD_B") ON "VOAD_QA"."T" TO "USER_A", "USER_B""#
+            );
+            assert!(draft.sql(&d, true).is_none());
+        }
+    }
+
+    #[test]
+    fn picker_search_keeps_previous_choices_and_clears_on_close() {
+        let ctx = egui::Context::default();
+        let mut selected = vec!["ALPHA"];
+        let mut frame = |events| {
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    checklist(
+                        ui,
+                        "Columns",
+                        "Columns",
+                        || vec!["ALPHA", "B", "C", "D", "E", "F", "G", "H", "OMEGA"],
+                        |ui, name| {
+                            let mut checked = selected.contains(&name);
+                            if ui.checkbox(&mut checked, name).changed() && name == "OMEGA" {
+                                selected.push("OMEGA");
+                            }
+                        },
+                    );
+                },
+            );
+            out.textures_delta.clear();
+            out.shapes
+                .into_iter()
+                .filter_map(|s| match s.shape {
+                    egui::Shape::Text(t) => Some((
+                        t.galley.text().to_owned(),
+                        t.visual_bounding_rect().center(),
+                    )),
+                    _ => None,
+                })
+                .collect::<std::collections::HashMap<_, _>>()
+        };
+        for label in ["Columns", "Find columns", "OMEGA", "Done", "Columns"] {
+            frame(vec![]);
+            let painted = frame(vec![]);
+            let pos = painted[label];
+            let pointer = |pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            frame(vec![egui::Event::PointerMoved(pos), pointer(true)]);
+            frame(vec![pointer(false)]);
+            if label == "Find columns" {
+                frame(vec![egui::Event::Text("ome".into())]);
+                assert!(!frame(vec![]).contains_key("ALPHA"));
+            }
+        }
+        frame(vec![]);
+        assert!(frame(vec![]).contains_key("ALPHA"));
+        assert_eq!(selected, ["ALPHA", "OMEGA"]);
+    }
+
+    #[test]
+    fn drafts_survive_page_changes_but_not_new_objects() {
+        let mut ws = super::super::ConnectionWorkspace::new("HR");
+        let role = item("ROLE", "R");
+        let ctx = egui::Context::default();
+        for (i, id) in ["granted_to", "role_grants", "granted_to"]
+            .into_iter()
+            .enumerate()
+        {
+            let draft = ws.sb_privileges.entry(id.into()).or_default();
+            ctx.run_ui(Default::default(), |ui| {
+                draft.controls(ui, &role, id, true);
+            })
+            .textures_delta
+            .clear();
+            if i < 2 {
+                draft.principal = id.to_uppercase();
+            }
+        }
+        assert_eq!(ws.sb_privileges["granted_to"].principal, "GRANTED_TO");
+        assert_eq!(ws.sb_privileges["role_grants"].principal, "ROLE_GRANTS");
+        ws.clear_schema_selection();
+        assert!(ws.sb_privileges.is_empty());
     }
 
     #[test]
