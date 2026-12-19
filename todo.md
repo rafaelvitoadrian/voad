@@ -26,8 +26,11 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 - [x] **SB1** Catat aksi, hak dan cakupan uji untuk [55 tipe objek](docs/schema_actions_1_4_40.tsv). Sediakan Grant dan Revoke pada 24 tipe dengan tab Grants.
 - [x] **SB1** Periksa perubahan grid di XE 21c untuk 53 kombinasi privilege pada 21 tipe, opsi GRANT, ADMIN dan DELEGATE, serta Code Role Grants dari sisi kode, User dan Role. Uji klik Grant dan Revoke pada Table di desktop Linux.
 - [x] **SB1** Uji Rename View, Sequence, Synonym privat dan Constraint, aktivasi Constraint, status Index, Scheduler Job, Queue, User, kompilasi body Type dan refresh Materialized View di XE.
-- [ ] **SB1** Uji tiga tipe Java dengan JVM Oracle, grant kolom dan penerima jamak, Apply per kelompok, aksi Window dan Job, kecocokan dialog, ikon dan 11 kandidat form yang belum diketahui.
-- [ ] **Perf1** Profilkan Constraints bila dibuka paling awal, skema besar, waktu render dan resize saat fetch di Windows interaktif.
+- [x] **SB1** Verifikasi SQL di XE untuk Job, Run dan Stop Scheduler Job, Window dan grupnya, Refresh Group, Coalesce dan Rename Tablespace. Lihat kolom SQL pada matriks.
+- [ ] **SB1** Uji tiga tipe Java dengan JVM Oracle, grant kolom dan penerima jamak, Apply per kelompok, klik desktop Window dan Job, kecocokan dialog, ikon dan 11 kandidat form yang belum diketahui.
+- [x] **Perf1** [Ukur paket Linux](docs/qa/1.4.40/timings.tsv) tiga kali per versi setelah reset shared pool. Median grid Synonyms 338 → 145 ms, Referential 2.236 → 1.199 ms dan Constraints setelahnya 412 → 54 ms. Uji juga urutan terbalik dan shared pool terisi masing-masing sekali.
+- [x] **SB1** Periksa [Grant, Cancel, Revoke dan hasil grid](docs/voad_1_4_40.md) di paket Linux, serta penolakan akun tanpa GRANT OPTION di build pengembangan.
+- [ ] **Perf1** Optimalkan Constraints saat dibuka paling awal (772 → 723 ms pada satu sampel). Profilkan skema besar, waktu render dan resize saat fetch di Windows interaktif.
 
 ## Implementasi v1.4.39
 
