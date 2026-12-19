@@ -25,7 +25,10 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 - [x] **SB1** [Grant per kolom dan penerima jamak](docs/voad_1_4_41.md) pada Table. Uji INSERT, UPDATE dan REFERENCES pada dua kolom untuk dua penerima, baca ulang grid dan periksa Revoke seluruh objek di XE 21c.
 - [x] **SB1** Uji pemilihan penerima, nama berulang, kolom tidak dikenal dan pencegahan Revoke ketika Specific columns aktif. Uji pembentukan SQL Role → Granted To untuk dua penerima.
 - [x] **Perf1** Siapkan TABLE_KEYS sekali di latar belakang pada sesi katalog normal, pertahankan pembacaan aktual lewat sesi pengguna dan jalur LONG lama.
-- [ ] **SB1** Uji View dan Role dari desktop, daftar di atas 500 baris, hak gabungan dan Apply lintas objek. Queue memakai satu penerima.
+- [x] **SB1** Uji [Grant dan Revoke di paket Linux](docs/voad_1_4_41.md) untuk dua kolom dan dua penerima. Verifikasi SQL View dan Role terpisah.
+- [x] **Perf1** [Ukur tiga putaran per urutan dan versi](docs/qa/1.4.41/timings.tsv) setelah reset shared pool. Grid pertama Referential 1.215 → 64 ms dan Constraints 791 → 73 ms setelah persiapan.
+- [ ] **Perf1** Selidiki regresi Columns 1.322 → 1.856 ms saat memilih tabel. Ukur biaya ALL_COL_PRIVS dan cek kemungkinan pemuatan saat Grants dibuka.
+- [ ] **SB1** Pertahankan menu Columns dan Recipients tetap terbuka saat mencentang beberapa pilihan. Uji View dan Role dari desktop, daftar di atas 500 baris, hak gabungan dan Apply lintas objek. Queue memakai satu penerima.
 - [ ] **Perf1** Uji klik sebelum persiapan selesai, batas sesi, RAC, database besar dan waktu frame di Windows.
 
 ## Implementasi v1.4.40
@@ -38,7 +41,7 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 - [ ] **SB1** Uji tiga tipe Java dengan JVM Oracle, Apply per kelompok, klik desktop Window dan Job, kecocokan dialog, ikon dan 11 kandidat form yang belum diketahui.
 - [x] **Perf1** [Ukur paket Linux](docs/qa/1.4.40/timings.tsv) tiga kali per versi setelah reset shared pool. Median grid Synonyms 338 → 145 ms, Referential 2.236 → 1.199 ms dan Constraints setelahnya 412 → 54 ms. Uji juga urutan terbalik dan shared pool terisi masing-masing sekali.
 - [x] **SB1** Periksa [Grant, Cancel, Revoke dan hasil grid](docs/voad_1_4_40.md) di paket Linux, serta penolakan akun tanpa GRANT OPTION di build pengembangan.
-- [ ] **Perf1** Optimalkan Constraints saat dibuka paling awal (772 → 723 ms pada satu sampel). Profilkan skema besar, waktu render dan resize saat fetch di Windows interaktif.
+- [x] **Perf1** Optimalkan Constraints saat dibuka paling awal. Bukti dan batas pengukuran Linux ada di v1.4.41. Pengujian Windows dan skema besar masih terbuka.
 
 ## Implementasi v1.4.39
 

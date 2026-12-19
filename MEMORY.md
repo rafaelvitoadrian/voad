@@ -1,6 +1,6 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
-> **v1.4.41** — [Kolom, penerima jamak dan persiapan TABLE_KEYS](docs/voad_1_4_41.md). Persiapan melalui editor_catalog boleh gagal. Jangan tampilkan data sesi katalog, selalu baca ulang saat klik. REVOKE Oracle mencakup seluruh objek. Jangan ubah pilihan kolom menjadi pencabutan menyeluruh secara otomatis.
+> **v1.4.41** — Tag b32608b terverifikasi. Jangan ulangi rilis. Selanjutnya profilkan regresi Columns 1.322 → 1.856 ms dan perbaiki menu pilihan yang menutup setelah tiap centang. [Kolom, penerima jamak dan persiapan TABLE_KEYS](docs/voad_1_4_41.md). Persiapan melalui editor_catalog boleh gagal. Jangan tampilkan data sesi katalog, selalu baca ulang saat klik. REVOKE Oracle mencakup seluruh objek. Jangan ubah pilihan kolom menjadi pencabutan menyeluruh secara otomatis.
 
 > **v1.4.40** — Tag c4800c6 terverifikasi. Jangan ulangi rilis. [Schema Browser](docs/voad_1_4_40.md) dan [matriks aksi untuk 55 tipe](docs/schema_actions_1_4_40.tsv). Pertahankan pemisahan jalur Constraints pertama, kursor TABLE_KEYS setelah Referential, LONG 11g dan pembatasan per koneksi. Grant dan Revoke ada di src/native_ui/schema_privileges.rs. Uji XE 21c mencakup 21 dari 24 tipe dengan Grants. Java butuh JVM Oracle. Median grid Linux setelah reset shared pool untuk Synonyms 145 ms, Referential 1.199 ms dan Constraints setelahnya 54 ms. Constraints dibuka pertama 723 ms pada satu sampel. Jangan tutup SB1 atau Perf1 berdasarkan jumlah kueri atau form.
 
