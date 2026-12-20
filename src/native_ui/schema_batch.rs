@@ -13,6 +13,8 @@ pub(super) struct Progress {
 pub(super) struct Batch {
     statements: Vec<String>,
     open: bool,
+    cloning: bool,
+    pub refresh_accounts: bool,
     running: bool,
     progress: Arc<Progress>,
     outcome: Option<Result<(), String>>,
@@ -20,11 +22,21 @@ pub(super) struct Batch {
 }
 
 impl Batch {
+    pub fn can_clone(&self) -> bool {
+        self.statements.is_empty() && !self.running
+    }
+    pub fn review_clone(&mut self, plan: Vec<String>) {
+        if self.can_clone() && !plan.is_empty() {
+            self.cloning = true;
+            self.open = true;
+            self.statements = plan;
+        }
+    }
     pub fn locked(&self) -> bool {
-        self.running || (self.open && self.outcome.is_none())
+        self.running || ((self.open || self.cloning) && self.outcome.is_none())
     }
     pub fn review(&mut self, statements: Vec<String>) {
-        if self.running {
+        if self.running || (self.cloning && self.outcome.is_none()) {
             return;
         }
         if self.outcome.is_some() {
@@ -63,6 +75,7 @@ impl Batch {
         self.running = false;
         self.outcome = Some(outcome);
         self.refresh = true;
+        self.refresh_accounts = self.cloning;
         self.summary()
     }
 
@@ -78,7 +91,7 @@ impl Batch {
         } else if self.progress.stop.load(Ordering::Acquire) {
             "Stopping after current statement"
         } else {
-            "Applying privileges"
+            "Applying changes"
         };
         format!("{status} · {done} of {count} applied")
     }
@@ -93,7 +106,7 @@ impl Batch {
         let mut remove = None;
         let finished = self.outcome.is_some();
         let done = self.progress.applied.load(Ordering::Acquire);
-        super::design::window("Object privileges")
+        super::design::window(if self.cloning{"Clone account or role"}else{"Object privileges"})
             .id(egui::Id::unique(("privilege_batch",sid)))
             .open(&mut open)
             .default_width(ctx.content_rect().width().min(720.)*0.85)
@@ -110,7 +123,7 @@ impl Batch {
                             else if i==done && matches!(self.outcome,Some(Err(_))) {ui.label("Error · check grants before retrying");}
                             else if finished {ui.label("Not run");}
                             else if self.running {ui.label(if i==done{"Running"}else{"Waiting"});}
-                            else if ui.small_button("Remove").clicked(){remove=Some(i);}
+                            else if !self.cloning && ui.small_button("Remove").clicked(){remove=Some(i);}
                         });
                         ui.add(egui::Label::new(egui::RichText::new(sql).monospace()).wrap().selectable(true));
                         if i==done && let Some(Err(error))=&self.outcome {ui.colored_label(ui.visuals().error_fg_color,error);}
@@ -126,7 +139,7 @@ impl Batch {
                         clear=ui.button("Done").clicked();
                     } else {
                         apply=ui.add_enabled(editable,egui::Button::new(format!("Apply ({})",self.statements.len()))).clicked();
-                        if ui.button("Add more").clicked(){self.open=false;}
+                        if !self.cloning && ui.button("Add more").clicked(){self.open=false;}
                         clear=ui.button("Cancel").clicked();
                     }
                     if ui.button("Copy SQL").clicked(){
@@ -139,6 +152,10 @@ impl Batch {
             apply = false;
         }
         if clear || self.statements.is_empty() {
+            *self = Self::default();
+            return false;
+        }
+        if !open && self.cloning && !self.running && !finished {
             *self = Self::default();
             return false;
         }
@@ -297,6 +314,21 @@ mod tests {
             batch.review(pair);
             assert!(!click(&mut batch, "Cancel", true));
             assert!(batch.statements.is_empty());
+            let clone_plan = vec![
+                "CREATE ROLE R".to_string(),
+                "GRANT CREATE SESSION TO R".to_string(),
+            ];
+            batch.review_clone(clone_plan.clone());
+            batch.review(vec!["GRANT DELETE ON T TO R".into()]);
+            assert_eq!(batch.statements, clone_plan);
+            let (_, visible) = frame(&mut batch, vec![], true);
+            assert!(
+                !visible
+                    .iter()
+                    .any(|(name, _)| matches!(name.as_str(), "Remove" | "Add more"))
+            );
+            assert!(!click(&mut batch, "Cancel", true));
+            assert!(batch.can_clone());
         }
     }
     use super::*;

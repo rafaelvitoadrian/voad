@@ -36,6 +36,7 @@ pub(crate) fn catalog(owner: &str, kind: &str, name: &str) -> (&'static str, Str
         "LIBRARY" => ("ALL_LIBRARIES", "OWNER", "LIBRARY_NAME"),
         "MATERIALIZED VIEW LOG" => ("ALL_MVIEW_LOGS", "LOG_OWNER", "MASTER"),
         "OPERATOR" => ("ALL_OPERATORS", "OWNER", "OPERATOR_NAME"),
+        "TRANSFORM" => ("ALL_TRANSFORMATIONS","OWNER","NAME"),
         "OUTLINE" => ("USER_OUTLINES", "", "NAME"),
         "PROGRAM" => ("ALL_SCHEDULER_PROGRAMS", "OWNER", "PROGRAM_NAME"),
         "QUEUE" => ("ALL_QUEUES", "OWNER", "NAME"),

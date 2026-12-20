@@ -35,7 +35,7 @@ const OBJECTS: &[&str] = &[
 const SYSTEM: &str = include_str!("system_privileges.txt");
 const UNITS: &[&str] = &["PROCEDURE", "FUNCTION", "PACKAGE"];
 
-fn system_choices(kind: &str) -> impl Iterator<Item = &'static str> + '_ {
+pub(super) fn system_choices(kind: &str) -> impl Iterator<Item = &'static str> + '_ {
     SYSTEM
         .lines()
         .filter(move |name| !(kind == "ROLE" && *name == "UNLIMITED TABLESPACE"))
@@ -116,7 +116,7 @@ pub(super) struct Draft {
     pub tree: bool,
 }
 
-fn object_sql(
+pub(super) fn object_sql(
     kind: &str,
     owner: &str,
     name: &str,

@@ -1,6 +1,8 @@
 //! Structured Schema Browser dialogs. The SQL shown and sent comes from the
 //! same immutable form snapshot. No stored password or free-form DDL field.
 mod access;
+mod copy;
+mod special;
 use super::*;
 use crate::db::{sql_identifier as ident, sql_literal};
 
@@ -15,6 +17,9 @@ fn literal(text: &str) -> String {
 }
 
 fn fields(kind: &str, create: bool) -> Option<&'static [&'static str]> {
+    if create && let Some(labels) = special::fields(kind) {
+        return Some(labels);
+    }
     Some(match (kind, create) {
         ("USER", _) => &[USER_PROFILE],
         ("CONSTRAINT", true) => &[SOURCE, "Column", "Constraint type"],
@@ -98,6 +103,9 @@ fn fields(kind: &str, create: bool) -> Option<&'static [&'static str]> {
 
 fn choices(label: &str) -> Option<&'static [&'static str]> {
     Some(match label {
+        "Argument type" | "Return type" => &["NUMBER", "VARCHAR2", "DATE", "RAW"],
+        "Status at commit" => &["Enabled", "Disabled"],
+        "XML type" => &["string", "integer", "date", "boolean"],
         "Data type" => &["NUMBER", "VARCHAR2(255)", "DATE", "TIMESTAMP", "CLOB"],
         "Key type" => &["NUMBER", "VARCHAR2(255)", "DATE"],
         "Constraint type" => &["UNIQUE", "PRIMARY KEY"],
@@ -195,6 +203,7 @@ pub(super) struct Dialog {
     create: bool,
     values: Vec<String>,
     remove: bool,
+    licensed: bool,
     access: access::Access,
     pub submitted: bool,
 }
@@ -210,7 +219,13 @@ impl Dialog {
                     "Resource plan" => "DEFAULT_MAINTENANCE_PLAN",
                     DURATION => "60",
                     "Start with" | "Increment by" => "1",
-                    "Data type" | "Key type" => "NUMBER",
+                    "Argument type" | "Return type" | "Data type" | "Key type" => "NUMBER",
+                    "XML type" => "string",
+                    "Category" => "DEFAULT",
+                    "Size (MB)" => "32",
+                    "First run" => "60",
+                    "Instance" => "0",
+                    "Status at commit" => "Enabled",
                     "Parent edition" => "ORA$BASE",
                     "PCTFREE" => "10",
                     "Max retries" => "5",
@@ -240,6 +255,9 @@ impl Dialog {
 
     fn build(&self, reveal: bool) -> Option<String> {
         let kind = self.kind.as_str();
+        if self.create && special::fields(kind).is_some() {
+            return special::ddl(self);
+        }
         let labels = fields(kind, self.create)?;
         if !valid(&self.name) || !valid(&self.owner) || labels.len() != self.values.len() {
             return None;
@@ -706,6 +724,7 @@ impl VoadApp {
         let mut open = true;
         let mut cancel = false;
         let mut send = None;
+        let mut clone_plan = None;
         super::design::window(format!("{} · {}",form.caption(),form.kind))
             .id(egui::Id::unique(("manage_object",&self.active_session_id)))
             .open(&mut open)
@@ -714,9 +733,11 @@ impl VoadApp {
                     ui.add_enabled_ui(!form.submitted,|ui|{
                         ui.label(format!("Schema  {}",form.owner));
                         ui.horizontal_wrapped(|ui|{
-                            ui.label(if form.kind=="MATERIALIZED VIEW LOG"{"Master table"}else{"Name"});
+                            if form.create && special::implicit(&form.kind){ui.label(if form.kind=="JOB"{"Oracle assigns the job number."}else{"Oracle reads the class name from the file."});return;}
+                            ui.label(match form.kind.as_str(){"MATERIALIZED VIEW LOG"=>"Master table","XML SCHEMA"=>"Schema URL",_=>"Name"});
                             ui.add_enabled(form.create,theme::text_field(&mut form.name));
                         });
+                        if form.create{special::help(ui,&mut form);}
                         if matches!(form.kind.as_str(),"USER"|"ROLE"){
                             form.access_ui(ui);
                             return;
@@ -730,7 +751,7 @@ impl VoadApp {
                                     egui::ComboBox::from_id_salt(*label).selected_text(value.as_str()).show_ui(ui,|ui|{
                                         for &t in options {ui.selectable_value(value,t.into(),t);}
                                     });
-                                }else if matches!(*label,PROGRAM|"New PL/SQL statement"|"Unit definition"|"Java source"){
+                                }else if matches!(*label,PROGRAM|"Job action"|"New PL/SQL statement"|"Unit definition"|"Java source"){
                                     ui.add(egui::TextEdit::multiline(value).code_editor().desired_rows(3));
                                 }else{ui.add(theme::text_field(value));}
                             });
@@ -748,15 +769,24 @@ impl VoadApp {
                     let sql=form.sql();
                     if let Some(ddl)=&sql{
                         ui.add(egui::Label::new(egui::RichText::new(ddl).monospace()).wrap());
-                        ui.label("DDL can commit pending work on this connection.");
+                        if form.kind!="JOB"{ui.label("DDL can commit pending work on this connection.");}
                     }else{ui.label("Check the object name and required values.");}
                     if let Some(msg)=&self.workspace.sb_action_error{ui.colored_label(ui.visuals().error_fg_color,msg);}
                     ui.horizontal(|ui|{
-                        if ui.add_enabled(editable&&!form.submitted&&sql.is_some(),egui::Button::new("Apply")).clicked(){send=form.build(true);}
+                        if form.cloning(){
+                            let plan=form.clone_plan();
+                            let ready=self.workspace.sb_batch.can_clone();
+                            if !ready{ui.label("Finish the pending privilege review first.");}
+                            if ui.add_enabled(editable&&ready&&plan.is_some(),egui::Button::new("Review clone SQL")).clicked(){clone_plan=plan;}
+                        }else if ui.add_enabled(editable&&!form.submitted&&sql.is_some(),egui::Button::new("Apply")).clicked(){send=form.build(true);}
                         cancel=ui.add_enabled(!form.submitted,egui::Button::new("Cancel")).clicked();
                     });
                 });
             });
+        if let Some(plan) = clone_plan {
+            self.workspace.sb_batch.review_clone(plan);
+            return;
+        }
         if let Some(ddl) = send {
             let detail = ObjectDetailResponse {
                 owner: form.owner.clone(),
@@ -786,7 +816,7 @@ mod tests {
     #[test]
     fn verify_dialog_matrix() {
         let mut count = 0;
-        for line in include_str!("../../docs/schema_dialogs_1_4_44.tsv")
+        for line in include_str!("../../docs/schema_dialogs_1_4_45.tsv")
             .lines()
             .skip(1)
         {
@@ -803,7 +833,12 @@ mod tests {
                 "Change {kind}"
             );
             assert_eq!(
-                super::super::schema_browser::browser_drop("QA", kind, "TEST").is_some(),
+                super::super::schema_browser::browser_drop(
+                    "QA",
+                    kind,
+                    if kind == "JOB" { "123" } else { "TEST" }
+                )
+                .is_some(),
                 row[4] == "yes",
                 "Drop {kind}"
             );
@@ -860,6 +895,7 @@ mod tests {
                 let mut form = Dialog::new("QA", kind, "TEST", false);
                 let mut steps = vec![
                     ("External", "Use external authentication"),
+                    ("Global", "Use global authentication"),
                     ("Password", "Repeat password"),
                     (
                         "Remove authentication",
@@ -878,6 +914,9 @@ mod tests {
                         ("Tablespaces", "Default tablespace"),
                         ("Clone settings", "New schema"),
                     ]);
+                }
+                if kind == "ROLE" {
+                    steps.push(("Clone role", "New role"));
                 }
                 for (label, expected) in steps {
                     frame(&mut form, vec![]);

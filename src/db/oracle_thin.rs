@@ -424,7 +424,7 @@ impl OracleThinBackend {
             "ROLE" => Some(("dba_roles", "'SYS'", "role", "'VALID'", false)),
             "PROFILE" => Some(("dba_profiles", "'SYS'", "profile", "'VALID'", false)),
             "TABLESPACE" => Some((
-                "user_tablespaces",
+                "dba_tablespaces",
                 "'SYS'",
                 "tablespace_name",
                 "status",
@@ -452,6 +452,7 @@ impl OracleThinBackend {
             "MATERIALIZED VIEW LOG" => {
                 Some(("all_mview_logs", "log_owner", "master", "'VALID'", true))
             }
+            "TRANSFORM" => Some(("all_transformations","owner","name","'VALID'",true)),
             "OUTLINE" => Some(("user_outlines", "USER", "name", "used", false)),
             "PROGRAM" => Some((
                 "all_scheduler_programs",
@@ -545,6 +546,9 @@ impl OracleThinBackend {
         let (sql, limit) = selection.query(&sql);
         // ALL_CONTEXT only lists namespaces active in this session.
         let (_, rows) = match self.browser_rows(&sql, limit).await {
+            Err(e) if ora_type=="TABLESPACE" && (e.to_string().contains("ORA-00942") || e.to_string().contains("ORA-01031"))=>{
+                self.browser_rows(&sql.replacen("FROM dba_tablespaces ", "FROM user_tablespaces ", 1),limit).await?
+            }
             Err(e) if ora_type=="CONTEXT" && (e.to_string().contains("ORA-00942") || e.to_string().contains("ORA-01031"))=>{
                 self.browser_rows(&sql.replacen("FROM dba_context ", "FROM all_context ", 1),limit).await?
             }

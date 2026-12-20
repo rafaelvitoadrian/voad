@@ -872,6 +872,9 @@ impl OracleThinBackend {
                 )
                 .await,
             );
+            if kind=="TABLESPACE" && id=="properties" && grid.kind=="grid" && grid.rows.is_empty(){
+                grid=make_grid(id,label,self.browser_rows(&sql.replacen("user_tablespaces","dba_tablespaces",1),1).await);
+            }
             if kind == "ROLE"
                 && matches!(id, "role_grants" | "granted_to")
                 && grid.kind == "grid"

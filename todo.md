@@ -1,4 +1,4 @@
-# VOAD · progres v1.4.44 dan pekerjaan berikutnya
+# VOAD · progres v1.4.45 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
@@ -6,7 +6,7 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.44](docs/voad_1_4_44.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.45](docs/voad_1_4_45.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
 
 ## Selisih utama dengan Toad
 
@@ -20,6 +20,19 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 | 4 | E1–E3 | Grup hasil simultan, desktop SQL dan PL/SQL, F5, debugger, bind, sesi terpisah dan Query Viewer mandiri. |
 | 5 | Audit1–3 | Alur Query Builder, alat Database, enam asosiasi DFM, dialog dan kesetaraan formatter QPS 5.439. |
 
+## Implementasi v1.4.45
+
+[Dialog, batas dan uji](docs/voad_1_4_45.md) dan [matriks 55 tipe](docs/schema_dialogs_1_4_45.tsv). Prioritas tetap fitur. Jumlah jalur tidak menyatakan kesetaraan penuh.
+
+- [x] **SB1** Tambah 11 jalur Create atau impor. Matriks otomatis mendeteksi 55 jalur, 39 perubahan berparameter dan 52 konfirmasi Drop atau Remove.
+- [x] **SB1** Verifikasi pembuatan Tablespace, Operator, Indextype, Outline, Job klasik, Transform dan XML Schema pada XE. Perbaiki daftar Tablespace dan Transform.
+- [x] **SB1** Impor Java Class dan Java Resource dari Oracle Directory. Baca ulang status VALID dan uji Drop di XE Full dengan JVM aktif.
+- [x] **SB1** Clone User dan Role dengan pilihan grant langsung. Uji role bawaan, kuota, proxy terbatas, pengecualian role turunan dan opsi admin, serta isolasi antrean SQL.
+- [x] **SB1** Tambah pilihan Global dan validasi konfirmasi serta DN. Uji kontrol egui pada tema terang dan gelap.
+- [ ] **SB1** Verifikasi Global pada Enterprise User Security dan Resource Plan pada edisi yang mendukung. Jalankan Accept SQL Profile hanya pada lingkungan berlisensi dengan task yang sesuai.
+- [ ] **SB1** Lengkapi Clone untuk privilege per kolom, proxy dengan daftar role, opsi delegasi dan penggantian password memakai sandi lama. Uji kesetaraan alur form Toad, ikon dan keyboard di Windows.
+- [ ] **SB1** Lengkapi perancang atribut Transform, impor XSD lengkap, alokasi Resource Plan, tipe argumen tambahan serta pengelolaan file Tablespace.
+
 ## Implementasi v1.4.44
 
 [Pengelolaan User dan Role](docs/voad_1_4_44.md) dan [matriks 55 tipe](docs/schema_dialogs_1_4_44.tsv). Prioritas tetap fitur.
@@ -29,8 +42,6 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 - [x] **SB1** Tambahkan 17 jalur Create dan uji daftar setelah pembuatan di XE. Cakupan mencakup Constraint, Queue, Rule, Scheduler Group, Refresh Group, Database Link, SQL Translation Profile dan Audit Policy.
 - [x] **SB1** Perbaiki daftar Context dan Drop SQL Translation Profile. Verifikasi matriks Create, Change dan Drop otomatis serta uji klik egui di 680 × 480 terang dan 1240 × 480 gelap.
 - [x] **SB1** Verifikasi [paket v1.4.44](docs/voad_1_4_44.md#verifikasi-distribusi), 67 tes Windows, checksum, impor DLL dan tanda tangan kedua EXE.
-- [ ] **SB1** Lengkapi opsi dialog dan aksi khusus. Kini ada 44 Create, 39 perubahan berparameter dan 48 konfirmasi Drop. Create tersisa untuk Tablespace, Indextype, Java Class, Java Resource, Job klasik, Operator, Outline, Resource Plan, SQL Profile, Transform dan XML Schema. Periksa alur import atau pembuatan khusus per tipe.
-- [ ] **SB1** Lanjutkan Clone dengan pilihan grant, kuota dan proxy, penggantian password dengan sandi lama, autentikasi global, opsi delegasi, serta perbandingan form dan ikon User dan Role dengan Toad Windows.
 
 ## Implementasi v1.4.43
 

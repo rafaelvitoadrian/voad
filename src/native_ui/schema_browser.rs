@@ -190,7 +190,21 @@ pub(super) fn browser_object_name(owner: &str, kind: &str, name: &str) -> String
 }
 
 pub(super) fn browser_drop(owner:&str,kind:&str,name:&str)->Option<String>{
-    if kind=="DATABASE LINK"{return schema_manage::link_statement(owner,name,None);}
+    let lit=|v:&str|crate::db::sql_literal(&serde_json::json!(v));
+    match kind{
+        "TRANSFORM"=>return Some(format!("BEGIN DBMS_TRANSFORM.DROP_TRANSFORMATION({},{}); END;",lit(owner),lit(name))),
+        "OUTLINE"|"XML SCHEMA"|"JOB"=>{
+            let cmd=match kind{
+                "OUTLINE"=>format!("EXECUTE IMMEDIATE {}",lit(&format!("DROP OUTLINE {}",crate::db::sql_identifier(name)))),
+                "XML SCHEMA"=>format!("DBMS_XMLSCHEMA.DELETESCHEMA({})",lit(name)),
+                _=>format!("DBMS_JOB.REMOVE({})",name.parse::<u64>().ok()?),
+            };
+            let schema=lit(owner);
+            return Some(format!("BEGIN IF SYS_CONTEXT('USERENV','SESSION_USER') <> {schema} OR SYS_CONTEXT('USERENV','CURRENT_SCHEMA') <> {schema} THEN RAISE_APPLICATION_ERROR(-20002,'Select the signed-in schema.'); END IF; {cmd}; END;"));
+        }
+        "DATABASE LINK"=>return schema_manage::link_statement(owner,name,None),
+        _=>{}
+    }
     if kind=="CONSTRAINT"{return Some(schema_manage::constraint_action(owner,name,"DROP"));}
     drop_object_ddl(kind,&browser_object_name(owner,kind,name))
 }
@@ -804,7 +818,9 @@ impl VoadApp {
         let writable = self.active_session().is_some_and(|session| !session.read_only);
         if self.workspace.sb_batch.refresh && !self.workspace.busy {
             self.workspace.sb_batch.refresh=false;
-            self.refresh_sb_rhs_only(ctx);
+            if std::mem::take(&mut self.workspace.sb_batch.refresh_accounts)&&matches!(self.workspace.sb_object_type.as_str(),"USER"|"ROLE"){
+                self.refresh_schema_objects(ctx);
+            }else{self.refresh_sb_rhs_only(ctx);}
         }
         self.render_sb_top_toolbar(ctx, ui, writable);
         ui.separator();
@@ -2727,7 +2743,8 @@ impl VoadApp {
         let name = object.name.clone();
         let request = self.workspace.sb_object_request;
         self.workspace.sb_action_error=None;
-        let dropped = ddl.is_some() && ddl == browser_drop(&owner,&object.object_type,&name);
+        let dropped = ddl.is_some() && (ddl == browser_drop(&owner,&object.object_type,&name)
+            || (name.is_empty() && matches!(object.object_type.as_str(),"JOB"|"JAVA CLASS")));
         let account=matches!(object.object_type.as_str(),"USER"|"ROLE");
         let sessions = self.sessions.clone();
         let tx = self.tx.clone();

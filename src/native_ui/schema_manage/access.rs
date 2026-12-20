@@ -7,6 +7,7 @@ enum Mode {
     Password,
     NoPassword,
     External,
+    Global,
     Tablespaces,
     Quota,
     Defaults,
@@ -33,6 +34,7 @@ pub(super) struct Access {
     unlimited: bool,
     roles: Option<Vec<(String, bool)>>,
     clone_name: String,
+    copies: super::copy::Copies,
     proxy: String,
     revoke: bool,
     confirm: bool,
@@ -40,10 +42,17 @@ pub(super) struct Access {
 
 impl Dialog {
     pub(super) fn access_init(&mut self, detail: &ObjectDetailResponse) {
-        if self.kind != "USER" || detail.name != self.name || detail.object_type != self.kind {
+        if !matches!(self.kind.as_str(), "USER" | "ROLE")
+            || detail.name != self.name
+            || detail.object_type != self.kind
+        {
             return;
         }
         let a = &mut self.access;
+        a.copies = super::copy::Copies::read(detail);
+        if self.kind == "ROLE" {
+            return;
+        }
         for (key, value) in detail.tabs.iter().flat_map(|t| &t.kv) {
             match key.as_str() {
                 "PROFILE" => self.values[0] = value.clone(),
@@ -86,11 +95,22 @@ impl Dialog {
         }
     }
 
+    pub(super) fn cloning(&self) -> bool {
+        self.access.mode == Mode::Clone
+    }
+    pub(super) fn clone_plan(&self) -> Option<Vec<String>> {
+        if !self.cloning() {
+            return None;
+        }
+        self.access
+            .copies
+            .plan(&self.access.clone_name, self.sql()?)
+    }
     pub(super) fn created_name(&self) -> Option<String> {
         if self.access.mode == Mode::Clone {
             Some(self.access.clone_name.clone())
         } else {
-            self.create.then(|| self.name.clone())
+            (self.create && !super::special::implicit(&self.kind)).then(|| self.name.clone())
         }
     }
 
@@ -128,6 +148,22 @@ impl Dialog {
             Profile if user && create => format!("NO AUTHENTICATION {}", profile()?),
             Profile if user => profile()?,
             Profile if create => return Some(prefix),
+            Global if a.confirm => {
+                let mut clause = "IDENTIFIED GLOBALLY".to_string();
+                if user {
+                    if a.external_name.trim().is_empty()
+                        || a.external_name.len() > 1000
+                        || a.external_name.chars().any(char::is_control)
+                    {
+                        return None;
+                    }
+                    clause.push_str(&format!(" AS {}", literal(&a.external_name)));
+                    if create {
+                        clause.push_str(&format!(" {}", profile()?));
+                    }
+                }
+                clause
+            }
             External if a.confirm => {
                 let mut clause = String::from("IDENTIFIED EXTERNALLY");
                 if user && !a.external_name.is_empty() {
@@ -168,6 +204,7 @@ impl Dialog {
             }
             .into(),
             Tablespaces if user && !create => spaces()?,
+            Clone if !user && !self.create && name != &self.name => return Some(prefix),
             Clone if user && !self.create && name != &self.name => {
                 format!("NO AUTHENTICATION {} {}", spaces()?, profile()?)
             }
@@ -270,8 +307,12 @@ impl Dialog {
             }
             ui.selectable_value(&mut a.mode, Password, "Password");
             ui.selectable_value(&mut a.mode, External, "External");
+            ui.selectable_value(&mut a.mode, Global, "Global");
             if !self.create {
                 ui.selectable_value(&mut a.mode, NoPassword, "Remove authentication");
+                if !user {
+                    ui.selectable_value(&mut a.mode, Clone, "Clone role");
+                }
                 if user {
                     for (mode, label) in [
                         (Tablespaces, "Tablespaces"),
@@ -319,6 +360,15 @@ impl Dialog {
                     ui.label("Grant CREATE SESSION separately to allow sign-in.");
                 }
             }
+            Global => {
+                if user {
+                    field(ui, "Directory DN", &mut a.external_name);
+                }
+                ui.checkbox(
+                    &mut a.confirm,
+                    "Use global authentication (requires Enterprise User Security)",
+                );
+            }
             External => {
                 if user {
                     field(ui, "External name (optional)", &mut a.external_name);
@@ -338,12 +388,14 @@ impl Dialog {
                     },
                 );
             }
+            Clone if !user => {
+                field(ui, "New role", &mut a.clone_name);
+                a.copies.show(ui);
+            }
             Tablespaces | Clone => {
                 if a.mode == Clone {
                     field(ui, "New schema", &mut a.clone_name);
-                    ui.label(
-                        "Copies profile and tablespaces only. No login, grants, quotas or objects.",
-                    );
+                    a.copies.show(ui);
                 }
                 field(ui, "Default tablespace", &mut a.space);
                 field(ui, "Temporary tablespace", &mut a.temporary);
@@ -562,5 +614,90 @@ mod tests {
             db.execute_statement(drop, 1).await?;
         }
         result
+    }
+}
+
+#[cfg(test)]
+mod clone_tests {
+    use super::*;
+    #[test]
+    fn global_requires_consent_and_a_user_dn() {
+        let mut d = Dialog::new("QA", "USER", "GLOBAL_TEST", true);
+        d.access.mode = Mode::Global;
+        assert!(d.sql().is_none());
+        d.access.confirm = true;
+        assert!(d.sql().is_none());
+        d.access.external_name = "CN=O'Neil,OU=Data".into();
+        assert!(
+            d.sql()
+                .unwrap()
+                .contains("GLOBALLY AS 'CN=O''Neil,OU=Data'")
+        );
+        let mut r = Dialog::new("QA", "ROLE", "GLOBAL_TEST", false);
+        r.access.mode = Mode::Global;
+        r.access.confirm = true;
+        assert_eq!(
+            r.sql().unwrap(),
+            "ALTER ROLE \"GLOBAL_TEST\" IDENTIFIED GLOBALLY"
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "Disposable XE only, requires account, grant and DBA catalog privileges"]
+    async fn oracle_schema_clone45() -> anyhow::Result<()> {
+        let (app, _) = super::super::super::tests::make_app();
+        let mut req = super::super::super::tests::oracle_request()?;
+        assert_eq!(req.user, "VOAD_QA");
+        req.read_only = false;
+        let session = app.sessions.connect(req).await?;
+        let live = app.sessions.get(&session.session_id).await?;
+        let db = live.backend.as_ref();
+        for kind in ["USER", "ROLE"] {
+            let mut cleanup = vec![];
+            let result=async{
+                let user=kind=="USER";
+                let d=Dialog::new("VOAD_QA",kind,"V45_SRC",true);
+                db.execute_statement(&d.sql().unwrap(),1).await?;
+                cleanup.push(format!("DROP {kind} V45_SRC"));
+                for sql in ["GRANT VOAD_CHILD TO V45_SRC","GRANT CREATE SESSION TO V45_SRC WITH ADMIN OPTION","GRANT SELECT ON VOAD_RELEASE_TEST TO V45_SRC"]{
+                    db.execute_statement(sql,1).await?;
+                }
+                if user{
+                    for sql in ["ALTER USER V45_SRC DEFAULT ROLE NONE","ALTER USER V45_SRC QUOTA 8M ON USERS","ALTER USER V45_SRC GRANT CONNECT THROUGH VOAD_AUX WITH NO ROLES AUTHENTICATION REQUIRED"]{
+                        db.execute_statement(sql,1).await?;
+                    }
+                }
+                let detail=db.get_browser_detail("VOAD_QA",kind,"V45_SRC").await?;
+                let mut f=Dialog::new("VOAD_QA",kind,"V45_SRC",false);
+                f.access_init(&detail);
+                f.access.clone_name="V45_DST".into();
+                f.access.mode=Mode::Clone;
+                anyhow::ensure!(f.clone_plan().is_some_and(|p|p.len()==1),"Default selection for {kind}");
+                f.access.copies.select_all();
+                let plan=f.clone_plan().unwrap();
+                anyhow::ensure!(plan.len()==if user{7}else{4},"Unexpected {kind} plan {plan:?}");
+                for (i,sql) in plan.iter().enumerate(){
+                    anyhow::ensure!(!sql.contains("GRANDCHILD")&&!sql.contains("ADMIN OPTION"));
+                    db.execute_statement(sql,1).await?;
+                    if i==0{cleanup.push(format!("DROP {kind} V45_DST"));}
+                }
+                let mut checks=vec![
+                    "SELECT privilege FROM dba_sys_privs WHERE grantee='V45_DST' AND privilege='CREATE SESSION' AND admin_option='NO'",
+                    "SELECT privilege FROM dba_tab_privs WHERE grantee='V45_DST' AND table_name='VOAD_RELEASE_TEST' AND privilege='SELECT'",
+                    "SELECT granted_role FROM dba_role_privs WHERE grantee='V45_DST' AND granted_role='VOAD_CHILD'"];
+                if user{checks.extend([
+                    "SELECT username FROM dba_users WHERE username='V45_DST' AND authentication_type='NONE'",
+                    "SELECT proxy FROM dba_proxies WHERE client='V45_DST' AND proxy='VOAD_AUX' AND authentication='YES' AND authorization_constraint='NO CLIENT ROLES MAY BE ACTIVATED'",
+                    "SELECT username FROM dba_ts_quotas WHERE username='V45_DST' AND max_bytes=8388608",
+                    "SELECT grantee FROM dba_role_privs WHERE grantee='V45_DST' AND default_role='NO'"]); }
+                for stmt in checks{anyhow::ensure!(db.execute_statement(stmt,2).await?.rows.len()==1,"{kind}: {stmt}");}
+                Ok::<(),anyhow::Error>(())
+            }.await;
+            for sql in cleanup.iter().rev() {
+                db.execute_statement(sql, 1).await?;
+            }
+            result?;
+        }
+        Ok(())
     }
 }
