@@ -1,6 +1,9 @@
 //! Structured Schema Browser dialogs. The SQL shown and sent comes from the
 //! same immutable form snapshot. No stored password or free-form DDL field.
 mod access;
+mod advanced;
+mod alter;
+pub(super) use alter::drop_sql;
 mod copy;
 mod special;
 use super::*;
@@ -17,6 +20,9 @@ fn literal(text: &str) -> String {
 }
 
 fn fields(kind: &str, create: bool) -> Option<&'static [&'static str]> {
+    if !create && let Some(labels) = alter::fields(kind) {
+        return Some(labels);
+    }
     if create && let Some(labels) = special::fields(kind) {
         return Some(labels);
     }
@@ -104,6 +110,9 @@ fn fields(kind: &str, create: bool) -> Option<&'static [&'static str]> {
 fn choices(label: &str) -> Option<&'static [&'static str]> {
     Some(match label {
         "Argument type" | "Return type" => &["NUMBER", "VARCHAR2", "DATE", "RAW"],
+        "File operation" => &["Add datafile", "Resize datafile"],
+        "Profile status" => &["Unchanged", "ENABLED", "DISABLED"],
+        "Resolution" => &["RESOLVE", "COMPILE"],
         "Status at commit" => &["Enabled", "Disabled"],
         "XML type" => &["string", "integer", "date", "boolean"],
         "Data type" => &["NUMBER", "VARCHAR2(255)", "DATE", "TIMESTAMP", "CLOB"],
@@ -204,6 +213,7 @@ pub(super) struct Dialog {
     values: Vec<String>,
     remove: bool,
     licensed: bool,
+    extra: advanced::Extra,
     access: access::Access,
     pub submitted: bool,
 }
@@ -225,6 +235,7 @@ impl Dialog {
                     "Size (MB)" => "32",
                     "First run" => "60",
                     "Instance" => "0",
+                    "Profile status" => "Unchanged",
                     "Status at commit" => "Enabled",
                     "Parent edition" => "ORA$BASE",
                     "PCTFREE" => "10",
@@ -255,12 +266,27 @@ impl Dialog {
 
     fn build(&self, reveal: bool) -> Option<String> {
         let kind = self.kind.as_str();
+        if self.create && kind == "XML SCHEMA" && self.extra.import {
+            if !valid(&self.name) || !valid(&self.owner) {
+                return None;
+            }
+            return alter::register(self);
+        }
         if self.create && special::fields(kind).is_some() {
             return special::ddl(self);
         }
         let labels = fields(kind, self.create)?;
         if !valid(&self.name) || !valid(&self.owner) || labels.len() != self.values.len() {
             return None;
+        }
+        if matches!(kind, "HIERARCHY" | "ATTRIBUTE DIMENSION" | "ANALYTIC VIEW") {
+            return self.analytic();
+        }
+        if self.create && matches!(kind, "SCHEDULE" | "SCHEDULER JOB") {
+            return self.schedule_create();
+        }
+        if !self.create && alter::fields(kind).is_some() {
+            return alter::ddl(self, reveal);
         }
         if matches!(kind, "USER" | "ROLE") {
             return self.access_sql(reveal);
@@ -514,15 +540,6 @@ impl Dialog {
                 id(1),
                 local(0)
             ),
-            ("SCHEDULE", true) => sched(format!(
-                "CREATE_SCHEDULE(schedule_name=>{target},repeat_interval=>{})",
-                lit(0)
-            )),
-            ("SCHEDULER JOB", true) => sched(format!(
-                "CREATE_JOB(job_name=>{target},job_type=>'PLSQL_BLOCK',job_action=>{},repeat_interval=>{},enabled=>FALSE,auto_drop=>FALSE)",
-                lit(0),
-                lit(1)
-            )),
             ("SCHEDULE" | "SCHEDULER JOB", false) => sched(format!(
                 "SET_ATTRIBUTE({target},'repeat_interval',{})",
                 lit(0)
@@ -541,10 +558,19 @@ impl Dialog {
                 lit(1),
                 v[2]
             )),
-            ("WINDOW", false) => sched(format!(
-                "OPEN_WINDOW(window_name=>{target},duration=>NUMTODSINTERVAL({},'MINUTE'),force=>FALSE)",
-                v[0]
-            )),
+            ("WINDOW", false) => {
+                let duration = if self.extra.default_duration {
+                    "NULL".into()
+                } else if self.extra.seconds {
+                    "NUMTODSINTERVAL(1,'SECOND')".into()
+                } else {
+                    format!("NUMTODSINTERVAL({},'MINUTE')", v[0])
+                };
+                let force = if self.extra.force { "TRUE" } else { "FALSE" };
+                sched(format!(
+                    "OPEN_WINDOW(window_name=>{target},duration=>{duration},force=>{force})"
+                ))
+            }
             ("WINDOW GROUP", true) => sched(format!("CREATE_WINDOW_GROUP(group_name=>{target})")),
             ("WINDOW GROUP", false) => sched(format!(
                 "{}_WINDOW_GROUP_MEMBER({target},{})",
@@ -555,33 +581,6 @@ impl Dialog {
                 "BEGIN DBMS_JOB.WHAT({},{}); END;",
                 self.name.parse::<u64>().ok()?,
                 lit(0)
-            ),
-            ("ATTRIBUTE DIMENSION", true) => format!(
-                "CREATE ATTRIBUTE DIMENSION {obj} USING {} ATTRIBUTES ({}, {}) LEVEL {} KEY {} DETERMINES ({}) LEVEL {} KEY {}",
-                local(0),
-                id(1),
-                id(2),
-                id(3),
-                id(1),
-                id(2),
-                id(4),
-                id(2)
-            ),
-            ("HIERARCHY", true) => format!(
-                "CREATE HIERARCHY {obj} USING {} ({} CHILD OF {})",
-                local(0),
-                id(1),
-                id(2)
-            ),
-            ("ANALYTIC VIEW", true) => format!(
-                "CREATE ANALYTIC VIEW {obj} USING {} DIMENSION BY ({} KEY {} REFERENCES {} HIERARCHIES ({} DEFAULT)) MEASURES ({} FACT {})",
-                local(0),
-                local(1),
-                id(2),
-                id(3),
-                local(4),
-                id(5),
-                id(6)
             ),
             _ => return None,
         })
@@ -601,6 +600,13 @@ impl Dialog {
                 | "TYPE BODY" | "TRIGGER" | "DIRECTORY" => "Replace",
                 "VIEW" | "SYNONYM" => "Replace",
                 "JOB" => "Change job action",
+                "EDITION" => "Make unusable",
+                "XML SCHEMA" => "Evolve",
+                "DATABASE LINK" => "Change password",
+                "TABLESPACE" => "Manage datafiles",
+                "ANALYTIC VIEW" | "ATTRIBUTE DIMENSION" | "HIERARCHY" | "JAVA RESOURCE" => {
+                    "Replace"
+                }
                 _ => "Alter",
             }
         }
@@ -700,6 +706,17 @@ impl VoadApp {
             }
             if !create && let Some(d) = &w.sb_detail {
                 dialog.access_init(d);
+                if kind == "TABLESPACE"
+                    && let Some(t) = d.tabs.iter().find(|t| t.tab_id == "datafiles")
+                {
+                    dialog.extra.datafiles = t
+                        .rows
+                        .iter()
+                        .filter_map(|r| {
+                            Some((r.get(1)?.as_str()?.into(), json_cell_to_string(r.get(2)?)))
+                        })
+                        .collect();
+                }
             }
             self.workspace.sb_manage = Some(dialog);
             self.workspace.sb_action_error = None;
@@ -731,13 +748,20 @@ impl VoadApp {
             .show(ctx,|ui|{
                 egui::ScrollArea::vertical().max_height(ctx.content_rect().height()*0.68).show(ui,|ui|{
                     ui.add_enabled_ui(!form.submitted,|ui|{
+                        if form.wizard(){
+                            ui.strong(["1. Object","2. Definition and schedule","3. Review SQL"][form.extra.step]);
+                        }
                         ui.label(format!("Schema  {}",form.owner));
+                        if form.wizard()&&form.extra.step==2{return;}
                         ui.horizontal_wrapped(|ui|{
                             if form.create && special::implicit(&form.kind){ui.label(if form.kind=="JOB"{"Oracle assigns the job number."}else{"Oracle reads the class name from the file."});return;}
                             ui.label(match form.kind.as_str(){"MATERIALIZED VIEW LOG"=>"Master table","XML SCHEMA"=>"Schema URL",_=>"Name"});
                             ui.add_enabled(form.create,theme::text_field(&mut form.name));
                         });
-                        if form.create{special::help(ui,&mut form);}
+                        if form.wizard()&&form.extra.step==0{return;}
+                        if form.create&&!(form.kind=="XML SCHEMA"&&form.extra.import){special::help(ui,&mut form);}
+                        form.extra_ui(ui);
+                        if form.kind=="XML SCHEMA"&&form.create&&form.extra.import{return;}
                         if matches!(form.kind.as_str(),"USER"|"ROLE"){
                             form.access_ui(ui);
                             return;
@@ -745,20 +769,23 @@ impl VoadApp {
                         if matches!(form.kind.as_str(),"WINDOW GROUP"|"SCHEDULER GROUP"|"RULE SET"|"REFRESH GROUP")&&!form.create{ui.checkbox(&mut form.remove,"Remove member");}
                         if form.kind=="UNIFIED AUDIT POLICY"&&!form.create{ui.checkbox(&mut form.remove,"Remove action");}
                         for (label,value) in fields(&form.kind,form.create).unwrap().iter().zip(&mut form.values){
+                            if (form.extra.event||!form.extra.schedule.is_empty())&&*label==INTERVAL || !form.extra.program.is_empty()&&*label==PROGRAM || (form.extra.default_duration||form.extra.seconds)&&*label==DURATION {continue;}
                             ui.horizontal_wrapped(|ui|{
                                 ui.label(*label);
                                 if let Some(options)=choices(label) {
                                     egui::ComboBox::from_id_salt(*label).selected_text(value.as_str()).show_ui(ui,|ui|{
                                         for &t in options {ui.selectable_value(value,t.into(),t);}
                                     });
-                                }else if matches!(*label,PROGRAM|"Job action"|"New PL/SQL statement"|"Unit definition"|"Java source"){
+                                }else if matches!(*label,"New password"|"Confirm password"){
+                                    ui.add(egui::TextEdit::singleline(value).password(true));
+                                }else if matches!(*label,"XDiff XML"|PROGRAM|"Job action"|"New PL/SQL statement"|"Unit definition"|"Java source"){
                                     ui.add(egui::TextEdit::multiline(value).code_editor().desired_rows(3));
                                 }else{ui.add(theme::text_field(value));}
                             });
                         }
                     });
                     if form.values.len()==1 && fields(&form.kind,form.create)==Some(&["Unit definition"][..]){ui.label("Enter the definition after the unit name, ending with a semicolon. Omit the SQL*Plus slash.");}
-                    if form.kind=="DATABASE LINK"{ui.label("Private link using the connected user. Enter an uppercase link name and a service alias.");}
+                    if form.create && form.kind=="DATABASE LINK"{ui.label("Private link using the connected user. Enter an uppercase link name and a service alias.");}
                     if form.kind=="UNIFIED AUDIT POLICY"&&form.create{ui.label("New policies are disabled until enabled separately.");}
                     if form.kind=="REFRESH GROUP"&&form.create{ui.label("Schedules one refresh. The view must be available for this group.");}
                     if form.kind=="QUEUE TABLE"&&form.create{ui.label("Single consumer queue table with RAW messages.");}
@@ -767,12 +794,22 @@ impl VoadApp {
                     if form.kind=="WINDOW"{ui.label("Windows affect database-wide resource allocation.");}
                     ui.separator();
                     let sql=form.sql();
+                    if form.wizard()&&form.extra.step<2{
+                        ui.horizontal(|ui|{
+                            if ui.add_enabled(form.extra.step>0,egui::Button::new("Back")).clicked(){form.extra.step-=1;}
+                            if ui.add_enabled(if form.extra.step==0{valid(&form.name)}else{sql.is_some()},egui::Button::new("Next")).clicked(){form.extra.step+=1;}
+                            cancel=ui.button("Cancel").clicked();
+                        });
+                        if form.extra.step==1&&sql.is_none(){ui.label("Check required fields and the schedule expression.");}
+                        return;
+                    }
                     if let Some(ddl)=&sql{
                         ui.add(egui::Label::new(egui::RichText::new(ddl).monospace()).wrap());
                         if form.kind!="JOB"{ui.label("DDL can commit pending work on this connection.");}
                     }else{ui.label("Check the object name and required values.");}
                     if let Some(msg)=&self.workspace.sb_action_error{ui.colored_label(ui.visuals().error_fg_color,msg);}
                     ui.horizontal(|ui|{
+                        if form.wizard()&&ui.add_enabled(!form.submitted,egui::Button::new("Back")).clicked(){form.extra.step=1;return;}
                         if form.cloning(){
                             let plan=form.clone_plan();
                             let ready=self.workspace.sb_batch.can_clone();
@@ -816,7 +853,7 @@ mod tests {
     #[test]
     fn verify_dialog_matrix() {
         let mut count = 0;
-        for line in include_str!("../../docs/schema_dialogs_1_4_45.tsv")
+        for line in include_str!("../../docs/schema_dialogs_1_4_46.tsv")
             .lines()
             .skip(1)
         {
@@ -1311,6 +1348,216 @@ mod tests {
             }
         }
         anyhow::ensure!(errors.is_empty(), "Cleanup {errors:?}, result {result:?}");
+        result
+    }
+    #[test]
+    fn ddl46_guards_and_preview() {
+        let mut p = dialog("SQL PROFILE", "DEMO", false, &["Unchanged"]);
+        p.extra.description = "Sample".into();
+        assert!(p.sql().is_none());
+        p.licensed = true;
+        p.extra.rename = "DEMO_NEW".into();
+        assert!(p.sql().unwrap().contains("DEMO_NEW"));
+        let mut w = dialog("WINDOW", "TEST", false, &["60"]);
+        w.extra.seconds = true;
+        w.extra.force = true;
+        assert!(w.sql().unwrap().contains("'SECOND'),force=>TRUE"));
+        w.extra.default_duration = true;
+        assert!(w.sql().unwrap().contains("duration=>NULL"));
+        for n in ["SYSTEM", "TEMP", "USERS", "UNDO02", "SYSAUX"] {
+            assert!(drop_sql("TABLESPACE", n).is_none());
+        }
+        assert!(drop_sql("RESOURCE PLAN", "DEFAULT_PLAN").is_none());
+        assert!(
+            drop_sql("RESOURCE PLAN", "QA")
+                .unwrap()
+                .contains("CLEAR_PENDING_AREA")
+        );
+        assert!(drop_sql("SQL PROFILE", "A'B").unwrap().contains("A''B"));
+        assert!(
+            dialog("RESOURCE PLAN", "P", false, &["GROUP1", "101"])
+                .sql()
+                .is_none()
+        );
+        let mut plan = dialog("RESOURCE PLAN", "P", true, &["Example"]);
+        plan.extra.groups = vec![("GROUP1".into(), "82".into())];
+        assert!(plan.sql().unwrap().contains("18"));
+        plan.extra.groups.push(("GROUP2".into(), "40".into()));
+        assert!(plan.sql().is_none());
+        let mut link = dialog(
+            "DATABASE LINK",
+            "QA.EXAMPLE",
+            false,
+            &["QA", "sensitive", "sensitive"],
+        );
+        assert!(!link.sql().unwrap().contains("sensitive"));
+        assert!(link.build(true).unwrap().contains("sensitive"));
+        link.values[2].clear();
+        assert!(link.sql().is_none());
+        let mut x = dialog("XML SCHEMA", "v46.xsd", true, &[]);
+        x.extra.import = true;
+        x.extra.xml = "<xml/>".into();
+        assert!(x.sql().is_none());
+        x.extra.xml=r#"<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"><xs:include schemaLocation="a"/></xs:schema>"#.into();
+        assert!(x.sql().is_none());
+        let mut h = dialog("HIERARCHY", "H", false, &["D", "L1", "L2"]);
+        h.extra.levels.push(("L3".into(), String::new()));
+        assert!(h.sql().unwrap().contains("CHILD OF \"L3\""));
+        h.extra.levels.push(("L2".into(), String::new()));
+        assert!(h.sql().is_none());
+        let mut schedule = dialog("SCHEDULE", "SC", true, &[""]);
+        schedule.extra.event = true;
+        assert!(schedule.sql().is_none());
+        schedule.extra.queue = "QA_Q".into();
+        schedule.extra.condition = "tab.user_data.id > 0".into();
+        assert!(schedule.sql().unwrap().contains("CREATE_EVENT_SCHEDULE"));
+    }
+
+    #[tokio::test]
+    #[ignore = "Disposable XE with DBA grants and Oracle-managed lab path"]
+    async fn oracle_schema_advanced46() -> anyhow::Result<()> {
+        use anyhow::Context;
+        let (app, _) = super::super::tests::make_app();
+        let mut req = super::super::tests::oracle_request()?;
+        assert_eq!(req.user, "VOAD_QA");
+        req.read_only = false;
+        let session = app.sessions.connect(req).await?;
+        let live = app.sessions.get(&session.session_id).await?;
+        let db = live.backend.as_ref();
+        let prefix = format!("/opt/oracle/oradata/XE/XEPDB1/v46_{}", std::process::id());
+        let p1 = format!("{prefix}_1.dbf");
+        let p2 = format!("{prefix}_2.dbf");
+        let mut x = dialog("XML SCHEMA", "v46.xsd", true, &[]);
+        x.extra.import = true;
+        x.extra.xml = format!(
+            r#"<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"><!--{}--><xs:element name="v46" type="xs:string"/></xs:schema>"#,
+            "abcé".repeat(1000)
+        );
+        let mut d = dialog(
+            "ATTRIBUTE DIMENSION",
+            "V46_D",
+            true,
+            &["V46_FACT", "A", "B", "LA", "LB"],
+        );
+        d.extra.levels.push(("LC".into(), "C".into()));
+        d.extra.attributes.push(("LABEL".into(), "LA".into()));
+        let mut h = dialog("HIERARCHY", "V46_H", true, &["V46_D", "LA", "LB"]);
+        h.extra.levels.push(("LC".into(), String::new()));
+        let mut av = dialog(
+            "ANALYTIC VIEW",
+            "V46_AV",
+            true,
+            &["V46_FACT", "V46_D", "A", "A", "V46_H", "TOTAL_X", "X"],
+        );
+        av.extra.aggregate = "SUM".into();
+        av.extra
+            .measures
+            .push(("TWICE_X".into(), "TOTAL_X * 2".into()));
+        let mut clean = vec![];
+        let mut failures = vec![];
+        for mut form in [
+            dialog("TABLESPACE", "V46_SPACE", true, &[&p1, "4"]),
+            dialog(
+                "TABLESPACE",
+                "V46_SPACE",
+                false,
+                &["Add datafile", &p2, "4"],
+            ),
+            dialog(
+                "TABLESPACE",
+                "V46_SPACE",
+                false,
+                &["Resize datafile", &p1, "6"],
+            ),
+            dialog("TRANSFORM", "V46_X", true, &["T45_A", "T45_B"]),
+            dialog("TRANSFORM", "V46_X", false, &["ID", "source.user_data.ID"]),
+            dialog(
+                "SCHEDULE",
+                "V46_S",
+                true,
+                &["FREQ=MONTHLY;BYDAY=FRI;BYSETPOS=-1"],
+            ),
+            {
+                let mut f = dialog("SCHEDULER JOB", "V46_JOB", true, &["BEGIN NULL; END;", ""]);
+                f.extra.schedule = "V46_S".into();
+                f.extra.max_runs = "3".into();
+                f.extra.job_priority = "4".into();
+                f.extra.restartable = true;
+                f
+            },
+            x,
+            d,
+            h,
+            av,
+        ] {
+            if form.kind == "ATTRIBUTE DIMENSION" {
+                db.execute_statement(
+                    "CREATE TABLE V46_FACT(A NUMBER PRIMARY KEY,B NUMBER,C NUMBER,X NUMBER,LABEL VARCHAR2(30))",
+                    1,
+                )
+                .await?;
+                clean.push("DROP TABLE V46_FACT PURGE".to_string());
+            }
+            let sql = form
+                .sql()
+                .with_context(|| format!("invalid {}", form.kind))?;
+            if let Err(err) = db.execute_statement(&sql, 1).await {
+                failures.push(format!("{}: {err:#}", form.kind));
+                continue;
+            }
+            if form.create {
+                clean.push(
+                    super::super::schema_browser::browser_drop("VOAD_QA", &form.kind, &form.name)
+                        .context("drop")?,
+                );
+            }
+            if matches!(
+                form.kind.as_str(),
+                "ATTRIBUTE DIMENSION" | "HIERARCHY" | "ANALYTIC VIEW"
+            ) {
+                form.create = false;
+                let sql = form.sql().context("replace")?;
+                if let Err(err) = db.execute_statement(&sql, 1).await {
+                    failures.push(format!("{sql}: {err:#}"));
+                }
+            }
+        }
+        for sql in clean.into_iter().rev() {
+            if let Err(err) = db.execute_statement(&sql, 1).await {
+                failures.push(format!("{sql}: {err:#}"));
+            }
+        }
+        anyhow::ensure!(failures.is_empty(), "{failures:?}");
+        Ok(())
+    }
+    #[tokio::test]
+    #[ignore = "Disposable XE with AQ administration only"]
+    async fn oracle_schema_event46() -> anyhow::Result<()> {
+        let (app, _) = super::super::tests::make_app();
+        let mut req = super::super::tests::oracle_request()?;
+        assert_eq!(req.user, "VOAD_QA");
+        req.read_only = false;
+        let session = app.sessions.connect(req).await?;
+        let live = app.sessions.get(&session.session_id).await?;
+        let db = live.backend.as_ref();
+        db.execute_statement("BEGIN dbms_aqadm.create_queue_table(queue_table=>'V46_EVT_QT',queue_payload_type=>'VOAD_QA.T45_A',multiple_consumers=>true); END;",1).await?;
+        let result=async{
+            db.execute_statement("BEGIN dbms_aqadm.create_queue(queue_name=>'V46_EVT_Q',queue_table=>'V46_EVT_QT'); dbms_aqadm.start_queue(queue_name=>'V46_EVT_Q'); END;",1).await?;
+            let mut f=dialog("SCHEDULE","V46_EVENT",true,&[""]);
+            f.extra.event=true;
+            f.extra.queue="V46_EVT_Q".into();
+            f.extra.condition="tab.user_data.id > 0".into();
+            db.execute_statement(&f.sql().unwrap(),1).await?;
+            let result=db.execute_statement("SELECT schedule_name FROM user_scheduler_schedules WHERE schedule_name='V46_EVENT' AND schedule_type='EVENT'",1).await;
+            db.execute_statement("BEGIN dbms_scheduler.drop_schedule('V46_EVENT'); END;",1).await?;
+            anyhow::ensure!(result?.rows.len()==1,"Event schedule missing");
+            Ok::<(),anyhow::Error>(())
+        }.await;
+        db.execute_statement(
+            "BEGIN dbms_aqadm.drop_queue_table(queue_table=>'V46_EVT_QT',force=>true); END;",
+            1,
+        )
+        .await?;
         result
     }
 }

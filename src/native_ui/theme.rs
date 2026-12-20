@@ -225,11 +225,24 @@ pub(super) fn choice_tabs<T: Copy + PartialEq>(
                 ui.set_width(width);
                 for i in fitting_tabs(ui, &labels, selected, false) {
                     let (key, label) = entries[i];
-                    if modern_tab(ui, None, label, key == *current, None)
-                        .0
-                        .clicked()
-                    {
-                        *current = key;
+                    let tab=modern_tab(ui, None, label, key == *current, None).0;
+                    let focus=ui.scope_id().with("keyboard-tab");
+                    if ui.data_mut(|d|d.get_temp::<usize>(focus))==Some(i){
+                        ui.data_mut(|d|d.remove::<usize>(focus));
+                        tab.request_focus();
+                    }
+                    if tab.clicked() { *current=key; }
+                    if tab.has_focus(){
+                        use egui::{Key,Modifiers};
+                        let last=entries.len()-1;
+                        for (key,target) in [(Key::ArrowLeft,i.checked_sub(1).unwrap_or(last)),(Key::ArrowRight,(i+1)%entries.len()),(Key::Home,0),(Key::End,last)]{
+                            if ui.input_mut(|input|input.consume_key(Modifiers::NONE,key)){
+                                *current=entries[target].0;
+                                ui.data_mut(|d|d.insert_temp(focus,target));
+                                ui.ctx().request_repaint();
+                                break;
+                            }
+                        }
                     }
                 }
             },

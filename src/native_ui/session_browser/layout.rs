@@ -365,7 +365,7 @@ fn resize_grip(
         } else {
             egui::CursorIcon::ResizeHorizontal
         })
-        .on_hover_text("Drag to resize · Double-click to reset");
+        .on_hover_text("Drag or use arrow keys to resize · Home or double-click to reset");
     let tokens = theme::ThemeTokens::of(ui);
     ui.painter().rect_filled(handle, 0., tokens.bg_sidebar);
     let bar = if axis == 1 {
@@ -376,12 +376,23 @@ fn resize_grip(
     ui.painter().rect_filled(
         egui::Rect::from_center_size(handle.center(), bar),
         2.,
-        if res.hovered() || res.dragged() {
+        if res.hovered() || res.dragged() || res.has_focus() {
             tokens.info
         } else {
             tokens.text_muted_on_chrome
         },
     );
+    if res.clicked() {res.request_focus();}
+    if res.has_focus(){
+        use egui::{Key,Modifiers};
+        let (minus,plus)=if axis==1{(Key::ArrowUp,Key::ArrowDown)}else{(Key::ArrowLeft,Key::ArrowRight)};
+        for (key,delta) in [(minus,-12.),(plus,12.),(Key::Home,0.)]{
+            if ui.input_mut(|i| i.consume_key(Modifiers::NONE,key)){
+                ui.ctx().request_repaint();
+                return Some((delta!=0.).then_some(handle.min[axis]+delta));
+            }
+        }
+    }
     if res.double_clicked() {
         Some(None)
     } else if res.dragged() {

@@ -18,6 +18,11 @@ pub(super) struct Design {
     selected_columns: BTreeSet<(String, String)>,
     filter: String,
     where_clause: String,
+    distinct: bool,
+    projections: BTreeMap<(String, String), (String, String)>,
+    group_by: String,
+    having: String,
+    limit: String,
     order_by: String,
     sql: String,
     positions: BTreeMap<String, Vec2>,
@@ -61,6 +66,7 @@ impl JoinKind {
     }
 }
 
+const AGG: [&str; 6] = ["", "COUNT", "SUM", "AVG", "MIN", "MAX"];
 fn reference(alias: usize, column: &str) -> String {
     format!("t{}.{}", alias + 1, sql_identifier(column))
 }
@@ -116,23 +122,50 @@ impl Design {
 
     fn query(&self, catalog: &Catalog) -> Result<String> {
         ensure!(!self.tables.is_empty(), "Add a table to build a query");
-        let columns = self
-            .tables
-            .iter()
-            .enumerate()
-            .flat_map(|(index, table)| {
-                self.selected_columns
-                    .iter()
-                    .filter(move |(name, _)| name == &table.name)
-                    .map(move |(_, column)| reference(index, column))
-            })
-            .collect::<Vec<_>>();
+        let mut columns = Vec::new();
+        let mut aliases = BTreeSet::new();
+        let mut plain = Vec::new();
+        let mut aggregated = false;
+        for (i, t) in self.tables.iter().enumerate() {
+            for key in self.selected_columns.iter().filter(|k| k.0 == t.name) {
+                let mut expr = reference(i, &key.1);
+                let (func, alias) = self
+                    .projections
+                    .get(key)
+                    .map(|(f, a)| (f.as_str(), a.trim()))
+                    .unwrap_or_default();
+                if func.is_empty() {
+                    plain.push(expr.clone());
+                } else {
+                    ensure!(AGG.contains(&func), "Invalid aggregate");
+                    expr = format!("{func}({expr})");
+                    aggregated = true;
+                }
+                if !alias.is_empty() {
+                    ensure!(
+                        alias.len() <= 128
+                            && !alias.chars().any(char::is_control)
+                            && aliases.insert(alias),
+                        "Invalid or duplicate column alias"
+                    );
+                    write!(expr, " AS {}", sql_identifier(alias))?;
+                }
+                columns.push(expr);
+            }
+        }
+        ensure!(
+            !columns.is_empty() || self.group_by.trim().is_empty(),
+            "Select columns to group"
+        );
         let fields = if columns.is_empty() {
             "*".into()
         } else {
             columns.join(", ")
         };
-        let mut sql = format!("SELECT {fields}");
+        let mut sql = format!(
+            "SELECT {}{fields}",
+            if self.distinct { "DISTINCT " } else { "" }
+        );
         for (index, table) in self.tables.iter().enumerate() {
             if index == 0 {
                 write!(sql, "\n  FROM ")?;
@@ -158,8 +191,33 @@ impl Design {
         if !self.where_clause.trim().is_empty() {
             write!(sql, "\n WHERE {}", self.where_clause.trim())?;
         }
+        let group = if self.group_by.trim().is_empty() && aggregated {
+            plain.join(", ")
+        } else {
+            self.group_by.trim().to_owned()
+        };
+        if !group.is_empty() {
+            write!(sql, "\n GROUP BY {group}")?;
+        }
+        if !self.having.trim().is_empty() {
+            ensure!(
+                aggregated || !group.is_empty(),
+                "Choose an aggregate or group before using HAVING"
+            );
+            write!(sql, "\n HAVING {}", self.having.trim())?;
+        }
         if !self.order_by.trim().is_empty() {
             write!(sql, "\n ORDER BY {}", self.order_by.trim())?;
+        }
+        if !self.limit.trim().is_empty() {
+            let limit = self
+                .limit
+                .trim()
+                .parse::<u32>()
+                .ok()
+                .filter(|n| *n > 0)
+                .ok_or_else(|| anyhow::anyhow!("Enter a positive row limit"))?;
+            sql = format!("SELECT * FROM (\n{sql}\n) WHERE ROWNUM <= {limit}");
         }
         sql.push(';');
         Ok(sql)
@@ -218,6 +276,11 @@ impl VoadApp {
             state.builder_positions.clear();
             state.tables.clear();
             state.selected_columns.clear();
+            state.projections.clear();
+            state.group_by.clear();
+            state.having.clear();
+            state.limit.clear();
+            state.distinct = false;
         }
         if (refresh || state.catalog.is_none() && state.error.is_none())
             && !state.loading
@@ -436,11 +499,50 @@ fn render_builder(
                     });
                 });
             }
-            ui.label("WHERE");
-            ui.add(theme::text_field(&mut state.where_clause).desired_width(ui.available_width()));
-            ui.label("ORDER BY");
-            ui.add(theme::text_field(&mut state.order_by).desired_width(ui.available_width()));
+            ui.checkbox(&mut state.distinct, "Distinct rows");
+            state
+                .projections
+                .retain(|k, _| state.selected_columns.contains(k));
+            if !state.selected_columns.is_empty() {
+                ui.collapsing("Aggregates and column aliases", |ui| {
+                    for key in &state.selected_columns {
+                        let (func, alias) = state.projections.entry(key.clone()).or_default();
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(format!("{}.{}", key.0, key.1));
+                            egui::ComboBox::from_id_salt(("agg", key))
+                                .selected_text(if func.is_empty() {
+                                    "None"
+                                } else {
+                                    func.as_str()
+                                })
+                                .show_ui(ui, |ui| {
+                                    for f in AGG {
+                                        ui.selectable_value(
+                                            func,
+                                            f.into(),
+                                            if f.is_empty() { "None" } else { f },
+                                        );
+                                    }
+                                });
+                            ui.add(theme::text_field(alias).hint_text("Column alias"));
+                        });
+                    }
+                });
+            }
+            for (label, value) in [
+                ("WHERE", &mut state.where_clause),
+                ("GROUP BY (automatic for aggregates)", &mut state.group_by),
+                ("HAVING", &mut state.having),
+                ("ORDER BY", &mut state.order_by),
+                ("Row limit", &mut state.limit),
+            ] {
+                ui.label(label);
+                ui.add(theme::text_field(value).desired_width(ui.available_width()));
+            }
             let validation = state.query(catalog);
+            if validation.as_ref().ok() != Some(&state.sql) {
+                state.sql.clear();
+            }
             ui.horizontal_wrapped(|ui| {
                 if ui
                     .add_enabled(validation.is_ok(), egui::Button::new("Generate SQL"))
@@ -457,7 +559,7 @@ fn render_builder(
                 }
             });
             ui.add(
-                egui::TextEdit::multiline(&mut state.sql)
+                egui::TextEdit::multiline(&mut state.sql.as_str())
                     .code_editor()
                     .desired_rows(8)
                     .desired_width(f32::INFINITY),
@@ -706,5 +808,17 @@ mod tests {
         let sql = s.query(&catalog).unwrap();
         assert!(sql.contains("t1.\"DEPARTMENT_ID\" = t2.\"DEPARTMENT_ID\""));
         assert!(!db.execute_statement(&sql, 2).await.unwrap().rows.is_empty());
+        let key = ("EMPLOYEES".into(), "EMPLOYEE_ID".into());
+        s.selected_columns.insert(key.clone());
+        s.projections
+            .insert(key, ("COUNT".into(), "Employees".into()));
+        s.having = "COUNT(*) > 0".into();
+        s.limit = "1".into();
+        s.distinct = true;
+        let sql = s.query(&catalog).unwrap();
+        assert!(sql.contains("GROUP BY t2.") && sql.contains("DISTINCT") && sql.contains("HAVING"));
+        assert_eq!(db.execute_statement(&sql, 2).await.unwrap().rows.len(), 1);
+        s.limit = "0".into();
+        assert!(s.query(&catalog).is_err());
     }
 }

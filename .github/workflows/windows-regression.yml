@@ -33,7 +33,12 @@ jobs:
           native_ui::schema_actions::tests::
           native_ui::schema_privileges::tests::
           native_ui::schema_batch::tests::
-          native_ui::schema_manage::tests::
+          native_ui::schema_manage::
+          native_ui::schema_design::tests::
+          native_ui::formatter_options::tests::
+          native_ui::toolbar::tests::
+          native_ui::database_menu::tests::
+          sql_engine::formatter::profile_select_lists
           native_ui::session_browser::tests::
           native_ui::session_browser::layout::tests::
           native_ui::theme::tests::

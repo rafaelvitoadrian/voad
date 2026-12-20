@@ -7,6 +7,8 @@ enum Item {
     Object(String, String, String, String),
     Quota(String, i64),
     Proxy(String, bool, bool),
+    LimitedProxy(String, bool, bool, Vec<String>),
+    Column(String, String, String, String),
 }
 
 impl Item {
@@ -19,6 +21,41 @@ impl Item {
             }
             Self::Object(kind, owner, name, p) => {
                 schema_privileges::object_sql(kind, owner, name, p, &[to.into()], "", false)?
+            }
+            Self::Column(owner, table, column, right)
+                if [owner, table, column].iter().all(|s| valid(s))
+                    && matches!(right.as_str(), "INSERT" | "UPDATE" | "REFERENCES") =>
+            {
+                format!(
+                    "GRANT {right} ({}) ON {}.{} TO {user}",
+                    ident(column),
+                    ident(owner),
+                    ident(table)
+                )
+            }
+            Self::LimitedProxy(proxy, require, except, roles)
+                if valid(proxy)
+                    && proxy != to
+                    && drop_object_ddl("USER", &ident(proxy)).is_some()
+                    && !roles.is_empty()
+                    && roles.iter().all(|s| valid(s)) =>
+            {
+                let list = roles
+                    .iter()
+                    .map(|s| ident(s))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!(
+                    "ALTER USER {user} GRANT CONNECT THROUGH {} WITH ROLE {}{}{}",
+                    ident(proxy),
+                    if *except { "ALL EXCEPT " } else { "" },
+                    list,
+                    if *require {
+                        " AUTHENTICATION REQUIRED"
+                    } else {
+                        ""
+                    }
+                )
             }
             Self::Quota(space, bytes) if valid(space) && *bytes >= -1 => {
                 let amount = if *bytes < 0 {
@@ -53,6 +90,7 @@ impl Item {
 pub(super) struct Copies {
     role: bool,
     items: Vec<(bool, String, Item)>,
+    options: Vec<(&'static str, bool)>,
     missing: Vec<String>,
 }
 impl Copies {
@@ -65,6 +103,7 @@ impl Copies {
             "role_grants",
             "system_privileges",
             "object_grants",
+            "column_grants",
             "quotas",
             "proxies",
         ] {
@@ -78,6 +117,7 @@ impl Copies {
                 continue;
             };
             let mut skipped = false;
+            let mut processed = std::collections::HashSet::new();
             for row in &t.rows {
                 let get = |i: usize| row.get(i).and_then(|v| v.as_str()).unwrap_or_default();
                 let item = match id {
@@ -88,6 +128,9 @@ impl Copies {
                             continue;
                         }
                         Item::Role(get(0).into(), get(2) == "YES")
+                    }
+                    "column_grants" => {
+                        Item::Column(get(0).into(), get(1).into(), get(2).into(), get(3).into())
                     }
                     "object_grants" if result.role => {
                         Item::Object(get(5).into(), get(0).into(), get(1).into(), get(2).into())
@@ -111,6 +154,38 @@ impl Copies {
                         Item::Quota(get(0).into(), n)
                     }
                     "proxies" if get(1) != d.name => continue,
+                    "proxies" if !processed.insert(get(0)) => continue,
+                    "proxies"
+                        if matches!(get(2), "YES" | "NO")
+                            && matches!(
+                                get(3),
+                                "PROXY MAY ACTIVATE ROLE" | "PROXY MAY NOT ACTIVATE ROLE"
+                            ) =>
+                    {
+                        let rows = t
+                            .rows
+                            .iter()
+                            .filter(|r| r.first() == row.first() && r.get(1) == row.get(1));
+                        let roles = rows
+                            .map(|r| {
+                                if r.get(2..4) == row.get(2..4) {
+                                    Some(r.get(4)?.as_str()?.to_string())
+                                } else {
+                                    None
+                                }
+                            })
+                            .collect::<Option<Vec<_>>>();
+                        let Some(roles) = roles else {
+                            skipped = true;
+                            continue;
+                        };
+                        Item::LimitedProxy(
+                            get(0).into(),
+                            get(2) == "YES",
+                            get(3).contains("NOT"),
+                            roles,
+                        )
+                    }
                     "proxies"
                         if matches!(get(2), "YES" | "NO")
                             && matches!(
@@ -140,6 +215,24 @@ impl Copies {
                         " (not default)"
                     });
                 }
+                let flag = match id {
+                    "role_grants" | "system_privileges" if get(1) == "YES" => "ADMIN",
+                    "role_grants"
+                        if !result.role
+                            && t.columns
+                                .iter()
+                                .position(|c| c.name == "DELEGATE_OPTION")
+                                .is_some_and(|i| get(i) == "YES") =>
+                    {
+                        "DELEGATE"
+                    }
+                    "object_grants" if !result.role && get(6) == "YES" && get(7) != "QUEUE" => {
+                        "GRANT"
+                    }
+                    "column_grants" if !result.role && get(4) == "YES" => "GRANT",
+                    _ => "",
+                };
+                result.options.push((flag, false));
                 result.items.push((false, label, item));
             }
             if skipped {
@@ -154,11 +247,17 @@ impl Copies {
             *on = true;
         }
     }
+    #[cfg(test)]
+    pub(super) fn include_available_options(&mut self) {
+        for (name, enabled) in &mut self.options {
+            *enabled = !name.is_empty();
+        }
+    }
     pub(super) fn show(&mut self, ui: &mut egui::Ui) {
         if self.role {
-            ui.label("Select direct grants for a new role without a password. Members, admin and grant options are excluded.");
+            ui.label("Select direct grants for a new role without a password. Members are excluded. Options are off by default.");
         } else {
-            ui.label("Copies profile and tablespaces to a schema without login. Choose direct grants, quotas or proxy access. Admin, delegate and grant options are excluded.");
+            ui.label("Copies profile and tablespaces to a schema without login. Choose direct grants, quotas or proxy access. Privilege options are off by default.");
         }
         if !self.missing.is_empty() {
             ui.label(format!(
@@ -170,8 +269,19 @@ impl Copies {
             .id_salt("copy_items")
             .max_height(156.)
             .show(ui, |ui| {
-                for (on, label, _) in &mut self.items {
-                    ui.checkbox(on, label.as_str());
+                for ((on, label, _), (flag, copy)) in self.items.iter_mut().zip(&mut self.options) {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.checkbox(on, label.as_str());
+                        if !*on {
+                            *copy = false;
+                        }
+                        if !flag.is_empty() {
+                            ui.add_enabled(
+                                *on,
+                                egui::Checkbox::new(copy, format!("With {flag} option")),
+                            );
+                        }
+                    });
                 }
             });
     }
@@ -179,11 +289,20 @@ impl Copies {
         let mut plan = vec![create];
         let mut roles = false;
         let mut defaults = Vec::new();
-        for (selected, _, item) in &self.items {
+        let mut proxies = Vec::new();
+        for ((selected, _, item), (flag, copy)) in self.items.iter().zip(&self.options) {
             if !selected {
                 continue;
             }
-            plan.push(item.sql(name)?);
+            let mut stmt = item.sql(name)?;
+            if *copy && !flag.is_empty() {
+                stmt.push_str(&format!(" WITH {flag} OPTION"));
+            }
+            if matches!(item, Item::Proxy(..) | Item::LimitedProxy(..)) {
+                proxies.push(stmt);
+            } else {
+                plan.push(stmt);
+            }
             if let Item::Role(role, default) = item {
                 roles = true;
                 if *default {
@@ -202,6 +321,7 @@ impl Copies {
                 }
             ));
         }
+        plan.extend(proxies);
         Some(plan)
     }
 }

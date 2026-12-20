@@ -120,6 +120,8 @@ impl State {
             }); }
             "Tabs" => { ui.checkbox(&mut options.use_tabs, "Use tabs for indentation"); }
             _ => {
+                ui.checkbox(&mut options.vertical_projection, "One SELECT column per line");
+                ui.checkbox(&mut options.leading_commas, "Start multiline SELECT items with a comma");
                 ui.checkbox(&mut options.then_on_new_line, "THEN on a new line in PL/SQL");
                 ui.checkbox(&mut options.preserve_blank_lines, "Preserve blank lines");
                 ui.horizontal(|ui| {
@@ -250,18 +252,17 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "requires the disposable VOAD_MENU Oracle XE fixture"]
+    #[ignore = "requires the disposable VOAD_TEST_ORACLE fixture"]
     async fn oracle_formatter_preserves_nested_plsql_and_executable_sql() -> Result<()> {
         let (app, _) = super::super::tests::make_app();
-        let mut request = login::blank_login(false);
-        request.method = ConnectMethod::Direct;
-        request.host = "127.0.0.1".into(); request.port = 11521; request.service_name = "XEPDB1".into();
-        request.user = "SYSTEM".into(); request.password = std::env::var("VOAD_MENU_ORACLE_PASSWORD")?;
+        let mut request = super::super::tests::oracle_request()?;
+        assert_eq!(request.user, "VOAD_QA");
+        request.read_only=false;
         let info = app.sessions.connect(request).await?;
         let live = app.sessions.get(&info.session_id).await?;
         let source = "declare v number := 0; procedure add_value(p in number) is begin v := v + p; end add_value; begin for i in 1..3 loop if mod(i,2) = 0 then add_value(i); else add_value(1); end if; end loop; begin if v <> 4 then raise_application_error(-20001,'formatter changed result'); end if; exception when no_data_found then null; end; end;";
         live.backend.execute_statement(source, 1).await?;
-        for options in [FormatterOptions::default(), FormatterOptions { indent_spaces: 2, use_tabs: true, keyword_case: KeywordCase::Lower, then_on_new_line: true, ..Default::default() }] {
+        for options in [FormatterOptions::default(), FormatterOptions { vertical_projection:true, leading_commas:true, indent_spaces: 2, use_tabs: true, keyword_case: KeywordCase::Lower, then_on_new_line: true, ..Default::default() }] {
             let formatted = sql_engine::format_with_options(source, &options, false).map_err(|e| anyhow::anyhow!("{e}"))?;
             live.backend.execute_statement(&formatted, 1).await?;
             let embedded = "declare v number; begin select count(*) into v from (select 1 as id from dual) where id = 1; if v <> 1 then raise_application_error(-20001, 'wrong query result'); end if; end;";

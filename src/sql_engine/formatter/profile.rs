@@ -15,6 +15,10 @@ pub struct FormatterOptions {
     pub keyword_case: KeywordCase,
     pub indent_spaces: usize,
     pub use_tabs: bool,
+    #[serde(default)]
+    pub vertical_projection: bool,
+    #[serde(default)]
+    pub leading_commas: bool,
     pub projection_width: usize,
     pub then_on_new_line: bool,
     pub preserve_blank_lines: bool,
@@ -23,7 +27,7 @@ pub struct FormatterOptions {
 impl Default for FormatterOptions {
     fn default() -> Self {
         Self { keyword_case: KeywordCase::Upper, indent_spaces: 4, use_tabs: false,
-            projection_width: 88, then_on_new_line: false, preserve_blank_lines: true }
+            vertical_projection: false, leading_commas: false, projection_width: 88, then_on_new_line: false, preserve_blank_lines: true }
     }
 }
 

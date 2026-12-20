@@ -57,57 +57,134 @@ pub(super) fn ddl(f: &Dialog) -> Option<String> {
     let guard = format!(
         "IF SYS_CONTEXT('USERENV','SESSION_USER') <> {schema} OR SYS_CONTEXT('USERENV','CURRENT_SCHEMA') <> {schema} THEN RAISE_APPLICATION_ERROR(-20002,'Select the signed-in schema.'); END IF;"
     );
-    Some(match k{
-        "TABLESPACE"=>{
-            let mb=v[1].parse::<u32>().ok()?;
-            if mb==0||v[0].len()>512||v[0].chars().any(char::is_control){return None;}
-            let path=if v[0].is_empty(){String::new()}else{format!(" {first}")};
+    Some(match k {
+        "TABLESPACE" => {
+            let mb = v[1].parse::<u32>().ok()?;
+            if mb == 0 || v[0].len() > 512 || v[0].chars().any(char::is_control) {
+                return None;
+            }
+            let path = if v[0].is_empty() {
+                String::new()
+            } else {
+                format!(" {first}")
+            };
             format!("CREATE TABLESPACE {target} DATAFILE{path} SIZE {mb}M AUTOEXTEND OFF")
         }
-        "JAVA CLASS"|"JAVA RESOURCE" if valid(&v[0]) && valid(&v[1]) && !v[1].contains(['/','\\',':']) && !matches!(v[1].as_str(),"."|"..")=>{
-            let source=format!("USING BFILE ({}, {})",ident(&v[0]),literal(&v[1]));
-            if k=="JAVA RESOURCE"{format!("CREATE JAVA RESOURCE NAMED {obj} {source}")}
-            else if v[1].to_ascii_lowercase().ends_with(".class"){format!("CREATE AND RESOLVE JAVA CLASS SCHEMA {owner} {source}")}
-            else{return None;}
+        "JAVA CLASS" | "JAVA RESOURCE"
+            if valid(&v[0])
+                && valid(&v[1])
+                && !v[1].contains(['/', '\\', ':'])
+                && !matches!(v[1].as_str(), "." | "..") =>
+        {
+            let source = format!("USING BFILE ({}, {})", ident(&v[0]), literal(&v[1]));
+            if k == "JAVA RESOURCE" {
+                format!("CREATE JAVA RESOURCE NAMED {obj} {source}")
+            } else if v[1].to_ascii_lowercase().ends_with(".class") {
+                format!("CREATE AND RESOLVE JAVA CLASS SCHEMA {owner} {source}")
+            } else {
+                return None;
+            }
         }
-        "OPERATOR" if typed(&v[0])&&typed(&v[1])&&valid(&v[2])=>format!("CREATE OPERATOR {obj} BINDING ({}) RETURN {} USING {}",v[0],v[1],local(&v[2])),
-        "INDEXTYPE" if valid(&v[0])&&typed(&v[1])&&valid(&v[2])=>format!("CREATE INDEXTYPE {obj} FOR {} ({}) USING {}",local(&v[0]),v[1],local(&v[2])),
-        "JOB" if v[0].len()<=3000&&v[0].trim_end().ends_with(';')=>{
-            let when=if let Ok(minutes)=v[1].parse::<u32>(){
-                if minutes==0{return None;}
+        "OPERATOR" if typed(&v[0]) && typed(&v[1]) && valid(&v[2]) => format!(
+            "CREATE OPERATOR {obj} BINDING ({}) RETURN {} USING {}",
+            v[0],
+            v[1],
+            local(&v[2])
+        ),
+        "INDEXTYPE" if valid(&v[0]) && typed(&v[1]) && valid(&v[2]) => format!(
+            "CREATE INDEXTYPE {obj} FOR {} ({}) USING {}",
+            local(&v[0]),
+            v[1],
+            local(&v[2])
+        ),
+        "JOB" if v[0].len() <= 3000 && v[0].trim_end().ends_with(';') => {
+            let when = if let Ok(minutes) = v[1].parse::<u32>() {
+                if minutes == 0 {
+                    return None;
+                }
                 format!("SYSDATE+{minutes}/1440")
-            }else{
-                let t=chrono::NaiveDateTime::parse_from_str(&v[1],"%Y-%m-%d %H:%M:%S").ok()?;
-                format!("TO_DATE('{}','YYYY-MM-DD HH24:MI:SS')",t.format("%Y-%m-%d %H:%M:%S"))
+            } else {
+                let t = chrono::NaiveDateTime::parse_from_str(&v[1], "%Y-%m-%d %H:%M:%S").ok()?;
+                format!(
+                    "TO_DATE('{}','YYYY-MM-DD HH24:MI:SS')",
+                    t.format("%Y-%m-%d %H:%M:%S")
+                )
             };
-            let interval=if v[2].is_empty(){"NULL".to_string()}else if v[2].len()<=200&&!v[2].contains(';'){literal(&v[2])}else{return None;};
-            let instance=v[3].parse::<u32>().ok()?;
-            let status=match v[4].as_str(){"Enabled"=>"","Disabled"=>" DBMS_JOB.BROKEN(j,TRUE);",_=>return None};
-            format!("DECLARE j NUMBER; BEGIN {guard} DBMS_JOB.SUBMIT(j,what=>{first},next_date=>{when},interval=>{interval},instance=>{instance});{status} END;")
+            let interval = if v[2].is_empty() {
+                "NULL".to_string()
+            } else if v[2].len() <= 200 && !v[2].contains(';') {
+                literal(&v[2])
+            } else {
+                return None;
+            };
+            let instance = v[3].parse::<u32>().ok()?;
+            let status = match v[4].as_str() {
+                "Enabled" => "",
+                "Disabled" => " DBMS_JOB.BROKEN(j,TRUE);",
+                _ => return None,
+            };
+            format!(
+                "DECLARE j NUMBER; BEGIN {guard} DBMS_JOB.SUBMIT(j,what=>{first},next_date=>{when},interval=>{interval},instance=>{instance});{status} END;"
+            )
         }
-        "OUTLINE" if v.iter().all(|s|valid(s))=>{
-            let sql=literal(&format!("CREATE OUTLINE {target} FOR CATEGORY {} ON SELECT {} FROM {}",ident(&v[2]),ident(&v[1]),local(&v[0])));
+        "OUTLINE" if v.iter().all(|s| valid(s)) => {
+            let sql = literal(&format!(
+                "CREATE OUTLINE {target} FOR CATEGORY {} ON SELECT {} FROM {}",
+                ident(&v[2]),
+                ident(&v[1]),
+                local(&v[0])
+            ));
             format!("BEGIN {guard} EXECUTE IMMEDIATE {sql}; END;")
         }
-        "RESOURCE PLAN" if simple(n)&&!v[0].trim().is_empty()&&v[0].len()<=200=>format!("BEGIN
+        "RESOURCE PLAN" if simple(n) && !v[0].trim().is_empty() && v[0].len() <= 200 => {
+            let mut share = 100u8;
+            let mut seen = std::collections::HashSet::new();
+            let mut directives = String::new();
+            for (group, value) in &f.extra.groups {
+                let amount = value.parse::<u8>().ok()?;
+                if !simple(group) || group == "OTHER_GROUPS" || !seen.insert(group) || amount == 0 {
+                    return None;
+                }
+                share = share.checked_sub(amount)?;
+                directives.push_str(&format!("DBMS_RESOURCE_MANAGER.CREATE_PLAN_DIRECTIVE(plan=>{name},group_or_subplan=>{},comment=>'Allocation',mgmt_p1=>{amount});\n    ",literal(group)));
+            }
+            format!("BEGIN
   DBMS_RESOURCE_MANAGER.CREATE_PENDING_AREA;
   BEGIN
     DBMS_RESOURCE_MANAGER.CREATE_PLAN(plan=>{name},comment=>{first});
-    DBMS_RESOURCE_MANAGER.CREATE_PLAN_DIRECTIVE(plan=>{name},group_or_subplan=>'OTHER_GROUPS',comment=>'Default allocation',mgmt_p1=>100);
+    {directives}DBMS_RESOURCE_MANAGER.CREATE_PLAN_DIRECTIVE(plan=>{name},group_or_subplan=>'OTHER_GROUPS',comment=>'Default allocation',mgmt_p1=>{share});
     DBMS_RESOURCE_MANAGER.VALIDATE_PENDING_AREA;
     DBMS_RESOURCE_MANAGER.SUBMIT_PENDING_AREA;
   EXCEPTION WHEN OTHERS THEN
     DBMS_RESOURCE_MANAGER.CLEAR_PENDING_AREA;
     RAISE;
   END;
-END;"),
-        "SQL PROFILE" if f.licensed&&valid(&v[0])=>format!("DECLARE p VARCHAR2(128); BEGIN {guard} p:=DBMS_SQLTUNE.ACCEPT_SQL_PROFILE(task_name=>{first},name=>{name},replace=>FALSE); END;"),
-        "TRANSFORM" if simple(n)&&simple(&f.owner)&&v.iter().all(|s|simple(s))=>format!("BEGIN DBMS_TRANSFORM.CREATE_TRANSFORMATION({schema},{name},{schema},{first},{schema},{}); END;",literal(&v[1])),
-        "XML SCHEMA" if valid(&v[0])&&v[0].as_bytes()[0].is_ascii_alphabetic()&&v[0].bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'-'|b'.'))&&matches!(v[1].as_str(),"string"|"integer"|"date"|"boolean")=>{
-            let xml=literal(&format!(r#"<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"><xs:element name="{}" type="xs:{}"/></xs:schema>"#,v[0],v[1]));
-            format!("BEGIN {guard} DBMS_XMLSCHEMA.REGISTERSCHEMA(schemaurl=>{name},schemadoc=>{xml},local=>TRUE,gentypes=>FALSE,gentables=>FALSE); END;")
+END;")
         }
-        _=>return None,
+        "SQL PROFILE" if f.licensed && valid(&v[0]) => format!(
+            "DECLARE p VARCHAR2(128); BEGIN {guard} p:=DBMS_SQLTUNE.ACCEPT_SQL_PROFILE(task_name=>{first},name=>{name},replace=>FALSE); END;"
+        ),
+        "TRANSFORM" if simple(n) && simple(&f.owner) && v.iter().all(|s| simple(s)) => format!(
+            "BEGIN DBMS_TRANSFORM.CREATE_TRANSFORMATION({schema},{name},{schema},{first},{schema},{}); END;",
+            literal(&v[1])
+        ),
+        "XML SCHEMA"
+            if valid(&v[0])
+                && v[0].as_bytes()[0].is_ascii_alphabetic()
+                && v[0]
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+                && matches!(v[1].as_str(), "string" | "integer" | "date" | "boolean") =>
+        {
+            let xml = literal(&format!(
+                r#"<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"><xs:element name="{}" type="xs:{}"/></xs:schema>"#,
+                v[0], v[1]
+            ));
+            format!(
+                "BEGIN {guard} DBMS_XMLSCHEMA.REGISTERSCHEMA(schemaurl=>{name},schemadoc=>{xml},local=>TRUE,gentypes=>FALSE,gentables=>FALSE); END;"
+            )
+        }
+        _ => return None,
     })
 }
 
@@ -127,9 +204,7 @@ pub(super) fn help(ui: &mut egui::Ui, f: &mut Dialog) {
         "JOB" => {
             "First run accepts a delay in minutes or YYYY-MM-DD HH:MM:SS (server time). Leave repeat blank for one run. Instance 0 allows any instance. Commit to save or roll back to discard."
         }
-        "RESOURCE PLAN" => {
-            "Requires Database Resource Manager. Creates an inactive plan with 100% assigned to OTHER_GROUPS."
-        }
+        "RESOURCE PLAN" => "Requires Database Resource Manager. The new plan stays inactive.",
         "SQL PROFILE" => {
             ui.checkbox(
                 &mut f.licensed,
@@ -276,7 +351,7 @@ mod tests {
                     result?;
 
                 } else {
-                    drops.push(super::super::super::schema_browser::browser_drop("VOAD_QA",kind,name).unwrap_or_else(||drop.to_string()));
+                    drops.push(if kind=="TABLESPACE"{drop.to_string()}else{super::super::super::schema_browser::browser_drop("VOAD_QA",kind,name).unwrap_or_else(||drop.to_string())});
                     let objects = db.list_objects("VOAD_QA", kind, Some(name)).await?;
                     anyhow::ensure!(
                         objects.iter().any(|o| o.name == name),

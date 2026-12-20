@@ -192,6 +192,7 @@ pub(super) fn browser_object_name(owner: &str, kind: &str, name: &str) -> String
 pub(super) fn browser_drop(owner:&str,kind:&str,name:&str)->Option<String>{
     let lit=|v:&str|crate::db::sql_literal(&serde_json::json!(v));
     match kind{
+        "TABLESPACE"|"RESOURCE PLAN"|"SQL PROFILE"=>return schema_manage::drop_sql(kind,name),
         "TRANSFORM"=>return Some(format!("BEGIN DBMS_TRANSFORM.DROP_TRANSFORMATION({},{}); END;",lit(owner),lit(name))),
         "OUTLINE"|"XML SCHEMA"|"JOB"=>{
             let cmd=match kind{
@@ -1887,6 +1888,8 @@ impl VoadApp {
                         if sql.starts_with("REVOKE ") && matches!(detail.object_type.as_str(),"TABLE"|"VIEW") {
                             ui.label("This revokes the privilege across the object, including column grants.");
                         }
+                        if sql.starts_with("DROP TABLESPACE"){ui.label("Only empty tablespaces can be dropped. Oracle-managed files may be deleted automatically.");}
+                        if sql.contains("DBMS_SQLTUNE.DROP_SQL_PROFILE"){ui.label("Dropping a SQL Profile requires Oracle Tuning Pack rights.");}
                         ui.label("Oracle DDL can commit pending changes on this connection.");
                         if ui
                             .add_enabled(
@@ -2745,7 +2748,7 @@ impl VoadApp {
         self.workspace.sb_action_error=None;
         let dropped = ddl.is_some() && (ddl == browser_drop(&owner,&object.object_type,&name)
             || (name.is_empty() && matches!(object.object_type.as_str(),"JOB"|"JAVA CLASS")));
-        let account=matches!(object.object_type.as_str(),"USER"|"ROLE");
+        let account=matches!(object.object_type.as_str(),"USER"|"ROLE"|"DATABASE LINK");
         let sessions = self.sessions.clone();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
@@ -2884,16 +2887,17 @@ mod inspection_tests {
         let pages = &app.workspace.sb_detail.as_ref().unwrap().tabs;
         assert_eq!(pages.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(),
             ["Info", "Role Grants", "Code Role Grants", "System Privileges", "Object Grants",
-             "Objects", "Quotas", "Resource Groups", "Proxies", "Container Data Restrictions", "Script"]);
-        for page in &pages[..10] {
+             "Column Grants", "Objects", "Quotas", "Resource Groups", "Proxies", "Container Data Restrictions", "Script"]);
+        for page in &pages[..11] {
             assert_ne!(page.kind, "error", "{:?}", page.text);
         }
         assert!(pages[1].rows.iter().any(|r| r[0] == "VOAD_READER"));
         assert!(pages[3].rows.iter().any(|r| r[0] == "CREATE SESSION"));
         assert!(!pages[3].rows.iter().any(|r| r[0] == "CREATE VIEW"));
         assert!(pages[4].rows.iter().flatten().any(|v| v == "VOAD_RELEASE_TEST"));
-        assert_eq!(pages[10].kind, "code");
-        let script = pages[10].text.as_deref().unwrap();
+        assert!(pages[5].rows.iter().any(|r| r[1]=="VOAD_RELEASE_TEST" && r[2]=="ID" && r[3]=="UPDATE"));
+        assert_eq!(pages[11].kind, "code");
+        let script = pages[11].text.as_deref().unwrap();
         assert!(script.contains("VOAD_LIMITED") && !script.contains("BY VALUES"));
         app.workspace.sb_active_tab = "role_grants".into();
         app.refresh_sb_rhs_only(&ctx);

@@ -192,6 +192,7 @@ pub(in crate::db) fn layout(kind: &str) -> (&'static str, &'static [Page]) {
                 ("info", "Info"),
                 ("role_grants", "Role Grants"),
                 ("granted_to", "Granted To"),
+                ("column_grants","Column Grants"),
                 ("system_privileges", "System Privileges"),
                 ("object_grants", "Object Grants"),
                 ("code_role_grants", "Code Role Grants"),
@@ -632,6 +633,7 @@ pub(in crate::db) fn projection(
             "SELECT owner,table_name,privilege,grantor,grantable,{} FROM dba_tab_privs WHERE grantee={n} ORDER BY owner,table_name,privilege",
             if legacy { "NULL AS type" } else { "type" }
         ),
+        ("ROLE","column_grants")=>format!("SELECT owner,table_name,column_name,privilege,grantable FROM dba_col_privs WHERE grantee={n} ORDER BY owner,table_name,column_name,privilege"),
         ("ROLE", "code_role_grants") => format!(
             "SELECT owner,object_name,object_type FROM dba_code_role_privs WHERE role={n} ORDER BY owner,object_name"
         ),

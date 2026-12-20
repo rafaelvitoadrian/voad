@@ -254,6 +254,7 @@ struct Level {
     indent: usize,
     query: bool,
     list: bool,
+    projection: bool,
     on: bool,
     case_depth: usize,
     between: bool,
@@ -323,7 +324,8 @@ fn layout(sql: &str, tokens: &[Token<'_>], options: &FormatterOptions) -> String
                 "SELECT" => {
                     new_line = prior != "(" || level.query;
                     indent = level.indent;
-                    level.list = multiline_projection(&tokens[index + 1..], options.projection_width);
+                    level.projection = true;
+                    level.list = options.vertical_projection || multiline_projection(&tokens[index + 1..], options.projection_width);
                     level.on = false;
                     break_after = level.list;
                 }
@@ -350,13 +352,20 @@ fn layout(sql: &str, tokens: &[Token<'_>], options: &FormatterOptions) -> String
                     new_line = true;
                 }
                 _ if level.query && level.case_depth == 0 && clause(word, prior, next) => {
+                    level.projection = false;
                     level.list = word == "SET";
                     level.on = false;
                     level.between = false;
                     indent = level.indent;
                     new_line = true;
                 }
-                "," if level.list && level.case_depth == 0 => break_after = true,
+                "," if level.list && level.case_depth == 0 => {
+                    if level.projection && options.leading_commas {
+                        new_line = true;
+                    } else {
+                        break_after = true;
+                    }
+                }
                 _ => {}
             }
         }
@@ -487,4 +496,16 @@ mod corpus_tests {
         assert_eq!(format_with_options(sql, &FormatterOptions { keyword_case: KeywordCase::Preserve, ..options }, true).unwrap(), sql);
         assert!(format_with_options(sql, &FormatterOptions { indent_spaces: 0, ..Default::default() }, false).is_err());
     }
+}
+
+#[test]
+fn profile_select_lists_keep_function_arguments_and_comments() {
+    let profile = FormatterOptions { vertical_projection:true, leading_commas:true, ..Default::default() };
+    let sql="select a, coalesce(b, 0) as b, 'x,y' as c from t where a between 1 and 3 and b is not null";
+    let output=format_with_options(sql,&profile,false).unwrap();
+    assert_eq!(output.lines().filter(|s|s.trim_start().starts_with(',')).count(),2,"{output}");
+    assert_eq!(format_with_options(&output,&profile,false).unwrap(),output);
+    let old: FormatterOptions=serde_json::from_str(r#"{"keyword_case":"Upper","indent_spaces":4,"use_tabs":false,"projection_width":88,"then_on_new_line":false,"preserve_blank_lines":true}"#).unwrap();
+    assert_eq!(old,FormatterOptions::default());
+    assert_eq!(format_with_options("select 'unterminated",&profile,false).unwrap(),"select 'unterminated");
 }

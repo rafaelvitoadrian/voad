@@ -3231,7 +3231,7 @@ impl VoadApp {
         }
         let blocked = self.workspace.query_viewer.blocking();
         if blocked {
-            self.workspace.query_viewer.progress(&ctx);
+            self.workspace.query_viewer.progress(&ctx, self.editor_prefs.query_escape);
             ui.disable();
             // The keyboard shortcuts read raw events even on a disabled Ui.
             ctx.input_mut(|input| input.events.retain(|event| !matches!(event,

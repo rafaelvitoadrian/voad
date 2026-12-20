@@ -139,7 +139,7 @@ impl Viewer {
         }
     }
 
-    pub(super) fn progress(&mut self, ctx: &egui::Context) {
+    pub(super) fn progress(&mut self, ctx: &egui::Context, policy: editor_prefs::EscapePolicy) {
         if let Some(id) = self.confirm_stop {
             self.confirm_stop = None;
             let Some(job) = self
@@ -187,9 +187,14 @@ impl Viewer {
                     egui::Button::new("Stop"),
                 )
                 .clicked()
-                || escape
             {
                 job.cancel();
+            } else if escape && job.status != Status::CancelPending {
+                match policy {
+                    editor_prefs::EscapePolicy::Never => (),
+                    editor_prefs::EscapePolicy::Always => job.cancel(),
+                    editor_prefs::EscapePolicy::Prompt => self.confirm_stop = Some(job.id),
+                }
             }
         });
         ctx.request_repaint_after(Duration::from_millis(100));
@@ -1166,7 +1171,17 @@ mod tests {
         app.workspace.editor_tabs[0].sql = "DELETE FROM employees".into();
         frame(&mut app, &ctx, Some(egui::Key::F9));
         assert_eq!(app.workspace.query_viewer.jobs[0].status, Status::Queued);
+        app.editor_prefs.query_escape=editor_prefs::EscapePolicy::Never;
+        frame(&mut app,&ctx,Some(egui::Key::Escape));
+        assert_eq!(app.workspace.query_viewer.jobs[0].status,Status::Queued);
+        app.editor_prefs.query_escape=editor_prefs::EscapePolicy::Prompt;
+        frame(&mut app,&ctx,Some(egui::Key::Escape));
+        assert!(app.workspace.query_viewer.confirm_stop.is_some());
+        frame(&mut app,&ctx,Some(egui::Key::Escape));
+        assert!(app.workspace.query_viewer.confirm_stop.is_none());
+        assert_eq!(app.workspace.query_viewer.jobs[0].status,Status::Queued);
         assert!(app.workspace.query_viewer.reserve_transaction().is_none());
+        app.editor_prefs.query_escape=editor_prefs::EscapePolicy::Always;
         frame(&mut app, &ctx, Some(egui::Key::Escape));
         finish_job(&mut app, &ctx, 1).await;
         assert_eq!(app.workspace.query_viewer.jobs[0].status, Status::Cancelled);
@@ -1264,6 +1279,7 @@ mod tests {
         let busy = y(frame(&mut app, &ctx, Some(egui::Key::F9)));
         assert_eq!(app.workspace.query_viewer.serial, serial);
         assert_eq!(busy, before);
+        app.editor_prefs.query_escape=editor_prefs::EscapePolicy::Always;
         frame(&mut app, &ctx, Some(egui::Key::Escape));
         finish_job(&mut app, &ctx, 1).await;
         assert_eq!(
@@ -1346,6 +1362,7 @@ mod tests {
         assert_eq!(app.workspace.query_viewer.serial, 1);
         app.run_tx_op(&ctx, "commit");
         assert!(app.workspace.status_text.contains("Wait"));
+        app.editor_prefs.query_escape=editor_prefs::EscapePolicy::Always;
         frame(&mut app, &ctx, Some(egui::Key::Escape));
         assert_eq!(
             app.workspace.query_viewer.jobs[0].status,

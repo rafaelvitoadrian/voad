@@ -421,7 +421,8 @@ impl OracleThinBackend {
                     }
                     _ => ("c.sql_text".into(), String::new(), if self.pre_12c { "address" } else { "child_address" }),
                 };
-                self.browser_table(&format!("SELECT c.inst_id,c.sid,s.serial#,s.con_id,c.user_name,c.sql_id,{text},c.cursor_type,c.last_sql_active_time
+                let child=if self.pre_12c { "NULL" } else { "RAWTOHEX(c.child_address)" };
+                self.browser_table(&format!("SELECT c.inst_id,c.sid,s.serial#,s.con_id,c.user_name,c.sql_id,{text},c.cursor_type,c.last_sql_active_time,{child} AS child_address
                     FROM {c} c JOIN {session} s ON s.inst_id=c.inst_id AND s.sid=c.sid {full_sql}
                     WHERE {scope} ORDER BY c.last_sql_active_time DESC NULLS LAST,c.sql_id,c.{address}"),500).await
             }
@@ -472,10 +473,16 @@ impl OracleThinBackend {
         let Some(id) = cursor.or(active) else {
             return Ok(SqlInspection::default());
         };
+        let (id,address)=match id.split_once('@'){
+            Some((id,addr)) if cursor.is_some() && !self.pre_12c && matches!(addr.len(),8|16) && addr.bytes().all(|b|b.is_ascii_hexdigit()) =>
+                (id,format!(" AND child_address=HEXTORAW('{addr}')")),
+            Some(_)=>return Err(anyhow!("Invalid cursor address")),
+            None=>(id,String::new())
+        };
         let id_literal = sql_id_literal(id)?;
         if cursor.is_some() {
             let open = self.browser_view(rac, "open_cursor");
-            let (_, found)=self.query_raw(&format!("SELECT 1 FROM {open} WHERE inst_id={} AND sid={} AND sql_id={id_literal} AND ROWNUM=1",key.instance,key.sid),1).await?;
+            let (_, found)=self.query_raw(&format!("SELECT 1 FROM {open} WHERE inst_id={} AND sid={} AND con_id IN (0,{}) AND sql_id={id_literal}{address} AND ROWNUM=1",key.instance,key.sid,key.container),1).await?;
             if found.is_empty() {
                 return Err(anyhow!("Cursor {id} is no longer open"));
             }
@@ -493,7 +500,7 @@ impl OracleThinBackend {
         let child_filter =
             pinned_child.map_or_else(String::new, |child| format!("AND q.child_number={child}"));
         let filter = format!(
-            "q.inst_id={} AND q.con_id IN (0,{}) AND q.sql_id={id_literal} {child_filter}",
+            "q.inst_id={} AND q.con_id IN (0,{}) AND q.sql_id={id_literal} {child_filter}{address}",
             key.instance, key.container
         );
         let (cols,rows)=self.browser_rows(&format!("SELECT * FROM (SELECT q.child_number,q.sql_fulltext,q.parsing_schema_name,q.plan_hash_value,

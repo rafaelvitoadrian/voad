@@ -1,4 +1,4 @@
-# VOAD · progres v1.4.45 dan pekerjaan berikutnya
+# VOAD · progres v1.4.46 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
@@ -6,7 +6,7 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.45](docs/voad_1_4_45.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.46](docs/voad_1_4_46.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
 
 ## Selisih utama dengan Toad
 
@@ -20,6 +20,26 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 | 4 | E1–E3 | Grup hasil simultan, desktop SQL dan PL/SQL, F5, debugger, bind, sesi terpisah dan Query Viewer mandiri. |
 | 5 | Audit1–3 | Alur Query Builder, alat Database, enam asosiasi DFM, dialog dan kesetaraan formatter QPS 5.439. |
 
+## Implementasi v1.4.46
+
+[Laporan fitur dan batas bukti](docs/voad_1_4_46.md) · [Matriks 55 tipe](docs/schema_dialogs_1_4_46.tsv). Centang berlaku untuk langkah yang tertulis. ID induk masih terbuka sampai alur lengkap teruji.
+
+- [x] **SB1** Tambah 16 jalur perubahan berparameter dan tiga jalur konfirmasi Drop. Matriks lokal memeriksa Create atau impor, perubahan dan Drop atau Remove untuk 55 tipe.
+- [x] **SB1** Tambah serta resize datafile permanen, Drop tablespace kosong, petakan atribut Transform dan daftarkan XSD mandiri melalui CLOB. Diuji pada XE.
+- [x] **SB1** Tambah pengaturan persentase Resource Plan, validasi jumlah dan sisa OTHER_GROUPS. Uji positif di edisi berfitur Resource Manager masih diperlukan.
+- [x] **SB1** Clone privilege per kolom pada User dan Role serta proxy dengan daftar role. Uji pilihan ADMIN, DELEGATE dan GRANT di preview serta kondisi awal tanpa delegasi. Uji perubahan password lama dan login ulang di XE.
+- [x] **SB1** Cari dan salin jalur role turunan. Pertahankan batas perubahan hanya untuk grant langsung.
+- [x] **SB1** Tambah langkah identitas, definisi dan review untuk empat dialog Scheduler. Uji event AQ, kalender Jumat terakhir, job memakai jadwal bernama, prioritas, batas eksekusi dan restart di XE.
+- [x] **SB1** Uji CREATE dan REPLACE hierarki tiga level, dimensi dengan atribut deskriptif, serta Analytic View dengan alias, SUM dan kalkulasi di XE.
+- [x] **Q4–Q6** Terapkan kebijakan Esc pada foreground dan uji Prompt, Never dan Always. Uji lock, fetch, cancel, pemulihan setelah error, koneksi tanpa respons dan putus setelah tulis pada fixture sementara.
+- [x] **S1–S4 dan L1–L3** Ikat Open Cursors ke child address bila tersedia. Simpan posisi dock, tiga splitter dan susunan tab Session Browser per workspace. Uji round-trip serta refresh tanpa mengganti sesi atau child.
+- [x] **Audit1–3** Tambah agregasi, alias, DISTINCT, GROUP BY, HAVING dan batas baris di Query Builder. Tambah aturan daftar SELECT dan koma pada profil formatter. Uji 144 entri menu Database terhadap inventaris.
+- [ ] **SB1** Uji langsung perubahan dan Drop SQL Profile di lingkungan berlisensi, Resource Plan dan Global di edisi yang mendukung. Lanjutkan editor Transform multiatribut, XSD dengan dependensi, XDiff, temporary datafile dan pengujian delegasi sampai hak efektif.
+- [ ] **SB1** Periksa form, alur dan ikon per tipe di Windows. Lengkapi opsi Job, argumen, notifikasi, rentang waktu, tipe kalender, pengelolaan Window, atribut lanjutan dan rekonstruksi definisi analitik. Sepuluh pemetaan RHS masih terbuka.
+- [ ] **Q1–Q6 dan E1–E3** Bandingkan pemilihan statement, pergantian Data Grid dan Messages, blocking, Stop, status per dokumen, bind, debugger, Explain Plan serta transaksi per tab secara interaktif dengan Toad.
+- [ ] **S1–S4 dan L1–L3** Uji multi-instance RAC, seluruh panel detail dan subtab, keyboard, toolbar, Window Bar, DPI dan pemulihan semua posisi panel di desktop.
+- [ ] **Audit1–3** Lengkapi Query Builder, sepuluh entri menu parsial, Options, shortcut dan menu konteks. Kesetaraan QPS 5.439 dan pengukuran 200 ms tetap terbuka. Performa ditunda sesuai arahan.
+
 ## Implementasi v1.4.45
 
 [Dialog, batas dan uji](docs/voad_1_4_45.md) dan [matriks 55 tipe](docs/schema_dialogs_1_4_45.tsv). Prioritas tetap fitur. Jumlah jalur tidak menyatakan kesetaraan penuh.
@@ -31,8 +51,6 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 - [x] **SB1** Tambah pilihan Global dan validasi konfirmasi serta DN. Uji kontrol egui pada tema terang dan gelap.
 - [x] **SB1** Verifikasi [distribusi v1.4.45](docs/voad_1_4_45.md#verifikasi-distribusi), 67 tes Windows, checksum, DLL, tanda tangan dan timestamp.
 - [ ] **SB1** Verifikasi Global pada Enterprise User Security dan Resource Plan pada edisi yang mendukung. Jalankan Accept SQL Profile hanya pada lingkungan berlisensi dengan task yang sesuai.
-- [ ] **SB1** Lengkapi Clone untuk privilege per kolom, proxy dengan daftar role, opsi delegasi dan penggantian password memakai sandi lama. Uji kesetaraan alur form Toad, ikon dan keyboard di Windows.
-- [ ] **SB1** Lengkapi perancang atribut Transform, impor XSD lengkap, alokasi Resource Plan, tipe argumen tambahan serta pengelolaan file Tablespace.
 
 ## Implementasi v1.4.44
 
@@ -59,8 +77,6 @@ Prioritas SB1 tetap fitur. Lihat [alur, uji dan screenshot](docs/voad_1_4_43.md)
 - [x] **SB1** Verifikasi Java Source, Class dan Resource di XE Full dengan JVM aktif. Periksa nama identik, detail, Grant dan Revoke.
 - [x] **SB1** Telusuri 11 kandidat di [dispatcher Toad](docs/toad_schema_dispatch.tsv). Konfirmasi Role berbagi TFRMUSEROBJECT dengan User.
 - [x] **SB1** Verifikasi [regresi Windows dan paket v1.4.43](docs/voad_1_4_43.md#verifikasi-distribusi). Sebanyak 64 tes Windows lulus, termasuk klik pratinjau dan validasi formulir.
-- [ ] **SB1** Lanjutkan Job klasik, wizard Scheduler, event, kalender nonstandar, Open dan Close Window serta uji interaktif.
-- [ ] **SB1** Hierarchy, Analytic View dan Attribute Dimension masih perlu perancang multilevel, ekspresi kalkulasi, alias dan ringkasan.
 - [ ] **SB1** Periksa runtime Toad untuk [sepuluh tipe tanpa form spesifik yang teramati](docs/toad_schema_resolution.tsv). Verifikasi juga tab awal Role.
 
 ## Implementasi v1.4.42

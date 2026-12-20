@@ -36,6 +36,41 @@ struct Preferences {
     exclude_toad: bool,
     filters: Vec<SavedFilter>,
 }
+// Only layout data travels with a workspace, never predicates, auto-refresh or SQL.
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
+pub(super) struct SavedLayout {
+    vertical: bool,
+    details_left: bool,
+    split: [f32;2],
+    cursor_split: f32,
+    wait_split: f32,
+    detail_labels: BTreeMap<String,String>,
+    detail_order: Vec<String>,
+    hidden_details: BTreeSet<String>,
+}
+impl State {
+    pub(super) fn save_layout(&self) -> SavedLayout {
+        let p=&self.prefs;
+        SavedLayout {vertical:p.vertical,details_left:p.details_left,split:p.split,
+            cursor_split:p.cursor_split,wait_split:p.wait_split,detail_labels:p.detail_labels.clone(),
+            detail_order:p.detail_order.clone(),hidden_details:p.hidden_details.clone()}
+    }
+
+    pub(super) fn restore_layout(&mut self, layout:SavedLayout) {
+        let p=&mut self.prefs;
+        p.vertical=layout.vertical;
+        p.details_left=layout.details_left;
+        let clamp=|n:f32| n.clamp(0.05,0.95);
+        p.split=layout.split.map(clamp);
+        p.cursor_split=clamp(layout.cursor_split);
+        p.wait_split=clamp(layout.wait_split);
+        let mut tabs=p.clone();
+        tabs.detail_labels=layout.detail_labels;
+        tabs.detail_order=layout.detail_order;
+        tabs.hidden_details=layout.hidden_details;
+        self.apply_tabs(tabs);
+    }
+}
 impl Default for Preferences {
     fn default() -> Self {
         Self {
@@ -1891,7 +1926,7 @@ impl VoadApp {
             let (cols, rows) = merge_details(&selected, "open_cursors", true);
             let selected_row = state.cursor.as_deref().and_then(|cursor| {
                 rows.iter().position(|row| {
-                    db::cell(&cols, row, "SQL_ID").and_then(Value::as_str) == Some(cursor)
+                    cursor_key(&cols,row).as_deref()==Some(cursor)
                         && SessionKey::read(&cols, row) == state.cursor_session
                 })
             });
@@ -1918,7 +1953,7 @@ impl VoadApp {
                 );
                 if let Some(index) = clicked.row
                     && let Some(key) = SessionKey::read(&cols, &rows[index])
-                    && let Some(id) = db::cell(&cols, &rows[index], "SQL_ID").and_then(Value::as_str)
+                    && let Some(id) = cursor_key(&cols,&rows[index])
                 {
                     state.cursor_sql = true;
                     self.inspect_session_sql(ctx, Some((key, id.to_owned())));
@@ -2861,17 +2896,21 @@ fn render_single_details(
 
 // A refresh may contain full SQL for hundreds of cursors. Validate the
 // selection without copying the grid and all its statement text.
-fn cursor_present(table: &Value, id: &str) -> bool {
-    let Some(index) = table["columns"].as_array().and_then(|columns| {
-        columns.iter().position(|c| {
-            c.as_str().or_else(|| c["name"].as_str()) == Some("SQL_ID")
-        })
-    }) else {
-        return false;
-    };
-    table["rows"].as_array().is_some_and(|rows| {
-        rows.iter().any(|row| row[index].as_str() == Some(id))
+fn cursor_key(cols:&[String], row:&[Value])->Option<String>{
+    let id=db::cell(cols,row,"SQL_ID")?.as_str()?;
+    Some(match db::cell(cols,row,"CHILD_ADDRESS").and_then(Value::as_str).filter(|s|!s.is_empty()){
+        Some(addr)=>format!("{id}@{addr}"),
+        None=>id.to_owned(),
     })
+}
+fn cursor_present(table:&Value,id:&str)->bool{
+    db::read_table(table).is_some_and(|(cols,rows)|rows.iter().any(|row|cursor_key(&cols,row).as_deref()==Some(id)))
+}
+#[test]
+fn cursor_refresh_rejects_reused_parent(){
+    let t=db::table(&["SQL_ID","CHILD_ADDRESS"],vec![vec![Value::from("abc"),Value::from("01020304")]]);
+    assert!(cursor_present(&t,"abc@01020304"));
+    assert!(!cursor_present(&t,"abc@01020305"));
 }
 
 fn successful_details<'a>(
@@ -3480,7 +3519,7 @@ async fn oracle_session_resize_during_refresh() -> anyhow::Result<()> {
         let (cols, rows) = db::read_table(&data["open_cursors"]).unwrap();
         let id = rows.iter().find_map(|row| {
             if db::cell(&cols, row, "SQL_TEXT")?.as_str()?.contains("8642") {
-                db::cell(&cols, row, "SQL_ID")?.as_str()
+                cursor_key(&cols,row)
             } else {
                 None
             }

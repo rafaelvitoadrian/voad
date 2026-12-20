@@ -18,6 +18,7 @@ enum Mode {
 #[derive(Default)]
 pub(super) struct Access {
     mode: Mode,
+    old_password: String,
     password: String,
     repeat: String,
     external_name: String,
@@ -191,6 +192,17 @@ impl Dialog {
                     "IDENTIFIED BY \"{}\"",
                     if reveal { pass } else { "********" }
                 );
+                if !create && user && !a.old_password.is_empty() {
+                    if a.old_password.len() > 30
+                        || a.old_password.chars().any(|c| c.is_control() || c == '"')
+                    {
+                        return None;
+                    }
+                    clause.push_str(&format!(
+                        " REPLACE {}",
+                        ident(if reveal { &a.old_password } else { "********" })
+                    ));
+                }
                 if create && user {
                     clause.push(' ');
                     clause.push_str(&profile()?);
@@ -327,6 +339,7 @@ impl Dialog {
             }
         });
         if a.mode != old {
+            a.old_password.clear();
             a.password.clear();
             a.repeat.clear();
             a.confirm = false;
@@ -343,6 +356,12 @@ impl Dialog {
         }
         match a.mode {
             Password => {
+                if user && !self.create {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label("Current password (if required)");
+                        ui.add(egui::TextEdit::singleline(&mut a.old_password).password(true));
+                    });
+                }
                 for (label, value) in [
                     ("New password", &mut a.password),
                     ("Repeat password", &mut a.repeat),
@@ -621,6 +640,18 @@ mod tests {
 mod clone_tests {
     use super::*;
     #[test]
+    fn change_password_masks_both_secrets() {
+        let mut d = Dialog::new("QA", "USER", "V46_TEST", false);
+        d.access.mode = Mode::Password;
+        d.access.password = "TempNew".into();
+        d.access.repeat = d.access.password.clone();
+        d.access.old_password = "TempOld".into();
+        assert!(d.build(true).unwrap().contains("REPLACE \"TempOld\""));
+        assert!(!d.sql().unwrap().contains("Temp"));
+        d.access.old_password.push('"');
+        assert!(d.build(true).is_none());
+    }
+    #[test]
     fn global_requires_consent_and_a_user_dn() {
         let mut d = Dialog::new("QA", "USER", "GLOBAL_TEST", true);
         d.access.mode = Mode::Global;
@@ -659,11 +690,11 @@ mod clone_tests {
                 let d=Dialog::new("VOAD_QA",kind,"V45_SRC",true);
                 db.execute_statement(&d.sql().unwrap(),1).await?;
                 cleanup.push(format!("DROP {kind} V45_SRC"));
-                for sql in ["GRANT VOAD_CHILD TO V45_SRC","GRANT CREATE SESSION TO V45_SRC WITH ADMIN OPTION","GRANT SELECT ON VOAD_RELEASE_TEST TO V45_SRC"]{
+                for sql in ["GRANT VOAD_CHILD TO V45_SRC","GRANT CREATE SESSION TO V45_SRC WITH ADMIN OPTION","GRANT SELECT ON VOAD_RELEASE_TEST TO V45_SRC","GRANT UPDATE (ID) ON VOAD_RELEASE_TEST TO V45_SRC"]{
                     db.execute_statement(sql,1).await?;
                 }
                 if user{
-                    for sql in ["ALTER USER V45_SRC DEFAULT ROLE NONE","ALTER USER V45_SRC QUOTA 8M ON USERS","ALTER USER V45_SRC GRANT CONNECT THROUGH VOAD_AUX WITH NO ROLES AUTHENTICATION REQUIRED"]{
+                    for sql in ["GRANT SELECT ON VOAD_RELEASE_TEST TO V45_SRC WITH GRANT OPTION","GRANT VOAD_CHILD TO V45_SRC WITH DELEGATE OPTION","ALTER USER V45_SRC GRANT CONNECT THROUGH VOAD_ONE WITH ROLE VOAD_CHILD","ALTER USER V45_SRC DEFAULT ROLE NONE","ALTER USER V45_SRC QUOTA 8M ON USERS","ALTER USER V45_SRC GRANT CONNECT THROUGH VOAD_AUX WITH NO ROLES AUTHENTICATION REQUIRED"]{
                         db.execute_statement(sql,1).await?;
                     }
                 }
@@ -675,17 +706,28 @@ mod clone_tests {
                 anyhow::ensure!(f.clone_plan().is_some_and(|p|p.len()==1),"Default selection for {kind}");
                 f.access.copies.select_all();
                 let plan=f.clone_plan().unwrap();
-                anyhow::ensure!(plan.len()==if user{7}else{4},"Unexpected {kind} plan {plan:?}");
+                anyhow::ensure!(plan.len()==if user{9}else{5},"Unexpected {kind} plan {plan:?}");
+                if user{
+                    f.access.copies.include_available_options();
+                    let privileged=f.clone_plan().unwrap();
+                    for flag in ["ADMIN","GRANT","DELEGATE"]{
+                        let suffix=format!("WITH {flag} OPTION");
+                        anyhow::ensure!(privileged.iter().any(|stmt|stmt.ends_with(&suffix)),"{flag} not available");
+                        anyhow::ensure!(!plan.iter().any(|stmt|stmt.ends_with(&suffix)));
+                    }
+                }
                 for (i,sql) in plan.iter().enumerate(){
                     anyhow::ensure!(!sql.contains("GRANDCHILD")&&!sql.contains("ADMIN OPTION"));
                     db.execute_statement(sql,1).await?;
                     if i==0{cleanup.push(format!("DROP {kind} V45_DST"));}
                 }
                 let mut checks=vec![
+                    "SELECT privilege FROM dba_col_privs WHERE grantee='V45_DST' AND table_name='VOAD_RELEASE_TEST' AND column_name='ID' AND privilege='UPDATE'",
                     "SELECT privilege FROM dba_sys_privs WHERE grantee='V45_DST' AND privilege='CREATE SESSION' AND admin_option='NO'",
                     "SELECT privilege FROM dba_tab_privs WHERE grantee='V45_DST' AND table_name='VOAD_RELEASE_TEST' AND privilege='SELECT'",
                     "SELECT granted_role FROM dba_role_privs WHERE grantee='V45_DST' AND granted_role='VOAD_CHILD'"];
                 if user{checks.extend([
+                    "SELECT proxy FROM dba_proxies WHERE client='V45_DST' AND proxy='VOAD_ONE' AND role='VOAD_CHILD' AND authorization_constraint='PROXY MAY ACTIVATE ROLE'",
                     "SELECT username FROM dba_users WHERE username='V45_DST' AND authentication_type='NONE'",
                     "SELECT proxy FROM dba_proxies WHERE client='V45_DST' AND proxy='VOAD_AUX' AND authentication='YES' AND authorization_constraint='NO CLIENT ROLES MAY BE ACTIVATED'",
                     "SELECT username FROM dba_ts_quotas WHERE username='V45_DST' AND max_bytes=8388608",
@@ -699,5 +741,54 @@ mod clone_tests {
             result?;
         }
         Ok(())
+    }
+    #[tokio::test]
+    #[ignore = "Disposable VOAD_QA fixture with CREATE USER"]
+    async fn oracle_schema_password46() -> anyhow::Result<()> {
+        let (app, _) = super::super::super::tests::make_app();
+        let request = super::super::super::tests::oracle_request;
+        let mut admin = request()?;
+        assert_eq!(admin.user, "VOAD_QA");
+        admin.read_only = false;
+        let session = app.sessions.connect(admin).await?;
+        let live = app.sessions.get(&session.session_id).await?;
+        let db = live.backend.as_ref();
+        let user = "V46_PASS";
+        let password = || format!("Qa1_{}", &uuid::Uuid::new_v4().simple().to_string()[..18]);
+        let mut f = Dialog::new("VOAD_QA", "USER", user, true);
+        f.access.mode = Mode::Password;
+        f.access.password = password();
+        f.access.repeat = f.access.password.clone();
+        db.execute_statement(&f.build(true).unwrap(), 1).await?;
+        let result = async {
+            db.execute_statement("GRANT CREATE SESSION TO V46_PASS", 1)
+                .await?;
+            let mut r = request()?;
+            r.read_only = false;
+            r.user = user.into();
+            r.password = f.access.password.clone();
+            let login = app.sessions.connect(r).await?;
+            let me = app.sessions.get(&login.session_id).await?;
+            f.create = false;
+            f.access.old_password = f.access.password.clone();
+            f.access.password = password();
+            f.access.repeat = f.access.password.clone();
+            let changed = me
+                .backend
+                .execute_statement(&f.build(true).unwrap(), 1)
+                .await;
+            drop(me);
+            app.sessions.disconnect(&login.session_id).await?;
+            changed?;
+            let mut r = request()?;
+            r.user = user.into();
+            r.password = f.access.password.clone();
+            let login = app.sessions.connect(r).await?;
+            app.sessions.disconnect(&login.session_id).await?;
+            Ok::<(), anyhow::Error>(())
+        }
+        .await;
+        db.execute_statement("DROP USER V46_PASS", 1).await?;
+        result
     }
 }

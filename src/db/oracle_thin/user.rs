@@ -86,6 +86,9 @@ impl OracleThinBackend {
                         owner, table_name, privilege, grantee, grantor, grantable, {}
                  FROM {grants} WHERE grantee={account} OR grantor={account}
                  ORDER BY direction DESC, owner, table_name, privilege, grantee",if self.pre_12c {"NULL AS type"}else{"type"})),
+            ("column_grants","Column Grants", if own{
+                "SELECT owner,table_name,column_name,privilege,grantable FROM user_col_privs_recd ORDER BY owner,table_name,column_name,privilege".into()
+            }else{format!("SELECT owner,table_name,column_name,privilege,grantable FROM dba_col_privs WHERE grantee={account} ORDER BY owner,table_name,column_name,privilege")}),
             ("objects", "Objects", format!(
                 "SELECT object_name, object_type, status, created, last_ddl_time FROM {}
                  ORDER BY object_type, object_name, object_id", catalog("OBJECTS", "owner"))),

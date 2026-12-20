@@ -46,14 +46,24 @@ mod tests {
         let panels=&mut app.workspace.editor_tabs[1].tools.panel_docks;
         panels.insert(EditorBottomTab::Messages,ResultsDock::Bottom);
         panels.insert(EditorBottomTab::DataGrid,ResultsDock::Right);
+        app.workspace.open_tool(ActiveView::SessionBrowser);
         app.workspace.open_tool(ActiveView::Tablespaces);
         app.save_toolbar_workspace(String::new(), "Oracle tools".into())?;
         let saved = app.store.list_workspaces()?.into_iter().next().unwrap();
+        assert!(saved.windows.iter().any(|v|v["session_layout"].is_object()));
+        let mut saved=saved;
+        let settings=saved.windows.iter_mut().find(|v|v["session_layout"].is_object()).unwrap();
+        settings["session_layout"]["cursor_split"]=serde_json::json!(0.75);
+        settings["session_layout"]["details_left"]=serde_json::json!(true);
         app.workspace.editor_tabs[0].sql = "unsaved".into();
         assert!(app.restore_toolbar_workspace(&ctx, saved.clone()).is_err());
         assert_eq!(app.workspace.editor_tabs[0].sql, "unsaved");
         app.workspace.editor_tabs[0].sql = app.workspace.editor_tabs[0].tools.saved_sql.clone();
         app.restore_toolbar_workspace(&ctx, saved)?;
+        let layout=serde_json::to_value(app.workspace.session_browser.save_layout())?;
+        assert_eq!(layout["cursor_split"],0.75);
+        assert_eq!(layout["details_left"],true);
+        assert!(layout.get("filters").is_none());
         assert_eq!(app.workspace.view(), Some(ActiveView::Tablespaces));
         assert_eq!(app.workspace.editor_tabs[1].sql, "SELECT 17 FROM DUAL");
         let tab=&mut app.workspace.editor_tabs[1];
@@ -75,6 +85,8 @@ mod tests {
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct WorkspaceWindow {
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    session_layout: Option<session_browser::SavedLayout>,
     window: SavedWindow,
     active: bool,
 }
@@ -390,6 +402,7 @@ impl VoadApp {
                     WindowId::DatabaseTool(id) => SavedWindow::DatabaseTool(workspace.database_tools.saved(id)?),
                 };
                 Some(serde_json::to_value(WorkspaceWindow {
+                    session_layout:matches!(entry,SavedWindow::Tool(ActiveView::SessionBrowser)).then(||workspace.session_browser.save_layout()),
                     window: entry,
                     active: workspace.active_window == Some(window),
                 }))
@@ -477,6 +490,9 @@ impl VoadApp {
                     WindowId::Editor(tab.id)
                 }
                 SavedWindow::Tool(view) => {
+                    if view==ActiveView::SessionBrowser && let Some(layout)=entry.session_layout{
+                        self.workspace.session_browser.restore_layout(layout);
+                    }
                     let migrated = match view {
                         ActiveView::Diagnose=>Some("TraceOptimization1"),
                         ActiveView::CreateObject=>Some("mTable"),

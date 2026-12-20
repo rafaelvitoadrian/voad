@@ -880,8 +880,13 @@ impl Draft {
         tab: &crate::models::ObjectDetailTab,
         editable: bool,
     ) {
+        let search_id=ui.make_persistent_id("role_path_search");
+        let mut search=ui.data(|d| d.get_temp::<String>(search_id).unwrap_or_default());
         let mut set_folded = None;
         ui.horizontal_wrapped(|ui| {
+            if ui.add(super::theme::text_field(&mut search).hint_text("Find role or grant path")).changed(){
+                ui.data_mut(|d| d.insert_temp(search_id,search.clone()));
+            }
             for (folded, label, icon) in [
                 (false, "Expand nodes", crate::toad_icons::SCHEMA_EXPAND),
                 (true, "Collapse nodes", crate::toad_icons::SCHEMA_COLLAPSE),
@@ -891,6 +896,7 @@ impl Draft {
                 }
             }
         });
+        let search=search.trim().to_uppercase();
         let mut hidden_below = None;
         for (i, row) in tab.rows.iter().enumerate() {
             if row.len() < 6 {
@@ -904,14 +910,15 @@ impl Draft {
             if let Some(folded) = set_folded {
                 ui.data_mut(|d| d.insert_temp(id, folded));
             }
-            if hidden_below.is_some_and(|level| depth > level) {
+            let path=row[5].as_str().unwrap_or(role);
+            if if search.is_empty(){hidden_below.is_some_and(|level| depth > level)}else{!path.to_uppercase().contains(&search) && !role.to_uppercase().contains(&search)} {
                 continue;
             }
             hidden_below = None;
             let children = tab.rows.get(i + 1).is_some_and(|r| role_depth(r) > depth);
             ui.horizontal(|ui| {
                 ui.add_space((depth.saturating_sub(1).min(12) as f32) * ui.spacing().indent);
-                if children {
+                if children && search.is_empty() {
                     let mut folded = ui.data(|d| d.get_temp::<bool>(id).unwrap_or(false));
                     if ui.small_button(if folded { "▸" } else { "▾" }).clicked() {
                         folded = !folded;
@@ -932,6 +939,8 @@ impl Draft {
                 }
                 if depth > 1 {
                     ui.weak("Inherited");
+                    if ui.small_button("Copy path").clicked(){ui.ctx().copy_text(path.to_owned());}
+                    if !search.is_empty(){ui.label(path);}
                 }
                 if row[1] == "YES" {
                     ui.label("Admin");
