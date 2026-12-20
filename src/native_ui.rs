@@ -3630,8 +3630,21 @@ fn drop_object_ddl(kind: &str, qualified: &str) -> Option<String> {
         | "FUNCTION" | "PACKAGE" | "PACKAGE BODY" | "TRIGGER" | "TYPE" | "TYPE BODY"
         | "HIERARCHY" | "ATTRIBUTE DIMENSION" | "ANALYTIC VIEW" | "DIMENSION" | "LIBRARY"
         | "JAVA SOURCE" | "JAVA CLASS" | "JAVA RESOURCE" | "OPERATOR" | "INDEXTYPE" | "DIRECTORY"
-        | "PROFILE" | "CONTEXT" | "SQL TRANSLATION PROFILE" | "CLUSTER" | "EDITION" => kind,
+        | "PROFILE" | "CONTEXT" | "CLUSTER" | "EDITION" => kind,
         "ROLE"|"USER" if !matches!(qualified.to_uppercase().as_str(),"\"SYS\""|"\"SYSTEM\""|"\"PUBLIC\""|"\"DBA\"") && !qualified.to_uppercase().starts_with("\"C##")=>kind,
+        "UNIFIED AUDIT POLICY" if !qualified.to_uppercase().starts_with("\"ORA_")=>return Some(format!("DROP AUDIT POLICY {qualified}")),
+        "SQL TRANSLATION PROFILE"|"REFRESH GROUP"=>{
+            let method=if kind=="REFRESH GROUP"{"DBMS_REFRESH.DESTROY"}else{"DBMS_SQL_TRANSLATOR.DROP_PROFILE"};
+            let target=crate::db::sql_literal(&serde_json::Value::String(qualified.into()));
+            return Some(format!("BEGIN {method}({target}); END;"));
+        }
+        "MATERIALIZED VIEW LOG"=>return Some(format!("DROP MATERIALIZED VIEW LOG ON {qualified}")),
+        "QUEUE"|"QUEUE TABLE"|"RULE"|"RULE SET"|"EVALUATION CONTEXT"|"SCHEDULER GROUP"=>{
+            let package=match kind{"QUEUE"|"QUEUE TABLE"=>"DBMS_AQADM","SCHEDULER GROUP"=>"DBMS_SCHEDULER",_=>"DBMS_RULE_ADM"};
+            let suffix=if kind=="SCHEDULER GROUP"{"GROUP".into()}else{kind.replace(' ',"_")};
+            let target=crate::db::sql_literal(&serde_json::Value::String(qualified.into()));
+            return Some(format!("BEGIN {package}.DROP_{suffix}({target}); END;"));
+        }
         "PROGRAM" | "SCHEDULE" | "SCHEDULER JOB" | "WINDOW" | "WINDOW GROUP" | "JOB CLASS" => {
             let suffix=if kind=="SCHEDULER JOB" {"JOB".to_string()}else{kind.replace(' ',"_")};
             let target=crate::db::sql_literal(&serde_json::Value::String(qualified.into()));

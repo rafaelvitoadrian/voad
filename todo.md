@@ -1,4 +1,4 @@
-# VOAD · progres v1.4.43 dan pekerjaan berikutnya
+# VOAD · progres v1.4.44 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
@@ -6,7 +6,7 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.43](docs/voad_1_4_43.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.44](docs/voad_1_4_44.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
 
 ## Selisih utama dengan Toad
 
@@ -19,6 +19,17 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 | 3 | SB1 dan Perf1 | Pencocokan form tersisa, contoh berisi data, privilege dan waktu pemuatan detail. Ukur respons visual selama fetch dan resize di Windows. |
 | 4 | E1–E3 | Grup hasil simultan, desktop SQL dan PL/SQL, F5, debugger, bind, sesi terpisah dan Query Viewer mandiri. |
 | 5 | Audit1–3 | Alur Query Builder, alat Database, enam asosiasi DFM, dialog dan kesetaraan formatter QPS 5.439. |
+
+## Implementasi v1.4.44
+
+[Pengelolaan User dan Role](docs/voad_1_4_44.md) dan [matriks 55 tipe](docs/schema_dialogs_1_4_44.tsv). Prioritas tetap fitur.
+
+- [x] **SB1** Buat dan ubah User atau Role dengan password, autentikasi eksternal atau tanpa autentikasi. Verifikasi status terkunci dan password kedaluwarsa pada Create User di XE.
+- [x] **SB1** Ubah tablespace, atur atau cabut kuota, pilih role bawaan dari grant langsung, berikan dan cabut proxy. Salin profil serta tablespace ke schema baru tanpa login dan grant.
+- [x] **SB1** Tambahkan 17 jalur Create dan uji daftar setelah pembuatan di XE. Cakupan mencakup Constraint, Queue, Rule, Scheduler Group, Refresh Group, Database Link, SQL Translation Profile dan Audit Policy.
+- [x] **SB1** Perbaiki daftar Context dan Drop SQL Translation Profile. Verifikasi matriks Create, Change dan Drop otomatis serta uji klik egui di 680 × 480 terang dan 1240 × 480 gelap.
+- [ ] **SB1** Lengkapi opsi dialog dan aksi khusus. Kini ada 44 Create, 39 perubahan berparameter dan 48 konfirmasi Drop. Create tersisa untuk Tablespace, Indextype, Java Class, Java Resource, Job klasik, Operator, Outline, Resource Plan, SQL Profile, Transform dan XML Schema. Periksa alur import atau pembuatan khusus per tipe.
+- [ ] **SB1** Lanjutkan Clone dengan pilihan grant, kuota dan proxy, penggantian password dengan sandi lama, autentikasi global, opsi delegasi, serta perbandingan form dan ikon User dan Role dengan Toad Windows.
 
 ## Implementasi v1.4.43
 
@@ -35,8 +46,6 @@ Prioritas SB1 tetap fitur. Lihat [alur, uji dan screenshot](docs/voad_1_4_43.md)
 - [x] **SB1** Verifikasi Java Source, Class dan Resource di XE Full dengan JVM aktif. Periksa nama identik, detail, Grant dan Revoke.
 - [x] **SB1** Telusuri 11 kandidat di [dispatcher Toad](docs/toad_schema_dispatch.tsv). Konfirmasi Role berbagi TFRMUSEROBJECT dengan User.
 - [x] **SB1** Verifikasi [regresi Windows dan paket v1.4.43](docs/voad_1_4_43.md#verifikasi-distribusi). Sebanyak 64 tes Windows lulus, termasuk klik pratinjau dan validasi formulir.
-- [ ] **SB1** Lengkapi dialog dan aksi khusus pada matriks 55 tipe. Saat ini ada 27 jalur Create, 22 perubahan atau aksi berparameter dan 37 konfirmasi Drop. Lengkapi field, opsi, izin, ikon, jalur menu dan tes desktop per tipe.
-- [ ] **SB1** User dan Role masih memerlukan alur Clone, pengaturan autentikasi, default role, serta perbandingan hak bertingkat dan opsi delegasi dengan Toad Windows.
 - [ ] **SB1** Lanjutkan Job klasik, wizard Scheduler, event, kalender nonstandar, Open dan Close Window serta uji interaktif.
 - [ ] **SB1** Hierarchy, Analytic View dan Attribute Dimension masih perlu perancang multilevel, ekspresi kalkulasi, alias dan ringkasan.
 - [ ] **SB1** Periksa runtime Toad untuk [sepuluh tipe tanpa form spesifik yang teramati](docs/toad_schema_resolution.tsv). Verifikasi juga tab awal Role.

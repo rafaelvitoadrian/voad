@@ -1,0 +1,56 @@
+type	rhs_reference	create_dialog	change_dialog	drop_confirmation	xe21_integration_1_4_43	xe21_integration_1_4_44
+TABLE	TFRMTABLEOBJECT	yes	Add column	yes	Create|Drop|Change|Batch|520 rows	-
+VIEW	TFRMVIEWOBJECT	yes	Replace	yes	Create|Drop|Change	-
+MATERIALIZED VIEW	TFRMSNAPOBJECT	yes	Refresh on demand	yes	Create|Drop	Create|Drop|Change|List
+INDEX	TFRMINDEXOBJECT	yes	Rebuild	yes	Create|Drop|Change	-
+CONSTRAINT	TFRMCONSTRAINTOBJECT	yes	Enable validate, novalidate, disable	yes	-	Create|Drop|Change|List
+TRIGGER	TFRMTRIGGEROBJECT	yes	Replace	yes	Create|Drop	-
+SEQUENCE	TFRMSEQOBJECT	yes	Increment by	yes	Create|Drop|Change	-
+SYNONYM	TFRMSYNOBJECT	yes	Replace	yes	Create|Drop|Change	-
+PROCEDURE	TFRMPROCOBJECT	yes	Replace	yes	Create|Drop|Change	-
+FUNCTION	TFRMPROCOBJECT	yes	Replace	yes	Create|Drop|Change	-
+PACKAGE	TFRMPROCOBJECT	yes	Replace	yes	Create|Drop	-
+PACKAGE BODY	TFRMPROCOBJECT	yes	Replace	yes	Create|Drop	-
+TYPE	TFRMUSERTYPEOBJECT	yes	Add attribute CASCADE	yes	Create|Drop|Change	-
+TYPE BODY	TFRMUSERTYPEOBJECT	yes	Replace	yes	-	-
+DATABASE LINK	TFRMLINKOBJECT	yes	-	yes	-	Create|Drop|List
+DIRECTORY	TFRMDIROBJECT	yes	Replace	yes	Create|Drop|Change	-
+USER	TFRMUSEROBJECT	yes	Profile, authentication, quota, tablespaces, default roles, proxy, copy settings	yes	Create|Drop|Change	Create|Drop|Change|Authentication
+ROLE	TFRMUSEROBJECT	yes	Password, external, not identified	yes	Create|Drop|Grant tree	Create|Drop|Change|Authentication
+PROFILE	TFRMPROFOBJECT	yes	Sessions per user	yes	Create|Drop|Change	-
+TABLESPACE	TFRMSPACEOBJECT	-	-	-	-	-
+CLUSTER	TFRMCLUSTEROBJECT	yes	PCTFREE	yes	-	Create|Drop|Change|List
+CONTEXT	TFRMCONTEXTOBJECT	yes	Replace trusted package	yes	-	Create|Drop|Change|List
+DIMENSION	TFRMDIMOBJECT	yes	-	yes	-	Create|Drop|List
+EDITION	TFRMEDITIONOBJECT	yes	-	yes	-	Create|Drop|List
+EVALUATION CONTEXT	-	yes	Comments	yes	-	Create|Drop|Change|List
+INDEXTYPE	-	-	-	yes	-	-
+JAVA CLASS	TFRMJAVAOBJECT	-	-	yes	Detail|Grant|Revoke	-
+JAVA RESOURCE	TFRMJAVAOBJECT	-	-	yes	Detail|Grant|Revoke	-
+JAVA SOURCE	TFRMJAVAOBJECT	yes	Replace	yes	Detail|Grant|Revoke	-
+JOB	TFRMJOBSOBJECT	-	WHAT	-	-	-
+JOB CLASS	TFRMJOBCLASSOBJECT	yes	Comments	yes	Create|Drop	Create|Drop|Change|List
+LIBRARY	TFRMLIBOBJECT	yes	Replace path	yes	-	Create|Drop|Change|List
+MATERIALIZED VIEW LOG	TFRMSNAPLOGOBJECT	yes	Include or exclude new values	yes	-	Create|Drop|Change|List
+OPERATOR	-	-	-	yes	-	-
+OUTLINE	-	-	-	-	-	-
+PROGRAM	TFRMPROGRAMOBJECT	yes	Program action	yes	Create|Drop|Change	-
+QUEUE	TFRMQUEUEOBJECT	yes	Max retries	yes	-	Create|Drop|Change|List
+QUEUE TABLE	TFRMQUEUETABLEOBJECT	yes	Comments	yes	-	Create|Drop|Change|List
+REFRESH GROUP	TFRMREFRESHGROUPOBJECT	yes	Add or subtract view	yes	-	Create|Drop|Change|List
+RESOURCE PLAN	TFRMRPLANOBJECT	-	-	-	-	-
+RULE	-	yes	Condition	yes	-	Create|Drop|Change|List
+RULE SET	-	yes	Add or remove rule	yes	-	Create|Drop|Change|List
+SCHEDULE	TFRMSCHEDULEOBJECT	yes	Repeat interval	yes	Create|Drop|Change|Calendar	-
+SCHEDULER GROUP	-	yes	Add or remove member	yes	-	Create|Drop|Change|List
+SCHEDULER JOB	TFRMSCHEDULERJOBOBJECT	yes	Repeat interval	yes	Create|Drop|Change|Calendar	-
+SQL PROFILE	-	-	-	-	-	-
+SQL TRANSLATION PROFILE	-	yes	Foreign SQL syntax	yes	-	Create|Drop|Change|List
+TRANSFORM	TFRMTRANSFORMATIONOBJECT	-	-	-	-	-
+UNIFIED AUDIT POLICY	TFRMUNIFIEDAUDITPOLICYOBJECT	yes	Add or drop action	yes	-	Create|Drop|Change|List
+WINDOW	TFRMWINDOWOBJECT	yes	Open with duration	yes	Create|Drop|Calendar	-
+WINDOW GROUP	TFRMWINDOWGROUPOBJECT	yes	Add or remove member	yes	Create|Drop|Change	-
+XML SCHEMA	-	-	-	-	-	-
+ANALYTIC VIEW	TFRMANALYTICVIEWOBJECT	yes	-	yes	Create|Drop|Compile|Inspect	-
+ATTRIBUTE DIMENSION	TFRMATTRIBUTEDIMENSIONOBJECT	yes	-	yes	Create|Drop|Compile|Inspect	-
+HIERARCHY	TFRMHIERARCHYOBJECT	yes	-	yes	Create|Drop|Compile|Inspect	-

@@ -189,6 +189,12 @@ pub(super) fn browser_object_name(owner: &str, kind: &str, name: &str) -> String
     }
 }
 
+pub(super) fn browser_drop(owner:&str,kind:&str,name:&str)->Option<String>{
+    if kind=="DATABASE LINK"{return schema_manage::link_statement(owner,name,None);}
+    if kind=="CONSTRAINT"{return Some(schema_manage::constraint_action(owner,name,"DROP"));}
+    drop_object_ddl(kind,&browser_object_name(owner,kind,name))
+}
+
 fn schema_object_menu(response: &egui::Response, object: (&str, &str, &str), writable: bool) -> Option<BrowserAction> {
     let (owner, kind, name) = object;
     let mut action = None;
@@ -249,7 +255,7 @@ fn schema_object_menu(response: &egui::Response, object: (&str, &str, &str), wri
         if kind == "TABLE" && ui.add_enabled(writable, theme::destructive_button(ui, "Truncate")).clicked() {
             action = Some(BrowserAction::Confirm(format!("TRUNCATE TABLE {qualified}"), qualified.clone()));
         }
-        if let Some(ddl) = drop_object_ddl(kind, &qualified)
+        if let Some(ddl) = browser_drop(owner,kind,name)
             && ui.add_enabled(writable, theme::destructive_button(ui, "Drop")).clicked()
         {
             action = Some(BrowserAction::Confirm(ddl, qualified));
@@ -1768,7 +1774,7 @@ impl VoadApp {
                     if rename_supported(&detail.object_type) && ui.add_enabled(!readonly && !app.workspace.busy && app.workspace.sb_confirmation.is_none(),egui::Button::new("Rename…")).clicked(){
                         app.workspace.sb_rename=Some(detail.name.clone());
                     }
-                    if let Some(drop) = drop_object_ddl(&detail.object_type, &qualified)
+                    if let Some(drop) = browser_drop(&detail.owner,&detail.object_type,&detail.name)
                         && ui
                             .add_enabled(!readonly, theme::destructive_button(ui, "Drop"))
                             .clicked()
@@ -2721,7 +2727,8 @@ impl VoadApp {
         let name = object.name.clone();
         let request = self.workspace.sb_object_request;
         self.workspace.sb_action_error=None;
-        let dropped = ddl.as_ref().is_some_and(|sql| sql.starts_with("DROP ") || sql.starts_with("BEGIN DBMS_SCHEDULER.DROP_"));
+        let dropped = ddl.is_some() && ddl == browser_drop(&owner,&object.object_type,&name);
+        let account=matches!(object.object_type.as_str(),"USER"|"ROLE");
         let sessions = self.sessions.clone();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
@@ -2730,7 +2737,14 @@ impl VoadApp {
             let result = async {
                 let live = sessions.get(&sid).await?;
                 if let Some(sql) = ddl {
-                    return Ok(live.backend.execute_statement(&sql, 1).await?.message);
+                    let execution=live.backend.execute_statement(&sql,1);
+                    if account && sql.contains(" IDENTIFIED BY ") {
+                        // A trace-enabled statement cache may otherwise log the full SQL.
+                        use tracing::instrument::WithSubscriber;
+                        return execution.with_subscriber(tracing::subscriber::NoSubscriber::default()).await
+                            .map(|reply|reply.message).map_err(|e|anyhow::anyhow!("{}",schema_manage::account_error(&e.to_string())));
+                    }
+                    return Ok(execution.await?.message);
                 }
                 let (action, keys, values) =
                     edit.ok_or_else(|| anyhow::anyhow!("No row action selected"))?;

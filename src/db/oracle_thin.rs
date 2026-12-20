@@ -430,7 +430,7 @@ impl OracleThinBackend {
                 "status",
                 false,
             )),
-            "CONTEXT" => Some(("all_context", "schema", "namespace", "'VALID'", true)),
+            "CONTEXT" => Some(("dba_context", "schema", "namespace", "'VALID'", true)),
             "DIRECTORY" => Some(("all_directories", "owner", "directory_name", "'VALID'", false)),
             "EDITION" => Some(("all_editions", "'SYS'", "edition_name", "usable", false)),
             "EVALUATION CONTEXT" => Some((
@@ -543,7 +543,13 @@ impl OracleThinBackend {
                     CAST(NULL AS VARCHAR2(1)) AS extra FROM all_objects WHERE owner = {schema} AND {condition}")
         };
         let (sql, limit) = selection.query(&sql);
-        let (_, rows) = self.browser_rows(&sql, limit).await?;
+        // ALL_CONTEXT only lists namespaces active in this session.
+        let (_, rows) = match self.browser_rows(&sql, limit).await {
+            Err(e) if ora_type=="CONTEXT" && (e.to_string().contains("ORA-00942") || e.to_string().contains("ORA-01031"))=>{
+                self.browser_rows(&sql.replacen("FROM dba_context ", "FROM all_context ", 1),limit).await?
+            }
+            result=>result?,
+        };
         Ok(rows
             .into_iter()
             .map(|r| SchemaObjectSummary {

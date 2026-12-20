@@ -1,5 +1,6 @@
 //! Structured Schema Browser dialogs. The SQL shown and sent comes from the
 //! same immutable form snapshot. No stored password or free-form DDL field.
+mod access;
 use super::*;
 use crate::db::{sql_identifier as ident, sql_literal};
 
@@ -16,6 +17,37 @@ fn literal(text: &str) -> String {
 fn fields(kind: &str, create: bool) -> Option<&'static [&'static str]> {
     Some(match (kind, create) {
         ("USER", _) => &[USER_PROFILE],
+        ("CONSTRAINT", true) => &[SOURCE, "Column", "Constraint type"],
+        ("CONSTRAINT", false) => &["Status"],
+        ("CLUSTER", true) => &["Cluster key", "Key type"],
+        ("CLUSTER", false) => &["PCTFREE"],
+        ("CONTEXT", _) => &["Trusted package"],
+        ("EDITION", true) => &["Parent edition"],
+        ("DIMENSION", true) => &[SOURCE, "Level", "Column"],
+        ("LIBRARY", _) => &["Server path"],
+        ("QUEUE TABLE", true) => &["Comments"],
+        ("QUEUE TABLE", false) => &["Comments"],
+        ("QUEUE", true) => &["Queue table", "Max retries"],
+        ("QUEUE", false) => &["Max retries"],
+        ("MATERIALIZED VIEW LOG", true) => &["Log key"],
+        ("MATERIALIZED VIEW LOG", false) => &["New values"],
+        ("MATERIALIZED VIEW", false) => &["Refresh method"],
+        ("JOB CLASS", false) => &["Comments"],
+        ("SCHEDULER GROUP", true) => &["Group type", "Comments"],
+        ("SCHEDULER GROUP", false) => &["Member"],
+        ("RULE SET", true) => &["Evaluation context", "Comments"],
+        ("EVALUATION CONTEXT", true) => &["Comments"],
+        ("SQL TRANSLATION PROFILE", true) => &[],
+        ("SQL TRANSLATION PROFILE", false) => &["Foreign SQL syntax"],
+        ("UNIFIED AUDIT POLICY", true) => &["Action"],
+        ("UNIFIED AUDIT POLICY", false) => &["Action"],
+        ("DATABASE LINK", true) => &["Connect service"],
+        ("REFRESH GROUP", true) => &["Materialized view", "First refresh (minutes)"],
+        ("REFRESH GROUP", false) => &["Materialized view"],
+        ("RULE", true) => &["Condition", "Comments"],
+        ("RULE", false) => &["Condition"],
+        ("RULE SET", false) => &["Rule"],
+        ("EVALUATION CONTEXT", false) => &["Comments"],
         ("TYPE", true) => &["Attribute", "Data type"],
         ("TYPE", false) => &["New attribute", "Data type"],
         ("INDEX", false) => &[],
@@ -27,7 +59,7 @@ fn fields(kind: &str, create: bool) -> Option<&'static [&'static str]> {
             &["Unit definition"]
         }
         ("JAVA SOURCE", _) => &["Java source"],
-        ("ROLE" | "WINDOW GROUP", true) => &[],
+        ("ROLE", _) | ("WINDOW GROUP", true) => &[],
         ("SEQUENCE", true) => &["Start with", "Increment by"],
         ("SEQUENCE", false) => &["Increment by"],
         ("SCHEDULE", _) => &[INTERVAL],
@@ -64,6 +96,88 @@ fn fields(kind: &str, create: bool) -> Option<&'static [&'static str]> {
     })
 }
 
+fn choices(label: &str) -> Option<&'static [&'static str]> {
+    Some(match label {
+        "Data type" => &["NUMBER", "VARCHAR2(255)", "DATE", "TIMESTAMP", "CLOB"],
+        "Key type" => &["NUMBER", "VARCHAR2(255)", "DATE"],
+        "Constraint type" => &["UNIQUE", "PRIMARY KEY"],
+        "Status" => &["ENABLE VALIDATE", "ENABLE NOVALIDATE", "DISABLE"],
+        "Log key" => &["PRIMARY KEY", "ROWID"],
+        "New values" => &["INCLUDING", "EXCLUDING"],
+        "Refresh method" => &["COMPLETE", "FAST", "FORCE"],
+        "Foreign SQL syntax" => &["TRUE", "FALSE"],
+        "Action" => &[
+            "LOGON",
+            "LOGOFF",
+            "CREATE TABLE",
+            "DROP TABLE",
+            "ALTER TABLE",
+            "CREATE USER",
+            "ALTER USER",
+            "DROP USER",
+        ],
+        "Group type" => &["DB_DEST", "EXTERNAL_DEST"],
+        _ => return None,
+    })
+}
+
+// Private links are created in the session user's schema, regardless of the selected schema.
+pub(super) fn link_statement(owner: &str, name: &str, service: Option<&str>) -> Option<String> {
+    if !valid(name)
+        || name.split('.').any(|part| {
+            !part.as_bytes().first().is_some_and(u8::is_ascii_uppercase)
+                || !part.bytes().all(|c| {
+                    c.is_ascii_uppercase() || c.is_ascii_digit() || matches!(c, b'_' | b'$' | b'#')
+                })
+        })
+    {
+        return None;
+    }
+    let statement = match service {
+        Some(alias) => format!("CREATE DATABASE LINK {name} USING {}", literal(alias)),
+        None => format!("DROP DATABASE LINK {name}"),
+    };
+    let owner = literal(owner);
+    Some(format!("BEGIN
+  IF SYS_CONTEXT('USERENV','SESSION_USER') <> {owner} OR SYS_CONTEXT('USERENV','CURRENT_SCHEMA') <> {owner} THEN
+    RAISE_APPLICATION_ERROR(-20002,'Choose the signed-in schema for a private link.');
+  END IF;
+  EXECUTE IMMEDIATE {};
+END;",literal(&statement)))
+}
+
+pub(super) fn constraint_action(owner: &str, name: &str, action: &str) -> String {
+    let prefix = literal(&format!("ALTER TABLE {}.", ident(owner)));
+    let suffix = literal(&format!(" {action} CONSTRAINT {}", ident(name)));
+    let owner = literal(owner);
+    let name = literal(name);
+    format!(
+        r#"DECLARE
+  t ALL_CONSTRAINTS.TABLE_NAME%TYPE;
+BEGIN
+  SELECT table_name INTO t FROM all_constraints WHERE owner={owner} AND constraint_name={name};
+  EXECUTE IMMEDIATE {prefix} || '"' || REPLACE(t, '"', '""') || '"' || {suffix};
+END;"#
+    )
+}
+
+pub(super) fn account_error(error: &str) -> String {
+    let code = error
+        .split("ORA-")
+        .nth(1)
+        .and_then(|s| s.get(..5))
+        .filter(|s| s.bytes().all(|b| b.is_ascii_digit()));
+    let hint = match code {
+        Some("01031") => "Insufficient privileges.",
+        Some("28003" | "28007" | "00988") => "Check password policy and reuse restrictions.",
+        _ => "Verify account status before retrying.",
+    };
+    format!(
+        "{}Account authentication change failed. {hint}",
+        code.map(|c| format!("ORA-{c} ")).unwrap_or_default()
+    )
+}
+
 fn valid(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 128
@@ -81,6 +195,7 @@ pub(super) struct Dialog {
     create: bool,
     values: Vec<String>,
     remove: bool,
+    access: access::Access,
     pub submitted: bool,
 }
 
@@ -95,7 +210,13 @@ impl Dialog {
                     "Resource plan" => "DEFAULT_MAINTENANCE_PLAN",
                     DURATION => "60",
                     "Start with" | "Increment by" => "1",
-                    "Data type" => "NUMBER",
+                    "Data type" | "Key type" => "NUMBER",
+                    "Parent edition" => "ORA$BASE",
+                    "PCTFREE" => "10",
+                    "Max retries" => "5",
+                    "Constraint type" => "UNIQUE",
+                    "Log key" => "PRIMARY KEY",
+                    "Group type" => "DB_DEST",
                     USER_PROFILE if create => "DEFAULT",
                     "Target owner" => owner,
                     _ => "",
@@ -114,18 +235,17 @@ impl Dialog {
     }
 
     fn sql(&self) -> Option<String> {
+        self.build(false)
+    }
+
+    fn build(&self, reveal: bool) -> Option<String> {
         let kind = self.kind.as_str();
         let labels = fields(kind, self.create)?;
         if !valid(&self.name) || !valid(&self.owner) || labels.len() != self.values.len() {
             return None;
         }
-        if matches!(kind, "USER" | "ROLE")
-            && (matches!(
-                self.name.to_ascii_uppercase().as_str(),
-                "SYS" | "SYSTEM" | "PUBLIC"
-            ) || self.name.to_ascii_uppercase().starts_with("C##"))
-        {
-            return None;
+        if matches!(kind, "USER" | "ROLE") {
+            return self.access_sql(reveal);
         }
         for (label, v) in labels.iter().zip(&self.values) {
             if v.trim().is_empty() || v.contains('\0') {
@@ -136,6 +256,33 @@ impl Dialog {
                     if v.lines().any(|line| line.trim() == "/")
                         || (kind != "JAVA SOURCE" && !v.trim_end().ends_with(';'))
                     {
+                        return None;
+                    }
+                }
+                "First refresh (minutes)" => {
+                    if !(1..=525600).contains(&v.parse::<u32>().ok()?) {
+                        return None;
+                    }
+                }
+                "Connect service"
+                    if !v
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-')) =>
+                {
+                    return None;
+                }
+                "Max retries" => {
+                    v.parse::<u32>().ok()?;
+                }
+                "PCTFREE" => {
+                    if v.parse::<u8>().ok()? > 99 {
+                        return None;
+                    }
+                }
+                "Condition" if v.len() <= 3000 => {}
+                "Condition" => return None,
+                label if choices(label).is_some() => {
+                    if !choices(label)?.contains(&v.as_str()) {
                         return None;
                     }
                 }
@@ -162,12 +309,6 @@ impl Dialog {
                 "Start with" | "Increment by" => {
                     v.parse::<i64>().ok()?;
                 }
-                "Data type"
-                    if !["NUMBER", "VARCHAR2(255)", "DATE", "TIMESTAMP", "CLOB"]
-                        .contains(&v.as_str()) =>
-                {
-                    return None;
-                }
                 _ if !valid(v) => return None,
                 _ => {}
             }
@@ -180,9 +321,121 @@ impl Dialog {
         let target = literal(&obj);
         let sched = |call: String| format!("BEGIN DBMS_SCHEDULER.{call}; END;");
         Some(match (kind, self.create) {
-            ("USER", true) => format!("CREATE USER {obj} NO AUTHENTICATION PROFILE {}", id(0)),
-            ("USER", false) => format!("ALTER USER {obj} PROFILE {}", id(0)),
-            ("ROLE", true) => format!("CREATE ROLE {obj}"),
+            ("CONSTRAINT", true) => format!(
+                "ALTER TABLE {} ADD CONSTRAINT {} {} ({})",
+                local(0),
+                ident(&self.name),
+                v[2],
+                id(1)
+            ),
+            ("CONSTRAINT", false) => constraint_action(&self.owner, &self.name, &v[0]),
+            ("CLUSTER", true) => format!("CREATE CLUSTER {obj} ({} {})", id(0), v[1]),
+            ("CLUSTER", false) => format!("ALTER CLUSTER {obj} PCTFREE {}", v[0]),
+            ("CONTEXT", _) => format!(
+                "CREATE {}CONTEXT {obj} USING {}",
+                if self.create { "" } else { "OR REPLACE " },
+                local(0)
+            ),
+            ("EDITION", true) => format!("CREATE EDITION {obj} AS CHILD OF {}", id(0)),
+            ("LIBRARY", _) => format!(
+                "CREATE {}LIBRARY {obj} AS {}",
+                if self.create { "" } else { "OR REPLACE " },
+                lit(0)
+            ),
+            ("DIMENSION", true) => format!(
+                "CREATE DIMENSION {obj} LEVEL {} IS {}.{}",
+                id(1),
+                local(0),
+                id(2)
+            ),
+            ("QUEUE TABLE", true) => format!(
+                "BEGIN DBMS_AQADM.CREATE_QUEUE_TABLE(queue_table=>{target},queue_payload_type=>'RAW',comment=>{}); END;",
+                lit(0)
+            ),
+            ("QUEUE TABLE", false) => format!(
+                "BEGIN DBMS_AQADM.ALTER_QUEUE_TABLE(queue_table=>{target},comment=>{}); END;",
+                lit(0)
+            ),
+            ("QUEUE", true) => format!(
+                "BEGIN DBMS_AQADM.CREATE_QUEUE(queue_name=>{target},queue_table=>{},max_retries=>{}); END;",
+                literal(&local(0)),
+                v[1]
+            ),
+            ("QUEUE", false) => format!(
+                "BEGIN DBMS_AQADM.ALTER_QUEUE(queue_name=>{target},max_retries=>{}); END;",
+                v[0]
+            ),
+            ("MATERIALIZED VIEW LOG", true) => {
+                format!("CREATE MATERIALIZED VIEW LOG ON {obj} WITH {}", v[0])
+            }
+            ("MATERIALIZED VIEW LOG", false) => {
+                format!("ALTER MATERIALIZED VIEW LOG ON {obj} {} NEW VALUES", v[0])
+            }
+            ("MATERIALIZED VIEW", false) => {
+                format!("ALTER MATERIALIZED VIEW {obj} REFRESH {} ON DEMAND", v[0])
+            }
+            ("JOB CLASS", false) => sched(format!(
+                "SET_ATTRIBUTE({},'comments',{})",
+                literal(&format!("SYS.{obj}")),
+                lit(0)
+            )),
+            ("SCHEDULER GROUP", true) => sched(format!(
+                "CREATE_GROUP(group_name=>{target},group_type=>{},comments=>{})",
+                lit(0),
+                lit(1)
+            )),
+            ("SCHEDULER GROUP", false) => sched(format!(
+                "{}_GROUP_MEMBER({target},{})",
+                if self.remove { "REMOVE" } else { "ADD" },
+                lit(0)
+            )),
+            ("RULE SET", false) => format!(
+                "BEGIN DBMS_RULE_ADM.{}_RULE({},{}); END;",
+                if self.remove { "REMOVE" } else { "ADD" },
+                literal(&local(0)),
+                target
+            ),
+            ("RULE SET" | "EVALUATION CONTEXT" | "RULE", _) => {
+                let op = if self.create { "CREATE" } else { "ALTER" };
+                let suffix = kind.replace(' ', "_");
+                let arg = match (kind, self.create) {
+                    ("RULE", true) => format!("condition=>{},rule_comment=>{}", lit(0), lit(1)),
+                    ("RULE", false) => format!("condition=>{}", lit(0)),
+                    ("RULE SET", _) => format!(
+                        "evaluation_context=>{},rule_set_comment=>{}",
+                        literal(&local(0)),
+                        lit(1)
+                    ),
+                    _ => format!("evaluation_context_comment=>{}", lit(0)),
+                };
+                format!("BEGIN DBMS_RULE_ADM.{op}_{suffix}({target},{arg}); END;")
+            }
+            ("DATABASE LINK", true) => link_statement(&self.owner, &self.name, Some(&v[0]))?,
+            ("UNIFIED AUDIT POLICY", true) => format!("CREATE AUDIT POLICY {obj} ACTIONS {}", v[0]),
+            ("UNIFIED AUDIT POLICY", false) if !self.name.to_uppercase().starts_with("ORA_") => {
+                format!(
+                    "ALTER AUDIT POLICY {obj} {} ACTIONS {}",
+                    if self.remove { "DROP" } else { "ADD" },
+                    v[0]
+                )
+            }
+            ("SQL TRANSLATION PROFILE", true) => {
+                format!("BEGIN DBMS_SQL_TRANSLATOR.CREATE_PROFILE({target}); END;")
+            }
+            ("SQL TRANSLATION PROFILE", false) => format!(
+                "BEGIN DBMS_SQL_TRANSLATOR.SET_ATTRIBUTE({target},DBMS_SQL_TRANSLATOR.ATTR_FOREIGN_SQL_SYNTAX,{}); END;",
+                lit(0)
+            ),
+            ("REFRESH GROUP", true) => format!(
+                "BEGIN DBMS_REFRESH.MAKE(name=>{target},list=>{},next_date=>SYSDATE+{}/1440,interval=>NULL); END;",
+                literal(&local(0)),
+                v[1]
+            ),
+            ("REFRESH GROUP", false) => format!(
+                "BEGIN DBMS_REFRESH.{}(name=>{target},list=>{}); END;",
+                if self.remove { "SUBTRACT" } else { "ADD" },
+                literal(&local(0))
+            ),
             ("TYPE", true) => format!("CREATE TYPE {obj} AS OBJECT ({} {})", id(0), v[1]),
             ("TYPE", false) => format!(
                 "ALTER TYPE {obj} ADD ATTRIBUTE ({} {}) CASCADE",
@@ -427,6 +680,9 @@ impl VoadApp {
                         .unwrap_or_default();
                 }
             }
+            if !create && let Some(d) = &w.sb_detail {
+                dialog.access_init(d);
+            }
             self.workspace.sb_manage = Some(dialog);
             self.workspace.sb_action_error = None;
         }
@@ -458,16 +714,21 @@ impl VoadApp {
                     ui.add_enabled_ui(!form.submitted,|ui|{
                         ui.label(format!("Schema  {}",form.owner));
                         ui.horizontal_wrapped(|ui|{
-                            ui.label("Name");
+                            ui.label(if form.kind=="MATERIALIZED VIEW LOG"{"Master table"}else{"Name"});
                             ui.add_enabled(form.create,theme::text_field(&mut form.name));
                         });
-                        if form.kind=="WINDOW GROUP"&&!form.create{ui.checkbox(&mut form.remove,"Remove member");}
+                        if matches!(form.kind.as_str(),"USER"|"ROLE"){
+                            form.access_ui(ui);
+                            return;
+                        }
+                        if matches!(form.kind.as_str(),"WINDOW GROUP"|"SCHEDULER GROUP"|"RULE SET"|"REFRESH GROUP")&&!form.create{ui.checkbox(&mut form.remove,"Remove member");}
+                        if form.kind=="UNIFIED AUDIT POLICY"&&!form.create{ui.checkbox(&mut form.remove,"Remove action");}
                         for (label,value) in fields(&form.kind,form.create).unwrap().iter().zip(&mut form.values){
                             ui.horizontal_wrapped(|ui|{
                                 ui.label(*label);
-                                if *label=="Data type" {
-                                    egui::ComboBox::from_id_salt("type").selected_text(value.as_str()).show_ui(ui,|ui|{
-                                        for t in ["NUMBER","VARCHAR2(255)","DATE","TIMESTAMP","CLOB"] {ui.selectable_value(value,t.into(),t);}
+                                if let Some(options)=choices(label) {
+                                    egui::ComboBox::from_id_salt(*label).selected_text(value.as_str()).show_ui(ui,|ui|{
+                                        for &t in options {ui.selectable_value(value,t.into(),t);}
                                     });
                                 }else if matches!(*label,PROGRAM|"New PL/SQL statement"|"Unit definition"|"Java source"){
                                     ui.add(egui::TextEdit::multiline(value).code_editor().desired_rows(3));
@@ -476,17 +737,22 @@ impl VoadApp {
                         }
                     });
                     if form.values.len()==1 && fields(&form.kind,form.create)==Some(&["Unit definition"][..]){ui.label("Enter the definition after the unit name, ending with a semicolon. Omit the SQL*Plus slash.");}
-                    if form.kind=="USER"&&form.create{ui.label("Schema only. This account cannot sign in.");}
+                    if form.kind=="DATABASE LINK"{ui.label("Private link using the connected user. Enter an uppercase link name and a service alias.");}
+                    if form.kind=="UNIFIED AUDIT POLICY"&&form.create{ui.label("New policies are disabled until enabled separately.");}
+                    if form.kind=="REFRESH GROUP"&&form.create{ui.label("Schedules one refresh. The view must be available for this group.");}
+                    if form.kind=="QUEUE TABLE"&&form.create{ui.label("Single consumer queue table with RAW messages.");}
+                    if form.kind=="QUEUE"&&form.create{ui.label("Start enqueue and dequeue separately after creation.");}
+                    if form.kind=="CONTEXT"{ui.label("Only a trusted package should set this application context.");}
                     if form.kind=="WINDOW"{ui.label("Windows affect database-wide resource allocation.");}
                     ui.separator();
                     let sql=form.sql();
                     if let Some(ddl)=&sql{
                         ui.add(egui::Label::new(egui::RichText::new(ddl).monospace()).wrap());
                         ui.label("DDL can commit pending work on this connection.");
-                    }else{ui.label("Enter exact Oracle names and valid values. Calendar expressions must start with FREQ=.");}
+                    }else{ui.label("Check the object name and required values.");}
                     if let Some(msg)=&self.workspace.sb_action_error{ui.colored_label(ui.visuals().error_fg_color,msg);}
                     ui.horizontal(|ui|{
-                        if ui.add_enabled(editable&&!form.submitted&&sql.is_some(),egui::Button::new("Apply")).clicked(){send=sql;}
+                        if ui.add_enabled(editable&&!form.submitted&&sql.is_some(),egui::Button::new("Apply")).clicked(){send=form.build(true);}
                         cancel=ui.add_enabled(!form.submitted,egui::Button::new("Cancel")).clicked();
                     });
                 });
@@ -499,13 +765,7 @@ impl VoadApp {
                 tabs: vec![],
                 active_tab: String::new(),
             };
-            self.run_schema_change(
-                ctx,
-                &detail,
-                Some(ddl),
-                None,
-                form.create.then(|| form.name.clone()),
-            );
+            self.run_schema_change(ctx, &detail, Some(ddl), None, form.created_name());
             form.submitted = true;
         }
         if open && !cancel {
@@ -521,6 +781,131 @@ mod tests {
         let mut form = Dialog::new("VOAD_QA", kind, name, create);
         form.values = params.iter().map(|v| v.to_string()).collect();
         form
+    }
+
+    #[test]
+    fn verify_dialog_matrix() {
+        let mut count = 0;
+        for line in include_str!("../../docs/schema_dialogs_1_4_44.tsv")
+            .lines()
+            .skip(1)
+        {
+            let row: Vec<_> = line.split('\t').collect();
+            let kind = row[0];
+            assert_eq!(
+                fields(kind, true).is_some(),
+                row[2] == "yes",
+                "Create {kind}"
+            );
+            assert_eq!(
+                fields(kind, false).is_some(),
+                row[3] != "-",
+                "Change {kind}"
+            );
+            assert_eq!(
+                super::super::schema_browser::browser_drop("QA", kind, "TEST").is_some(),
+                row[4] == "yes",
+                "Drop {kind}"
+            );
+            count += 1;
+        }
+        assert_eq!(count, 55);
+        assert!(link_statement("QA", "INVALID LINK", None).is_none());
+        assert!(
+            link_statement("QA", "LINK.EXAMPLE", None)
+                .unwrap()
+                .contains("SESSION_USER")
+        );
+        assert!(!account_error("ORA-01031: secret").contains("secret"));
+        assert!(account_error("ORA-01031: secret").contains("ORA-01031"));
+    }
+
+    #[test]
+    fn account_clicks_in_light_and_dark() {
+        for (width, visuals) in [
+            (680., egui::Visuals::light()),
+            (1240., egui::Visuals::dark()),
+        ] {
+            let ctx = egui::Context::default();
+            ctx.set_visuals(visuals);
+            let frame = |form: &mut Dialog, events| {
+                let mut out = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(width, 480.),
+                        )),
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| {
+                        form.access_ui(ui);
+                    },
+                );
+                out.textures_delta.clear();
+                out.shapes
+                    .into_iter()
+                    .filter_map(|s| {
+                        if let egui::Shape::Text(t) = s.shape {
+                            let p = t.visual_bounding_rect().center();
+                            if s.clip_rect.contains(p) {
+                                return Some((t.galley.text().to_owned(), p));
+                            }
+                        }
+                        None
+                    })
+                    .collect::<Vec<_>>()
+            };
+            for kind in ["USER", "ROLE"] {
+                let mut form = Dialog::new("QA", kind, "TEST", false);
+                let mut steps = vec![
+                    ("External", "Use external authentication"),
+                    ("Password", "Repeat password"),
+                    (
+                        "Remove authentication",
+                        if kind == "USER" {
+                            "Disable direct sign-in"
+                        } else {
+                            "Allow grantees"
+                        },
+                    ),
+                ];
+                if kind == "USER" {
+                    steps.extend([
+                        ("Quota", "Limit"),
+                        ("Default roles", "No complete list"),
+                        ("Proxy", "Proxy user"),
+                        ("Tablespaces", "Default tablespace"),
+                        ("Clone settings", "New schema"),
+                    ]);
+                }
+                for (label, expected) in steps {
+                    frame(&mut form, vec![]);
+                    let controls = frame(&mut form, vec![]);
+                    let pos = controls
+                        .iter()
+                        .find(|(text, _)| text == label)
+                        .unwrap_or_else(|| panic!("{label} missing in {controls:?}"))
+                        .1;
+                    let pointer = |pressed| egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    };
+                    frame(
+                        &mut form,
+                        vec![egui::Event::PointerMoved(pos), pointer(true)],
+                    );
+                    frame(&mut form, vec![pointer(false)]);
+                    let visible = frame(&mut form, vec![]);
+                    assert!(
+                        visible.iter().any(|(s, _)| s.starts_with(expected)),
+                        "{label} {visible:?}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
@@ -544,6 +929,158 @@ mod tests {
         assert!(before.contains("f(''A'')"));
         f.values[0].clear();
         assert!(f.sql().is_none());
+    }
+
+    #[test]
+    fn object_fields_reject_unsafe_or_incomplete_values() {
+        for (kind, create, values) in [
+            ("CONSTRAINT", false, vec!["ENABLE; DROP"]),
+            ("CONSTRAINT", true, vec!["T", "C", "FOREIGN KEY"]),
+            ("QUEUE", false, vec!["-1"]),
+            ("CLUSTER", false, vec!["100"]),
+            ("MATERIALIZED VIEW LOG", true, vec![""]),
+            ("RULE", true, vec!["", "comment"]),
+            ("SCHEDULER GROUP", true, vec!["UNKNOWN", "test"]),
+        ] {
+            assert!(dialog(kind, "OBJ", create, &values).sql().is_none());
+        }
+        assert!(
+            dialog("CONSTRAINT", "C'", false, &["DISABLE"])
+                .sql()
+                .unwrap()
+                .contains("constraint_name='C'''")
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "Disposable VOAD_QA with AQ, Rules, Scheduler, Context, Library and Edition privileges"]
+    async fn oracle_schema_objects44() -> anyhow::Result<()> {
+        use anyhow::Context;
+        let (app, _) = super::super::tests::make_app();
+        let mut req = super::super::tests::oracle_request()?;
+        assert_eq!(req.user, "VOAD_QA");
+        req.read_only = false;
+        let session = app.sessions.connect(req).await?;
+        let live = app.sessions.get(&session.session_id).await?;
+        let db = live.backend.as_ref();
+        db.execute_statement(
+            "CREATE TABLE V44_FACT (ID NUMBER PRIMARY KEY, VAL NUMBER)",
+            1,
+        )
+        .await?;
+        let mut drops = vec!["DROP TABLE V44_FACT PURGE".to_string()];
+        let mut failures = vec![];
+        for (kind, name, create, change) in [
+            (
+                "CONSTRAINT",
+                "V44_UK",
+                vec!["V44_FACT", "VAL", "UNIQUE"],
+                vec!["DISABLE"],
+            ),
+            ("CLUSTER", "V44_CL", vec!["ID", "NUMBER"], vec!["12"]),
+            ("CONTEXT", "V44_CTX", vec!["V44_PKG"], vec!["V44_PKG2"]),
+            (
+                "LIBRARY",
+                "V44_LIB",
+                vec!["/tmp/voad44.so"],
+                vec!["/tmp/voad44b.so"],
+            ),
+            (
+                "DIMENSION",
+                "V44_DIM",
+                vec!["V44_FACT", "ITEM", "ID"],
+                vec![],
+            ),
+            ("QUEUE TABLE", "V44_QT", vec!["Single"], vec!["Updated"]),
+            ("QUEUE", "V44_Q", vec!["V44_QT", "2"], vec!["3"]),
+            (
+                "MATERIALIZED VIEW LOG",
+                "V44_FACT",
+                vec!["PRIMARY KEY"],
+                vec!["INCLUDING"],
+            ),
+            (
+                "MATERIALIZED VIEW",
+                "V44_MV",
+                vec!["V44_FACT", "ID"],
+                vec!["FORCE"],
+            ),
+            ("JOB CLASS", "V44_JC", vec!["Test"], vec!["Updated"]),
+            (
+                "SCHEDULER GROUP",
+                "V44_GRP",
+                vec!["DB_DEST", "Test"],
+                vec!["LOCAL"],
+            ),
+            (
+                "EVALUATION CONTEXT",
+                "V44_EC",
+                vec!["Test"],
+                vec!["Updated"],
+            ),
+            ("RULE", "V44_RULE", vec!["1=1", "Test"], vec!["1=2"]),
+            (
+                "RULE SET",
+                "V44_RS",
+                vec!["V44_EC", "Test"],
+                vec!["V44_RULE"],
+            ),
+            ("DATABASE LINK", "V44_LINK", vec!["V44_LOCAL"], vec![]),
+            (
+                "UNIFIED AUDIT POLICY",
+                "V44_AUD",
+                vec!["CREATE TABLE"],
+                vec!["ALTER TABLE"],
+            ),
+            ("SQL TRANSLATION PROFILE", "V44_TP", vec![], vec!["FALSE"]),
+            (
+                "MATERIALIZED VIEW",
+                "V44_MV2",
+                vec!["V44_FACT", "ID"],
+                vec![],
+            ),
+            (
+                "REFRESH GROUP",
+                "V44_RG",
+                vec!["V44_MV", "360"],
+                vec!["V44_MV2"],
+            ),
+            ("EDITION", "V44_ED", vec!["ORA$BASE"], vec![]),
+        ] {
+            let result:anyhow::Result<()>=async{
+                let sql=dialog(kind,name,true,&create).sql().context("create dialog")?;
+                db.execute_statement(&sql,1).await.with_context(||sql.clone())?;
+                drops.push(super::super::schema_browser::browser_drop("VOAD_QA",kind,name).context("drop")?);
+                let objects=db.list_objects("VOAD_QA",kind,Some(name)).await?;
+                anyhow::ensure!(objects.iter().any(|o|o.name==name),"Created object missing from list");
+                if !change.is_empty(){
+                    let mut form=dialog(kind,name,false,&change);
+                    let sql=form.sql().context("alter dialog")?;
+                    db.execute_statement(&sql,1).await.with_context(||sql.clone())?;
+                    if matches!(kind,"SCHEDULER GROUP"|"RULE SET"|"UNIFIED AUDIT POLICY"|"REFRESH GROUP"){
+                        form.remove=true;
+                        db.execute_statement(&form.sql().unwrap(),1).await?;
+                    }
+                    if kind=="CONSTRAINT" {
+                        let rows=db.execute_statement("SELECT status FROM user_constraints WHERE constraint_name='V44_UK'",1).await?.rows;
+                        anyhow::ensure!(rows[0][0]=="DISABLED");
+                        form.values[0]="ENABLE VALIDATE".into();
+                        db.execute_statement(&form.sql().unwrap(),1).await?;
+                    }
+                }
+                Ok(())
+            }.await;
+            if let Err(e) = result {
+                failures.push(format!("{kind} {e:#}"));
+            }
+        }
+        for ddl in drops.iter().rev() {
+            if let Err(e) = db.execute_statement(ddl, 1).await {
+                failures.push(format!("{ddl} {e:#}"));
+            }
+        }
+        anyhow::ensure!(failures.is_empty(), "{}", failures.join("\n"));
+        Ok(())
     }
 
     #[tokio::test]

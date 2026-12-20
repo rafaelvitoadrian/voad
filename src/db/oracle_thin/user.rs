@@ -14,7 +14,7 @@ impl OracleThinBackend {
             .first()
             .ok_or_else(|| anyhow!("User {name} does not exist or is not visible"))?;
         let own = row[3].as_str() == Some(name);
-        let info = ObjectDetailTab {
+        let mut info = ObjectDetailTab {
             tab_id: "info".into(),
             label: "Info".into(),
             kind: "kv".into(),
@@ -36,6 +36,13 @@ impl OracleThinBackend {
                 })
                 .collect(),
         };
+        // Keep ALL_USERS available to sessions without catalog privileges.
+        let view = "DBA_USERS";
+        if let Ok((columns, rows))=self.query_raw(&format!(
+            "SELECT profile, default_tablespace, temporary_tablespace, account_status FROM {view} WHERE username={account}"
+        ),1).await && let Some(values)=rows.first(){
+            info.kv.extend(columns.iter().zip(values).filter_map(|(key,value)|Some((key.name.clone(),value.as_str()?.to_owned()))));
+        }
         let mut tabs = vec![info];
         let catalog = |view: &str, key: &str| {
             if own {

@@ -22,7 +22,7 @@ pub(crate) fn catalog(owner: &str, kind: &str, name: &str) -> (&'static str, Str
         "PROFILE" => ("DBA_PROFILES", "", "PROFILE"),
         "TABLESPACE" => ("USER_TABLESPACES", "", "TABLESPACE_NAME"),
         "CLUSTER" => ("ALL_CLUSTERS", "OWNER", "CLUSTER_NAME"),
-        "CONTEXT" => ("ALL_CONTEXT", "SCHEMA", "NAMESPACE"),
+        "CONTEXT" => ("DBA_CONTEXT", "SCHEMA", "NAMESPACE"),
         "DIMENSION" => ("ALL_DIMENSIONS", "OWNER", "DIMENSION_NAME"),
         "EDITION" => ("ALL_EDITIONS", "", "EDITION_NAME"),
         "EVALUATION CONTEXT" => (
