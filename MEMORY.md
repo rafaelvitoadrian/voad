@@ -1,6 +1,6 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
-> **v1.4.45** — [Create, impor dan Clone](docs/voad_1_4_45.md), [matriks 55 tipe](docs/schema_dialogs_1_4_45.tsv). SB1 masih terbuka. 55 jalur Create atau impor, 39 perubahan berparameter, 52 konfirmasi Drop atau Remove. Clone grant langsung memakai batch terpisah. Jangan replay setelah kegagalan parsial. Global dan Resource Plan ditolak XE dengan ORA-00439. SQL Profile memerlukan lisensi. Lihat todo.md untuk batas dan prioritas.
+> **v1.4.45** — Tag baa1b09 terverifikasi. Jangan ulangi rilis. [Create, impor dan Clone](docs/voad_1_4_45.md), [matriks 55 tipe](docs/schema_dialogs_1_4_45.tsv). SB1 masih terbuka. 55 jalur Create atau impor, 39 perubahan berparameter, 52 konfirmasi Drop atau Remove. Clone grant langsung memakai batch terpisah. Jangan replay setelah kegagalan parsial. Global dan Resource Plan ditolak XE dengan ORA-00439. SQL Profile memerlukan lisensi. Lihat todo.md untuk batas dan prioritas.
 
 > **v1.4.44** — Tag 0f37071 terverifikasi. Jangan ulangi rilis. [Akun dan dialog Schema Browser](docs/voad_1_4_44.md), [matriks 55 tipe](docs/schema_dialogs_1_4_44.tsv). SB1 masih terbuka. Create 44, perubahan berparameter 39, Drop 48. Clone settings hanya menyalin profil dan tablespace. Prioritaskan fitur, tunda optimasi. Lihat todo.md sebelum mengedit.
 

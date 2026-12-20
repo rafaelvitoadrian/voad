@@ -29,6 +29,7 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 - [x] **SB1** Impor Java Class dan Java Resource dari Oracle Directory. Baca ulang status VALID dan uji Drop di XE Full dengan JVM aktif.
 - [x] **SB1** Clone User dan Role dengan pilihan grant langsung. Uji role bawaan, kuota, proxy terbatas, pengecualian role turunan dan opsi admin, serta isolasi antrean SQL.
 - [x] **SB1** Tambah pilihan Global dan validasi konfirmasi serta DN. Uji kontrol egui pada tema terang dan gelap.
+- [x] **SB1** Verifikasi [distribusi v1.4.45](docs/voad_1_4_45.md#verifikasi-distribusi), 67 tes Windows, checksum, DLL, tanda tangan dan timestamp.
 - [ ] **SB1** Verifikasi Global pada Enterprise User Security dan Resource Plan pada edisi yang mendukung. Jalankan Accept SQL Profile hanya pada lingkungan berlisensi dengan task yang sesuai.
 - [ ] **SB1** Lengkapi Clone untuk privilege per kolom, proxy dengan daftar role, opsi delegasi dan penggantian password memakai sandi lama. Uji kesetaraan alur form Toad, ikon dan keyboard di Windows.
 - [ ] **SB1** Lengkapi perancang atribut Transform, impor XSD lengkap, alokasi Resource Plan, tipe argumen tambahan serta pengelolaan file Tablespace.
