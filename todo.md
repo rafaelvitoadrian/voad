@@ -28,6 +28,7 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 - [x] **SB1** Ubah tablespace, atur atau cabut kuota, pilih role bawaan dari grant langsung, berikan dan cabut proxy. Salin profil serta tablespace ke schema baru tanpa login dan grant.
 - [x] **SB1** Tambahkan 17 jalur Create dan uji daftar setelah pembuatan di XE. Cakupan mencakup Constraint, Queue, Rule, Scheduler Group, Refresh Group, Database Link, SQL Translation Profile dan Audit Policy.
 - [x] **SB1** Perbaiki daftar Context dan Drop SQL Translation Profile. Verifikasi matriks Create, Change dan Drop otomatis serta uji klik egui di 680 × 480 terang dan 1240 × 480 gelap.
+- [x] **SB1** Verifikasi [paket v1.4.44](docs/voad_1_4_44.md#verifikasi-distribusi), 67 tes Windows, checksum, impor DLL dan tanda tangan kedua EXE.
 - [ ] **SB1** Lengkapi opsi dialog dan aksi khusus. Kini ada 44 Create, 39 perubahan berparameter dan 48 konfirmasi Drop. Create tersisa untuk Tablespace, Indextype, Java Class, Java Resource, Job klasik, Operator, Outline, Resource Plan, SQL Profile, Transform dan XML Schema. Periksa alur import atau pembuatan khusus per tipe.
 - [ ] **SB1** Lanjutkan Clone dengan pilihan grant, kuota dan proxy, penggantian password dengan sandi lama, autentikasi global, opsi delegasi, serta perbandingan form dan ikon User dan Role dengan Toad Windows.
 
