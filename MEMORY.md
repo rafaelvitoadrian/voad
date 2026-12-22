@@ -1,6 +1,6 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
-> **v1.4.47** — Prioritas pengguna adalah [sepuluh aksi Database](docs/voad_1_4_47.md). Lihat [checklist](todo.md) dan status partial di inventaris. Pisahkan bukti XE, egui, Windows dan produk Quest. Optimizer kini berupa MDI per koneksi. Query Builder dan ER memakai katalog tersendiri. Spool layar dan file terpisah. Jangan menyamakan estimasi biaya dengan waktu eksekusi.
+> **v1.4.47** — Tag 6e62828 terverifikasi. Jangan ulangi rilis. Prioritas pengguna adalah [sepuluh aksi Database](docs/voad_1_4_47.md). Lihat [checklist](todo.md) dan status partial di inventaris. Pisahkan bukti XE, egui, Windows dan produk Quest. Optimizer kini berupa MDI per koneksi. Query Builder dan ER memakai katalog tersendiri. Spool layar dan file terpisah. Jangan menyamakan estimasi biaya dengan waktu eksekusi.
 
 > **v1.4.46** — Tag 1e7e76d terverifikasi. Jangan ulangi rilis. [Cakupan dan uji](docs/voad_1_4_46.md), [matriks 55 tipe](docs/schema_dialogs_1_4_46.tsv) dan [pekerjaan terbuka](todo.md#implementasi-v1446). Jalur parameter dan konfirmasi Drop ada pada semua tipe. Uji XE tidak membuktikan EUS, Tuning Pack, Resource Manager atau RAC lintas instance. QPS 5.439 dan sepuluh form RHS Toad tetap terbuka. Pengukuran 200 ms ditunda.
 

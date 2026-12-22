@@ -35,6 +35,7 @@ Lihat [pemetaan aksi, ikon, prasyarat dan batas pengujian](docs/voad_1_4_47.md).
 - [x] **Query Builder** Simpan dan pulihkan rancangan tanpa eksekusi, jalankan SELECT, tampilkan hingga 500 baris dan pesan di tab asal.
 - [x] **Spool SQL to Screen** Filter, navigasi lebih dari 300 entri, salin dan konfirmasi pembersihan lokal.
 - [x] **Spool SQL to File** Pisahkan tujuan file dari layar, konfirmasi append dan laporkan kegagalan penulisan.
+- [x] **Distribusi** [Verifikasi v1.4.47](docs/voad_1_4_47.md#verifikasi-distribusi) mencakup 464 tes Linux, 221 tes Windows, 315 tes driver, 3 tes Oracle XE, checksum, ClamAV, DLL dan tanda tangan.
 - [ ] **Audit1–3** Uji TEMPFILE dan bigfile, aturan dan preset Quest, grafik serta aksi DBA tambahan, seluruh mode Explain Plan dan integrasi Quest berlisensi.
 - [ ] **Audit1–3** Lengkapi pemodelan dan cetak ER, impor SQL kompleks, subquery dan set operasi visual, cakupan spool internal dan opsi file. Cocokkan kontrol, ikon, menu dan aksi bersyarat di Windows dengan Toad 14.
 
