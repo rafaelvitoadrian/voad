@@ -10,7 +10,28 @@ pub(super) struct Preferences {
     pass_file: bool,
 }
 
+type Plans = (
+    crate::models::ExplainPlanResult,
+    crate::models::ExplainPlanResult,
+);
+fn hinted(sql: &str, hint: &str) -> Option<String> {
+    let head = crate::sql_engine::code_tokens(sql)
+        .find(|t| !t.as_str().starts_with("--") && !t.as_str().starts_with("/*"))?;
+    let rest = &sql[head.end()..];
+    if !head.as_str().eq_ignore_ascii_case("SELECT")
+        || rest.trim_start().starts_with("/*+")
+        || rest.trim_start().starts_with("--+")
+    {
+        return None;
+    }
+    Some(format!("{} /*+ {hint} */{rest}", &sql[..head.end()]))
+}
 pub(super) struct Handoff {
+    candidate: String,
+    compare: super::menu_tools::Task<Plans>,
+    plans: Option<Plans>,
+    use_candidate: bool,
+    pending: Option<String>,
     sql: String,
     file: String,
     status: Option<Result<String, String>>,
@@ -91,31 +112,152 @@ impl VoadApp {
             self.workspace.status_text = "Select a SQL statement to send to the optimizer.".into();
             return;
         }
-        self.quest_handoff = Some(Handoff {
+        self.workspace
+            .open_tool(super::ActiveView::AdvancedOptimizer);
+        if let Some(h) = &mut self.workspace.quest_handoff {
+            if h.sql != sql {
+                h.pending = Some(sql);
+            }
+            return;
+        }
+        self.workspace.quest_handoff = Some(Handoff {
+            candidate: sql.clone(),
+            compare: Default::default(),
+            plans: None,
+            use_candidate: false,
+            pending: None,
             sql,
             file: String::new(),
             status: None,
         });
     }
 
-    pub(super) fn render_quest_handoff(&mut self, ctx: &egui::Context) {
-        let Some(handoff) = &mut self.quest_handoff else {
+    pub(super) fn render_quest_handoff(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+        let spool = self.tool_spool();
+        let oracle = self.active_session().is_some_and(|s| !s.is_sandbox);
+        let Some(handoff) = &mut self.workspace.quest_handoff else {
+            ui.weak("Select a statement in the Editor or Session Browser to start a comparison.");
             return;
         };
-        let mut open = true;
         let preferences = &self.quest_preferences;
-        crate::native_ui::design::window("Quest SQL Optimizer")
-            .id(egui::Id::unique("quest-optimizer-handoff"))
-            .open(&mut open)
-            .default_width(570.)
-            .show(ctx, |ui| {
-                ui.label("Use Copy SQL to paste into Optimize SQL, or save a SQL file to import.");
-                ui.add(
-                    egui::TextEdit::multiline(&mut handoff.sql.as_str())
-                        .code_editor()
-                        .desired_rows(5)
-                        .desired_width(f32::INFINITY),
-                );
+        egui::ScrollArea::vertical()
+            .id_salt("optimizer")
+            .show(ui, |ui| {
+                if let Some(next) = handoff.pending.clone() {
+                    ui.label("Another statement was selected. Replace this comparison?");
+                    ui.code(&next);
+                    ui.horizontal(|ui| {
+                        if ui.button("Replace").clicked() {
+                            handoff.sql = next.clone();
+                            handoff.candidate = next;
+                            handoff.plans = None;
+                            handoff.compare = Default::default();
+                            handoff.pending = None;
+                            handoff.status = None;
+                            handoff.file.clear();
+                            handoff.use_candidate = false;
+                        }
+                        if ui.button("Keep current").clicked() {
+                            handoff.pending = None;
+                        }
+                    });
+                }
+                ui.strong("Original SQL");
+                ui.code(&handoff.sql);
+                ui.strong("Alternative");
+                let mut changed = ui
+                    .add(
+                        egui::TextEdit::multiline(&mut handoff.candidate)
+                            .code_editor()
+                            .desired_rows(5)
+                            .desired_width(f32::INFINITY),
+                    )
+                    .changed();
+                ui.horizontal_wrapped(|ui| {
+                    for hint in ["ALL_ROWS", "FIRST_ROWS(10)"] {
+                        let sql = hinted(&handoff.sql, hint);
+                        if ui
+                            .add_enabled(sql.is_some(), egui::Button::new(hint))
+                            .clicked()
+                            && let Some(text) = sql
+                        {
+                            handoff.candidate = text;
+                            changed = true;
+                        }
+                    }
+                    if ui.button("Reset").clicked() {
+                        handoff.candidate.clone_from(&handoff.sql);
+                        changed = true;
+                    }
+                });
+                if changed {
+                    handoff.compare = Default::default();
+                    handoff.plans = None;
+                    handoff.status = None;
+                }
+                let pair = super::menu_tools::select_sql(&handoff.sql).and_then(|a| {
+                    super::menu_tools::select_sql(&handoff.candidate)
+                        .map(|b| (a.to_owned(), b.to_owned()))
+                });
+                if !oracle {
+                    ui.weak("Connect to Oracle to estimate execution plans.");
+                }
+                if let Err(e) = &pair {
+                    ui.label(e);
+                }
+                if ui
+                    .add_enabled(
+                        oracle && pair.is_ok() && !handoff.compare.running(),
+                        egui::Button::new("Compare estimated plans"),
+                    )
+                    .clicked()
+                    && let Ok((a, b)) = pair
+                    && let Some(sid) = self.active_session_id.clone()
+                {
+                    let sessions = self.sessions.clone();
+                    handoff.plans = None;
+                    handoff.compare.start(
+                        &self.rt,
+                        ctx,
+                        spool.observe(async move {
+                            let live = sessions.get(&sid).await.map_err(|e| e.to_string())?;
+                            let l = live
+                                .backend
+                                .explain_plan(&a)
+                                .await
+                                .map_err(|e| format!("Original SQL — {e}"))?;
+                            let r = live
+                                .backend
+                                .explain_plan(&b)
+                                .await
+                                .map_err(|e| format!("Alternative — {e}"))?;
+                            Ok((l, r))
+                        }),
+                    );
+                }
+                if let Some(pair) = handoff.compare.poll(ui) {
+                    handoff.plans = Some(pair);
+                }
+                if let Some((a, b)) = &handoff.plans {
+                    egui::ScrollArea::horizontal()
+                        .show(ui, |ui| super::menu_tools::compare_plans(ui, a, b));
+                }
+                ui.separator();
+                ui.strong("Quest SQL Optimizer");
+                if ui
+                    .checkbox(
+                        &mut handoff.use_candidate,
+                        "Send the alternative instead of the original",
+                    )
+                    .changed()
+                {
+                    handoff.status = None;
+                }
+                let chosen = if handoff.use_candidate {
+                    &handoff.candidate
+                } else {
+                    &handoff.sql
+                };
                 ui.label("SQL file path");
                 ui.add(
                     theme::text_field(&mut handoff.file)
@@ -124,7 +266,7 @@ impl VoadApp {
                 );
                 ui.horizontal_wrapped(|ui| {
                     if ui.button("Copy SQL").clicked() {
-                        ctx.copy_text(handoff.sql.clone());
+                        ctx.copy_text(chosen.clone());
                         handoff.status = Some(Ok("SQL copied.".into()));
                     }
                     if ui
@@ -136,7 +278,7 @@ impl VoadApp {
                     {
                         let path = Path::new(handoff.file.trim());
                         handoff.status = Some(
-                            save_sql(path, &handoff.sql)
+                            save_sql(path, chosen)
                                 .map(|()| format!("SQL saved to {}.", path.display()))
                                 .map_err(|error| format!("{error:#}")),
                         );
@@ -159,7 +301,7 @@ impl VoadApp {
                                         "Save the SQL to an absolute path first"
                                     );
                                     ensure!(
-                                        std::fs::read_to_string(file)? == handoff.sql,
+                                        std::fs::read_to_string(file)? == *chosen,
                                         "The chosen file does not contain the selected statement"
                                     );
                                 }
@@ -167,7 +309,7 @@ impl VoadApp {
                                 std::thread::spawn(move || {
                                     let _ = child.wait();
                                 });
-                                ctx.copy_text(handoff.sql.clone());
+                                ctx.copy_text(chosen.clone());
                                 Ok::<_, anyhow::Error>(
                                     "Optimizer launched. SQL also copied to the clipboard.".into(),
                                 )
@@ -187,14 +329,21 @@ impl VoadApp {
                     None => {}
                 }
             });
-        if !open {
-            self.quest_handoff = None;
-        }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn hints_preserve_leading_comments_and_do_not_override_existing_hints() {
+        assert_eq!(
+            super::hinted("/* note */ SeLeCt 1 from dual", "ALL_ROWS").unwrap(),
+            "/* note */ SeLeCt /*+ ALL_ROWS */ 1 from dual"
+        );
+        assert!(super::hinted("select /*+ INDEX(t) */ * from t", "ALL_ROWS").is_none());
+        assert!(super::hinted("update t set a=1", "ALL_ROWS").is_none());
+    }
+
     use super::*;
     #[cfg(unix)]
     #[test]

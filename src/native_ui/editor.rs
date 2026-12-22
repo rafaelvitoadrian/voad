@@ -2135,7 +2135,7 @@ impl VoadApp {
             }
             if toad_icons::icon_btn(ui, toad_icons::ANALYZE, "Analyze Code").clicked() {
                 let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
-                tab.last_analysis = Some(sql_engine::analyze_code(&tab.sql));
+                tab.analyze();
                 tab.reveal(EditorBottomTab::CodeAnalysis);
                 tab.tools.results_pane = ResultsPane::Docked;
                 tab.tools.fullscreen = false;
@@ -3017,22 +3017,7 @@ impl VoadApp {
                 EditorBottomTab::Messages => {
                     diagnostics::render(ui, &mut self.workspace.editor_tabs[tab_idx], editor_id);
                 }
-                EditorBottomTab::ExplainPlan => {
-                    if let Some(ep) = &self.workspace.editor_tabs[tab_idx].last_plan {
-                        ui.strong(format!("Explain Plan ({} ms):", ep.elapsed_ms));
-                        ui.code(&ep.dbms_xplan_text);
-                        let cols = ["ID", "Operation", "Options", "Object", "Cost", "Rows"].map(String::from);
-                        let rows = ep.nodes.iter().map(|node| vec![
-                            serde_json::json!(node.id),
-                            serde_json::json!(format!("{}{}", "  ".repeat(node.depth), node.operation)),
-                            serde_json::json!(node.options), serde_json::json!(node.object_name),
-                            serde_json::json!(node.cost), serde_json::json!(node.cardinality),
-                        ]).collect::<Vec<_>>();
-                        render_toad_grid(ui, "xplan_grid", &cols, &rows, &mut self.workspace.grid_sorts, None);
-                    } else {
-                        ui.weak("Click Explain Plan (Ctrl+E) to inspect query plan.");
-                    }
-                }
+                EditorBottomTab::ExplainPlan => menu_tools::plan_view(ui,&mut self.workspace.editor_tabs[tab_idx],&mut self.workspace.grid_sorts),
                 EditorBottomTab::ScriptOutput => {
                     let tab=&mut self.workspace.editor_tabs[tab_idx];
                     if let Some(report)=&mut tab.last_script {match tab.tools.script_tab.as_str() {
@@ -3098,23 +3083,8 @@ impl VoadApp {
                     }
                 }
                 EditorBottomTab::CodeAnalysis => {
-                    if let Some(rep) = &self.workspace.editor_tabs[tab_idx].last_analysis {
-                        ui.label(format!(
-                            "Lines: {} | Cyclomatic Complexity: {} | Halstead Volume: {:.1} | Maintainability Index: {:.1}",
-                            rep.lines_of_code,
-                            rep.cyclomatic_complexity,
-                            rep.halstead_volume,
-                            rep.maintainability_index
-                        ));
-                        ui.separator();
-                        let rows = rep.violations.iter().map(|item| vec![
-                            serde_json::json!(item.rule_id), serde_json::json!(item.severity),
-                            serde_json::json!(item.line), serde_json::json!(item.message),
-                        ]).collect::<Vec<_>>();
-                        render_toad_grid(ui, "ca_grid", &["Rule".into(), "Severity".into(), "Line".into(), "Message".into()], &rows, &mut self.workspace.grid_sorts, None);
-                    } else {
-                        ui.weak("Click Analyze Code to run Rule Universe checks.");
-                    }
+                    let id=self.editor_id();
+                    menu_tools::analysis_view(ui,&mut self.workspace.editor_tabs[tab_idx],&mut self.workspace.grid_sorts,id);
                 }
             });
     }

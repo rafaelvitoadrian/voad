@@ -28,6 +28,7 @@ mod schema_browser_prefs;
 mod schema_design;
 mod session_browser;
 mod tablespaces;
+mod menu_tools;
 mod team_coding;
 mod theme;
 mod toolbar;
@@ -119,6 +120,7 @@ enum ActiveView {
     Tablespaces,
     HealthCheck,
     ObjectSearch,
+    AdvancedOptimizer,
     QueryBuilder,
     ErDiagram,
     CreateObject,
@@ -142,6 +144,7 @@ impl ActiveView {
             Self::Tablespaces => (toad_icons::TABLESPACES, "Tablespaces"),
             Self::HealthCheck => (toad_icons::HEALTH_CHECK, "DB Health Check"),
             Self::ObjectSearch => (toad_icons::OBJECT_SEARCH, "Object Search"),
+            Self::AdvancedOptimizer => (toad_icons::database::menu_icon("dxBarButton24").expect("optimizer icon"),"Advanced SQL Optimization"),
             Self::QueryBuilder => (toad_icons::QUERY_BUILDER, "Visual Query Builder"),
             Self::ErDiagram => (toad_icons::ER_DIAGRAM, "ER Diagram"),
             Self::CreateObject => (toad_icons::CREATE_OBJ, "Create Object"),
@@ -262,6 +265,7 @@ struct EditorTab {
     bottom_tab: EditorBottomTab,
     last_query: Option<QueryResult>,
     last_script: Option<ScriptExecutionResult>,
+    review: menu_tools::Review,
     last_plan: Option<ExplainPlanResult>,
     last_analysis: Option<CodeAnalysisReport>,
     messages: Vec<String>,
@@ -278,6 +282,7 @@ impl EditorTab {
             bottom_tab: EditorBottomTab::DataGrid,
             last_query: None,
             last_script: None,
+            review:Default::default(),
             last_plan: None,
             last_analysis: None,
             messages: Vec::new(),
@@ -431,6 +436,7 @@ impl EditorControls {
 }
 
 enum AsyncMsg {
+    ToolSpoolError(String),
     Connected(Result<ActiveSessionInfo, String>),
     LoginTestDone(Result<String, String>),
     Disconnected(String),
@@ -469,15 +475,11 @@ enum WorkspaceMsg {
     CompileInvalidDone(Result<serde_json::Value, String>),
     SessionBrowser(session_browser::Message),
     SessionTuningDone(String, Result<String, String>),
-    DbBrowserLoaded(Result<serde_json::Value, String>),
-    TablespacesLoaded(Result<serde_json::Value, String>),
-    HealthCheckDone(Result<HealthCheckRun, String>),
     ObjectSearchDone(Result<Vec<serde_json::Value>, String>),
     CompareSchemasDone(Result<SchemaCompareResult, String>),
     CompareDataDone(Result<DataCompareResult, String>),
     ExportDdlDone(Result<String, String>),
     TeamCodingDone(Result<team_coding::Response, String>),
-    SchemaDesignDone(String, Result<crate::db::catalog::Catalog, String>),
     TestsDone(Result<Vec<workflows::TestResult>, String>),
     PipelineDone(Result<workflows::PipelineOutcome, String>),
 }
@@ -555,6 +557,7 @@ struct ConnectionWorkspace {
     sb_rhs_grid_filter: String,
     session_browser: session_browser::State,
 
+    monitor: menu_tools::Monitor,
     db_browser_data: Option<serde_json::Value>,
     db_browser_tab: String,
     db_browser_filter: String,
@@ -568,6 +571,8 @@ struct ConnectionWorkspace {
     search_term: String,
     search_results: Vec<serde_json::Value>,
     schema_design: schema_design::Design,
+    quest_handoff: Option<quest_optimizer::Handoff>,
+    er_design: schema_design::Design,
     co_type: String,
     co_schema: String,
     co_name: String,
@@ -605,7 +610,6 @@ pub struct VoadApp {
     rx: mpsc::UnboundedReceiver<AsyncMsg>,
     dark_mode: bool,
     quest_preferences: quest_optimizer::Preferences,
-    quest_handoff: Option<quest_optimizer::Handoff>,
     insight_options: insight_options::Options,
     insight_aliases: std::collections::BTreeMap<String, (String, String)>,
     window_title: String,
@@ -727,6 +731,7 @@ impl ConnectionWorkspace {
             sb_config_rhs_open: false,
             sb_rhs_grid_filter: String::new(),
             session_browser: session_browser::State::default(),
+            monitor:Default::default(),
             db_browser_data: None,
             db_browser_tab: String::new(),
             db_browser_filter: String::new(),
@@ -740,6 +745,8 @@ impl ConnectionWorkspace {
             search_term: String::new(),
             search_results: Vec::new(),
             schema_design: schema_design::Design::default(),
+            quest_handoff: None,
+            er_design: schema_design::Design::default(),
             co_type: "TABLE".into(),
             co_schema: schema.into(),
             co_name: "NEW_TABLE".into(),
@@ -877,6 +884,10 @@ impl ConnectionWorkspace {
             return;
         };
         self.windows.remove(position);
+        self.monitor.close(window);
+        if window==WindowId::Tool(ActiveView::AdvancedOptimizer){self.quest_handoff=None;}
+        if window==WindowId::Tool(ActiveView::QueryBuilder){self.schema_design.close_result();self.schema_design.stop_catalog();}
+        if window==WindowId::Tool(ActiveView::ErDiagram){self.er_design.stop_catalog();}
         self.inactive_status.remove(&window);
         if window == WindowId::Tool(ActiveView::SessionBrowser) {
             self.session_browser.cancel_read();
@@ -979,7 +990,6 @@ impl VoadApp {
             insight_aliases,
             insight_options,
             quest_preferences,
-            quest_handoff: None,
             window_title: String::new(),
             jump_query: String::new(),
             saved_connections,
@@ -1124,6 +1134,7 @@ impl VoadApp {
                         self.workspace.status_text = "Session disconnected.".into();
                     }
                 }
+                AsyncMsg::ToolSpoolError(e)=>self.workspace.status_text=format!("Recording tool SQL failed. {e}"),
                 AsyncMsg::Workspace(sid, msg) => self.receive_workspace_msg(ctx, &sid, msg),
                 AsyncMsg::TnsPingDone(m) => {
                     self.set_login_status(m.clone(), false);
@@ -1156,7 +1167,7 @@ impl VoadApp {
         } else {
             return;
         };
-        if !matches!(&msg, WorkspaceMsg::TableDataLoaded(..) | WorkspaceMsg::SchemaGridLoaded(..) | WorkspaceMsg::SchemaScriptLoaded(..) | WorkspaceMsg::ObjectDetailLoaded(..) | WorkspaceMsg::SchemaInspectionLoaded(..) | WorkspaceMsg::TxMessage(..) | WorkspaceMsg::ExplainDone(..) | WorkspaceMsg::SessionBrowser(_) | WorkspaceMsg::QueryJob(..) | WorkspaceMsg::SpoolError(..) | WorkspaceMsg::SchemasLoaded(_) | WorkspaceMsg::TestsDone(_) | WorkspaceMsg::PipelineDone(_) | WorkspaceMsg::TeamCodingDone(_) | WorkspaceMsg::SchemaDesignDone(..) | WorkspaceMsg::VerifyDone(..) | WorkspaceMsg::EditorParameters(..) | WorkspaceMsg::RmanDone(..) | WorkspaceMsg::SessionTuningDone(..) | WorkspaceMsg::DebuggerEvent(..) | WorkspaceMsg::DebuggerDone(..)) {
+        if !matches!(&msg, WorkspaceMsg::TableDataLoaded(..) | WorkspaceMsg::SchemaGridLoaded(..) | WorkspaceMsg::SchemaScriptLoaded(..) | WorkspaceMsg::ObjectDetailLoaded(..) | WorkspaceMsg::SchemaInspectionLoaded(..) | WorkspaceMsg::TxMessage(..) | WorkspaceMsg::ExplainDone(..) | WorkspaceMsg::SessionBrowser(_) | WorkspaceMsg::QueryJob(..) | WorkspaceMsg::SpoolError(..) | WorkspaceMsg::SchemasLoaded(_) | WorkspaceMsg::TestsDone(_) | WorkspaceMsg::PipelineDone(_) | WorkspaceMsg::TeamCodingDone(_) | WorkspaceMsg::VerifyDone(..) | WorkspaceMsg::EditorParameters(..) | WorkspaceMsg::RmanDone(..) | WorkspaceMsg::SessionTuningDone(..) | WorkspaceMsg::DebuggerEvent(..) | WorkspaceMsg::DebuggerDone(..)) {
             workspace.busy = false;
         }
         match msg {
@@ -1270,11 +1281,13 @@ impl VoadApp {
                                 ep.nodes.len(),
                                 ep.elapsed_ms
                             ));
-                            tab.last_plan = Some(ep);
+                            tab.review.previous=tab.last_plan.replace(ep);
+                            tab.review.step=None;
                             tab.reveal(EditorBottomTab::ExplainPlan);
                             workspace.window_status(WindowId::Editor(idx), "Explain plan generated.".into());
                         }
                         Err(e) => {
+                            tab.last_plan=None;tab.review.step=None;
                             tab.messages.push(format!("[{ts}] Explain Plan ERROR: {e}"));
                             tab.reveal(EditorBottomTab::Messages);
                             workspace.window_status(WindowId::Editor(idx), format!("Explain plan failed. {e}"));
@@ -1436,44 +1449,6 @@ impl VoadApp {
                 refresh_sessions = outcome == session_browser::Refresh::Snapshot;
                 refresh_detail = outcome == session_browser::Refresh::Details;
             }
-            WorkspaceMsg::DbBrowserLoaded(Ok(v)) => {
-                if workspace.db_browser_tab.is_empty() {
-                    if let Some(obj) = v.as_object() {
-                        if let Some(first_k) = obj.keys().find(|k| k.as_str() != "active_tab") {
-                            workspace.db_browser_tab = first_k.clone();
-                        }
-                    }
-                }
-                workspace.db_browser_data = Some(v);
-                workspace.status_text = "Database Browser loaded.".into();
-            }
-            WorkspaceMsg::DbBrowserLoaded(Err(e)) => {
-                workspace.status_text = format!("Database Browser error: {e}");
-            }
-            WorkspaceMsg::TablespacesLoaded(Ok(v)) => {
-                if let Some(obj) = v.as_object() {
-                    if !obj.contains_key(&workspace.tablespaces_tab) {
-                        if let Some(first_k) = obj.keys().find(|k| k.as_str() != "active_tab") {
-                            workspace.tablespaces_tab = first_k.clone();
-                        }
-                    }
-                }
-                workspace.tablespaces_data = Some(v);
-                workspace.status_text = "Tablespaces loaded.".into();
-            }
-            WorkspaceMsg::TablespacesLoaded(Err(e)) => {
-                workspace.status_text = format!("Tablespaces error: {e}");
-            }
-            WorkspaceMsg::HealthCheckDone(Ok(run)) => {
-                workspace.status_text = format!(
-                    "Health Check complete: {} passed, {} warnings, {} critical.",
-                    run.summary_ok, run.summary_warn, run.summary_crit
-                );
-                workspace.health_check_run = Some(run);
-            }
-            WorkspaceMsg::HealthCheckDone(Err(e)) => {
-                workspace.status_text = format!("Health Check error: {e}");
-            }
             WorkspaceMsg::ObjectSearchDone(Ok(rows)) => {
                 workspace.status_text = format!("Object Search found {} match(es).", rows.len());
                 workspace.search_results = rows;
@@ -1509,7 +1484,6 @@ impl VoadApp {
             WorkspaceMsg::ExportDdlDone(Err(e)) => {
                 workspace.status_text = format!("Export DDL error: {e}");
             }
-            WorkspaceMsg::SchemaDesignDone(owner, result) => workspace.schema_design.receive(owner, result),
             WorkspaceMsg::TeamCodingDone(result) => workspace.team_coding.receive(result),
             WorkspaceMsg::TestsDone(result) => workspace.testing.receive(result),
             WorkspaceMsg::PipelineDone(result) => {
@@ -1681,9 +1655,10 @@ impl VoadApp {
         let sessions = self.sessions.clone();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
+        let spool=self.tool_spool();
         self.rt.spawn(async move {
             let res = match sessions.get(&sid).await {
-                Ok(live) => live.backend.explain_plan(&sql).await.map_err(|e| e.to_string()),
+                Ok(live) => spool.observe(live.backend.explain_plan(&sql)).await.map_err(|e| e.to_string()),
                 Err(e) => Err(e.to_string()),
             };
             let _ = tx.send(AsyncMsg::Workspace(
@@ -1811,53 +1786,6 @@ impl VoadApp {
             let _ = tx.send(AsyncMsg::Workspace(
                 sid,
                 WorkspaceMsg::ObjectDetailLoaded(request, res),
-            ));
-            ctx.request_repaint();
-        });
-    }
-
-    fn load_db_browser(&mut self, ctx: &egui::Context) {
-        let Some(sid) = self.active_session_id.clone() else {
-            return;
-        };
-        self.workspace.busy = true;
-        let sessions = self.sessions.clone();
-        let tx = self.tx.clone();
-        let ctx = ctx.clone();
-        self.rt.spawn(async move {
-            let res = match sessions.get(&sid).await {
-                Ok(live) => live
-                    .backend
-                    .get_database_browser()
-                    .await
-                    .map_err(|e| e.to_string()),
-                Err(e) => Err(e.to_string()),
-            };
-            let _ = tx.send(AsyncMsg::Workspace(sid, WorkspaceMsg::DbBrowserLoaded(res)));
-            ctx.request_repaint();
-        });
-    }
-
-    fn load_tablespaces(&mut self, ctx: &egui::Context) {
-        let Some(sid) = self.active_session_id.clone() else {
-            return;
-        };
-        self.workspace.busy = true;
-        let sessions = self.sessions.clone();
-        let tx = self.tx.clone();
-        let ctx = ctx.clone();
-        self.rt.spawn(async move {
-            let res = match sessions.get(&sid).await {
-                Ok(live) => live
-                    .backend
-                    .get_tablespaces()
-                    .await
-                    .map_err(|e| e.to_string()),
-                Err(e) => Err(e.to_string()),
-            };
-            let _ = tx.send(AsyncMsg::Workspace(
-                sid,
-                WorkspaceMsg::TablespacesLoaded(res),
             ));
             ctx.request_repaint();
         });
@@ -2056,7 +1984,7 @@ impl VoadApp {
                     if ui.button("Analyze Code").clicked()
                         && let Some(tab) = self.workspace.editor_tabs.get_mut(self.workspace.active_editor_idx)
                     {
-                        tab.last_analysis = Some(sql_engine::analyze_code(&tab.sql));
+                        tab.analyze();
                         tab.reveal(EditorBottomTab::CodeAnalysis);
                         tab.tools.results_pane = ResultsPane::Docked;
                         ui.close();
@@ -2404,90 +2332,9 @@ impl VoadApp {
 
     fn render_secondary_views(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
         match self.workspace.view().expect("secondary view is active") {
-            ActiveView::DatabaseBrowser => {
-                ui.horizontal(|ui| {
-                    if toad_icons::icon_text_btn(ui, toad_icons::REFRESH, "Refresh Database Browser", false).clicked() {
-                        self.load_db_browser(ctx);
-                    }
-                    ui.separator();
-                    ui.add(
-                        theme::text_field(&mut self.workspace.db_browser_filter)
-                            .desired_width(180.0)
-                            .hint_text("Filter rows..."),
-                    );
-                });
-                ui.separator();
-                if let Some(v) = self.workspace.db_browser_data.clone() {
-                    if let Some(map) = v.as_object() {
-                        let keys: Vec<String> = map
-                            .keys()
-                            .filter(|k| k.as_str() != "active_tab")
-                            .cloned()
-                            .collect();
-                        ui.horizontal_wrapped(|ui| {
-                            for k in &keys {
-                                let sel = self.workspace.db_browser_tab == *k;
-                                if ui.selectable_label(sel, prettify_tab_name(k)).clicked() {
-                                    self.workspace.db_browser_tab = k.clone();
-                                }
-                            }
-                        });
-                        ui.separator();
-                        let filter = self.workspace.db_browser_filter.to_lowercase();
-                        egui::ScrollArea::both().show(ui, |ui| {
-                            if let Some(sec) = map.get(&self.workspace.db_browser_tab) {
-                                render_any_section_as_grid(
-                                    ui,
-                                    &format!("dbb_{}", self.workspace.db_browser_tab),
-                                    sec,
-                                    &filter,
-                                    &mut self.workspace.grid_sorts,
-                                );
-                            }
-                        });
-                    }
-                } else {
-                    ui.weak("Click Refresh Database Browser to load live Oracle instance, database & parameter grids.");
-                }
-            }
+            ActiveView::DatabaseBrowser => self.render_browser(ctx,ui),
             ActiveView::Tablespaces => self.render_tablespaces(ctx, ui),
-            ActiveView::HealthCheck => {
-                if toad_icons::icon_text_btn(ui, toad_icons::HEALTH_CHECK, "Run DB Health Check", false).clicked() {
-                    if let Some(sid) = self.active_session_id.clone() {
-                        let sessions = self.sessions.clone();
-                        let tx = self.tx.clone();
-                        let ctx = ctx.clone();
-                        self.workspace.busy = true;
-                        self.rt.spawn(async move {
-                            let res = match sessions.get(&sid).await {
-                                Ok(live) => live.backend.run_health_check(None).await.map_err(|e| e.to_string()),
-                                Err(e) => Err(e.to_string()),
-                            };
-                            let _ = tx
-                                .send(AsyncMsg::Workspace(sid, WorkspaceMsg::HealthCheckDone(res)));
-                            ctx.request_repaint();
-                        });
-                    }
-                }
-                ui.separator();
-                if let Some(run) = &self.workspace.health_check_run {
-                    ui.strong(format!(
-                        "Health Check: {} Passed | {} Warnings | {} Critical",
-                        run.summary_ok, run.summary_warn, run.summary_crit
-                    ));
-                    ui.separator();
-                    let columns = ["Category", "Check", "Severity", "Observed", "Recommendation"].map(String::from);
-                    let rows = run.items.iter().map(|item| {
-                        [&item.category, &item.name, &item.severity, &item.observed, &item.recommendation]
-                            .into_iter().map(|value| serde_json::Value::from(value.as_str())).collect()
-                    }).collect::<Vec<_>>();
-                    render_toad_grid(ui, "hc_grid", &columns, &rows, &mut self.workspace.grid_sorts, None);
-                } else if self.workspace.busy {
-                    ui.spinner();
-                } else {
-                    design::empty(ui, "No results yet", "Run DB Health Check to see findings and recommendations.");
-                }
-            }
+            ActiveView::HealthCheck => self.render_health(ctx,ui),
             ActiveView::ObjectSearch => {
                 ui.horizontal(|ui| {
                     ui.label("Search term:");
@@ -2574,6 +2421,7 @@ impl VoadApp {
                     self.load_object_detail(ctx, name);
                 }
             }
+            ActiveView::AdvancedOptimizer => self.render_quest_handoff(ctx,ui),
             ActiveView::QueryBuilder => self.render_schema_design(ctx, ui, false),
             ActiveView::ErDiagram => self.render_schema_design(ctx, ui, true),
             ActiveView::CreateObject => {
@@ -3347,7 +3195,7 @@ impl VoadApp {
         self.render_floating_results(&ctx);
         self.render_debugger_window(&ctx);
         self.render_rman_confirmation(&ctx);
-        self.render_quest_handoff(&ctx);
+
         self.render_modals(&ctx);
         self.render_editor_modals(&ctx);
     }
@@ -3579,6 +3427,8 @@ const TABLESPACE_TABS: &[(&str, &str)] = &[
     ("objects", "Objects"),
     ("free_space", "Free Space"),
     ("io_stats", "IO Stats"),
+    ("space_history", "Space History"),
+    ("io_history", "IO History"),
 ];
 
 fn tablespace_ddl(
@@ -4126,7 +3976,7 @@ mod tests {
         let views = [
             ActiveView::Editor, ActiveView::SchemaBrowser, ActiveView::SessionBrowser,
             ActiveView::DatabaseBrowser, ActiveView::Tablespaces, ActiveView::HealthCheck,
-            ActiveView::ObjectSearch, ActiveView::QueryBuilder, ActiveView::ErDiagram,
+            ActiveView::ObjectSearch, ActiveView::QueryBuilder, ActiveView::ErDiagram, ActiveView::AdvancedOptimizer,
             ActiveView::CreateObject, ActiveView::Compare, ActiveView::ImportExport,
             ActiveView::Options, ActiveView::Diagnose,
         ];

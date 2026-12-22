@@ -1,4 +1,8 @@
-use super::{AsyncMsg, VoadApp, WorkspaceMsg, theme};
+use super::{
+    VoadApp,
+    menu_tools::{Task, select_sql},
+    render_toad_grid, rows_to_csv, theme,
+};
 use crate::db::{
     catalog::{Catalog, ForeignKey},
     sql_identifier,
@@ -10,6 +14,12 @@ use std::fmt::Write;
 
 #[derive(Default)]
 pub(super) struct Design {
+    load: Task<Catalog>,
+    page: usize,
+    query_task: Task<crate::models::QueryResult>,
+    result: Option<crate::models::QueryResult>,
+    run: bool,
+    submitted: String,
     owner: String,
     catalog: Option<Catalog>,
     loading: bool,
@@ -29,14 +39,14 @@ pub(super) struct Design {
     builder_positions: BTreeMap<String, Vec2>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 struct QueryTable {
     name: String,
     join_kind: JoinKind,
     condition: String,
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum JoinKind {
     #[default]
     Inner,
@@ -97,7 +107,91 @@ fn join_condition(key: &ForeignKey, tables: &[QueryTable], index: usize) -> Opti
     )
 }
 
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct SavedDesign {
+    tables: Vec<QueryTable>,
+    selected_columns: BTreeSet<(String, String)>,
+    projections: Vec<((String, String), (String, String))>,
+    clauses: [String; 5],
+    distinct: bool,
+    positions: BTreeMap<String, [f32; 2]>,
+}
 impl Design {
+    fn saved(&self) -> SavedDesign {
+        SavedDesign {
+            tables: self.tables.clone(),
+            selected_columns: self.selected_columns.clone(),
+            projections: self
+                .projections
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
+            clauses: [
+                &self.where_clause,
+                &self.group_by,
+                &self.having,
+                &self.order_by,
+                &self.limit,
+            ]
+            .map(Clone::clone),
+            distinct: self.distinct,
+            positions: self
+                .builder_positions
+                .iter()
+                .map(|(k, v)| (k.clone(), [v.x, v.y]))
+                .collect(),
+        }
+    }
+    fn restore_design(&mut self, saved: SavedDesign, catalog: &Catalog) -> Result<()> {
+        ensure!(!saved.tables.is_empty(), "No design saved for this schema.");
+        ensure!(
+            saved
+                .tables
+                .iter()
+                .all(|t| catalog.tables.contains_key(&t.name)),
+            "A saved table no longer exists. Refresh the catalog."
+        );
+        ensure!(
+            saved.selected_columns.iter().all(|(table, name)| catalog
+                .tables
+                .get(table)
+                .is_some_and(|cols| cols.iter().any(|c| &c.name == name))),
+            "A saved column is missing. Review the schema."
+        );
+        self.close_result();
+        self.tables = saved.tables;
+        self.selected_columns = saved.selected_columns;
+        self.projections = saved.projections.into_iter().collect();
+        [
+            self.where_clause,
+            self.group_by,
+            self.having,
+            self.order_by,
+            self.limit,
+        ] = saved.clauses;
+        self.distinct = saved.distinct;
+        self.builder_positions = saved
+            .positions
+            .into_iter()
+            .map(|(k, [x, y])| (k, vec2(x, y)))
+            .collect();
+        self.sql.clear();
+        Ok(())
+    }
+}
+impl Design {
+    pub(super) fn close_result(&mut self) {
+        self.query_task = Task::default();
+        self.result = None;
+        self.submitted.clear();
+        self.page = 0;
+        self.run = false;
+    }
+    pub(super) fn stop_catalog(&mut self) {
+        self.load = Task::default();
+        self.loading = false;
+    }
+
     pub(super) fn receive(&mut self, owner: String, result: Result<Catalog, String>) {
         self.loading = false;
         if owner == self.owner {
@@ -231,7 +325,26 @@ impl VoadApp {
         ui: &mut egui::Ui,
         diagram: bool,
     ) {
-        let state = &mut self.workspace.schema_design;
+        let spool = self.tool_spool();
+        let Some(sid) = self.active_session_id.clone() else {
+            return;
+        };
+        let alias = self
+            .active_session()
+            .map(|s| s.alias.clone())
+            .unwrap_or_default();
+        let state = if diagram {
+            &mut self.workspace.er_design
+        } else {
+            &mut self.workspace.schema_design
+        };
+        if let Some(data) = state.load.poll(ui) {
+            state.receive(data.owner.clone(), Ok(data));
+        }
+        if let Some(err) = state.load.error.take() {
+            state.receive(state.owner.clone(), Err(err));
+        }
+        let prior = state.owner.clone();
         if state.owner.is_empty() {
             state.owner.clone_from(&self.workspace.sb_schema);
         }
@@ -266,45 +379,29 @@ impl VoadApp {
                     .hint_text("Filter table names"),
             );
         });
-        if state
-            .catalog
-            .as_ref()
-            .is_some_and(|catalog| catalog.owner != state.owner)
-        {
-            state.catalog = None;
-            state.positions.clear();
-            state.builder_positions.clear();
-            state.tables.clear();
-            state.selected_columns.clear();
-            state.projections.clear();
-            state.group_by.clear();
-            state.having.clear();
-            state.limit.clear();
-            state.distinct = false;
+        if prior != state.owner {
+            *state = Design {
+                owner: state.owner.clone(),
+                ..Default::default()
+            };
         }
-        if (refresh || state.catalog.is_none() && state.error.is_none())
-            && !state.loading
-            && let Some(sid) = self.active_session_id.clone()
-        {
+        if (refresh || state.catalog.is_none() && state.error.is_none()) && !state.loading {
             state.loading = true;
             state.error = None;
             let owner = state.owner.clone();
-            let (sessions, tx, ctx) = (self.sessions.clone(), self.tx.clone(), ctx.clone());
-            self.rt.spawn(async move {
-                let result = match sessions.get(&sid).await {
-                    Ok(live) => live
-                        .backend
+            let sessions = self.sessions.clone();
+            let id = sid.clone();
+            state.load.start(
+                &self.rt,
+                ctx,
+                spool.clone().observe(async move {
+                    let live = sessions.get(&id).await.map_err(|e| e.to_string())?;
+                    live.backend
                         .schema_catalog(&owner)
                         .await
-                        .map_err(|err| format!("{err:#}")),
-                    Err(error) => Err(error.to_string()),
-                };
-                let _ = tx.send(AsyncMsg::Workspace(
-                    sid,
-                    WorkspaceMsg::SchemaDesignDone(owner, result),
-                ));
-                ctx.request_repaint();
-            });
+                        .map_err(|e| e.to_string())
+                }),
+            );
         }
         if let Some(error) = &state.error {
             theme::error_banner(ui, error);
@@ -315,16 +412,218 @@ impl VoadApp {
         ui.separator();
         let filter = state.filter.trim().to_uppercase();
         let result = if diagram {
-            draw_diagram(ui, palette, &catalog, &mut state.positions, &filter);
+            let key = format!("diagram:{alias:?}:{:?}", catalog.owner);
+            theme::choice_tabs(
+                ui,
+                &[(0, "Diagram"), (1, "Relationships")],
+                &mut state.page,
+                "Views",
+            );
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("Save layout").clicked() {
+                    let layout = state
+                        .positions
+                        .iter()
+                        .map(|(k, v)| (k, [v.x, v.y]))
+                        .collect::<BTreeMap<_, _>>();
+                    self.workspace.status_text = match self.store.save_tool_setting(&key, &layout) {
+                        Ok(()) => "Diagram layout saved.".into(),
+                        Err(e) => e.to_string(),
+                    };
+                }
+                if ui.button("Restore layout").clicked() {
+                    let layout: BTreeMap<String, [f32; 2]> = self.store.load_tool_setting(&key);
+                    if layout.is_empty() {
+                        self.workspace.status_text = "No saved layout for this schema.".into();
+                    } else {
+                        state.positions = layout
+                            .into_iter()
+                            .filter(|(k, _)| catalog.tables.contains_key(k))
+                            .map(|(k, [x, y])| (k, vec2(x, y)))
+                            .collect();
+                    }
+                }
+                if ui.button("Copy Graphviz").clicked() {
+                    ctx.copy_text(graph(&catalog, &filter));
+                }
+            });
+            if state.page == 0 {
+                draw_diagram(ui, palette, &catalog, &mut state.positions, &filter);
+            } else {
+                let cols = [
+                    "Constraint",
+                    "Table",
+                    "Column",
+                    "Parent",
+                    "Referenced column",
+                ]
+                .map(String::from);
+                let rows = relations(&catalog, &filter);
+                if ui.button("Copy CSV").clicked() {
+                    ctx.copy_text(rows_to_csv(&cols, &rows));
+                }
+                render_toad_grid(
+                    ui,
+                    "er_relations",
+                    &cols,
+                    &rows,
+                    &mut self.workspace.grid_sorts,
+                    None,
+                );
+            }
             None
         } else {
-            render_builder(ui, state, &catalog, &filter)
+            theme::choice_tabs(
+                ui,
+                &[
+                    (0, "Designer"),
+                    (1, "Generated Query"),
+                    (2, "Query Results"),
+                    (3, "Messages"),
+                ],
+                &mut state.page,
+                "Query Builder",
+            );
+            if let Some(data) = state.query_task.poll(ui) {
+                state.result = Some(data);
+            }
+            if state.query_task.running() && ui.button("Dismiss pending result").clicked() {
+                state.close_result();
+            }
+            let key = format!("query-design:{alias:?}:{:?}", catalog.owner);
+            ui.horizontal_wrapped(|ui|{
+                if ui.add_enabled(!state.tables.is_empty(),egui::Button::new("Save design")).on_hover_text("Save tables, joins and expressions locally for this schema. Result rows are excluded.").clicked(){
+                    self.workspace.status_text=match self.store.save_tool_setting(&key,&state.saved()){Ok(())=>"Query design saved locally.".into(),Err(e)=>e.to_string()};
+                }
+                if ui.add_enabled(!state.query_task.running(),egui::Button::new("Restore saved design")).clicked(){
+                    self.workspace.status_text=match state.restore_design(self.store.load_tool_setting(&key),&catalog){Ok(())=>"Saved design restored without running SQL.".into(),Err(e)=>e.to_string()};
+                }
+            });
+            let validation = state.query(&catalog);
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add_enabled(
+                        !state.query_task.running() && !state.loading && validation.is_ok(),
+                        egui::Button::new("Run query"),
+                    )
+                    .clicked()
+                {
+                    state.run = true;
+                }
+                ui.weak("Preview up to 500 rows");
+                if !state.submitted.is_empty() && validation.as_ref().ok() != Some(&state.submitted)
+                {
+                    ui.label("Design changed since last run.");
+                }
+            });
+            if state.run
+                && let Ok(sql) = &validation
+            {
+                state.run = false;
+                state.submitted = sql.clone();
+                state.result = None;
+                state.page = 2;
+                let sql = sql.clone();
+                let sessions = self.sessions.clone();
+                state.query_task.start(
+                    &self.rt,
+                    ctx,
+                    spool.observe(async move {
+                        let text = select_sql(&sql)?;
+                        let live = sessions.get(&sid).await.map_err(|e| e.to_string())?;
+                        live.backend
+                            .execute_statement(text, 500)
+                            .await
+                            .map_err(|e| e.to_string())
+                    }),
+                );
+            }
+            match state.page {
+                0 => render_builder(ui, state, &catalog, &filter),
+                1 => {
+                    match validation {
+                        Ok(sql) => {
+                            if ui.button("Copy SQL").clicked() {
+                                ctx.copy_text(sql.clone());
+                            }
+                            egui::ScrollArea::both().show(ui, |ui| {
+                                ui.code(sql);
+                            });
+                        }
+                        Err(e) => {
+                            ui.label(e.to_string());
+                        }
+                    }
+                    None
+                }
+                _ => {
+                    if let Some(data) = &state.result {
+                        ui.label(format!("{} rows · {} ms", data.rows.len(), data.elapsed_ms));
+                        if state.page == 2 {
+                            let cols = data
+                                .columns
+                                .iter()
+                                .map(|c| c.name.clone())
+                                .collect::<Vec<_>>();
+                            if ui.button("Copy CSV").clicked() {
+                                ctx.copy_text(rows_to_csv(&cols, &data.rows));
+                            }
+                            render_toad_grid(
+                                ui,
+                                "builder_result",
+                                &cols,
+                                &data.rows,
+                                &mut self.workspace.grid_sorts,
+                                None,
+                            );
+                        } else {
+                            ui.label(&data.message);
+                            for msg in &data.warnings {
+                                ui.label(msg);
+                            }
+                        }
+                    } else if state.submitted.is_empty() {
+                        ui.weak("Run the design to preview its rows.");
+                    }
+                    if state.page == 3 {
+                        ui.code(&state.submitted);
+                    }
+                    None
+                }
+            }
         };
         state.catalog = Some(catalog);
         if let Some(sql) = result {
             self.workspace.open_editor("Query Builder", sql);
         }
     }
+}
+
+fn relations(c: &Catalog, f: &str) -> Vec<Vec<serde_json::Value>> {
+    c.relations
+        .iter()
+        .filter(|r| r.from.to_uppercase().contains(f) || r.to.to_uppercase().contains(f))
+        .flat_map(|r| {
+            r.columns.iter().map(move |(a, b)| {
+                [&r.name, &r.from, a, &r.to, b]
+                    .map(|s| serde_json::Value::from(s.as_str()))
+                    .to_vec()
+            })
+        })
+        .collect()
+}
+fn graph(c: &Catalog, f: &str) -> String {
+    let mut dot = String::from("digraph schema {\n");
+    for name in c.tables.keys().filter(|n| n.to_uppercase().contains(f)) {
+        let _ = writeln!(dot, "  {name:?};");
+    }
+    for r in &c.relations {
+        if r.from.to_uppercase().contains(f) && r.to.to_uppercase().contains(f) {
+            let _ = writeln!(dot, "  {:?} -> {:?} [label={:?}];", r.from, r.to, r.name);
+        }
+    }
+    dot.push('}');
+    dot
 }
 
 fn render_builder(
@@ -775,6 +1074,70 @@ fn draw_diagram(
 }
 
 #[cfg(test)]
+pub(super) async fn oracle_design_fixture(
+    db: &dyn crate::db::OracleBackend,
+    id: &str,
+) -> Result<()> {
+    let master = format!("P_{id}");
+    let child = format!("C_{id}");
+    db.execute_statement(&format!("create table {master}(k number primary key)"), 1)
+        .await?;
+    db.execute_statement(
+        &format!("create table {child}(fk number references {master}(k))"),
+        1,
+    )
+    .await?;
+    db.execute_statement(&format!("insert into {master} values (42)"), 1)
+        .await?;
+    db.execute_statement(&format!("insert into {child} values (42)"), 1)
+        .await?;
+    let catalog = db.schema_catalog("VOAD_QA").await?;
+    let mut s = Design {
+        tables: [&master, &child]
+            .map(|name| QueryTable {
+                name: name.clone(),
+                ..Default::default()
+            })
+            .into(),
+        ..Default::default()
+    };
+    let fk = catalog
+        .relations
+        .iter()
+        .find(|r| r.from == child && r.to == master)
+        .unwrap();
+    assert_eq!(relations(&catalog, &master).len(), 1);
+    assert!(graph(&catalog, id).contains(&format!("{child:?} -> {master:?}")));
+    s.tables[1].condition = join_condition(fk, &s.tables, 1).unwrap();
+    s.selected_columns.insert((master.clone(), "K".into()));
+    let data = db
+        .execute_statement(select_sql(&s.query(&catalog)?).unwrap(), 500)
+        .await?;
+    assert_eq!(data.rows[0][0], 42);
+    let sql = format!("select k from {master} where k=42");
+    let plan = db.explain_plan(&sql).await?;
+    let candidate = db
+        .explain_plan(&format!(
+            "select /*+ FIRST_ROWS(10) */ k from {master} where k=42"
+        ))
+        .await?;
+    assert!(plan.nodes.len() > 1 && candidate.nodes.len() > 1);
+    assert!(plan.nodes.iter().any(|n| n.depth > 0 && n.id > 0));
+    assert!(plan.dbms_xplan_text.contains("SELECT STATEMENT"));
+    assert!(
+        db.explain_plan("select * from VOAD_NO_SUCH_TABLE")
+            .await
+            .is_err()
+    );
+    db.rollback().await?;
+    for name in [child, master] {
+        db.execute_statement(&format!("drop table {name} purge"), 1)
+            .await?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -818,6 +1181,19 @@ mod tests {
         let sql = s.query(&catalog).unwrap();
         assert!(sql.contains("GROUP BY t2.") && sql.contains("DISTINCT") && sql.contains("HAVING"));
         assert_eq!(db.execute_statement(&sql, 2).await.unwrap().rows.len(), 1);
+        let persisted = serde_json::to_string(&s.saved()).unwrap();
+        let mut other = Design::default();
+        other
+            .restore_design(serde_json::from_str(&persisted).unwrap(), &catalog)
+            .unwrap();
+        assert_eq!(other.query(&catalog).unwrap(), sql);
+        assert!(other.result.is_none() && !other.run);
+        assert!(
+            other
+                .restore_design(s.saved(), &Catalog::default())
+                .is_err()
+        );
+        assert_eq!(other.query(&catalog).unwrap(), sql);
         s.limit = "0".into();
         assert!(s.query(&catalog).is_err());
     }

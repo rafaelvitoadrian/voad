@@ -1,8 +1,63 @@
-
 use super::*;
 
+// History is sampled on successful refreshes of this connection, never across databases.
+fn with_history(old: Option<&serde_json::Value>, mut data: serde_json::Value) -> serde_json::Value {
+    let now = chrono::Utc::now()
+        .format("%Y-%m-%d %H:%M:%S UTC")
+        .to_string();
+    for (source, page) in [("space", "space_history"), ("io_stats", "io_history")] {
+        let (mut cols, rows) = extract_tabular(&data[source]).unwrap_or_default();
+        let prior = old.and_then(|v| extract_tabular(&v[page]));
+        if cols.is_empty() {
+            if let Some(old) = old {
+                data[page] = old[page].clone();
+            }
+            continue;
+        }
+        cols.insert(0, "SAMPLE_TIME".into());
+        let mut samples = rows
+            .into_iter()
+            .map(|mut r| {
+                r.insert(0, now.clone().into());
+                r
+            })
+            .collect::<Vec<_>>();
+        if let Some((fields, history)) = prior
+            && fields == cols
+        {
+            samples.extend(history);
+        }
+        samples.truncate(2000);
+        data[page] = serde_json::json!({"columns":cols,"rows":samples});
+    }
+    data
+}
 impl VoadApp {
     pub(super) fn render_tablespaces(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+        if let Some(note) = self.workspace.monitor.apply.poll(ui) {
+            self.workspace.monitor.result = note;
+            self.load_tablespaces(ctx);
+        }
+        if let Some(data) = self.workspace.monitor.space.poll(ui) {
+            self.workspace.tablespaces_data =
+                Some(with_history(self.workspace.tablespaces_data.as_ref(), data));
+            if !self.workspace.monitor.result.is_empty() {
+                self.workspace.monitor.result =
+                    "File change applied. Tablespaces refreshed.".into();
+            }
+            self.workspace.monitor.preview = None;
+        }
+        if !self.workspace.monitor.result.is_empty() {
+            ui.label(&self.workspace.monitor.result);
+        }
+        let spool = self.tool_spool();
+        let writable = self
+            .active_session()
+            .is_some_and(|a| !a.read_only && !a.is_sandbox)
+            && !self.workspace.busy
+            && !self.workspace.monitor.apply.running()
+            && !self.workspace.monitor.space.running()
+            && self.workspace.monitor.space.error.is_none();
         let mut copy = false;
         ui.horizontal_wrapped(|ui| {
             if toad_icons::icon_text_btn(ui, toad_icons::REFRESH, "Refresh", false).clicked() {
@@ -14,15 +69,7 @@ impl VoadApp {
                     .hint_text("Filter tablespaces/files"),
             );
         });
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.;
-            for &(key, label) in TABLESPACE_TABS {
-                let active = self.workspace.tablespaces_tab == key;
-                if theme::modern_tab(ui, None, label, active, None).0.clicked() {
-                    self.workspace.tablespaces_tab = key.into();
-                }
-            }
-        });
+        theme::object_tabs(ui, TABLESPACE_TABS, &mut self.workspace.tablespaces_tab);
         let selected_tablespace = self.workspace.tablespaces_selection.clone();
         let temporary = self
             .workspace
@@ -52,28 +99,97 @@ impl VoadApp {
                     .range(1..=u32::MAX as u64)
                     .suffix(" MB"),
             );
-            let file = self.workspace.tablespaces_file.trim().to_owned();
-            let size = self.workspace.tablespaces_size_mb;
-            if ui
-                .add_enabled(!file.is_empty(), egui::Button::new("Generate Resize DDL"))
-                .clicked()
-                && let Some(ddl) = tablespace_ddl(None, &file, size, temporary)
-            {
-                self.workspace.open_editor("Editor", ddl);
-            }
-            if ui
-                .add_enabled(
-                    selected_tablespace.is_some() && !file.is_empty(),
-                    egui::Button::new("Generate Add Datafile DDL"),
-                )
-                .clicked()
-                && let Some(ddl) =
-                    tablespace_ddl(selected_tablespace.as_deref(), &file, size, temporary)
-            {
-                self.workspace.open_editor("Editor", ddl);
+        });
+        let w = &mut self.workspace;
+        let file = w.tablespaces_file.trim();
+        let exists = w
+            .tablespaces_data
+            .as_ref()
+            .and_then(|v| extract_tabular(&v["files"]))
+            .is_some_and(|(cols, rows)| {
+                rows.iter().any(|r| {
+                    column_value(&cols, r, "TABLESPACE_NAME").and_then(|v| v.as_str())
+                        == selected_tablespace.as_deref()
+                        && column_value(&cols, r, "FILE_NAME").and_then(|v| v.as_str())
+                            == Some(file)
+                })
+            });
+        let valid = file.len() <= 512 && !file.chars().any(char::is_control);
+        let size = w.tablespaces_size_mb;
+        let resize = tablespace_ddl(None, file, size, temporary).filter(|_| valid && exists);
+        let add = selected_tablespace
+            .as_deref()
+            .and_then(|n| tablespace_ddl(Some(n), file, size, temporary))
+            .filter(|_| valid && !exists);
+        let m = &mut w.monitor;
+        if m.preview.is_some() && m.preview != resize && m.preview != add {
+            m.preview = None;
+        }
+        ui.horizontal_wrapped(|ui| {
+            for (name, cmd) in [("Resize…", resize), ("Add file…", add)] {
+                if ui
+                    .add_enabled(cmd.is_some() && !m.apply.running(), egui::Button::new(name))
+                    .clicked()
+                {
+                    m.preview = cmd;
+                    m.result.clear();
+                }
             }
         });
+        let mut editor_sql = None;
+        if let Some(ddl) = m.preview.clone() {
+            ui.code(&ddl);
+            ui.label("Oracle DDL commits pending changes on this connection. Verify the server path and size.");
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("Open in Editor").clicked() {
+                    editor_sql = Some(ddl.clone());
+                    m.preview = None;
+                }
+                if ui.button("Copy SQL").clicked() {
+                    ctx.copy_text(ddl.clone());
+                }
+                if ui
+                    .add_enabled(writable, egui::Button::new("Apply"))
+                    .clicked()
+                    && let Some(id) = self.active_session_id.clone()
+                {
+                    let sessions = self.sessions.clone();
+                    m.preview = None;
+                    m.apply.start(&self.rt, ctx, async move {
+                        let live = sessions.get(&id).await.map_err(|e| e.to_string())?;
+                        spool
+                            .observe(crate::db::monitor::traced(
+                                &ddl,
+                                live.backend.execute_statement(ddl.trim_end_matches(';'), 1),
+                            ))
+                            .await
+                            .map(|_| "File change applied. Refreshing tablespaces…".into())
+                            .map_err(|e| e.to_string())
+                    });
+                }
+                if ui.button("Cancel").clicked() {
+                    m.preview = None;
+                }
+            });
+        }
         ui.separator();
+        if let Some(sql) = editor_sql {
+            self.workspace.open_editor("Tablespace DDL", sql);
+            return;
+        }
+        let page = &self.workspace.tablespaces_tab;
+        if page.ends_with("_history") {
+            ui.weak("Samples from refreshes on this connection · latest 2,000 rows");
+        }
+        if let Some(err) = self
+            .workspace
+            .tablespaces_data
+            .as_ref()
+            .and_then(|data| data["errors"][page].as_str())
+        {
+            theme::error_banner(ui, err);
+            return;
+        }
         let Some((cols, rows)) = self
             .workspace
             .tablespaces_data
@@ -91,6 +207,9 @@ impl VoadApp {
         if cols.is_empty() {
             ui.label("This view is unavailable for the current connection.");
             return;
+        }
+        if rows.len() == 200 {
+            ui.weak("This catalog view returns up to 200 rows.");
         }
         let tab = self.workspace.tablespaces_tab.as_str();
         let selected = rows.iter().position(|row| {
@@ -114,6 +233,13 @@ impl VoadApp {
                 selected,
             ) {
                 let row = &rows[index];
+                self.workspace.monitor.preview = None;
+                self.workspace.tablespaces_file.clear();
+                if let Some(mb) = column_value(&cols, row, "TOTAL_MB").and_then(|v| v.as_f64())
+                    && tab == "files"
+                {
+                    self.workspace.tablespaces_size_mb = mb.ceil().max(1.) as u64;
+                }
                 if let Some(name) =
                     column_value(&cols, row, "TABLESPACE_NAME").and_then(|value| value.as_str())
                 {
@@ -126,5 +252,25 @@ impl VoadApp {
                 }
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn samples_belong_to_one_connection_and_ignore_missing_stats() {
+        let sample = serde_json::json!({"space":{"columns":["TABLESPACE_NAME","TOTAL_MB"],"rows":[["DEMO",10]]}});
+        let first = with_history(None, sample.clone());
+        let second = with_history(Some(&first), sample.clone());
+        assert_eq!(second["space_history"]["rows"].as_array().unwrap().len(), 2);
+        assert!(second["io_history"].is_null());
+        assert_eq!(
+            with_history(None, sample)["space_history"]["rows"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
     }
 }

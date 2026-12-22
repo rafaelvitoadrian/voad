@@ -1,3 +1,4 @@
+pub(crate) mod monitor;
 pub(crate) mod schema_catalog;
 pub(crate) mod catalog;
 mod compare;

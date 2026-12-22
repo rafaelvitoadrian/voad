@@ -50,6 +50,13 @@ pub(super) enum ExchangeMode {
 #[derive(Default)]
 pub(super) struct State {
     screen: bool,
+    filter: String,
+    offset: usize,
+    confirm_clear: bool,
+    append: bool,
+    last_read: Option<std::time::Instant>,
+    entries: Vec<crate::models::SpoolEntry>,
+    read_error: Option<String>,
     file_dialog: bool,
     file_path: String,
     file_error: Option<String>,
@@ -64,7 +71,18 @@ fn draw(
 ) -> Option<&'static str> {
     let font = egui::TextStyle::Button.resolve(ui.style());
     let text_color = ui.visuals().text_color();
-    let width = entries.iter().map(|entry| ui.fonts_mut(|fonts| fonts.layout_no_wrap(entry.label.into(), font.clone(), text_color).size().x + 68.)).fold(160., f32::max);
+    let width = entries
+        .iter()
+        .map(|entry| {
+            ui.fonts_mut(|fonts| {
+                fonts
+                    .layout_no_wrap(entry.label.into(), font.clone(), text_color)
+                    .size()
+                    .x
+                    + 68.
+            })
+        })
+        .fold(160., f32::max);
     ui.set_min_width(width.min((ui.ctx().content_rect().width() - 40.).clamp(160., 620.)));
     let mut picked = None;
     for entry in entries {
@@ -166,7 +184,7 @@ impl VoadApp {
             Action::View(view) => self.switch_view(ctx, view),
             Action::Analyze => {
                 let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
-                tab.last_analysis = Some(sql_engine::analyze_code(&tab.sql));
+                tab.analyze();
                 tab.bottom_tab = EditorBottomTab::CodeAnalysis;
                 tab.tools.results_pane = ResultsPane::Docked;
                 let id = tab.id;
@@ -180,7 +198,8 @@ impl VoadApp {
             }
             Action::SpoolScreen => {
                 let mut options = self.options.clone();
-                options.spool_sql_to_screen = !options.spool_sql_to_screen;
+                options.spool_sql_to_screen = !self.database_menu.screen;
+                self.database_menu.last_read = None;
                 match self.store.save_options(&options) {
                     Ok(()) => {
                         self.options = options;
@@ -203,6 +222,7 @@ impl VoadApp {
                         }
                     }
                 } else {
+                    self.database_menu.append = false;
                     self.database_menu.file_path = self.options.spool_file_path.clone();
                     self.database_menu.file_error = None;
                     self.database_menu.file_dialog = true;
@@ -221,10 +241,21 @@ impl VoadApp {
                 .open(&mut open)
                 .resizable(true)
                 .show(ctx, |ui| {
-                    ui.label("Record SQL submitted by the Editor to this file.");
+                    ui.label("Record Editor and tool SQL. Statements can contain sensitive data.");
                     ui.label("File path");
-                    ui.add(
-                        theme::text_field(&mut self.database_menu.file_path).desired_width(420.),
+                    if ui
+                        .add(
+                            theme::text_field(&mut self.database_menu.file_path)
+                                .desired_width(420.),
+                        )
+                        .changed()
+                    {
+                        self.database_menu.append = false;
+                        self.database_menu.file_error = None;
+                    }
+                    ui.checkbox(
+                        &mut self.database_menu.append,
+                        "Allow appending to an existing SQL, log or text file",
                     );
                     if let Some(error) = &self.database_menu.file_error {
                         theme::error_banner(ui, error);
@@ -239,10 +270,7 @@ impl VoadApp {
             if enable {
                 let path = spool_path(&self.database_menu.file_path);
                 let result = path.and_then(|path| {
-                    std::fs::OpenOptions::new()
-                        .create(true)
-                        .append(true)
-                        .open(path)?;
+                    validate_target(&path, self.database_menu.append)?;
                     let mut options = self.options.clone();
                     options.spool_file_path = self.database_menu.file_path.trim().into();
                     options.spool_sql_to_file = true;
@@ -263,29 +291,145 @@ impl VoadApp {
                 .open(&mut open)
                 .default_size([680., 400.])
                 .show(ctx, |ui| {
-                    ui.label("Editor statements and script executions");
-                    match self.store.list_spool() {
-                        Ok(entries) => {
-                            egui::ScrollArea::both().show(ui, |ui| {
-                                for entry in entries {
-                                    ui.weak(format!(
-                                        "{} · {} · {} · {} ms",
-                                        entry.timestamp,
-                                        entry.session_label,
-                                        entry.status,
-                                        entry.elapsed_ms
-                                    ));
-                                    ui.code(&entry.sql);
-                                    ui.separator();
+                    let m = &mut self.database_menu;
+                    ui.horizontal_wrapped(|ui| {
+                        if ui
+                            .add(
+                                theme::text_field(&mut m.filter)
+                                    .hint_text("SQL, session or status"),
+                            )
+                            .changed()
+                        {
+                            m.offset = 0;
+                            m.last_read = None;
+                        }
+                        if ui
+                            .add_enabled(m.offset > 0, egui::Button::new("Newer"))
+                            .clicked()
+                        {
+                            m.offset = m.offset.saturating_sub(100);
+                            m.last_read = None;
+                        }
+                        if ui
+                            .add_enabled(m.entries.len() > 100, egui::Button::new("Older"))
+                            .clicked()
+                        {
+                            m.offset += 100;
+                            m.last_read = None;
+                        }
+                        if ui.button("Refresh").clicked() {
+                            m.last_read = None;
+                        }
+                        if ui.button("Clear history…").clicked() {
+                            m.confirm_clear = true;
+                        }
+                    });
+                    if m.confirm_clear {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(
+                                "Clear all local spool entries across sessions? Files are kept.",
+                            );
+                            if ui.button("Clear all").clicked() {
+                                match self.store.clear_spool() {
+                                    Ok(()) => {
+                                        m.offset = 0;
+                                        m.last_read = None;
+                                    }
+                                    Err(e) => m.read_error = Some(e.to_string()),
+                                }
+                                m.confirm_clear = false;
+                            }
+                            if ui.button("Cancel").clicked() {
+                                m.confirm_clear = false;
+                            }
+                        });
+                    }
+                    if m.last_read
+                        .is_none_or(|time| m.offset == 0 && time.elapsed().as_secs() >= 1)
+                    {
+                        m.last_read = Some(std::time::Instant::now());
+                        match self.store.spool_page(&m.filter, m.offset, 101) {
+                            Ok(rows) => {
+                                m.entries = rows;
+                                m.read_error = None;
+                            }
+                            Err(e) => {
+                                m.entries.clear();
+                                m.read_error = Some(e.to_string());
+                            }
+                        }
+                    }
+                    if m.offset == 0 {
+                        ctx.request_repaint_after(std::time::Duration::from_secs(1));
+                    }
+                    if let Some(e) = &m.read_error {
+                        theme::error_banner(ui, e);
+                    }
+                    if m.entries.is_empty() {
+                        ui.weak("No matching statements.");
+                    } else {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(format!(
+                                "Entries {}–{}",
+                                m.offset + 1,
+                                m.offset + m.entries.len().min(100)
+                            ));
+                            if ui.button("Copy page").clicked() {
+                                ctx.copy_text(
+                                    m.entries
+                                        .iter()
+                                        .take(100)
+                                        .map(|e| e.sql.as_str())
+                                        .collect::<Vec<_>>()
+                                        .join("\n\n"),
+                                );
+                            }
+                        });
+                    }
+                    egui::ScrollArea::both().show(ui, |ui| {
+                        for entry in m.entries.iter().take(100) {
+                            ui.horizontal(|ui| {
+                                ui.weak(format!(
+                                    "{} · {} · {} · {} ms · {}",
+                                    entry.timestamp,
+                                    entry.session_label,
+                                    entry.status,
+                                    entry.elapsed_ms,
+                                    entry.rows_info
+                                ));
+                                if ui.small_button("Copy").clicked() {
+                                    ctx.copy_text(entry.sql.clone());
                                 }
                             });
+                            ui.code(&entry.sql);
+                            ui.separator();
                         }
-                        Err(error) => theme::error_banner(ui, error.to_string()),
-                    }
+                    });
                 });
             self.database_menu.screen = open;
         }
     }
+}
+
+fn validate_target(path: &std::path::Path, append: bool) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        path.extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| matches!(ext.to_ascii_lowercase().as_str(), "sql" | "log" | "txt")),
+        "Choose a .sql, .log or .txt file."
+    );
+    if let Ok(meta) = path.symlink_metadata() {
+        anyhow::ensure!(
+            meta.is_file() && append,
+            "Choose a new file or allow appending to an existing file."
+        );
+    }
+    std::fs::OpenOptions::new()
+        .create(true)
+        .create_new(!append)
+        .append(true)
+        .open(path)?;
+    Ok(())
 }
 
 pub(super) fn spool_path(input: &str) -> anyhow::Result<std::path::PathBuf> {
@@ -304,6 +448,42 @@ pub(super) fn spool_path(input: &str) -> anyhow::Result<std::path::PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn independent_spool_destinations_and_paging() -> anyhow::Result<()> {
+        let store = UserStore::from_connection(rusqlite::Connection::open_in_memory()?)?;
+        let mut opts = store.get_options()?;
+        opts.spool_sql_to_screen = true;
+        opts.spool_sql_to_file = false;
+        store.save_options(&opts)?;
+        for i in 0..306 {
+            store.add_spool(
+                "QA",
+                &format!("select {i}"),
+                0,
+                if i == 0 { "ERROR" } else { "OK" },
+                "",
+            )?;
+        }
+        assert_eq!(store.spool_page("qa", 305, 1)?[0].sql, "select 0");
+        assert_eq!(store.spool_page("error", 0, 100)?.len(), 1);
+        let path = std::env::temp_dir().join(format!("voad-{}.log", uuid::Uuid::new_v4()));
+        assert!(validate_target(&path.with_extension("exe"), true).is_err());
+        validate_target(&path, false)?;
+        assert!(validate_target(&path, false).is_err());
+        validate_target(&path, true)?;
+        opts.spool_sql_to_screen = false;
+        opts.spool_sql_to_file = true;
+        opts.spool_file_path = path.to_string_lossy().into();
+        store.save_options(&opts)?;
+        store.add_spool("QA", "select 999", 1, "OK", "")?;
+        assert!(store.spool_page("999", 0, 1)?.is_empty());
+        store.clear_spool()?;
+        assert!(store.list_spool()?.is_empty());
+        assert!(std::fs::read_to_string(&path)?.contains("select 999"));
+        std::fs::remove_file(path)?;
+        Ok(())
+    }
+
     use super::*;
 
     fn flatten<'a>(entries: &'a [Entry], output: &mut Vec<&'a Entry>) {
@@ -382,7 +562,10 @@ mod tests {
         match entry.action {
             Action::View(view) => assert_eq!(app.workspace.view(), Some(view)),
             Action::Analyze => assert!(app.workspace.editor_tabs[0].last_analysis.is_some()),
-            Action::Quest => assert!(app.quest_handoff.is_some()),
+            Action::Quest => {
+                assert!(app.workspace.quest_handoff.is_some());
+                assert_eq!(app.workspace.view(), Some(ActiveView::AdvancedOptimizer));
+            }
             Action::SpoolFile => assert!(app.database_menu.file_dialog),
             Action::SpoolScreen => assert_eq!(
                 app.store.get_options().unwrap().spool_sql_to_screen,
@@ -391,8 +574,11 @@ mod tests {
             Action::Explain => {}
             Action::Workflow(id) => {
                 assert!(crate::db::database_tools::definition(id).is_some());
-                assert_eq!(app.workspace.active_window, Some(WindowId::DatabaseTool(id)));
-            },
+                assert_eq!(
+                    app.workspace.active_window,
+                    Some(WindowId::DatabaseTool(id))
+                );
+            }
             Action::Branch => unreachable!(),
         }
         assert_eq!(app.workspace.editor_tabs[0].sql, original_sql);
@@ -501,15 +687,19 @@ mod tests {
         );
         assert!(
             app.workspace.editor_tabs[0]
-                .tools.diagnostics
+                .tools
+                .diagnostics
                 .iter()
-                .any(|entry| entry.operation=="SQL spool" && entry.message.contains("Access denied"))
+                .any(|entry| entry.operation == "SQL spool"
+                    && entry.message.contains("Access denied"))
         );
         assert!(
             !app.workspace.editor_tabs[1]
-                .tools.diagnostics
+                .tools
+                .diagnostics
                 .iter()
-                .any(|entry| entry.operation=="SQL spool" && entry.message.contains("Access denied"))
+                .any(|entry| entry.operation == "SQL spool"
+                    && entry.message.contains("Access denied"))
         );
     }
 

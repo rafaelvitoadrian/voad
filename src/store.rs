@@ -476,7 +476,14 @@ impl UserStore {
         Ok(())
     }
 
-    pub fn add_spool(&self, session_label: &str, sql: &str, elapsed_ms: u64, status: &str, rows_info: &str) -> Result<SpoolEntry> {
+    pub fn add_spool(
+        &self,
+        session_label: &str,
+        sql: &str,
+        elapsed_ms: u64,
+        status: &str,
+        rows_info: &str,
+    ) -> Result<SpoolEntry> {
         let entry = SpoolEntry {
             id: Uuid::new_v4().to_string(),
             timestamp: Utc::now().format("%Y-%m-%d %H:%M:%S%.3f").to_string(),
@@ -487,7 +494,9 @@ impl UserStore {
             rows_info: rows_info.to_string(),
         };
         let conn = self.conn.lock().unwrap();
-        conn.execute(
+        let opts = self.get_options_locked(&conn)?;
+        if opts.spool_sql_to_screen {
+            conn.execute(
             "INSERT INTO spool_log (id, timestamp, session_label, sql, elapsed_ms, status, rows_info)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
@@ -500,29 +509,44 @@ impl UserStore {
                 entry.rows_info
             ],
         )?;
-        let opts = self.get_options_locked(&conn)?;
+        }
         if opts.spool_sql_to_file {
             let path = opts.spool_file_path.trim();
             anyhow::ensure!(!path.is_empty(), "Spool file path is empty");
-            let path = if let Some(rest) = path.strip_prefix("~/").or_else(|| path.strip_prefix("~\\")) {
-                dirs::home_dir().ok_or_else(|| anyhow::anyhow!("Home directory unavailable"))?.join(rest)
-            } else {
-                PathBuf::from(path)
-            };
+            let path =
+                if let Some(rest) = path.strip_prefix("~/").or_else(|| path.strip_prefix("~\\")) {
+                    dirs::home_dir()
+                        .ok_or_else(|| anyhow::anyhow!("Home directory unavailable"))?
+                        .join(rest)
+                } else {
+                    PathBuf::from(path)
+                };
             use std::io::Write;
-            let mut file = std::fs::OpenOptions::new().create(true).append(true).open(&path)?;
-            writeln!(file, "-- [{}] {} ({} ms) [{}]\n{}\n",
-                entry.timestamp, entry.session_label, entry.elapsed_ms, entry.status, entry.sql)?;
+            let mut file = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)?;
+            writeln!(
+                file,
+                "-- [{}] {} ({} ms) [{}]\n{}\n",
+                entry.timestamp, entry.session_label, entry.elapsed_ms, entry.status, entry.sql
+            )?;
         }
         Ok(entry)
     }
 
+    #[cfg(test)]
     pub fn list_spool(&self) -> Result<Vec<SpoolEntry>> {
+        self.spool_page("", 0, 300)
+    }
+    pub fn spool_page(&self, filter: &str, offset: usize, limit: usize) -> Result<Vec<SpoolEntry>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT id, timestamp, session_label, sql, elapsed_ms, status, rows_info FROM spool_log ORDER BY timestamp DESC LIMIT 300",
+            "SELECT id, timestamp, session_label, sql, elapsed_ms, status, rows_info FROM spool_log
+             WHERE ?1='' OR instr(lower(sql||' '||session_label||' '||status), lower(?1))>0
+             ORDER BY rowid DESC LIMIT ?2 OFFSET ?3",
         )?;
-        let rows = stmt.query_map([], |r| {
+        let rows = stmt.query_map(params![filter, limit, offset], |r| {
             Ok(SpoolEntry {
                 id: r.get(0)?,
                 timestamp: r.get(1)?,

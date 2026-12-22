@@ -103,6 +103,13 @@ impl OracleThinBackend {
         &self,
         sql: &str,
     ) -> Result<(Vec<ColumnMeta>, Vec<Vec<Cell>>)> {
+        super::super::monitor::traced(sql, self.fetch_catalog_rows(sql)).await
+    }
+
+    async fn fetch_catalog_rows(
+        &self,
+        sql: &str,
+    ) -> Result<(Vec<ColumnMeta>, Vec<Vec<Cell>>)> {
         let conn = self.conn.lock().await;
         let mut page = conn.query_prefetched(sql, &[], 1).await?;
         let cursor = page.cursor_id;

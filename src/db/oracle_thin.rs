@@ -569,6 +569,9 @@ impl OracleThinBackend {
     }
 
     async fn query_raw(&self, sql: &str, max_rows: usize) -> Result<(Vec<ColumnMeta>, Vec<Vec<serde_json::Value>>)> {
+        super::monitor::traced(sql,self.query_raw_inner(sql,max_rows)).await
+    }
+    async fn query_raw_inner(&self, sql: &str, max_rows: usize) -> Result<(Vec<ColumnMeta>, Vec<Vec<serde_json::Value>>)> {
         let mut conn = self.conn.lock().await;
         if conn.is_closed() {
             self.reconnect_locked(&mut conn).await?;
@@ -791,7 +794,8 @@ impl OracleBackend for OracleThinBackend {
         {
             let conn = self.conn.lock().await;
             self.ensure_transaction(&conn)?;
-            conn.execute(&format!("EXPLAIN PLAN SET STATEMENT_ID = '{}' FOR {}", stmt_id, clean), &[])
+            let command=format!("EXPLAIN PLAN SET STATEMENT_ID = '{}' FOR {}", stmt_id, clean);
+            super::monitor::traced(&command,conn.execute(&command,&[]))
                 .await
                 .map_err(|e| anyhow!("EXPLAIN PLAN failed: {e}"))?;
         }
@@ -800,7 +804,7 @@ impl OracleBackend for OracleThinBackend {
                 &format!(
                     "SELECT id, parent_id, operation, options, object_owner, object_name, object_type, \
                      NVL(cost,0), NVL(cardinality,0), NVL(bytes,0), NVL(cpu_cost,0), NVL(io_cost,0), \
-                     NVL(access_predicates,''), NVL(filter_predicates,''), NVL(optimizer,'') \
+                     NVL(access_predicates,''), NVL(filter_predicates,''), NVL(optimizer,''), depth \
                      FROM plan_table WHERE statement_id = '{}' ORDER BY id",
                     stmt_id
                 ),
@@ -814,7 +818,7 @@ impl OracleBackend for OracleThinBackend {
             nodes.push(ExplainPlanNode {
                 id,
                 parent_id: pid,
-                depth: if pid.is_none() { 0 } else { 1 },
+                depth: r.get(15).and_then(|v|v.as_u64()).unwrap_or(0).min(500) as usize,
                 operation: r.get(2).and_then(|v| v.as_str()).unwrap_or("").into(),
                 options: r.get(3).and_then(|v| v.as_str()).unwrap_or("").into(),
                 object_owner: r.get(4).and_then(|v| v.as_str()).unwrap_or("").into(),
@@ -830,6 +834,7 @@ impl OracleBackend for OracleThinBackend {
                 optimizer: r.get(14).and_then(|v| v.as_str()).unwrap_or("").into(),
             });
         }
+        anyhow::ensure!(!nodes.is_empty(),"Oracle returned no plan steps. Check PLAN_TABLE and session access.");
         let xplan = match self
             .query_raw(
                 &format!("SELECT plan_table_output FROM TABLE(DBMS_XPLAN.DISPLAY('PLAN_TABLE','{}','TYPICAL'))", stmt_id),
@@ -842,7 +847,7 @@ impl OracleBackend for OracleThinBackend {
                 .filter_map(|r| r.first().and_then(|v| v.as_str()).map(|s| s.to_string()))
                 .collect::<Vec<_>>()
                 .join("\n"),
-            Err(_) => "DBMS_XPLAN output unavailable".into(),
+            Err(e) => format!("DBMS_XPLAN output unavailable. {e}"),
         };
         Ok(ExplainPlanResult {
             sql: clean.into(),
@@ -1716,18 +1721,18 @@ impl OracleBackend for OracleThinBackend {
     }
 
     async fn get_database_browser(&self) -> Result<serde_json::Value> {
-        let (p_c, p_r) = self.query_raw("SELECT name, value, isdefault, description FROM v$parameter ORDER BY name", 500).await.unwrap_or_default();
-        let (i_c, i_r) = self.query_raw("SELECT instance_name, host_name, version, status, startup_time FROM v$instance", 10).await.unwrap_or_default();
-        let (d_c, d_r) = self.query_raw("SELECT name, open_mode, log_mode, database_role, created FROM v$database", 10).await.unwrap_or_default();
-        let (n_c, n_r) = self.query_raw("SELECT parameter, value FROM nls_database_parameters ORDER BY parameter", 100).await.unwrap_or_default();
-        let (sga_c, sga_r) = self.query_raw("SELECT name, ROUND(bytes/1048576, 2) AS mb FROM v$sgainfo ORDER BY bytes DESC", 50).await.unwrap_or_default();
-        Ok(serde_json::json!({
-            "instance": { "columns": i_c, "rows": i_r },
-            "database": { "columns": d_c, "rows": d_r },
-            "parameters": { "columns": p_c, "rows": p_r },
-            "sga": { "columns": sga_c, "rows": sga_r },
-            "nls": { "columns": n_c, "rows": n_r },
-        }))
+        let mut snapshot = serde_json::json!({"active_tab":"instance"});
+        for (key, sql) in crate::db::monitor::SECTIONS {
+            snapshot[key] = match self.query_raw(sql, 2001).await {
+                Ok((columns, mut rows)) => {
+                    let truncated = rows.len() > 2000;
+                    rows.truncate(2000);
+                    serde_json::json!({"columns":columns,"rows":rows,"truncated":truncated})
+                }
+                Err(error) => serde_json::json!({"error":error.to_string()}),
+            };
+        }
+        Ok(snapshot)
     }
 
     async fn get_tablespaces(&self) -> Result<serde_json::Value> {
@@ -1767,9 +1772,9 @@ impl OracleBackend for OracleThinBackend {
                      ORDER BY 1",
                     200,
                 )
-                .await
-                .unwrap_or_default(),
+                .await?,
         };
+        let mut errors=serde_json::Map::new();
         let (f_c, f_r) = self
             .query_raw(
                 "SELECT tablespace_name, file_id, file_name, ROUND(bytes/1048576, 2) AS total_mb, \
@@ -1781,23 +1786,23 @@ impl OracleBackend for OracleThinBackend {
                 200,
             )
             .await
-            .unwrap_or_default();
+            .unwrap_or_else(|e|{errors.insert("files".into(),e.to_string().into());Default::default()});
         let (o_c, o_r) = self
             .query_raw(
                 "SELECT owner, segment_name, segment_type, tablespace_name, ROUND(bytes/1048576, 2) AS size_mb, extents \
-                 FROM dba_segments WHERE ROWNUM <= 200 ORDER BY bytes DESC",
+                 FROM (SELECT * FROM dba_segments ORDER BY bytes DESC) WHERE ROWNUM <= 200",
                 200,
             )
             .await
-            .unwrap_or_default();
+            .unwrap_or_else(|e|{errors.insert("objects".into(),e.to_string().into());Default::default()});
         let (fr_c, fr_r) = self
             .query_raw(
                 "SELECT tablespace_name, file_id, blocks, ROUND(bytes/1048576, 2) AS free_mb \
-                 FROM dba_free_space WHERE ROWNUM <= 200 ORDER BY bytes DESC",
+                 FROM (SELECT * FROM dba_free_space ORDER BY bytes DESC) WHERE ROWNUM <= 200",
                 200,
             )
             .await
-            .unwrap_or_default();
+            .unwrap_or_else(|e|{errors.insert("free_space".into(),e.to_string().into());Default::default()});
         let (io_c, io_r) = self
             .query_raw(
                 "SELECT d.tablespace_name, f.file# AS file_id, d.file_name, f.phyrds, f.phywrts, f.readtim, f.writetim
@@ -1808,8 +1813,9 @@ impl OracleBackend for OracleThinBackend {
                 200,
             )
             .await
-            .unwrap_or_default();
+            .unwrap_or_else(|e|{errors.insert("io_stats".into(),e.to_string().into());Default::default()});
         Ok(serde_json::json!({
+            "errors": errors,
             "space": { "columns": s_c, "rows": s_r },
             "files": { "columns": f_c, "rows": f_r },
             "objects": { "columns": o_c, "rows": o_r },
@@ -1818,23 +1824,48 @@ impl OracleBackend for OracleThinBackend {
         }))
     }
 
-    async fn run_health_check(&self, _checked_ids: Option<Vec<String>>) -> Result<HealthCheckRun> {
+    async fn run_health_check(&self, checked_ids: Option<Vec<String>>) -> Result<HealthCheckRun> {
         let mut items = Vec::new();
-        let invalid_cnt = self
-            .query_raw("SELECT COUNT(*) FROM all_objects WHERE status <> 'VALID'", 1)
-            .await?
-            .1.first().and_then(|row| row.first()).and_then(|value| value.as_i64())
-            .ok_or_else(|| anyhow!("Oracle did not return the count of invalid objects"))?;
-        items.push(HealthCheckItem {
-            id: "hc_invalid_objs".into(),
-            category: "Schema Integrity".into(),
-            name: "Invalid Database Objects".into(),
-            severity: if invalid_cnt == 0 { "OK" } else { "WARNING" }.into(),
-            observed: format!("{} invalid object(s)", invalid_cnt),
-            threshold: "0".into(),
-            recommendation: "Recompile invalid objects using Schema Browser -> Compile Invalid Objects.".into(),
-            checked: true,
-        });
+        for check in crate::db::monitor::CHECKS {
+            if checked_ids
+                .as_ref()
+                .is_some_and(|ids| !ids.iter().any(|id| id == check.0))
+            {
+                continue;
+            }
+            let result = self.query_raw(check.3, 1).await;
+            let value = result
+                .as_ref()
+                .ok()
+                .and_then(|(_, rows)| rows.first()?.first()?.as_i64());
+            let (severity, observed) = match value {
+                Some(n) => (if n == 0 { "OK" } else { check.4 }, n.to_string()),
+                None => (
+                    "UNAVAILABLE",
+                    result
+                        .err()
+                        .map_or_else(|| "No observation".into(), |e| e.to_string()),
+                ),
+            };
+            items.push(HealthCheckItem {
+                id: check.0.into(),
+                category: check.1.into(),
+                name: check.2.into(),
+                severity: severity.into(),
+                observed,
+                threshold: "0".into(),
+                recommendation: if value.is_none() {
+                    "Check catalog permissions and database version."
+                } else if value == Some(0) {
+                    "No action required."
+                } else {
+                    check.5
+                }
+                .into(),
+                checked: true,
+            });
+        }
+        anyhow::ensure!(!items.is_empty(), "Select at least one supported check");
         Ok(HealthCheckRun {
             run_id: Uuid::new_v4().to_string(),
             timestamp: Utc::now().to_rfc3339(),

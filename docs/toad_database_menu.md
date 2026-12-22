@@ -33,7 +33,7 @@ File laporan dibuat dengan create_new agar file yang sudah ada tetap tersedia. D
 | Database/Administer/NLS Parameters | Session, Instance and Database grids; Edit/OK/Cancel dan refresh setelah perubahan parameter yang dapat diubah |
 | Database/Administer/Oracle Parameters | Grid/filter/instance; Change Setting dengan SESSION/SYSTEM, Memory/SP File/Both, Comment dan Reset |
 | Database/Administer/Redo Log Manager | Inspect members, switch/checkpoint, add/drop log groups |
-| Database/Administer/Tablespaces | Tablespaces |
+| Database/Administer/Tablespaces | Space and IO samples, files, objects, free space and confirmed datafile changes |
 | Database/Compare/Data | Compare Data MDI with independent source/target table names and typed differences |
 | Database/Compare/Multiple Tables | Compare actual table row values and display changed/source-only/target-only rows |
 | Database/Compare/Databases | Compare tablespaces, users, roles, profiles and directories across active connections |
@@ -92,8 +92,8 @@ File laporan dibuat dengan create_new agar file yang sudah ada tetap tersedia. D
 | Database/Create/Non-Schema/Rollback Segment | Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution |
 | Database/Create/Non-Schema/Unified Audit Policy | Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution |
 | Database/Diagnose/Alert Log Viewer | Alert Log Viewer MDI: recent messages with hour, text and row-limit filters |
-| Database/Diagnose/Code Analysis | Code Analysis |
-| Database/Diagnose/DB Health Check | Health Check |
+| Database/Diagnose/Code Analysis | Document metrics, scoped SQL rules, findings, navigation and CSV |
+| Database/Diagnose/DB Health Check | Select Oracle checks, inspect findings and reopen local reports |
 | Database/Diagnose/LogMiner | Add redo log, start by SCN, read redo/undo SQL, end mining |
 | Database/Diagnose/Log Switch Frequency Map | Log Switch Frequency Map MDI: daily/hourly map and ordered log history |
 | Database/Diagnose/Segment Advisor (OEM) | Create, execute, report and clean up a Segment Advisor task |
@@ -119,7 +119,7 @@ File laporan dibuat dengan create_new agar file yang sudah ada tetap tersedia. D
 | Database/Monitor/ADDM/AWR Reports (OEM) | Generate an AWR text report or create/report/clean up an ADDM task |
 | Database/Monitor/ASH Browser (OEM) | Read recent ASH samples with a time interval |
 | Database/Monitor/AWR Browser (OEM) | Inspect snapshots and create an Oracle AWR snapshot |
-| Database/Monitor/Database Browser | Database Browser |
+| Database/Monitor/Database Browser | Oracle catalog sections with per-view permission errors, charts and filters |
 | Database/Monitor/Database Monitor | Read current database metrics and refresh |
 | Database/Monitor/Database Probe | Inspect current and maximum Oracle resource consumption |
 | Database/Monitor/Index Monitoring | Inspect index usage and enable/disable index monitoring |
@@ -129,13 +129,13 @@ File laporan dibuat dengan create_new agar file yang sudah ada tetap tersedia. D
 | Database/Monitor/StatsPack Browser | Inspect installed PERFSTAT snapshots |
 | Database/Monitor/SQL Tracker | Inspect current cumulative SQL execution metrics |
 | Database/Monitor/Top Session Finder | Rank session CPU, logical reads and physical reads |
-| Database/Optimize/Advanced SQL Optimization... | Quest file/clipboard handoff |
+| Database/Optimize/Advanced SQL Optimization... | Compare Oracle plan estimates and send original or alternative SQL to Quest |
 | Database/Optimize/Analyze Objects | Gather schema or table statistics using DBMS_STATS |
 | Database/Optimize/Auto Optimize SQL | Run DBMS_SQLTUNE for a selected SQL ID and read its recommendations |
 | Database/Optimize/DBMS Auto Index | Inspect automatic indexing configuration and set its mode |
 | Database/Optimize/DBMS Redefinition Wizard | Check/start/copy dependents/synchronize/finish/abort DBMS_REDEFINITION |
 | Database/Optimize/Estimate Table/Index Size | Estimate table/index allocation through DBMS_SPACE |
-| Database/Optimize/Explain Plan | Oracle Explain Plan |
+| Database/Optimize/Explain Plan | Plan hierarchy, predicates, DBMS_XPLAN, estimates and previous plan |
 | Database/Optimize/Oracle Tuning Advisor (OEM) | Run Oracle SQL Tuning Advisor after checking Management Pack access |
 | Database/Optimize/Pinned Code | Inspect object cache and keep/unkeep stored code |
 | Database/Optimize/Profiler Analysis | Profiler Analysis MDI: Runs, Units and Lines |
@@ -144,16 +144,16 @@ File laporan dibuat dengan create_new agar file yang sudah ada tetap tersedia. D
 | Database/Optimize/Repair Chained Rows | Inspect chained/migrated row counters and perform a table move with index maintenance |
 | Database/Optimize/Resource Plan Scheduling | Schedule resource-plan activation through DBMS_SCHEDULER |
 | Database/Report/Code Road Map | Traverse Oracle object dependencies with cycle protection |
-| Database/Report/ER Diagram | ER Diagram |
+| Database/Report/ER Diagram | Schema diagram, relationships, saved layout and Graphviz export |
 | Database/Report/Code Analysis Metrics History | Analyze stored source and retain up to 1000 metric observations |
 | Database/Report/HTML Schema Doc Generator | Generate HTML schema documentation with escaped metadata and source |
 | Database/Report/HTML Database Doc Generator | Generate HTML documentation across accessible database schemas |
 | Database/Report/Master Detail Browser | Read master rows, inspect FK mappings and query selected detail rows |
-| Database/Report/Query Builder | Query Builder |
+| Database/Report/Query Builder | Visual joins, aggregation, generated SQL, preview results and messages |
 | Database/Report/Reports Manager | Generate CSV or JSON reports from a validated SELECT |
 | Database/Report/Sensitive Data Protection Search | Find sensitive column names/comments using an Oracle LIKE pattern |
-| Database/Spool SQL/Spool SQL to Screen | Editor execution log |
-| Database/Spool SQL/Spool SQL to File | Editor execution log to file |
+| Database/Spool SQL/Spool SQL to Screen | Search, page, copy and clear Editor and tool SQL history |
+| Database/Spool SQL/Spool SQL to File | Record Editor and tool SQL to a separate file with append confirmation |
 
 ## Verifikasi
 
@@ -170,9 +170,9 @@ DFM menetapkan struktur dan pengikatan event. Implementasi native ini menyediaka
 
 Oracle XE tidak menyediakan seluruh fitur enterprise Oracle. ASM, CDB resource plan, automatic indexing, zone maps, redaction, serta advisor dan data dictionary tertentu bergantung pada versi, edisi, lisensi dan hak akun. Management Pack access diperiksa sebelum AWR/ASH/ADDM/SQL Tuning. Keberhasilan laporan pada instance berlisensi belum diverifikasi.
 
-Auto Optimize SQL memakai Oracle SQL Tuning Advisor. Advanced SQL Optimization menggunakan handoff Quest yang sudah ada. Mesin optimizer Quest dan Spotlight Cloud memerlukan instalasi atau layanan eksternal. Browser dump menyediakan metadata header. Database Probe menampilkan resource limits, StatsPack menampilkan snapshot, dan Sensitive Data Search menelusuri metadata kolom/komentar. Mode dialog dan kedalaman analisis ini berbeda dari produk Toad.
+Auto Optimize SQL memakai Oracle SQL Tuning Advisor. Advanced SQL Optimization membandingkan estimasi dua plan Oracle dalam tab tersendiri. SQL asli atau alternatif dapat dikirim ke Quest. Mesin optimizer Quest dan Spotlight Cloud memerlukan instalasi atau layanan eksternal. Browser dump menyediakan metadata header. Database Probe menampilkan resource limits, StatsPack menampilkan snapshot, dan Sensitive Data Search menelusuri metadata kolom/komentar. Mode dialog dan kedalaman analisis ini berbeda dari produk Toad.
 
-Spool SQL tetap mencatat operasi Editor. Pencatatan seluruh SQL internal dari setiap browser dan detail bind belum tercakup.
+Spool SQL mencatat Editor dan operasi alat yang tercantum di [audit v1.4.47](voad_1_4_47.md). SQL internal di luar jalur tersebut dan detail bind belum tercakup.
 
 ### Menjalankan pengujian
 

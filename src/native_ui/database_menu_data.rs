@@ -104,7 +104,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Administer/Tablespaces",
                     begin_group: false,
                     action: Action::View(ActiveView::Tablespaces),
-                    coverage: "Tablespaces",
+                    coverage: "Space and IO samples, files, objects, free space and confirmed datafile changes",
                     children: &[],
                 },
             ],
@@ -695,7 +695,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Diagnose/Code Analysis",
                     begin_group: false,
                     action: Action::Analyze,
-                    coverage: "Code Analysis",
+                    coverage: "Document metrics, scoped SQL rules, findings, navigation and CSV",
                     children: &[],
                 },
                 Entry {
@@ -704,7 +704,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Diagnose/DB Health Check",
                     begin_group: false,
                     action: Action::View(ActiveView::HealthCheck),
-                    coverage: "Health Check",
+                    coverage: "Select Oracle checks, inspect findings and reopen local reports",
                     children: &[],
                 },
                 Entry {
@@ -968,7 +968,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Monitor/Database Browser",
                     begin_group: false,
                     action: Action::View(ActiveView::DatabaseBrowser),
-                    coverage: "Database Browser",
+                    coverage: "Oracle catalog sections with per-view permission errors, charts and filters",
                     children: &[],
                 },
                 Entry {
@@ -1068,7 +1068,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Optimize/Advanced SQL Optimization...",
                     begin_group: false,
                     action: Action::Quest,
-                    coverage: "Quest file/clipboard handoff",
+                    coverage: "Compare Oracle plan estimates and send original or alternative SQL to Quest",
                     children: &[],
                 },
                 Entry {
@@ -1122,7 +1122,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Optimize/Explain Plan",
                     begin_group: false,
                     action: Action::Explain,
-                    coverage: "Oracle Explain Plan",
+                    coverage: "Plan hierarchy, predicates, DBMS_XPLAN, estimates and previous plan",
                     children: &[],
                 },
                 Entry {
@@ -1213,7 +1213,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Report/ER Diagram",
                     begin_group: false,
                     action: Action::View(ActiveView::ErDiagram),
-                    coverage: "ER Diagram",
+                    coverage: "Schema diagram, relationships, saved layout and Graphviz export",
                     children: &[],
                 },
                 Entry {
@@ -1258,7 +1258,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Report/Query Builder",
                     begin_group: false,
                     action: Action::View(ActiveView::QueryBuilder),
-                    coverage: "Query Builder",
+                    coverage: "Visual joins, aggregation, generated SQL, preview results and messages",
                     children: &[],
                 },
                 Entry {
@@ -1295,7 +1295,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Spool SQL/Spool SQL to Screen",
                     begin_group: false,
                     action: Action::SpoolScreen,
-                    coverage: "Editor execution log",
+                    coverage: "Search, page, copy and clear Editor and tool SQL history",
                     children: &[],
                 },
                 Entry {
@@ -1304,7 +1304,7 @@ pub(super) static DATABASE: Entry = Entry {
                     path: "Database/Spool SQL/Spool SQL to File",
                     begin_group: false,
                     action: Action::SpoolFile,
-                    coverage: "Editor execution log to file",
+                    coverage: "Record Editor and tool SQL to a separate file with append confirmation",
                     children: &[],
                 },
             ],

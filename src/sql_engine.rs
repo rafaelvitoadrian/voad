@@ -351,15 +351,71 @@ pub fn build_navigator_tree(sql: &str) -> Vec<NavigatorNode> {
 /// Runs Toad-style Code Analysis (Rules + McCabe Cyclomatic Complexity + Halstead Volume + Maintainability Index).
 pub fn analyze_code(sql: &str) -> CodeAnalysisReport {
     let mut violations = Vec::new();
-    let lines: Vec<&str> = sql.lines().collect();
-    let loc = lines.iter().filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with("--")).count();
+    // Preserve line numbers while keeping literals, comments and quoted names out of rule matching.
+    let mut masked = sql.as_bytes().to_vec();
+    for token in code_tokens(sql) {
+        let t = token.as_str();
+        if t.starts_with("--") || t.starts_with("/*") || t.contains('\'') || t.starts_with('"') {
+            for byte in &mut masked[token.range()] {
+                if *byte != b'\n' {
+                    *byte = b' ';
+                }
+            }
+            if t.starts_with('"') {
+                masked[token.start()] = b'X';
+            }
+        }
+    }
+    let code = String::from_utf8(masked).expect("whole tokens replaced with ASCII");
+    let lines: Vec<_> = code.lines().collect();
+    let mut unsafe_dml = std::collections::BTreeSet::new();
+    let mut line_no = 1;
+    for stmt in code.split_inclusive(';') {
+        let mut words = code_tokens(stmt);
+        if let Some(head) = words.next()
+            && matches!(
+                head.as_str().to_ascii_uppercase().as_str(),
+                "UPDATE" | "DELETE"
+            )
+        {
+            let mut depth = 0i32;
+            let mut guarded = false;
+            for word in words {
+                match word.as_str() {
+                    "(" => depth += 1,
+                    ")" => depth -= 1,
+                    w if depth == 0 && w.eq_ignore_ascii_case("WHERE") => {
+                        guarded = true;
+                        break;
+                    }
+                    _ => (),
+                }
+            }
+            if !guarded {
+                unsafe_dml.insert((
+                    line_no + stmt[..head.start()].matches('\n').count(),
+                    head.as_str().eq_ignore_ascii_case("UPDATE"),
+                ));
+            }
+        }
+        line_no += stmt.matches('\n').count();
+    }
+    let loc = lines
+        .iter()
+        .filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with("--"))
+        .count();
     let stmts = split_statements(sql);
 
     let re_select_star = Regex::new(r"(?i)\bSELECT\s+\*\s+FROM\b").unwrap();
+    let mut stars = std::collections::BTreeSet::new();
+    let (mut offset, mut row) = (0, 1);
+    for star in re_select_star.find_iter(&code) {
+        row += code[offset..star.start()].matches('\n').count();
+        stars.insert(row);
+        offset = star.start();
+    }
     let re_dbms_sql = Regex::new(r"(?i)\bDBMS_SQL\b").unwrap();
     let re_when_others = Regex::new(r"(?i)\bWHEN\s+OTHERS\s+THEN\b").unwrap();
-    let re_delete_no_where = Regex::new(r"(?i)^\s*DELETE\s+(?:FROM\s+)?[A-Za-z0-9_$.#]+\s*;?\s*$").unwrap();
-    let re_update_no_where = Regex::new(r"(?i)^\s*UPDATE\s+[A-Za-z0-9_$.#]+\s+SET\b").unwrap();
     let re_not_in = Regex::new(r"(?i)\bNOT\s+IN\s*\(\s*SELECT\b").unwrap();
     let re_oracle_join = Regex::new(r"\(\+\)").unwrap();
     let re_commit_loop = Regex::new(r"(?i)\bCOMMIT\b").unwrap();
@@ -390,7 +446,7 @@ pub fn analyze_code(sql: &str) -> CodeAnalysisReport {
                 tip: "Native Dynamic SQL is cleaner, faster, and supported since Oracle 8i.".into(),
             });
         }
-        if re_select_star.is_match(line) {
+        if stars.contains(&ln) {
             violations.push(CodeAnalysisViolation {
                 rule_id: 2104,
                 severity: "Advisory".into(),
@@ -401,7 +457,9 @@ pub fn analyze_code(sql: &str) -> CodeAnalysisReport {
             });
         }
         if re_when_others.is_match(line) {
-            let rest = lines[idx..lines.len().min(idx + 5)].join("\n").to_uppercase();
+            let rest = lines[idx..lines.len().min(idx + 5)]
+                .join("\n")
+                .to_uppercase();
             if !rest.contains("RAISE") {
                 violations.push(CodeAnalysisViolation {
                     rule_id: 2110,
@@ -413,17 +471,19 @@ pub fn analyze_code(sql: &str) -> CodeAnalysisReport {
                 });
             }
         }
-        if re_delete_no_where.is_match(line) {
+        if unsafe_dml.contains(&(ln, false)) {
             violations.push(CodeAnalysisViolation {
                 rule_id: 4201,
                 severity: "Error".into(),
                 category: "Correctness".into(),
                 line: ln,
-                message: "DELETE statement without a WHERE clause will delete every row in the table.".into(),
+                message:
+                    "DELETE statement without a WHERE clause will delete every row in the table."
+                        .into(),
                 tip: "Add a WHERE predicate or use TRUNCATE TABLE intentionally.".into(),
             });
         }
-        if re_update_no_where.is_match(line) && !sql.to_uppercase().contains("WHERE") {
+        if unsafe_dml.contains(&(ln, true)) {
             violations.push(CodeAnalysisViolation {
                 rule_id: 4202,
                 severity: "Warning".into(),
@@ -459,7 +519,9 @@ pub fn analyze_code(sql: &str) -> CodeAnalysisReport {
                 severity: "Warning".into(),
                 category: "Transactions & Performance".into(),
                 line: ln,
-                message: "COMMIT inside a LOOP causes excessive redo log sync waits and ORA-01555 risk.".into(),
+                message:
+                    "COMMIT inside a LOOP causes excessive redo log sync waits and ORA-01555 risk."
+                        .into(),
                 tip: "Commit outside the loop or batch commits using FORALL / BULK COLLECT.".into(),
             });
         }
@@ -471,7 +533,10 @@ pub fn analyze_code(sql: &str) -> CodeAnalysisReport {
     let n_vocab = distinct.len().max(2) as f64;
     let halstead_volume = (n_total * n_vocab.log2() * 10.0).round() / 10.0;
     let loc_f = (loc.max(1)) as f64;
-    let mi_raw = 171.0 - 5.2 * halstead_volume.max(1.0).ln() - 0.23 * (cyclomatic as f64) - 16.2 * loc_f.ln();
+    let mi_raw = 171.0
+        - 5.2 * halstead_volume.max(1.0).ln()
+        - 0.23 * (cyclomatic as f64)
+        - 16.2 * loc_f.ln();
     let mi = (mi_raw.clamp(0.0, 100.0) * 10.0).round() / 10.0;
     let rating = if mi >= 80.0 && violations.iter().all(|v| v.severity != "Error") {
         "Excellent (A)"
