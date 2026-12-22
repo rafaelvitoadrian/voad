@@ -485,6 +485,16 @@ pub struct ToadOptions {
     pub spool_sql_to_screen: bool,
     pub spool_sql_to_file: bool,
     pub spool_file_path: String,
+    #[serde(default)]
+    pub spool_rotate_mb:u32,
+    #[serde(default)]
+    pub spool_internal:bool,
+    #[serde(default)]
+    pub spool_bind_values:bool,
+    #[serde(default)]
+    pub spool_hide_elapsed:bool,
+    #[serde(default)]
+    pub spool_hide_rows:bool,
     pub confirm_before_commit: bool,
     pub save_passwords_default: bool,
     pub shortcuts: HashMap<String, String>,
@@ -523,6 +533,7 @@ impl Default for ToadOptions {
             check_code_analysis_as_you_type: true,
             schema_browser_style: "dropdown".into(),
             default_editor_desktop: "SQL".into(),
+            spool_rotate_mb:0,spool_internal:false,spool_bind_values:false,spool_hide_elapsed:false,spool_hide_rows:false,
             spool_sql_to_screen: true,
             spool_sql_to_file: false,
             spool_file_path: "~/.voad/spool.sql".into(),

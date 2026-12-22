@@ -29,6 +29,8 @@ mod schema_design;
 mod session_browser;
 mod tablespaces;
 mod menu_tools;
+mod tool_files;
+mod pdb;
 mod team_coding;
 mod theme;
 mod toolbar;
@@ -1282,6 +1284,7 @@ impl VoadApp {
                                 ep.elapsed_ms
                             ));
                             tab.review.previous=tab.last_plan.replace(ep);
+                            tab.review.plan.imported=false;
                             tab.review.step=None;
                             tab.reveal(EditorBottomTab::ExplainPlan);
                             workspace.window_status(WindowId::Editor(idx), "Explain plan generated.".into());

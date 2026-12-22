@@ -103,7 +103,10 @@ impl OracleThinBackend {
         &self,
         sql: &str,
     ) -> Result<(Vec<ColumnMeta>, Vec<Vec<Cell>>)> {
-        super::super::monitor::traced(sql, self.fetch_catalog_rows(sql)).await
+        let start=std::time::Instant::now();
+        let result=super::super::monitor::traced(sql,self.fetch_catalog_rows(sql)).await;
+        self.record_catalog(sql,start,&result).await;
+        result
     }
 
     async fn fetch_catalog_rows(

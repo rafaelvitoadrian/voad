@@ -56,7 +56,7 @@ Kode berada pada `src/native_ui/database_tools/parameters.rs` dan `src/db/databa
 | Monitor | 13 | Metadata snapshot/probe belum setara seluruh browser, grafik/history, kontrol sampel, filter dan aksinya. AWR/ADDM/ASH/StatsPack memerlukan lingkungan yang sesuai. |
 | Optimize | 14 | Advisor/optimizer handoff belum membuktikan seluruh opsi/alur Toad atau mesin Quest berlisensi; rebuild/redefinition dan jadwal resource memerlukan seluruh state wizard. |
 | Report | 9 | Generator dokumen dan query report belum setara desain report, pemilihan objek, master/detail, grafik dan print flow lengkap. |
-| Spool SQL | 2 | Pencatatan operasi Editor tersedia. Seluruh SQL internal browser dan detail bind belum dicakup. |
+| Spool SQL | 2 | [v1.4.48](voad_1_4_48.md) mencakup Editor, sebagian SQL internal, bind skalar opsional dan rotasi berkas. Cakupan driver lengkap masih terbuka. |
 
 ## Verifikasi dan keterbatasan
 

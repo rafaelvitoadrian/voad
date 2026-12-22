@@ -50,10 +50,13 @@ pub(super) enum ExchangeMode {
 #[derive(Default)]
 pub(super) struct State {
     screen: bool,
+    select: std::collections::BTreeSet<String>,
+    export: super::tool_files::Output,
     filter: String,
     offset: usize,
     confirm_clear: bool,
     append: bool,
+    rotate_mb: u32,
     last_read: Option<std::time::Instant>,
     entries: Vec<crate::models::SpoolEntry>,
     read_error: Option<String>,
@@ -223,6 +226,7 @@ impl VoadApp {
                     }
                 } else {
                     self.database_menu.append = false;
+                    self.database_menu.rotate_mb = self.options.spool_rotate_mb;
                     self.database_menu.file_path = self.options.spool_file_path.clone();
                     self.database_menu.file_error = None;
                     self.database_menu.file_dialog = true;
@@ -234,6 +238,11 @@ impl VoadApp {
     }
 
     pub(super) fn render_database_menu_windows(&mut self, ctx: &egui::Context) {
+        if let Ok(mut message) = self.store.capture_error.try_lock()
+            && let Some(e) = message.take()
+        {
+            self.workspace.status_text = format!("Internal SQL recording failed. {e}");
+        }
         if self.database_menu.file_dialog {
             let mut open = true;
             let mut enable = false;
@@ -257,6 +266,15 @@ impl VoadApp {
                         &mut self.database_menu.append,
                         "Allow appending to an existing SQL, log or text file",
                     );
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label("Archive at");
+                        ui.add(
+                            egui::DragValue::new(&mut self.database_menu.rotate_mb)
+                                .range(0..=102400)
+                                .suffix(" MB"),
+                        );
+                        ui.weak("0 keeps a single file. Archives stay in the same folder.");
+                    });
                     if let Some(error) = &self.database_menu.file_error {
                         theme::error_banner(ui, error);
                     }
@@ -274,6 +292,7 @@ impl VoadApp {
                     let mut options = self.options.clone();
                     options.spool_file_path = self.database_menu.file_path.trim().into();
                     options.spool_sql_to_file = true;
+                    options.spool_rotate_mb = self.database_menu.rotate_mb;
                     self.store.save_options(&options)?;
                     self.options = options;
                     Ok(())
@@ -285,6 +304,7 @@ impl VoadApp {
             }
             self.database_menu.file_dialog = open;
         }
+        let mut send = None;
         if self.database_menu.screen {
             let mut open = true;
             crate::native_ui::design::window("Spool SQL")
@@ -292,6 +312,21 @@ impl VoadApp {
                 .default_size([680., 400.])
                 .show(ctx, |ui| {
                     let m = &mut self.database_menu;
+                    ui.collapsing("Spool options",|ui|{
+                        let mut opts=self.options.clone();
+                        let mut elapsed=!opts.spool_hide_elapsed;
+                        let mut count=!opts.spool_hide_rows;
+                        let mut changed=ui.checkbox(&mut elapsed,"Elapsed Time").changed();
+                        changed|=ui.checkbox(&mut count,"Row Counts").changed();
+                        changed|=ui.checkbox(&mut opts.spool_internal,"Include other Oracle catalog queries").changed();
+                        changed|=ui.checkbox(&mut opts.spool_bind_values,"Substitute scalar Editor binds into SQL").changed();
+                        ui.weak("Recorded values may contain sensitive data. Credential statements, sensitive bind names and unsupported types are excluded.");
+                        if changed{
+                            opts.spool_hide_elapsed = !elapsed;
+                            opts.spool_hide_rows = !count;
+                            match self.store.save_options(&opts){Ok(())=>self.options=opts,Err(e)=>m.read_error=Some(e.to_string())}
+                        }
+                    });
                     ui.horizontal_wrapped(|ui| {
                         if ui
                             .add(
@@ -300,7 +335,7 @@ impl VoadApp {
                             )
                             .changed()
                         {
-                            m.offset = 0;
+                            m.offset = 0;m.select.clear();
                             m.last_read = None;
                         }
                         if ui
@@ -332,7 +367,7 @@ impl VoadApp {
                             if ui.button("Clear all").clicked() {
                                 match self.store.clear_spool() {
                                     Ok(()) => {
-                                        m.offset = 0;
+                                        m.offset = 0;m.select.clear();
                                         m.last_read = None;
                                     }
                                     Err(e) => m.read_error = Some(e.to_string()),
@@ -386,17 +421,32 @@ impl VoadApp {
                             }
                         });
                     }
+                    let load=|selected:bool|->anyhow::Result<String>{
+                        let mut entries=self.store.spool_page(&m.filter,0,100_001)?;
+                        anyhow::ensure!(entries.len()<=100_000,"Narrow the filter to fewer than 100,001 entries.");
+                        entries.reverse();
+                        let rows=entries.into_iter().filter(|e|!selected||m.select.contains(&e.id)).map(|e|e.sql).collect::<Vec<_>>();
+                        anyhow::ensure!(!rows.is_empty(),"No statements selected.");
+                        Ok(rows.join("\n\n"))
+                    };
+                    ui.horizontal_wrapped(|ui|{
+                        let connected=self.active_session_id.is_some();
+                        if ui.add_enabled(connected&&!m.entries.is_empty(),egui::Button::new("Send all to Editor")).clicked(){send=Some(load(false));}
+                        if ui.add_enabled(connected&&!m.select.is_empty(),egui::Button::new(format!("Send selected ({})",m.select.len()))).clicked(){send=Some(load(true));}
+                        if ui.add_enabled(connected&&!m.entries.is_empty(),egui::Button::new("Send last to Editor")).clicked(){
+                            send=Some(self.store.spool_page(&m.filter,0,1).and_then(|rows|rows.into_iter().next().map(|e|e.sql).ok_or_else(||anyhow::anyhow!("No matching statement."))));
+                        }
+                    });
+                    ui.collapsing("Save filtered history",|ui|{m.export.controls(ui,"sql",false,||load(false));});
                     egui::ScrollArea::both().show(ui, |ui| {
                         for entry in m.entries.iter().take(100) {
                             ui.horizontal(|ui| {
-                                ui.weak(format!(
-                                    "{} · {} · {} · {} ms · {}",
-                                    entry.timestamp,
-                                    entry.session_label,
-                                    entry.status,
-                                    entry.elapsed_ms,
-                                    entry.rows_info
-                                ));
+                                let mut checked=m.select.contains(&entry.id);
+                                if ui.checkbox(&mut checked,"").changed(){if checked{m.select.insert(entry.id.clone());}else{m.select.remove(&entry.id);}}
+                                let mut label=format!("{} · {} · {}",entry.timestamp,entry.session_label,entry.status);
+                                if !self.options.spool_hide_elapsed{label.push_str(&format!(" · {} ms",entry.elapsed_ms));}
+                                if !self.options.spool_hide_rows&&!entry.rows_info.is_empty(){label.push_str(&format!(" · {}",entry.rows_info));}
+                                ui.weak(label);
                                 if ui.small_button("Copy").clicked() {
                                     ctx.copy_text(entry.sql.clone());
                                 }
@@ -407,6 +457,12 @@ impl VoadApp {
                     });
                 });
             self.database_menu.screen = open;
+            if let Some(result) = send {
+                match result {
+                    Ok(sql) => self.workspace.open_editor("Spool SQL", sql),
+                    Err(e) => self.database_menu.read_error = Some(e.to_string()),
+                }
+            }
         }
     }
 }
@@ -448,6 +504,40 @@ pub(super) fn spool_path(input: &str) -> anyhow::Result<std::path::PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn spool_rotation_preserves_original_and_hides_credential_statements() -> anyhow::Result<()> {
+        let store = UserStore::from_connection(rusqlite::Connection::open_in_memory()?)?;
+        let mut opts = store.get_options()?;
+        let dir = std::env::temp_dir().join(format!("voad-rotate-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir)?;
+        let log = dir.join("test.sql");
+        std::fs::write(&log, "a".repeat(1024 * 1024))?;
+        opts.spool_file_path = log.to_string_lossy().into();
+        opts.spool_sql_to_file = true;
+        opts.spool_internal = true;
+        opts.spool_rotate_mb = 1;
+        opts.spool_hide_rows = true;
+        opts.spool_hide_elapsed = true;
+        store.save_options(&opts)?;
+        store.add_spool(
+            "QA",
+            "alter user u identified by DO_NOT_LOG",
+            6,
+            "OK",
+            "42 rows",
+        )?;
+        let text = std::fs::read_to_string(&log)?;
+        assert!(
+            text.contains("omitted")
+                && !text.contains("DO_NOT_LOG")
+                && !text.contains("42 rows")
+                && !text.contains("6 ms")
+        );
+        assert_eq!(std::fs::read_dir(&dir)?.count(), 2);
+        assert!(!store.list_spool()?[0].sql.contains("DO_NOT_LOG"));
+        std::fs::remove_dir_all(&dir)?;
+        Ok(())
+    }
     #[test]
     fn independent_spool_destinations_and_paging() -> anyhow::Result<()> {
         let store = UserStore::from_connection(rusqlite::Connection::open_in_memory()?)?;

@@ -3083,8 +3083,11 @@ impl VoadApp {
                     }
                 }
                 EditorBottomTab::CodeAnalysis => {
+                    if ui.button("Analyze all open SQL documents").clicked(){
+                        for doc in self.workspace.editor_tabs.iter_mut().filter(|t|t.kind.executable()){doc.analyze();}
+                    }
                     let id=self.editor_id();
-                    menu_tools::analysis_view(ui,&mut self.workspace.editor_tabs[tab_idx],&mut self.workspace.grid_sorts,id);
+                    menu_tools::analysis_view(ui,&mut self.workspace.editor_tabs[tab_idx],&mut self.workspace.grid_sorts,id,&self.store);
                 }
             });
     }

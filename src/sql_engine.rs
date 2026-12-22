@@ -348,6 +348,10 @@ pub fn build_navigator_tree(sql: &str) -> Vec<NavigatorNode> {
     root_nodes
 }
 
+pub(crate) const RULES:&[(u32,&str)]=&[
+(2006,"Dynamic SQL"),(2104,"SELECT *"),(2110,"Exception handling"),(4201,"DELETE without WHERE"),(4202,"UPDATE without WHERE"),(5809,"NOT IN subquery"),(5812,"Legacy outer join"),(6102,"Commit in loop"),
+(9001,"NULL comparison"),(9002,"Unqualified Cartesian join"),(9003,"Implicit INSERT column list"),(9004,"Redundant DISTINCT with UNION"),(9005,"ROLLBACK in loop")];
+
 /// Runs Toad-style Code Analysis (Rules + McCabe Cyclomatic Complexity + Halstead Volume + Maintainability Index).
 pub fn analyze_code(sql: &str) -> CodeAnalysisReport {
     let mut violations = Vec::new();
@@ -421,6 +425,13 @@ pub fn analyze_code(sql: &str) -> CodeAnalysisReport {
     let re_commit_loop = Regex::new(r"(?i)\bCOMMIT\b").unwrap();
     let re_branch = Regex::new(r"(?i)\b(IF|ELSIF|WHEN|WHILE|FOR|AND|OR|EXCEPTION)\b").unwrap();
 
+    let checks=[
+        (9001,r"(?i)(?:=|<>|!=)\s*NULL\b","Comparisons to NULL do not evaluate to TRUE.","Use IS NULL or IS NOT NULL."),
+        (9002,r"(?i)\bCROSS\s+JOIN\b","A cross join combines every pair of rows.","Verify that a Cartesian product is intended."),
+        (9003,r"(?i)\bINSERT\s+INTO\s+[\w.$#]+\s+(VALUES|SELECT)\b","INSERT depends on table column order.","List the target columns explicitly."),
+        (9004,r"(?i)\bUNION\s+SELECT\s+DISTINCT\b","UNION already eliminates duplicates.","Check whether the branch needs DISTINCT."),
+        (9005,r"(?i)\bROLLBACK\b","ROLLBACK inside a loop also affects earlier work.","Review transaction boundaries and savepoints.")
+    ].map(|(id,pat,msg,tip)|(id,Regex::new(pat).unwrap(),msg,tip));
     let mut in_loop = false;
     let mut cyclomatic = 1usize;
 
@@ -434,6 +445,11 @@ pub fn analyze_code(sql: &str) -> CodeAnalysisReport {
             in_loop = false;
         }
 
+        for (rule,re,msg,tip) in &checks{
+            if (*rule!=9005||in_loop)&&re.is_match(line){
+                violations.push(CodeAnalysisViolation{rule_id:*rule,severity:if *rule==9001{"Warning"}else{"Advisory"}.into(),line:ln,category:"SQL review".into(),message:(*msg).into(),tip:(*tip).into()});
+            }
+        }
         cyclomatic += re_branch.find_iter(line).count();
 
         if re_dbms_sql.is_match(line) {

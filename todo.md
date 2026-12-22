@@ -1,4 +1,4 @@
-# VOAD · progres v1.4.47 dan pekerjaan berikutnya
+# VOAD · progres v1.4.48 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
@@ -6,7 +6,7 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.47](docs/voad_1_4_47.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.48](docs/voad_1_4_48.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
 
 ## Selisih utama dengan Toad
 
@@ -14,12 +14,31 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 
 | Urutan | Area | Sisa pekerjaan |
 |---|---|---|
-| 0 | Audit1–3 | Tuntaskan [sepuluh aksi Database](docs/voad_1_4_47.md) beserta pembandingan runtime Toad dan Quest. |
+| 0 | Audit1–3 | Tuntaskan [sepuluh aksi Database](docs/voad_1_4_48.md) beserta pembandingan runtime Toad dan Quest. |
 | 1 | S1–S4 dan L1–L3 | Tiga pemisah internal, identitas child cursor, RAC lintas instance, tab panjang, fokus, DPI dan navigasi keyboard. |
 | 2 | Q1–Q6 | Bandingkan F9, pemilihan Data Grid, Messages, Stop dan status per dokumen di Windows interaktif. Uji kapan operasi foreground mengunci input dan bagaimana jalur independen bekerja di koneksi lain. |
 | 3 | SB1 dan Perf1 | Pencocokan form tersisa, contoh berisi data, privilege dan waktu pemuatan detail. Ukur respons visual selama fetch dan resize di Windows. |
 | 4 | E1–E3 | Grup hasil simultan, desktop SQL dan PL/SQL, F5, debugger, bind, sesi terpisah dan Query Viewer mandiri. |
 | 5 | Audit1–3 | Alur Query Builder, alat Database, enam asosiasi DFM, dialog dan kesetaraan formatter QPS 5.439. |
+
+## Implementasi v1.4.48 · sepuluh alat Database
+
+[Alur, batas dan bukti uji](docs/voad_1_4_48.md) · [Kontrol, event dan ikon dari 10 form](docs/toad_database_48.tsv). Centang berlaku untuk bagian yang disebutkan. Untuk pekerjaan versi sebelumnya yang bertumpang tindih, gunakan daftar ini sebagai acuan.
+
+- [x] **Tablespaces** Buat SMALLFILE TEMPORARY dan BIGFILE PERMANENT, resize, atur NEXT dan MAXSIZE, aktifkan dan matikan Auto Extend, verifikasi katalog di XE.
+- [x] **Code Analysis** Tambah lima aturan lokal, pengaturan aturan, analisis dokumen terbuka, penerimaan temuan dan ekspor CSV.
+- [x] **DB Health Check** Jalankan 16 pemeriksaan, atur ambang tiga pemeriksaan kapasitas, bedakan hasil tidak diperiksa dari akses ditolak, bandingkan laporan dan ekspor selisih.
+- [x] **Database Browser** Baca 22 bagian di XE, tangani akses terbatas, sediakan tujuh grafik dan validasi target serta mode PDB sebelum DDL.
+- [x] **Advanced SQL Optimization** Kelola alternatif SQL dan bandingkan durasi, kolom dan sampel hasil dua SELECT dengan konfirmasi.
+- [x] **Explain Plan** Tambah Plain English, Graphic, MS Graphic, SVG dan simpan serta buka kembali XML VOAD.
+- [x] **ER Diagram** Saring tetangga langsung dan kolom kunci, pertahankan posisi dan ekspor SVG.
+- [x] **Query Builder** Buka dan simpan SQL, susun cabang dan uji UNION, UNION ALL, MINUS, INTERSECT, EXISTS dan NOT EXISTS di XE.
+- [x] **Spool SQL to Screen** Tambah pencatatan katalog opsional, waktu, baris, substitusi bind skalar dan pengiriman SQL ke Editor tanpa eksekusi.
+- [x] **Spool SQL to File** Rotasi log pada batas ukuran dan ekspor SQL terfilter ke berkas baru.
+- [ ] **Tablespaces dan Browser** Verifikasi OMF, UNDO, TEMPORARY BIGFILE, operasi PDB di CDB root dan RAC. Lengkapi reclaim, shrink, forecast, snapshot dan pengelolaan beberapa database.
+- [ ] **Analisis dan optimasi** Bandingkan aturan CodeXpert, preset Health Check, pencarian alternatif Quest berlisensi, cached plan, XML dan opsi cetak Toad.
+- [ ] **ER dan Query Builder** Lengkapi perancang, cetak beberapa halaman, pemetaan SQL ke bentuk grafis, subquery bertingkat serta docking.
+- [ ] **Spool dan desktop** Periksa cakupan SQL internal, tipe bind, retensi dan lock file. Uji setiap alat berdampingan dengan Toad 14 di Windows untuk kontrol, ikon, menu, keyboard serta kegagalan.
 
 ## Implementasi v1.4.47 · prioritas sepuluh menu
 
@@ -36,8 +55,7 @@ Lihat [pemetaan aksi, ikon, prasyarat dan batas pengujian](docs/voad_1_4_47.md).
 - [x] **Spool SQL to Screen** Filter, navigasi lebih dari 300 entri, salin dan konfirmasi pembersihan lokal.
 - [x] **Spool SQL to File** Pisahkan tujuan file dari layar, konfirmasi append dan laporkan kegagalan penulisan.
 - [x] **Distribusi** [Verifikasi v1.4.47](docs/voad_1_4_47.md#verifikasi-distribusi) mencakup 464 tes Linux, 221 tes Windows, 315 tes driver, 3 tes Oracle XE, checksum, ClamAV, DLL dan tanda tangan.
-- [ ] **Audit1–3** Uji TEMPFILE dan bigfile, aturan dan preset Quest, grafik serta aksi DBA tambahan, seluruh mode Explain Plan dan integrasi Quest berlisensi.
-- [ ] **Audit1–3** Lengkapi pemodelan dan cetak ER, impor SQL kompleks, subquery dan set operasi visual, cakupan spool internal dan opsi file. Cocokkan kontrol, ikon, menu dan aksi bersyarat di Windows dengan Toad 14.
+- [x] **Tindak lanjut XE** Uji TEMPFILE dan BIGFILE permanen pada v1.4.48. Sisa Audit1–3 untuk sepuluh alat dirinci di atas.
 
 ## Implementasi v1.4.46
 

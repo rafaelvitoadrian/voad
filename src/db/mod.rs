@@ -201,6 +201,10 @@ pub trait OracleBackend: Send + Sync {
     async fn get_tablespaces(&self) -> Result<serde_json::Value>;
 
     // DB Health Check (TDBHealthCheckForm)
+    async fn run_health_threshold(&self,checked_ids:Option<Vec<String>>,percent:u8)->Result<HealthCheckRun>{
+        anyhow::ensure!(percent==90,"This backend only supports the default threshold");
+        self.run_health_check(checked_ids).await
+    }
     async fn run_health_check(&self, checked_ids: Option<Vec<String>>) -> Result<HealthCheckRun>;
 
     // Object Search (TFormObjectSearch)
@@ -416,7 +420,7 @@ impl SessionManager {
                     "ORCL1".into(),
                 )
             } else {
-                let thin = oracle_thin::OracleThinBackend::connect(
+                let mut thin = oracle_thin::OracleThinBackend::connect(
                     &target_host,
                     target_port,
                     &target_service,
@@ -431,6 +435,10 @@ impl SessionManager {
                     &target_instance,
                 )
                 .await?;
+                if register{
+                    let label=if req.alias.is_empty(){format!("{}@{}",req.user.to_uppercase(),db_label)}else{req.alias.clone()};
+                    thin.spool=Some((store.clone(),label));
+                }
                 let ver = thin.server_version.clone();
                 let inst = thin.instance_name.clone();
                 (Arc::new(thin), ver, inst)

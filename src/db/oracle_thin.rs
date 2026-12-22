@@ -98,6 +98,7 @@ fn make_grid(id: &str, label: &str, res: Result<(Vec<ColumnMeta>, Vec<Vec<serde_
 
 /// Pure-Rust real Oracle Database backend powered by `oracle-rs` (TNS/TTC wire protocol, no OCI needed).
 pub struct OracleThinBackend {
+    pub(super) spool: Option<(std::sync::Arc<crate::store::UserStore>,String)>,
     params: OracleConnectParams,
     conn: Mutex<Connection>,
     // Accessed only under conn. A replacement session cannot resolve the old transaction.
@@ -321,7 +322,7 @@ impl OracleThinBackend {
             conn: Mutex::new(conn),
             write_pending: AtomicBool::new(false),
             table_keys_prepared: AtomicBool::new(false),
-            table_keys_attempted: AtomicBool::new(false),
+            table_keys_attempted: AtomicBool::new(false),spool:None,
             editor_catalog: Mutex::new(None),
             pre_12c: si.protocol_version < oracle_rs::constants::version::MIN_LARGE_SDU,
             server_version,
@@ -569,7 +570,19 @@ impl OracleThinBackend {
     }
 
     async fn query_raw(&self, sql: &str, max_rows: usize) -> Result<(Vec<ColumnMeta>, Vec<Vec<serde_json::Value>>)> {
-        super::monitor::traced(sql,self.query_raw_inner(sql,max_rows)).await
+        let start=Instant::now();
+        let result=super::monitor::traced(sql,self.query_raw_inner(sql,max_rows)).await;
+        self.record_catalog(sql,start,&result).await;
+        result
+    }
+    async fn record_catalog(&self,sql:&str,start:Instant,result:&Result<(Vec<ColumnMeta>,Vec<Vec<serde_json::Value>>)>) {
+        let Some((store,label))=&self.spool else{return};
+        if !store.capture_internal.load(Ordering::Relaxed)||super::monitor::TRACE.try_with(|_|()).is_ok(){return;}
+        let (status,rows)=match result{Ok((_,rows))=>("OK",format!("{} rows",rows.len())),Err(_)=>("ERROR",String::new())};
+        let (db,label,sql,ms)=(store.clone(),label.clone(),sql.to_string(),start.elapsed().as_millis() as u64);
+        let task=tokio::task::spawn_blocking(move||db.add_spool(&label,&sql,ms,status,&rows).map(|_|()));
+        if let Err(e)=task.await.map_err(anyhow::Error::from).and_then(|v|v)
+            && let Ok(mut notice)=store.capture_error.lock(){*notice=Some(e.to_string());}
     }
     async fn query_raw_inner(&self, sql: &str, max_rows: usize) -> Result<(Vec<ColumnMeta>, Vec<Vec<serde_json::Value>>)> {
         let mut conn = self.conn.lock().await;
@@ -1743,7 +1756,7 @@ impl OracleBackend for OracleThinBackend {
                  ROUND(NVL(df.total_mb, 0) - NVL(fs.free_mb, 0), 2) AS used_mb, \
                  ROUND(NVL(fs.free_mb, 0), 2) AS free_mb, \
                  CASE WHEN NVL(df.total_mb, 0) > 0 THEN ROUND(((df.total_mb - NVL(fs.free_mb, 0)) / df.total_mb) * 100, 1) ELSE 0 END AS pct_used, \
-                 t.block_size, t.extent_management \
+                 t.block_size, t.extent_management, t.bigfile \
                  FROM dba_tablespaces t \
                  LEFT JOIN (SELECT tablespace_name, SUM(bytes)/1048576 AS total_mb FROM \
                    (SELECT tablespace_name, bytes FROM dba_data_files UNION ALL SELECT tablespace_name, bytes FROM dba_temp_files) \
@@ -1761,13 +1774,13 @@ impl OracleBackend for OracleThinBackend {
                 .query_raw(
                     "SELECT tablespace_name, status, contents, CAST(NULL AS NUMBER) AS total_mb,
                             CAST(NULL AS NUMBER) AS used_mb, CAST(NULL AS NUMBER) AS free_mb,
-                            CAST(NULL AS NUMBER) AS pct_used, block_size, extent_management
+                            CAST(NULL AS NUMBER) AS pct_used, block_size, extent_management, bigfile
                      FROM user_tablespaces
                      UNION ALL
-                     SELECT default_tablespace, NULL, 'PERMANENT', NULL, NULL, NULL, NULL, NULL, NULL
+                     SELECT default_tablespace, NULL, 'PERMANENT', NULL, NULL, NULL, NULL, NULL, NULL, NULL
                      FROM user_users WHERE default_tablespace NOT IN (SELECT tablespace_name FROM user_tablespaces)
                      UNION ALL
-                     SELECT temporary_tablespace, NULL, 'TEMPORARY', NULL, NULL, NULL, NULL, NULL, NULL
+                     SELECT temporary_tablespace, NULL, 'TEMPORARY', NULL, NULL, NULL, NULL, NULL, NULL, NULL
                      FROM user_users WHERE temporary_tablespace NOT IN (SELECT tablespace_name FROM user_tablespaces)
                      ORDER BY 1",
                     200,
@@ -1778,10 +1791,10 @@ impl OracleBackend for OracleThinBackend {
         let (f_c, f_r) = self
             .query_raw(
                 "SELECT tablespace_name, file_id, file_name, ROUND(bytes/1048576, 2) AS total_mb, \
-                 ROUND(maxbytes/1048576, 2) AS max_mb, autoextensible, status \
+                 ROUND(maxbytes/1048576, 2) AS max_mb, autoextensible, status, increment_by \
                  FROM dba_data_files
                  UNION ALL
-                 SELECT tablespace_name, file_id, file_name, ROUND(bytes/1048576, 2), ROUND(maxbytes/1048576, 2), autoextensible, status
+                 SELECT tablespace_name, file_id, file_name, ROUND(bytes/1048576, 2), ROUND(maxbytes/1048576, 2), autoextensible, status, increment_by
                  FROM dba_temp_files ORDER BY 1, 2",
                 200,
             )
@@ -1825,6 +1838,10 @@ impl OracleBackend for OracleThinBackend {
     }
 
     async fn run_health_check(&self, checked_ids: Option<Vec<String>>) -> Result<HealthCheckRun> {
+        self.run_health_threshold(checked_ids,90).await
+    }
+    async fn run_health_threshold(&self,checked_ids:Option<Vec<String>>,percent:u8)->Result<HealthCheckRun>{
+        anyhow::ensure!((1..=100).contains(&percent),"Enter a capacity threshold from 1 to 100 percent.");
         let mut items = Vec::new();
         for check in crate::db::monitor::CHECKS {
             if checked_ids
@@ -1833,7 +1850,12 @@ impl OracleBackend for OracleThinBackend {
             {
                 continue;
             }
-            let result = self.query_raw(check.3, 1).await;
+            let sql=match check.0{
+                "hc_ts_space"=>check.3.replace(">=90",&format!(">={percent}")),
+                "hc_segments"|"hc_resources"=>check.3.replace(">=0.9*",&format!(">=({percent}/100)*")),
+                _=>check.3.to_string()
+            };
+            let result=self.query_raw(&sql,1).await;
             let value = result
                 .as_ref()
                 .ok()
@@ -1850,10 +1872,10 @@ impl OracleBackend for OracleThinBackend {
             items.push(HealthCheckItem {
                 id: check.0.into(),
                 category: check.1.into(),
-                name: check.2.into(),
+                name: check.2.replace("90%",&format!("{percent}%")),
                 severity: severity.into(),
                 observed,
-                threshold: "0".into(),
+                threshold: if matches!(check.0,"hc_ts_space"|"hc_resources"|"hc_segments"){format!("0 at ≥ {percent}%")}else{"0".into()},
                 recommendation: if value.is_none() {
                     "Check catalog permissions and database version."
                 } else if value == Some(0) {

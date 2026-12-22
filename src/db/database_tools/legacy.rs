@@ -73,7 +73,21 @@ pub(super) fn definition(id: &str) -> Option<Definition> {
             "mTablespace",
             "Create Tablespace",
             vec![
-                field("path", "Server datafile path", ""),
+                choice(
+                    "space_type",
+                    "Contents",
+                    &["PERMANENT", "TEMPORARY", "UNDO"],
+                ),
+                choice(
+                    "space_file",
+                    "File type",
+                    &["DEFAULT", "SMALLFILE", "BIGFILE"],
+                ),
+                choice("storage", "Storage", &["Server path", "Oracle managed"]),
+                optional("path", "Server datafile path", ""),
+                choice("extend", "Auto Extend", &["ON", "OFF"]),
+                field("next_mb", "Next extent (MB)", "10"),
+                field("max_mb", "Maximum MB or UNLIMITED", "UNLIMITED"),
                 field("size", "Size in MB", "100"),
             ],
             &["Create"],
@@ -230,12 +244,49 @@ pub(super) fn build(id: &str, v: &Values) -> Result<Plan> {
             )
         }
         "mRole" => format!("CREATE ROLE {}", name()?),
-        "mTablespace" => format!(
-            "CREATE TABLESPACE {} DATAFILE {} SIZE {}M AUTOEXTEND ON",
-            name()?,
-            literal(value(v, "path")),
-            number(v, "size", 1, 100_000_000)?
-        ),
+        "mTablespace" => {
+            let contents = match value(v, "space_type") {
+                "TEMPORARY" => "TEMPORARY ",
+                "UNDO" => "UNDO ",
+                _ => "",
+            };
+            let kind = if contents == "TEMPORARY " {
+                "TEMPFILE"
+            } else {
+                "DATAFILE"
+            };
+            let size = number(v, "size", 1, 100_000_000)?;
+            let file = match value(v, "space_file") {
+                "BIGFILE" => "BIGFILE ",
+                "SMALLFILE" => "SMALLFILE ",
+                _ => "",
+            };
+            let path = if value(v, "storage") == "Server path" {
+                let input = value(v, "path");
+                ensure!(
+                    !input.is_empty() && input.len() <= 512 && !input.chars().any(char::is_control),
+                    "Enter a valid file path on the database server"
+                );
+                format!(" {}", literal(input))
+            } else {
+                String::new()
+            };
+            let extend = if value(v, "extend") == "ON" {
+                let next = number(v, "next_mb", 1, 100_000_000)?;
+                let max = if value(v, "max_mb").eq_ignore_ascii_case("UNLIMITED") {
+                    "UNLIMITED".to_owned()
+                } else {
+                    format!("{}M", number(v, "max_mb", size, 100_000_000)?)
+                };
+                format!("ON NEXT {next}M MAXSIZE {max}")
+            } else {
+                "OFF".into()
+            };
+            format!(
+                "CREATE {file}{contents}TABLESPACE {} {kind}{path} SIZE {size}M AUTOEXTEND {extend}",
+                name()?
+            )
+        }
         "bbCompareMultipleSchemas" => {
             return Ok(Plan::CompareSchemas {
                 source: value(v, "schema").into(),

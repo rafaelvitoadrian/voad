@@ -704,6 +704,7 @@ impl VoadApp {
             self.store.clone(),
             ctx.clone(),
         );
+        let replace_binds=self.options.spool_bind_values&&!script;
         let spool_enabled = self.options.spool_sql_to_screen || self.options.spool_sql_to_file;
         self.rt.spawn(async move {
             let send=|event| {
@@ -722,6 +723,7 @@ impl VoadApp {
             if *cancel.borrow() {send(Event::Done(Ok(Outcome::cancelled())));return;}
             send(Event::Running);
             let start=Instant::now();
+            let mut fetched=0usize;
             let (event,success)=match sessions.get(&sid).await {
                 Ok(live) if script => {
                     let (report,cancelled)=crate::db::editor::run_script(live.backend.as_ref(),&sql,&settings,cancel).await;
@@ -729,7 +731,7 @@ impl VoadApp {
                     (Event::Script(Ok(report),cancelled),success)
                 }
                 Ok(live)=> {
-                    let result=live.backend.execute_editor(&statement,&settings,cancel,&mut |page|send(Event::Page(page))).await;
+                    let result=live.backend.execute_editor(&statement,&settings,cancel,&mut |page|{fetched+=page.rows.len();send(Event::Page(page))}).await;
                     let success=result.as_ref().is_ok_and(|r|!r.cancelled);
                     (Event::Done(result),success)
                 }
@@ -744,7 +746,13 @@ impl VoadApp {
                 _ => "ERROR",
             };
             let spool_error = if spool_enabled {
-                store.add_spool(&label, &sql, start.elapsed().as_millis() as u64, spool_status, "")
+                let rows=match &event{
+                    Event::Done(Ok(r))=>format!("{} rows",if fetched>0{fetched as u64}else{r.rows_affected}),
+                    Event::Script(Ok(r),_)=>format!("{} rows",r.statements.iter().map(|s|s.row_count.max(s.rows_affected as usize)).sum::<usize>()),
+                    _=>String::new()
+                };
+                let text=if replace_binds{crate::db::monitor::substitute(&sql,&settings.bindings)}else{sql.clone()};
+                store.add_spool(&label, &text, start.elapsed().as_millis() as u64, spool_status, &rows)
                     .err()
             } else { None };
             send(event);

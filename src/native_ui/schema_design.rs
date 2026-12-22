@@ -15,6 +15,11 @@ use std::fmt::Write;
 #[derive(Default)]
 pub(super) struct Design {
     load: Task<Catalog>,
+    diagram_file: super::tool_files::Output,
+    sql_file: super::tool_files::Output,
+    include_neighbors: bool,
+    key_columns: bool,
+    compound: Compound,
     page: usize,
     query_task: Task<crate::models::QueryResult>,
     result: Option<crate::models::QueryResult>,
@@ -109,6 +114,8 @@ fn join_condition(key: &ForeignKey, tables: &[QueryTable], index: usize) -> Opti
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 struct SavedDesign {
+    #[serde(default)]
+    compound: Compound,
     tables: Vec<QueryTable>,
     selected_columns: BTreeSet<(String, String)>,
     projections: Vec<((String, String), (String, String))>,
@@ -119,6 +126,7 @@ struct SavedDesign {
 impl Design {
     fn saved(&self) -> SavedDesign {
         SavedDesign {
+            compound: self.compound.clone(),
             tables: self.tables.clone(),
             selected_columns: self.selected_columns.clone(),
             projections: self
@@ -143,7 +151,10 @@ impl Design {
         }
     }
     fn restore_design(&mut self, saved: SavedDesign, catalog: &Catalog) -> Result<()> {
-        ensure!(!saved.tables.is_empty(), "No design saved for this schema.");
+        ensure!(
+            !saved.tables.is_empty() || saved.compound.raw,
+            "No design saved for this schema."
+        );
         ensure!(
             saved
                 .tables
@@ -159,6 +170,7 @@ impl Design {
             "A saved column is missing. Review the schema."
         );
         self.close_result();
+        self.compound = saved.compound;
         self.tables = saved.tables;
         self.selected_columns = saved.selected_columns;
         self.projections = saved.projections.into_iter().collect();
@@ -215,6 +227,14 @@ impl Design {
     }
 
     fn query(&self, catalog: &Catalog) -> Result<String> {
+        let base = if self.compound.raw {
+            self.compound.text.clone()
+        } else {
+            self.visual_query(catalog)?
+        };
+        self.compound.compose(&base)
+    }
+    fn visual_query(&self, catalog: &Catalog) -> Result<String> {
         ensure!(!self.tables.is_empty(), "Add a table to build a query");
         let mut columns = Vec::new();
         let mut aliases = BTreeSet::new();
@@ -420,6 +440,24 @@ impl VoadApp {
                 "Views",
             );
             ui.horizontal_wrapped(|ui| {
+                ui.checkbox(&mut state.include_neighbors, "Include related tables");
+                if ui.checkbox(&mut state.key_columns, "Keys only").changed() {
+                    state.positions.clear();
+                }
+            });
+            let filtered;
+            let view = if filter.is_empty() && !state.key_columns {
+                &catalog
+            } else {
+                filtered = diagram_view(
+                    &catalog,
+                    &filter,
+                    state.include_neighbors,
+                    state.key_columns,
+                );
+                &filtered
+            };
+            ui.horizontal_wrapped(|ui| {
                 if ui.button("Save layout").clicked() {
                     let layout = state
                         .positions
@@ -444,11 +482,15 @@ impl VoadApp {
                     }
                 }
                 if ui.button("Copy Graphviz").clicked() {
-                    ctx.copy_text(graph(&catalog, &filter));
+                    ctx.copy_text(graph(view, ""));
                 }
             });
             if state.page == 0 {
-                draw_diagram(ui, palette, &catalog, &mut state.positions, &filter);
+                ui.collapsing("Print or save diagram",|ui|{
+                    ui.weak("Save a scalable image with the current table positions. Open the SVG to print.");
+                    state.diagram_file.controls(ui,"svg",false,||diagram_svg(view,&state.positions));
+                });
+                draw_diagram(ui, palette, view, &mut state.positions, "");
             } else {
                 let cols = [
                     "Constraint",
@@ -458,7 +500,11 @@ impl VoadApp {
                     "Referenced column",
                 ]
                 .map(String::from);
-                let rows = relations(&catalog, &filter);
+                let rows = if state.include_neighbors {
+                    relations(view, "")
+                } else {
+                    relations(&catalog, &filter)
+                };
                 if ui.button("Copy CSV").clicked() {
                     ctx.copy_text(rows_to_csv(&cols, &rows));
                 }
@@ -492,13 +538,29 @@ impl VoadApp {
             }
             let key = format!("query-design:{alias:?}:{:?}", catalog.owner);
             ui.horizontal_wrapped(|ui|{
-                if ui.add_enabled(!state.tables.is_empty(),egui::Button::new("Save design")).on_hover_text("Save tables, joins and expressions locally for this schema. Result rows are excluded.").clicked(){
+                if ui.add_enabled(!state.tables.is_empty()||state.compound.raw,egui::Button::new("Save design")).on_hover_text("Save tables, joins and expressions locally for this schema. Result rows are excluded.").clicked(){
                     self.workspace.status_text=match self.store.save_tool_setting(&key,&state.saved()){Ok(())=>"Query design saved locally.".into(),Err(e)=>e.to_string()};
                 }
                 if ui.add_enabled(!state.query_task.running(),egui::Button::new("Restore saved design")).clicked(){
                     self.workspace.status_text=match state.restore_design(self.store.load_tool_setting(&key),&catalog){Ok(())=>"Saved design restored without running SQL.".into(),Err(e)=>e.to_string()};
                 }
             });
+            if matches!(state.page, 0 | 1) {
+                ui.horizontal_wrapped(|ui| {
+                    ui.selectable_value(&mut state.compound.raw, false, "Use designer");
+                    ui.selectable_value(&mut state.compound.raw, true, "Use SQL source");
+                    if ui.button("Import from Editor").clicked() {
+                        state.compound.text.clone_from(
+                            &self.workspace.editor_tabs[self.workspace.active_editor_idx].sql,
+                        );
+                        state.compound.raw = true;
+                        state.page = 1;
+                    }
+                });
+                ui.collapsing("Set operations and subqueries", |ui| {
+                    state.compound.edit(ui)
+                });
+            }
             let validation = state.query(&catalog);
             ui.horizontal_wrapped(|ui| {
                 if ui
@@ -539,9 +601,53 @@ impl VoadApp {
                 );
             }
             match state.page {
+                0 if state.compound.raw => {
+                    ui.label("The SQL source is active. Choose Use designer to work with the visual model.");
+                    if ui.button("Edit source").clicked() {
+                        state.page = 1;
+                    }
+                    None
+                }
                 0 => render_builder(ui, state, &catalog, &filter),
                 1 => {
-                    match validation {
+                    let mut refresh = false;
+                    if let Some(text) = state.sql_file.controls(ui, "sql", true, || {
+                        validation
+                            .as_ref()
+                            .cloned()
+                            .map_err(|e| anyhow::anyhow!("{e}"))
+                    }) {
+                        state.compound = Compound {
+                            raw: true,
+                            text,
+                            ..Default::default()
+                        };
+                        refresh = true;
+                    }
+                    if !state.compound.raw
+                        && ui.button("Edit generated SQL as source").clicked()
+                        && let Ok(text) = state.visual_query(&catalog)
+                    {
+                        state.compound.raw = true;
+                        state.compound.text = text;
+                        refresh = true;
+                    }
+                    if state.compound.raw {
+                        refresh |= ui
+                            .add(
+                                egui::TextEdit::multiline(&mut state.compound.text)
+                                    .code_editor()
+                                    .desired_width(f32::INFINITY)
+                                    .desired_rows(6),
+                            )
+                            .changed();
+                    }
+                    let final_query = if refresh {
+                        state.query(&catalog)
+                    } else {
+                        validation
+                    };
+                    match final_query {
                         Ok(sql) => {
                             if ui.button("Copy SQL").clicked() {
                                 ctx.copy_text(sql.clone());
@@ -597,6 +703,181 @@ impl VoadApp {
             self.workspace.open_editor("Query Builder", sql);
         }
     }
+}
+
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+struct Compound {
+    raw: bool,
+    text: String,
+    parts: Vec<(String, String)>,
+}
+impl Compound {
+    const OPS: [&'static str; 6] = [
+        "UNION",
+        "UNION ALL",
+        "INTERSECT",
+        "MINUS",
+        "EXISTS",
+        "NOT EXISTS",
+    ];
+    fn compose(&self, base: &str) -> Result<String> {
+        let valid = |s: &str| select_sql(s).map(str::to_owned).map_err(anyhow::Error::msg);
+        let mut sql = valid(base)?;
+        for (op, query) in &self.parts {
+            ensure!(Self::OPS.contains(&op.as_str()), "Unknown set operation");
+            let other = valid(query)?;
+            sql = if op.ends_with("EXISTS") {
+                format!("SELECT q.* FROM (\n{sql}\n) q WHERE {op} (\n{other}\n)")
+            } else {
+                format!("SELECT * FROM (\n{sql}\n)\n{op}\nSELECT * FROM (\n{other}\n)")
+            };
+        }
+        Ok(format!("{sql};"))
+    }
+    fn edit(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Add query").clicked() {
+                self.parts.push(("UNION ALL".into(), String::new()));
+            }
+            ui.weak("EXISTS can reference the preceding result as q.");
+        });
+        let mut remove = None;
+        let mut swap = None;
+        let count = self.parts.len();
+        egui::ScrollArea::vertical()
+            .id_salt("set-operations")
+            .max_height(182.)
+            .show(ui, |ui| {
+                for (i, (op, text)) in self.parts.iter_mut().enumerate() {
+                    ui.push_id(i, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            egui::ComboBox::from_id_salt("combine")
+                                .selected_text(op.as_str())
+                                .show_ui(ui, |ui| {
+                                    for key in Self::OPS {
+                                        ui.selectable_value(op, key.into(), key);
+                                    }
+                                });
+                            if ui
+                                .add_enabled(i > 0, egui::Button::new("Move up"))
+                                .clicked()
+                            {
+                                swap = Some((i, i - 1));
+                            }
+                            if ui
+                                .add_enabled(i + 1 < count, egui::Button::new("Move down"))
+                                .clicked()
+                            {
+                                swap = Some((i, i + 1));
+                            }
+                            if ui.button("Remove").clicked() {
+                                remove = Some(i);
+                            }
+                        });
+                        ui.add(
+                            egui::TextEdit::multiline(text)
+                                .code_editor()
+                                .desired_width(f32::INFINITY)
+                                .desired_rows(3)
+                                .hint_text("SELECT …"),
+                        );
+                    });
+                }
+            });
+        if let Some(i) = remove {
+            self.parts.remove(i);
+        } else if let Some((i, j)) = swap {
+            self.parts.swap(i, j);
+        }
+    }
+}
+fn diagram_view(c: &Catalog, filter: &str, neighbors: bool, keys: bool) -> Catalog {
+    let mut view = Catalog {
+        owner: c.owner.clone(),
+        ..Default::default()
+    };
+    let mut names = c
+        .tables
+        .keys()
+        .filter(|n| n.to_uppercase().contains(filter))
+        .collect::<BTreeSet<_>>();
+    if neighbors {
+        for r in &c.relations {
+            if r.from.to_uppercase().contains(filter) || r.to.to_uppercase().contains(filter) {
+                names.insert(&r.from);
+                names.insert(&r.to);
+            }
+        }
+    }
+    for r in &c.relations {
+        if names.contains(&r.from) && names.contains(&r.to) {
+            view.relations.push(r.clone());
+        }
+    }
+    for name in names {
+        if let Some(cols) = c.tables.get(name) {
+            let columns = cols
+                .iter()
+                .filter(|col| {
+                    !keys
+                        || col.primary
+                        || c.relations.iter().any(|r| {
+                            r.columns.iter().any(|(a, b)| {
+                                (&r.from == name && a == &col.name)
+                                    || (&r.to == name && b == &col.name)
+                            })
+                        })
+                })
+                .cloned()
+                .collect();
+            view.tables.insert(name.clone(), columns);
+        }
+    }
+    view
+}
+fn diagram_svg(c: &Catalog, positions: &BTreeMap<String, Vec2>) -> Result<String> {
+    use super::tool_files::{svg_card, svg_edge, svg_head};
+    ensure!(!c.tables.is_empty(), "No tables to export.");
+    let mut size = vec2(1., 1.);
+    let mut cards = BTreeMap::new();
+    for (name, cols) in &c.tables {
+        let pos = positions
+            .get(name)
+            .ok_or_else(|| anyhow::anyhow!("Wait for the layout to finish."))?;
+        let rect = Rect::from_min_size(pos.to_pos2(), vec2(224., 30. + cols.len() as f32 * 24.));
+        size = size.max(rect.max.to_vec2() + vec2(40., 30.));
+        cards.insert(name, rect);
+    }
+    let mut xml = svg_head(size);
+    for r in &c.relations {
+        if let (Some(a), Some(b)) = (cards.get(&r.from), cards.get(&r.to)) {
+            let p = a.right_center();
+            let q = if a.right() < b.left() {
+                b.left_center()
+            } else {
+                b.right_center()
+            };
+            let elbow = if p.x < q.x && q.x == b.left() {
+                (p.x + q.x) / 2.
+            } else {
+                p.x.max(q.x) + 20.
+            };
+            svg_edge(&mut xml, &[p, pos2(elbow, p.y), pos2(elbow, q.y), q]);
+        }
+    }
+    for (name, cols) in &c.tables {
+        let mut lines = vec![name.clone()];
+        lines.extend(cols.iter().map(|col| {
+            format!(
+                "{}{}   {}",
+                if col.primary { "PK  " } else { "" },
+                col.name,
+                col.data_type
+            )
+        }));
+        svg_card(&mut xml, cards[name], &lines);
+    }
+    Ok(xml + "</svg>")
 }
 
 fn relations(c: &Catalog, f: &str) -> Vec<Vec<serde_json::Value>> {
@@ -1110,6 +1391,25 @@ pub(super) async fn oracle_design_fixture(
     assert!(graph(&catalog, id).contains(&format!("{child:?} -> {master:?}")));
     s.tables[1].condition = join_condition(fk, &s.tables, 1).unwrap();
     s.selected_columns.insert((master.clone(), "K".into()));
+    let view = diagram_view(&catalog, &master, true, true);
+    assert_eq!(view.tables.len(), 2);
+    let part = format!("SELECT k FROM {master}");
+    for (op, expected) in [
+        ("UNION", 1),
+        ("UNION ALL", 2),
+        ("MINUS", 0),
+        ("INTERSECT", 1),
+        ("NOT EXISTS", 0),
+        ("EXISTS", 1),
+    ] {
+        let cmp = Compound {
+            parts: vec![(op.into(), part.clone())],
+            ..Default::default()
+        };
+        let sql = cmp.compose(&part)?;
+        let actual = db.execute_statement(select_sql(&sql).unwrap(), 500).await?;
+        assert_eq!(actual.rows.len(), expected, "{op}");
+    }
     let data = db
         .execute_statement(select_sql(&s.query(&catalog)?).unwrap(), 500)
         .await?;
@@ -1146,6 +1446,26 @@ mod tests {
         use crate::db::OracleBackend;
         let db = crate::db::sandbox::OracleSandbox::open("HR", false).unwrap();
         let catalog = db.schema_catalog("HR").await.unwrap();
+        let view = diagram_view(&catalog, "EMPLOYEES", true, true);
+        assert!(view.tables.contains_key("DEPARTMENTS"));
+        assert!(diagram_svg(&view, &BTreeMap::new()).is_err());
+        let layout = view
+            .tables
+            .keys()
+            .enumerate()
+            .map(|(i, k)| (k.clone(), vec2(12. + 300. * i as f32, 20.)))
+            .collect();
+        let svg = diagram_svg(&view, &layout).unwrap();
+        assert!(svg.contains("<polyline") && svg.contains("EMPLOYEES"));
+        assert!(roxmltree::Document::parse(&svg).is_ok());
+        let mut cmp = Compound {
+            raw: true,
+            text: "select 1 from dual".into(),
+            parts: vec![("UNION".into(), "delete from t".into())],
+        };
+        assert!(cmp.compose(&cmp.text).is_err());
+        cmp.parts[0] = ("bad".into(), "select 1 from dual".into());
+        assert!(cmp.compose(&cmp.text).is_err());
         assert!(catalog.tables["EMPLOYEES"][0].primary);
         let mut s = Design {
             tables: vec![

@@ -61,14 +61,25 @@ impl<T: Send + 'static> Task<T> {
 }
 #[derive(Default)]
 pub(super) struct Monitor {
-    browser: Task<Value>,
+    pub browser: Task<Value>,
     health: Task<HealthCheckRun>,
+    differences: super::tool_files::Output,
+    findings: super::tool_files::Output,
+    pub growth: super::tablespaces::Growth,
     pub space: Task<Value>,
     pub apply: Task<String>,
     pub preview: Option<String>,
     pub result: String,
     excluded: std::collections::BTreeSet<String>,
     filter: String,
+    pub graphs: bool,
+    pub pdb: super::pdb::Pdb,
+    health_page: usize,
+    percent: u8,
+    checked_only: bool,
+    check_search: String,
+    prior: Option<HealthCheckRun>,
+    changes_only: bool,
     only_issues: bool,
     history: Vec<HealthCheckRun>,
 }
@@ -76,7 +87,10 @@ impl Monitor {
     pub fn close(&mut self, w: WindowId) {
         match w {
             WindowId::Tool(ActiveView::HealthCheck) => self.health = Task::default(),
-            WindowId::Tool(ActiveView::DatabaseBrowser) => self.browser = Task::default(),
+            WindowId::Tool(ActiveView::DatabaseBrowser) => {
+                self.pdb.reset();
+                self.browser = Task::default();
+            }
             WindowId::Tool(ActiveView::Tablespaces) => {
                 self.space = Task::default();
                 self.preview = None;
@@ -93,9 +107,16 @@ pub(super) struct Review {
     pub severity: String,
     pub filter: String,
     pub source: String,
+    pub plan: super::tool_files::PlanTools,
+    muted: std::collections::BTreeSet<u32>,
+    accepted: std::collections::BTreeSet<(u32, usize)>,
+    focus: Option<(u32, usize)>,
+    profile_message: String,
+    report: super::tool_files::Output,
 }
 impl VoadApp {
     pub(super) fn load_db_browser(&mut self, ctx: &egui::Context) {
+        self.workspace.monitor.pdb.reset();
         let Some(id) = self.active_session_id.clone() else {
             return;
         };
@@ -136,6 +157,34 @@ impl VoadApp {
         }
         let pending = self.workspace.monitor.browser.running();
         ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(&mut self.workspace.monitor.graphs, false, "Grids");
+            ui.selectable_value(&mut self.workspace.monitor.graphs, true, "Graphs");
+            if toad_icons::icon_text_btn(ui, toad_icons::SESSION_BROWSER, "Session Browser", false)
+                .clicked()
+            {
+                self.switch_view(ctx, ActiveView::SessionBrowser);
+            }
+            if toad_icons::icon_text_btn(ui, toad_icons::TABLESPACES, "Tablespaces", false)
+                .clicked()
+            {
+                self.switch_view(ctx, ActiveView::Tablespaces);
+            }
+            if ui.button("Redo Log Manager").clicked() {
+                self.open_database_tool("RedoLogManager1");
+            }
+            if self.workspace.db_browser_tab == "pluggable_databases"
+                && self
+                    .active_session()
+                    .is_some_and(|s| !s.read_only && !s.is_sandbox)
+                && ui.button("Create PDB…").clicked()
+            {
+                self.open_database_tool("bbCreatePluggableDatabase");
+            }
+            if ui.button("SGA Trace").clicked() {
+                self.open_database_tool("TraceOptimization1");
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
             if pending {
                 if ui
                     .button("Dismiss pending result")
@@ -158,6 +207,7 @@ impl VoadApp {
                 theme::text_field(&mut self.workspace.db_browser_filter).hint_text("Filter rows"),
             );
         });
+        self.pdb_actions(ui, ctx);
         let w = &mut self.workspace;
         let Some(map) = w.db_browser_data.as_ref().and_then(Value::as_object) else {
             return;
@@ -181,6 +231,58 @@ impl VoadApp {
                 .or_else(|| keys.first().map(|e| e.0))
                 .unwrap_or_default()
                 .into();
+        }
+        if w.monitor.graphs {
+            egui::ScrollArea::vertical()
+                .id_salt("browser-graphs")
+                .show(ui, |ui| {
+                    for (key, label, field) in [
+                        ("sga", "NAME", "MB"),
+                        ("pool_area", "NAME", "MB"),
+                        ("space_usage", "TABLESPACE_NAME", "PCT_USED"),
+                        ("top_sessions", "USERNAME", "CPU_TIME"),
+                        ("datafile_io", "FILE_NAME", "TOTAL_IO"),
+                        ("system_waits", "EVENT", "TIME_WAITED"),
+                        ("log_switches", "LOG_DAY", "SWITCHES"),
+                    ] {
+                        let Some(section) = map.get(key) else {
+                            continue;
+                        };
+                        ui.strong(format!("{} · {}", prettify_tab_name(key), field));
+                        if let Some(e) = section["error"].as_str() {
+                            theme::error_banner(ui, e);
+                            continue;
+                        }
+                        if let Some((cols, rows)) = extract_tabular(section) {
+                            let points = filter_grid_rows(rows, &w.db_browser_filter)
+                                .into_iter()
+                                .filter_map(|row| {
+                                    Some((
+                                        json_cell_to_string(column_value(&cols, &row, label)?),
+                                        column_value(&cols, &row, field)?.as_f64()?,
+                                    ))
+                                })
+                                .take(10)
+                                .collect::<Vec<_>>();
+                            let max = if field == "PCT_USED" {
+                                100.0
+                            } else {
+                                points.iter().map(|p| p.1).fold(1., f64::max)
+                            };
+                            if points.is_empty() {
+                                ui.weak("No matching data.");
+                            }
+                            for (label, value) in points {
+                                ui.add(
+                                    egui::ProgressBar::new((value / max).clamp(0., 1.) as f32)
+                                        .text(format!("{label}   {value}")),
+                                );
+                            }
+                        }
+                        ui.separator();
+                    }
+                });
+            return;
         }
         theme::object_tabs(
             ui,
@@ -232,10 +334,23 @@ impl VoadApp {
     }
     pub(super) fn render_health(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
         let spool = self.tool_spool();
+        let identity = self
+            .active_session()
+            .map(|s| format!("{} · {} · {}", s.alias, s.database, s.user))
+            .unwrap_or_default();
         let sandbox = self.active_session().is_some_and(|s| s.is_sandbox);
         let w = &mut self.workspace;
         let m = &mut w.monitor;
-        if let Some(run) = m.health.poll(ui) {
+        if let Some(mut run) = m.health.poll(ui) {
+            run.database = format!("{} · {}", identity, run.database);
+            m.prior = self
+                .store
+                .list_health_runs(1000)
+                .unwrap_or_default()
+                .into_iter()
+                .find(|r| r.database == run.database);
+            m.health_page = 0;
+            m.history.clear();
             if let Err(e) = self.store.save_health_run(&run) {
                 m.health.error = Some(format!("Save history failed. {e}"));
             }
@@ -251,7 +366,44 @@ impl VoadApp {
                     )
             })
             .collect::<Vec<_>>();
-        ui.collapsing("Checks", |ui| {
+        if m.percent == 0 || sandbox {
+            m.percent = 90;
+        }
+        ui.collapsing("Checks and settings", |ui| {
+            if !sandbox {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Capacity threshold");
+                    ui.add(
+                        egui::DragValue::new(&mut m.percent)
+                            .range(1..=100)
+                            .suffix("%"),
+                    );
+                    ui.weak("Tablespaces, resources and extents");
+                });
+            }
+            ui.horizontal_wrapped(|ui| {
+                ui.add(theme::text_field(&mut m.check_search).hint_text("Filter checks"));
+                ui.checkbox(&mut m.checked_only, "Show checked items only");
+                if ui.button("Save settings").clicked() {
+                    match self
+                        .store
+                        .save_tool_setting(&format!("health:{identity}"), &(&m.excluded, m.percent))
+                    {
+                        Ok(()) => w.status_text = "Check selection saved.".into(),
+                        Err(e) => w.status_text = e.to_string(),
+                    }
+                }
+                if ui.button("Load settings").clicked() {
+                    let settings: Option<(std::collections::BTreeSet<String>, u8)> =
+                        self.store.load_tool_setting(&format!("health:{identity}"));
+                    if let Some((excluded, pct)) = settings {
+                        m.excluded = excluded;
+                        m.percent = if sandbox { 90 } else { pct.clamp(1, 100) };
+                    } else {
+                        w.status_text = "No saved settings on this connection.".into();
+                    }
+                }
+            });
             ui.horizontal_wrapped(|ui| {
                 if ui.button("Select all").clicked() {
                     m.excluded.clear();
@@ -260,16 +412,31 @@ impl VoadApp {
                     m.excluded.extend(available.iter().map(|c| c.0.to_string()));
                 }
             });
-            for c in &available {
-                let mut on = !m.excluded.contains(c.0);
-                if ui.checkbox(&mut on, c.2).changed() {
-                    if on {
-                        m.excluded.remove(c.0);
-                    } else {
-                        m.excluded.insert(c.0.into());
+            egui::ScrollArea::vertical()
+                .max_height(160.)
+                .id_salt("checks")
+                .show(ui, |ui| {
+                    for c in &available {
+                        if (m.checked_only && m.excluded.contains(c.0))
+                            || !format!("{} {}", c.1, c.2)
+                                .to_lowercase()
+                                .contains(&m.check_search.to_lowercase())
+                        {
+                            continue;
+                        }
+                        let mut on = !m.excluded.contains(c.0);
+                        if ui
+                            .checkbox(&mut on, c.2.replace("90%", &format!("{}%", m.percent)))
+                            .changed()
+                        {
+                            if on {
+                                m.excluded.remove(c.0);
+                            } else {
+                                m.excluded.insert(c.0.into());
+                            }
+                        }
                     }
-                }
-            }
+                });
         });
         let ids = available
             .iter()
@@ -297,17 +464,23 @@ impl VoadApp {
                 && let Some(id) = self.active_session_id.clone()
             {
                 let sessions = self.sessions.clone();
+                let pct = m.percent;
                 m.health.start(&self.rt, ctx, async move {
                     let live = sessions.get(&id).await.map_err(|e| e.to_string())?;
                     spool
-                        .observe(live.backend.run_health_check(Some(ids)))
+                        .observe(live.backend.run_health_threshold(Some(ids), pct))
                         .await
                         .map_err(|e| e.to_string())
                 });
             }
             if ui.button("Load local history").clicked() {
                 match self.store.list_health_runs(50) {
-                    Ok(list) => m.history = list,
+                    Ok(list) => {
+                        m.history = list
+                            .into_iter()
+                            .filter(|r| r.database.starts_with(&format!("{identity} · ")))
+                            .collect()
+                    }
                     Err(e) => m.health.error = Some(e.to_string()),
                 }
             }
@@ -323,6 +496,13 @@ impl VoadApp {
                                 )
                                 .clicked()
                             {
+                                m.prior = m
+                                    .history
+                                    .iter()
+                                    .find(|old| {
+                                        old.database == r.database && old.timestamp < r.timestamp
+                                    })
+                                    .cloned();
                                 w.health_check_run = Some(r.clone());
                             }
                         }
@@ -349,6 +529,45 @@ impl VoadApp {
                 .filter(|i| i.severity == "UNAVAILABLE")
                 .count()
         ));
+        theme::choice_tabs(
+            ui,
+            &[(0, "Report Output"), (1, "Diffs Since Last Run")],
+            &mut m.health_page,
+            "Report",
+        );
+        if m.health_page == 1 {
+            let Some(earlier) = &m.prior else {
+                ui.weak("Run a second report on the same database to see differences.");
+                return;
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.label(format!("Compared with {}", earlier.timestamp));
+                ui.checkbox(&mut m.changes_only, "Show differences only");
+            });
+            let cols = [
+                "Check",
+                "Previous status",
+                "Current status",
+                "Previous value",
+                "Current value",
+                "Previous threshold",
+                "Current threshold",
+            ]
+            .map(String::from);
+            let rows = health_delta(earlier, run, m.changes_only);
+            if rows.is_empty() {
+                ui.weak("No differences.");
+            }
+            if ui.button("Copy differences as CSV").clicked() {
+                ctx.copy_text(rows_to_csv(&cols, &rows));
+            }
+            ui.collapsing("Save differences", |ui| {
+                m.differences
+                    .controls(ui, "csv", false, || Ok(rows_to_csv(&cols, &rows)));
+            });
+            render_toad_grid(ui, "health_delta", &cols, &rows, &mut w.grid_sorts, None);
+            return;
+        }
         let cols = [
             "Category",
             "Check",
@@ -384,10 +603,50 @@ impl VoadApp {
         if ui.button("Copy CSV").clicked() {
             ctx.copy_text(rows_to_csv(&cols, &rows));
         }
+        ui.collapsing("Save report", |ui| {
+            m.findings
+                .controls(ui, "csv", false, || Ok(rows_to_csv(&cols, &rows)));
+        });
         egui::ScrollArea::both().show(ui, |ui| {
             render_toad_grid(ui, "hc_grid", &cols, &rows, &mut w.grid_sorts, None);
         });
     }
+}
+
+fn health_delta(a: &HealthCheckRun, b: &HealthCheckRun, only: bool) -> Vec<Vec<Value>> {
+    let ids = a
+        .items
+        .iter()
+        .chain(&b.items)
+        .map(|i| &i.id)
+        .collect::<std::collections::BTreeSet<_>>();
+    ids.into_iter()
+        .filter_map(|id| {
+            let before = a.items.iter().find(|i| &i.id == id);
+            let after = b.items.iter().find(|i| &i.id == id);
+            let label = after.or(before)?.name.clone();
+            let (s, v) = before.map_or(("Not checked", ""), |i| {
+                (i.severity.as_str(), i.observed.as_str())
+            });
+            let (t, w) = after.map_or(("Not checked", ""), |i| {
+                (i.severity.as_str(), i.observed.as_str())
+            });
+            let x = before.map_or("", |c| c.threshold.as_str());
+            let y = after.map_or("", |c| c.threshold.as_str());
+            if only && (s, v, x) == (t, w, y) {
+                return None;
+            }
+            Some(vec![
+                label.into(),
+                s.into(),
+                t.into(),
+                v.into(),
+                w.into(),
+                x.into(),
+                y.into(),
+            ])
+        })
+        .collect()
 }
 
 pub(super) fn select_sql(sql: &str) -> Result<&str, String> {
@@ -479,6 +738,10 @@ impl Spool {
 
 impl EditorTab {
     pub(super) fn analyze(&mut self) {
+        if self.review.source != self.sql {
+            self.review.accepted.clear();
+            self.review.focus = None;
+        }
         self.review.source.clone_from(&self.sql);
         self.last_analysis = Some(sql_engine::analyze_code(&self.sql));
         self.reveal(EditorBottomTab::CodeAnalysis);
@@ -491,7 +754,44 @@ pub(super) fn analysis_view(
     tab: &mut EditorTab,
     sorts: &mut Sorts,
     id: egui::Id,
+    store: &UserStore,
 ) {
+    let r = &mut tab.review;
+    ui.collapsing("Rule sets", |ui| {
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Enable all").clicked() {
+                r.muted.clear();
+            }
+            if ui.button("Save rule set").clicked() {
+                r.profile_message = store
+                    .save_tool_setting("analysis-rules", &r.muted)
+                    .map_or_else(|e| e.to_string(), |_| "Saved locally.".into());
+            }
+            if ui.button("Load rule set").clicked() {
+                r.muted = store.load_tool_setting("analysis-rules");
+                r.profile_message.clear();
+            }
+            if ui.button("Restore accepted occurrences").clicked() {
+                r.accepted.clear();
+            }
+            ui.label(&r.profile_message);
+        });
+        egui::ScrollArea::vertical()
+            .id_salt("rules")
+            .max_height(110.)
+            .show(ui, |ui| {
+                for (id, label) in sql_engine::RULES {
+                    let mut on = !r.muted.contains(id);
+                    if ui.checkbox(&mut on, format!("{id}  {label}")).changed() {
+                        if on {
+                            r.muted.remove(id);
+                        } else {
+                            r.muted.insert(*id);
+                        }
+                    }
+                }
+            });
+    });
     ui.horizontal_wrapped(|ui| {
         if toad_icons::icon_text_btn(ui, toad_icons::REFRESH, "Analyze again", false).clicked() {
             tab.analyze();
@@ -537,6 +837,10 @@ pub(super) fn analysis_view(
         report
             .violations
             .iter()
+            .filter(|v| {
+                !tab.review.muted.contains(&v.rule_id)
+                    && !tab.review.accepted.contains(&(v.rule_id, v.line))
+            })
             .filter(|v| tab.review.severity.is_empty() || v.severity == tab.review.severity)
             .map(|v| {
                 vec![
@@ -561,11 +865,37 @@ pub(super) fn analysis_view(
     {
         ui.ctx().copy_text(rows_to_csv(&cols, &rows));
     }
-    if let Some(i) = render_toad_grid(ui, "ca_grid", &cols, &rows, sorts, None)
+    let current = tab
+        .review
+        .focus
+        .and_then(|(rule, line)| rows.iter().position(|r| r[0] == line && r[2] == rule));
+    ui.horizontal_wrapped(|ui| {
+        if current.is_some()
+            && !stale
+            && let Some((rule, line)) = tab.review.focus
+        {
+            if ui.button("Accept occurrence").clicked() {
+                tab.review.accepted.insert((rule, line));
+            }
+            if ui.button("Accept rule").clicked() {
+                tab.review.muted.insert(rule);
+            }
+        }
+        ui.collapsing("Export report", |ui| {
+            tab.review
+                .report
+                .controls(ui, "csv", false, || Ok(rows_to_csv(&cols, &rows)));
+        });
+    });
+    if let Some(i) = render_toad_grid(ui, "ca_grid", &cols, &rows, sorts, current)
         && !stale
         && let Some(line) = rows.get(i).and_then(|r| r[0].as_u64())
         && let Some(pos) = editor_tools::goto_line(&tab.sql, line as usize)
     {
+        tab.review.focus = Some((
+            rows[i][2].as_u64().unwrap_or_default() as u32,
+            line as usize,
+        ));
         editor_tools::set_cursor(ui.ctx(), id, pos..pos);
         ui.ctx().memory_mut(|m| m.request_focus(id));
     }
@@ -610,7 +940,13 @@ pub(super) fn compare_plans(
     }
 }
 pub(super) fn plan_view(ui: &mut egui::Ui, tab: &mut EditorTab, sorts: &mut Sorts) {
-    let Some(plan) = &tab.last_plan else {
+    let r = &mut tab.review;
+    r.plan.select(ui, tab.last_plan.as_ref(), &mut r.step);
+    let Some(plan) = (if r.plan.imported {
+        r.plan.loaded.as_ref()
+    } else {
+        tab.last_plan.as_ref()
+    }) else {
         ui.weak("Use Explain Plan (Ctrl+E) to inspect a statement.");
         return;
     };
@@ -619,10 +955,12 @@ pub(super) fn plan_view(ui: &mut egui::Ui, tab: &mut EditorTab, sorts: &mut Sort
         &[
             (0, "Tree"),
             (1, "DBMS_XPLAN"),
-            (2, "Summary"),
+            (2, "Plain English"),
+            (4, "Graphic"),
+            (5, "MS Graphic"),
             (3, "Compare"),
         ],
-        &mut tab.review.mode,
+        &mut r.mode,
         "Plan views",
     );
     ui.horizontal_wrapped(|ui| {
@@ -638,7 +976,7 @@ pub(super) fn plan_view(ui: &mut egui::Ui, tab: &mut EditorTab, sorts: &mut Sort
             ui.code(&plan.sql);
         });
     });
-    match tab.review.mode {
+    match r.mode {
         1 => {
             egui::ScrollArea::both().show(ui, |ui| {
                 ui.code(&plan.dbms_xplan_text);
@@ -647,22 +985,55 @@ pub(super) fn plan_view(ui: &mut egui::Ui, tab: &mut EditorTab, sorts: &mut Sort
         2 => {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 for n in &plan.nodes {
+                    let action = match n.operation.as_str() {
+                        "TABLE ACCESS" if n.options.contains("FULL") => "Scan all blocks of",
+                        "TABLE ACCESS" => "Read rows from",
+                        "INDEX" => "Find matching keys in",
+                        "HASH JOIN" => "Build a hash table and probe it with the other input",
+                        "NESTED LOOPS" => "For each outer row, look up matching inner rows",
+                        "SORT" => "Sort the input rows",
+                        "FILTER" => "Keep rows meeting the filter",
+                        "SELECT STATEMENT" => "Return the selected rows",
+                        _ => &n.operation,
+                    };
                     ui.label(format!(
-                        "{}  {} {} {} · {} estimated rows · cost {}",
-                        n.id, n.operation, n.options, n.object_name, n.cardinality, n.cost
+                        "{}. {action} {} · estimated {} rows · cost {}",
+                        n.id, n.object_name, n.cardinality, n.cost
                     ));
+                    if !n.filter_predicates.is_empty() {
+                        ui.code(&n.filter_predicates);
+                    }
                 }
             });
         }
         3 => {
-            if let Some(prior) = &tab.review.previous {
+            if let Some(prior) = if r.plan.imported {
+                tab.last_plan.as_ref()
+            } else {
+                r.previous.as_ref()
+            } {
                 egui::ScrollArea::both().show(ui, |ui| compare_plans(ui, prior, plan));
             } else {
                 ui.weak("Generate another plan in this document to compare estimates.");
             }
         }
+        4 | 5 => {
+            if let Some(n) = r.step.and_then(|i| plan.nodes.get(i)) {
+                ui.label(format!(
+                    "{} {} · {} · {}",
+                    n.operation, n.options, n.access_predicates, n.filter_predicates
+                ));
+            }
+            super::tool_files::PlanTools::graphic(
+                &mut r.plan.svg,
+                ui,
+                plan,
+                r.mode == 5,
+                &mut r.step,
+            );
+        }
         _ => {
-            if let Some(n) = tab.review.step.and_then(|i| plan.nodes.get(i)) {
+            if let Some(n) = r.step.and_then(|i| plan.nodes.get(i)) {
                 ui.label(format!(
                     "Step {} · {} {} · CPU {} · I/O {}",
                     n.id, n.object_type, n.optimizer, n.cpu_cost, n.io_cost
@@ -703,10 +1074,8 @@ pub(super) fn plan_view(ui: &mut egui::Ui, tab: &mut EditorTab, sorts: &mut Sort
                     ]
                 })
                 .collect::<Vec<_>>();
-            if let Some(row) =
-                render_toad_grid(ui, "xplan_grid", &cols, &rows, sorts, tab.review.step)
-            {
-                tab.review.step = Some(row);
+            if let Some(row) = render_toad_grid(ui, "xplan_grid", &cols, &rows, sorts, r.step) {
+                r.step = Some(row);
             }
         }
     }
@@ -771,13 +1140,43 @@ mod tests {
         assert!(task.error.is_none());
     }
     #[tokio::test]
+    async fn changes_distinguish_unavailable_from_not_checked() {
+        use crate::db::OracleBackend;
+        let db = crate::db::sandbox::OracleSandbox::open("HR", false).unwrap();
+        let first = db.run_health_check(None).await.unwrap();
+        let mut second = first.clone();
+        assert!(health_delta(&first, &second, true).is_empty());
+        second.items[0].threshold = "90%".into();
+        assert_eq!(health_delta(&first, &second, true).len(), 1);
+        second.items[0].severity = "UNAVAILABLE".into();
+        second.items.remove(1);
+        let changes = health_delta(&first, &second, true);
+        assert_eq!(changes.len(), 2);
+        assert!(changes.iter().any(|r| r[2] == "Not checked"));
+        assert!(changes.iter().any(|r| r[2] == "UNAVAILABLE"));
+    }
+    #[test]
+    fn additional_rules_respect_identifiers_and_literals() {
+        let report = sql_engine::analyze_code(
+            "select '= null' from dual;\nselect a from tab where a <> null;\ninsert into t values(1);",
+        );
+        assert_eq!(
+            report
+                .violations
+                .iter()
+                .map(|v| v.rule_id)
+                .collect::<Vec<_>>(),
+            [9001, 9003]
+        );
+    }
+    #[tokio::test]
     #[ignore = "Disposable XEPDB1 only. Requires VOAD_QA and VOAD_LIMITED with the QA fixture."]
-    async fn oracle_ten47() -> anyhow::Result<()> {
+    async fn oracle_ten48() -> anyhow::Result<()> {
         let (mut app, _ctx) = make_app();
         let mut req = oracle_request()?;
         assert_eq!(req.user, "VOAD_QA");
         assert_eq!(req.host, "127.0.0.1");
-        assert_eq!(req.port, 11547);
+        assert_eq!(req.port, 11548);
         assert_eq!(req.service_name.to_uppercase(), "XEPDB1");
         req.read_only = false;
         let info = app.sessions.connect(req.clone()).await?;
@@ -785,6 +1184,7 @@ mod tests {
         let live = app.sessions.get(&info.session_id).await?;
         let db = live.backend.as_ref();
         app.options.spool_sql_to_screen = true;
+        app.options.spool_internal = true;
         app.store.save_options(&app.options)?;
         let snapshot = app.tool_spool().observe(db.get_database_browser()).await?;
         for (key, _) in crate::db::monitor::SECTIONS {
@@ -804,6 +1204,14 @@ mod tests {
             app.store.list_spool()?.len(),
             crate::db::monitor::SECTIONS.len()
         );
+        let saved = app.store.list_spool()?.len();
+        let data = db.get_tablespaces().await?;
+        anyhow::ensure!(
+            data["errors"].as_object().is_some_and(|m| m.is_empty()),
+            "catalog errors {}",
+            data["errors"]
+        );
+        assert!(app.store.list_spool()?.len() > saved);
         let checks = db.run_health_check(None).await?;
         for check in &checks.items {
             anyhow::ensure!(
@@ -814,6 +1222,24 @@ mod tests {
             );
         }
         assert_eq!(checks.items.len(), CHECKS.len());
+        assert!(db.run_health_threshold(None, 101).await.is_err());
+        let custom = db
+            .run_health_threshold(
+                Some(vec![
+                    "hc_ts_space".into(),
+                    "hc_resources".into(),
+                    "hc_segments".into(),
+                ]),
+                75,
+            )
+            .await?;
+        assert_eq!(custom.items.len(), 3);
+        assert!(
+            custom
+                .items
+                .iter()
+                .all(|c| c.threshold.contains("75%") && c.severity != "UNAVAILABLE")
+        );
         assert_eq!(
             db.run_health_check(Some(vec!["hc_files".into()]))
                 .await?
@@ -872,6 +1298,60 @@ mod tests {
         )
         .await?;
         verified?;
+        for (prefix, create, kind, view) in [
+            ("T", "SMALLFILE TEMPORARY", "TEMPFILE", "dba_temp_files"),
+            ("B", "BIGFILE", "DATAFILE", "dba_data_files"),
+        ] {
+            let name = format!("{prefix}_{id}");
+            let path = format!("/opt/oracle/oradata/XE/XEPDB1/{name}.dbf");
+            let form = crate::db::database_tools::definition("mTablespace").unwrap();
+            let mut values = form.defaults("VOAD_QA");
+            for (key, v) in [
+                ("name", name.as_str()),
+                (
+                    "space_file",
+                    if prefix == "T" {
+                        "SMALLFILE"
+                    } else {
+                        "BIGFILE"
+                    },
+                ),
+                (
+                    "space_type",
+                    if prefix == "T" {
+                        "TEMPORARY"
+                    } else {
+                        "PERMANENT"
+                    },
+                ),
+                ("size", "8"),
+                ("path", path.as_str()),
+                ("extend", "OFF"),
+            ] {
+                values.insert(key.into(), v.into());
+            }
+            let sql = form.build(&values, "Create")?.preview();
+            anyhow::ensure!(sql.contains(create) && sql.contains(kind), "Unexpected DDL");
+            db.execute_statement(&sql, 1).await?;
+            let check=async{
+                let target=if prefix=="T"{format!("ALTER DATABASE TEMPFILE '{path}'")}else{format!("ALTER TABLESPACE \"{name}\"")};
+                for command in ["RESIZE 12M","AUTOEXTEND ON NEXT 2M MAXSIZE 32M"]{
+                    db.execute_statement(&format!("{target} {command}"),1).await?;
+                }
+                let r=db.execute_statement(&format!("SELECT bytes/1048576,autoextensible,maxbytes/1048576 FROM {view} WHERE tablespace_name='{name}'"),1).await?;
+                anyhow::ensure!(r.rows.first().is_some_and(|r|r[0]==12&&r[1]=="YES"&&r[2]==32),"Unexpected growth state {:?}",r.rows);
+                db.execute_statement(&format!("{target} AUTOEXTEND OFF"),1).await?;
+                let data=db.get_tablespaces().await?;
+                anyhow::ensure!(data["files"]["rows"].as_array().unwrap().iter().any(|r|r[0]==name&&r[5]=="NO"),"Autoextend not disabled");
+                anyhow::Ok(())
+            }.await;
+            db.execute_statement(
+                &format!("DROP TABLESPACE {name} INCLUDING CONTENTS AND DATAFILES"),
+                1,
+            )
+            .await?;
+            check?;
+        }
         super::super::schema_design::oracle_design_fixture(db, &id).await?;
         Ok(())
     }

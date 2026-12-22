@@ -26,7 +26,38 @@ fn hinted(sql: &str, hint: &str) -> Option<String> {
     }
     Some(format!("{} /*+ {hint} */{rest}", &sql[..head.end()]))
 }
+#[derive(Default)]
+struct Execution {
+    pending: super::menu_tools::Task<Samples>,
+    sample: Option<Samples>,
+    confirm: bool,
+}
+struct Samples {
+    original: u64,
+    alternative: u64,
+    rows: [usize; 2],
+    equal: bool,
+}
+impl Samples {
+    fn compare(a: crate::models::QueryResult, b: crate::models::QueryResult) -> Self {
+        let equal = a.columns.len() == b.columns.len()
+            && a.columns
+                .iter()
+                .zip(&b.columns)
+                .all(|(l, r)| l.name == r.name && l.data_type == r.data_type)
+            && a.rows == b.rows;
+        Self {
+            original: a.elapsed_ms,
+            alternative: b.elapsed_ms,
+            rows: [a.rows.len(), b.rows.len()],
+            equal,
+        }
+    }
+}
 pub(super) struct Handoff {
+    execution: Execution,
+    alternatives: Vec<String>,
+    alternative_file: super::tool_files::Output,
     candidate: String,
     compare: super::menu_tools::Task<Plans>,
     plans: Option<Plans>,
@@ -122,6 +153,9 @@ impl VoadApp {
         }
         self.workspace.quest_handoff = Some(Handoff {
             candidate: sql.clone(),
+            execution: Default::default(),
+            alternatives: vec![],
+            alternative_file: Default::default(),
             compare: Default::default(),
             plans: None,
             use_candidate: false,
@@ -148,6 +182,7 @@ impl VoadApp {
                     ui.code(&next);
                     ui.horizontal(|ui| {
                         if ui.button("Replace").clicked() {
+                            handoff.execution=Default::default();handoff.alternatives.clear();
                             handoff.sql = next.clone();
                             handoff.candidate = next;
                             handoff.plans = None;
@@ -190,7 +225,24 @@ impl VoadApp {
                         changed = true;
                     }
                 });
+                ui.horizontal_wrapped(|ui|{
+                    if ui.add_enabled(!handoff.candidate.trim().is_empty()&&!handoff.alternatives.contains(&handoff.candidate),egui::Button::new("Keep alternative")).clicked(){handoff.alternatives.push(handoff.candidate.clone());}
+                    let mut remove=None;
+                    for (i,text) in handoff.alternatives.iter().enumerate(){
+                        if ui.selectable_label(*text==handoff.candidate,format!("Alternative {}",i+1)).on_hover_text(text).clicked(){
+                            handoff.candidate.clone_from(text);changed=true;
+                        }
+                        if ui.small_button("×").on_hover_text("Remove alternative").clicked(){remove=Some(i);}
+                    }
+                    if let Some(i)=remove{handoff.alternatives.remove(i);}
+                });
+                ui.collapsing("Alternative SQL file",|ui|{
+                    if let Some(text)=handoff.alternative_file.controls(ui,"sql",true,||Ok(handoff.candidate.clone())){
+                        handoff.candidate=text;changed=true;
+                    }
+                });
                 if changed {
+                    handoff.execution=Default::default();
                     handoff.compare = Default::default();
                     handoff.plans = None;
                     handoff.status = None;
@@ -207,11 +259,11 @@ impl VoadApp {
                 }
                 if ui
                     .add_enabled(
-                        oracle && pair.is_ok() && !handoff.compare.running(),
+                        oracle && pair.is_ok() && !handoff.compare.running()&&!handoff.execution.pending.running(),
                         egui::Button::new("Compare estimated plans"),
                     )
                     .clicked()
-                    && let Ok((a, b)) = pair
+                    && let Ok((a, b)) = pair.clone()
                     && let Some(sid) = self.active_session_id.clone()
                 {
                     let sessions = self.sessions.clone();
@@ -219,7 +271,7 @@ impl VoadApp {
                     handoff.compare.start(
                         &self.rt,
                         ctx,
-                        spool.observe(async move {
+                        spool.clone().observe(async move {
                             let live = sessions.get(&sid).await.map_err(|e| e.to_string())?;
                             let l = live
                                 .backend
@@ -241,6 +293,29 @@ impl VoadApp {
                 if let Some((a, b)) = &handoff.plans {
                     egui::ScrollArea::horizontal()
                         .show(ui, |ui| super::menu_tools::compare_plans(ui, a, b));
+                }
+                let e=&mut handoff.execution;
+                if let Some(stats)=e.pending.poll(ui){e.sample=Some(stats);}
+                if ui.add_enabled(oracle&&pair.is_ok()&&!handoff.compare.running()&&!e.pending.running(),egui::Button::new("Compare execution statistics…")).clicked(){e.confirm=true;}
+                if e.confirm{
+                    ui.label("Run both SELECT statements on this connection? Functions can have side effects. The comparison uses up to 500 rows in returned order.");
+                    ui.horizontal(|ui|{
+                        if ui.button("Run both").clicked() && let Ok((a,b))=pair && let Some(sid)=self.active_session_id.clone(){
+                            e.confirm=false;e.sample=None;
+                            let sessions=self.sessions.clone();
+                            e.pending.start(&self.rt,ctx,spool.observe(async move{
+                                let live=sessions.get(&sid).await.map_err(|err|err.to_string())?;
+                                let left=live.backend.execute_statement(&a,500).await.map_err(|err|format!("Original failed. {err}"))?;
+                                let right=live.backend.execute_statement(&b,500).await.map_err(|err|format!("Original completed. Alternative failed. {err}"))?;
+                                Ok(Samples::compare(left,right))
+                            }));
+                        }
+                        if ui.button("Cancel").clicked(){e.confirm=false;}
+                    });
+                }
+                if let Some(stats)=&e.sample{
+                    ui.label(format!("Original  {} ms · {} rows     Alternative  {} ms · {} rows",stats.original,stats.rows[0],stats.alternative,stats.rows[1]));
+                    ui.label(if stats.equal{"Sampled rows and columns match. This does not prove equivalence."}else{"The sampled rows or column metadata differ."});
                 }
                 ui.separator();
                 ui.strong("Quest SQL Optimizer");
@@ -334,6 +409,24 @@ impl VoadApp {
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn execution_samples_detect_changed_values_or_metadata() {
+        use crate::db::OracleBackend;
+        let db = crate::db::sandbox::OracleSandbox::open("HR", false).unwrap();
+        let result = db
+            .execute_statement("SELECT EMPLOYEE_ID FROM EMPLOYEES ORDER BY EMPLOYEE_ID", 2)
+            .await
+            .unwrap();
+        let mut other = result.clone();
+        assert!(super::Samples::compare(result.clone(), other.clone()).equal);
+        other.columns[0].name = "OTHER".into();
+        assert!(!super::Samples::compare(result.clone(), other).equal);
+        let mut other = result.clone();
+        other.rows.reverse();
+        assert_eq!(other.rows.len(), 2);
+        assert!(!super::Samples::compare(result, other).equal);
+    }
+
     #[test]
     fn hints_preserve_leading_comments_and_do_not_override_existing_hints() {
         assert_eq!(

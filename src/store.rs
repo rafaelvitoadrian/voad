@@ -12,6 +12,8 @@ use uuid::Uuid;
 
 pub struct UserStore {
     pub(crate) conn: Mutex<Connection>,
+    pub(crate) capture_internal:std::sync::atomic::AtomicBool,
+    pub(crate) capture_error:Mutex<Option<String>>,
 }
 
 impl UserStore {
@@ -120,9 +122,10 @@ impl UserStore {
             "#,
         )?;
         let store = Self {
-            conn: Mutex::new(conn),
+            conn: Mutex::new(conn),capture_internal:Default::default(),capture_error:Default::default(),
         };
         store.seed_defaults()?;
+        if let Ok(opts)=store.get_options(){store.update_capture(&opts);}
         Ok(store)
     }
 
@@ -484,6 +487,7 @@ impl UserStore {
         status: &str,
         rows_info: &str,
     ) -> Result<SpoolEntry> {
+        let sql=if crate::db::monitor::sensitive(sql){"-- Credential statement omitted"}else{sql};
         let entry = SpoolEntry {
             id: Uuid::new_v4().to_string(),
             timestamp: Utc::now().format("%Y-%m-%d %H:%M:%S%.3f").to_string(),
@@ -522,15 +526,21 @@ impl UserStore {
                     PathBuf::from(path)
                 };
             use std::io::Write;
+            if opts.spool_rotate_mb>0 && let Ok(meta)=path.symlink_metadata(){
+                anyhow::ensure!(meta.is_file(),"Choose a regular file for spool rotation.");
+                if meta.len()>=u64::from(opts.spool_rotate_mb)*1024*1024{
+                    let suffix=path.extension().and_then(|s|s.to_str()).unwrap_or("log");
+                    let archive=path.with_extension(format!("{}-{}.{}",Utc::now().format("%Y%m%d-%H%M%S"),Uuid::new_v4().simple(),suffix));
+                    std::fs::rename(&path,archive)?;
+                }
+            }
             let mut file = std::fs::OpenOptions::new()
                 .create(true)
                 .append(true)
                 .open(&path)?;
-            writeln!(
-                file,
-                "-- [{}] {} ({} ms) [{}]\n{}\n",
-                entry.timestamp, entry.session_label, entry.elapsed_ms, entry.status, entry.sql
-            )?;
+            let elapsed=if opts.spool_hide_elapsed{String::new()}else{format!(" ({} ms)",entry.elapsed_ms)};
+            let rows=if opts.spool_hide_rows{""}else{entry.rows_info.as_str()};
+            writeln!(file,"-- [{}] {}{} [{}] {}\n{}\n",entry.timestamp,entry.session_label.replace(['\r','\n']," "),elapsed,entry.status,rows,entry.sql)?;
         }
         Ok(entry)
     }
@@ -617,6 +627,9 @@ impl UserStore {
         self.get_options_locked(&conn)
     }
 
+    fn update_capture(&self,opts:&ToadOptions){
+        self.capture_internal.store(opts.spool_internal&&(opts.spool_sql_to_screen||opts.spool_sql_to_file),std::sync::atomic::Ordering::Relaxed);
+    }
     pub fn save_options(&self, opts: &ToadOptions) -> Result<()> {
         let conn = self.conn.lock().unwrap();
         let v = serde_json::to_string(opts)?;
@@ -625,6 +638,7 @@ impl UserStore {
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             params![v],
         )?;
+        self.update_capture(opts);
         Ok(())
     }
 

@@ -41,6 +41,9 @@ jobs:
           native_ui::tablespaces::tests::
           native_ui::quest_optimizer::tests::
           native_ui::menu_tools::tests::
+          native_ui::tool_files::tests::
+          native_ui::pdb::tests::
+          db::monitor::tests::
           sql_engine::formatter::profile_select_lists
           native_ui::session_browser::tests::
           native_ui::session_browser::layout::tests::
