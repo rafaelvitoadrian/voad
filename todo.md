@@ -35,6 +35,8 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 - [x] **Query Builder** Buka dan simpan SQL, susun cabang dan uji UNION, UNION ALL, MINUS, INTERSECT, EXISTS dan NOT EXISTS di XE.
 - [x] **Spool SQL to Screen** Tambah pencatatan katalog opsional, waktu, baris, substitusi bind skalar dan pengiriman SQL ke Editor tanpa eksekusi.
 - [x] **Spool SQL to File** Rotasi log pada batas ukuran dan ekspor SQL terfilter ke berkas baru.
+- [x] **Distribusi** [Rilis v1.4.48](docs/voad_1_4_48.md#verifikasi-distribusi) terverifikasi. 473 tes Linux, 315 tes driver, 230 tes Windows dan dua tes berbeda di XE lulus. Checksum, tanda tangan, dependensi DLL dan pemindaian diperiksa.
+- [ ] **Kompatibilitas paket** Uji pemasangan interaktif Windows. Tetapkan baseline Linux untuk distribusi dengan glibc di bawah 2.43. Paket saat ini gagal diluncurkan pada glibc 2.41.
 - [ ] **Tablespaces dan Browser** Verifikasi OMF, UNDO, TEMPORARY BIGFILE, operasi PDB di CDB root dan RAC. Lengkapi reclaim, shrink, forecast, snapshot dan pengelolaan beberapa database.
 - [ ] **Analisis dan optimasi** Bandingkan aturan CodeXpert, preset Health Check, pencarian alternatif Quest berlisensi, cached plan, XML dan opsi cetak Toad.
 - [ ] **ER dan Query Builder** Lengkapi perancang, cetak beberapa halaman, pemetaan SQL ke bentuk grafis, subquery bertingkat serta docking.

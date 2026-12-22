@@ -1,6 +1,6 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
-> **v1.4.48** — [Sepuluh alat Database](docs/voad_1_4_48.md), [1.518 node DFM](docs/toad_database_48.tsv) dan [pekerjaan terbuka](todo.md). XE menguji 22 bagian Browser, 16 pemeriksaan, TEMPFILE, BIGFILE dan enam operasi query. Jangan uji PDB pada sistem pengguna. Pisahkan validasi PDB dari eksekusi di root. XML plan khusus VOAD. Sampel 500 baris tidak membuktikan ekuivalensi. Audit1–3 masih terbuka. Lanjutkan dengan Toad 14 di Windows dan instalasi Quest berlisensi.
+> **v1.4.48** — Tag 803d047 terverifikasi. Jangan ulangi rilis. Biner Linux membutuhkan glibc 2.43. [Sepuluh alat Database](docs/voad_1_4_48.md), [1.518 node DFM](docs/toad_database_48.tsv) dan [pekerjaan terbuka](todo.md). XE menguji 22 bagian Browser, 16 pemeriksaan, TEMPFILE, BIGFILE dan enam operasi query. Jangan uji PDB pada sistem pengguna. Pisahkan validasi PDB dari eksekusi di root. XML plan khusus VOAD. Sampel 500 baris tidak membuktikan ekuivalensi. Audit1–3 masih terbuka. Lanjutkan dengan Toad 14 di Windows dan instalasi Quest berlisensi.
 
 > **v1.4.47** — Tag 6e62828 terverifikasi. Jangan ulangi rilis. Prioritas pengguna adalah [sepuluh aksi Database](docs/voad_1_4_47.md). Lihat [checklist](todo.md) dan status partial di inventaris. Pisahkan bukti XE, egui, Windows dan produk Quest. Optimizer kini berupa MDI per koneksi. Query Builder dan ER memakai katalog tersendiri. Spool layar dan file terpisah. Jangan menyamakan estimasi biaya dengan waktu eksekusi.
 
