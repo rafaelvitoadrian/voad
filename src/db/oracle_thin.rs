@@ -237,6 +237,33 @@ fn lost_connection(error: &oracle_rs::Error) -> bool {
         oracle_rs::Error::OracleError { code: 28 | 1012 | 3113 | 3114 | 3135 | 12537 | 12547 | 12570 | 12571, .. })
 }
 
+fn plan_nodes(rows: Vec<Vec<serde_json::Value>>) -> Vec<ExplainPlanNode> {
+        let mut nodes = Vec::new();
+        for r in rows {
+            let id = r.first().and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+            let pid = r.get(1).and_then(|v| v.as_i64()).map(|x| x as i32);
+            nodes.push(ExplainPlanNode {
+                id,
+                parent_id: pid,
+                depth: r.get(15).and_then(|v|v.as_u64()).unwrap_or(0).min(500) as usize,
+                operation: r.get(2).and_then(|v| v.as_str()).unwrap_or("").into(),
+                options: r.get(3).and_then(|v| v.as_str()).unwrap_or("").into(),
+                object_owner: r.get(4).and_then(|v| v.as_str()).unwrap_or("").into(),
+                object_name: r.get(5).and_then(|v| v.as_str()).unwrap_or("").into(),
+                object_type: r.get(6).and_then(|v| v.as_str()).unwrap_or("").into(),
+                cost: r.get(7).and_then(|v| v.as_i64()).unwrap_or(0),
+                cardinality: r.get(8).and_then(|v| v.as_i64()).unwrap_or(0),
+                bytes: r.get(9).and_then(|v| v.as_i64()).unwrap_or(0),
+                cpu_cost: r.get(10).and_then(|v| v.as_i64()).unwrap_or(0),
+                io_cost: r.get(11).and_then(|v| v.as_i64()).unwrap_or(0),
+                access_predicates: r.get(12).and_then(|v| v.as_str()).unwrap_or("").into(),
+                filter_predicates: r.get(13).and_then(|v| v.as_str()).unwrap_or("").into(),
+                optimizer: r.get(14).and_then(|v| v.as_str()).unwrap_or("").into(),
+            });
+        }
+    nodes
+}
+
 impl OracleThinBackend {
     #[allow(clippy::too_many_arguments)]
     pub async fn connect(
@@ -800,6 +827,27 @@ impl OracleBackend for OracleThinBackend {
         })
     }
 
+    async fn cached_plan(&self, sql_id:&str, child:u32)->Result<ExplainPlanResult>{
+        let start=Instant::now();
+        anyhow::ensure!(sql_id.len()==13 && sql_id.bytes().all(|c|c.is_ascii_lowercase()||c.is_ascii_digit()),"Enter a 13-character Oracle SQL ID.");
+        let (_,rows)=self.query_raw(&format!(
+            "SELECT p.id,p.parent_id,p.operation,p.options,p.object_owner,p.object_name,p.object_type,
+             p.cost,p.cardinality,p.bytes,p.cpu_cost,p.io_cost,p.access_predicates,p.filter_predicates,p.optimizer,p.depth,
+             s.sql_text,s.plan_hash_value FROM v$sql_plan p JOIN v$sql s ON s.sql_id=p.sql_id AND s.child_number=p.child_number
+             AND s.child_address=p.child_address AND s.plan_hash_value=p.plan_hash_value
+             WHERE p.sql_id='{sql_id}' AND p.child_number={child} ORDER BY p.id"),10001).await?;
+        anyhow::ensure!(!rows.is_empty(),"Cursor not found on this instance. Check SQL ID and child number or refresh the shared pool listing.");
+        anyhow::ensure!(rows.len()<=10000 && rows.iter().filter(|r|r.first().and_then(|v|v.as_i64())==Some(0)).count()==1,"The cached plan is ambiguous or too large.");
+        let sql=rows[0].get(16).and_then(|v|v.as_str()).unwrap_or("").to_string();
+        let hash=rows[0][17].clone();
+        let nodes=plan_nodes(rows);
+        let text=match self.query_raw(&format!("SELECT plan_table_output FROM TABLE(DBMS_XPLAN.DISPLAY_CURSOR('{sql_id}',{child},'TYPICAL'))"),10000).await{
+            Ok((_,v))=>v.iter().filter_map(|r|r.first()?.as_str()).collect::<Vec<_>>().join("\n"),
+            Err(e)=>format!("DBMS_XPLAN unavailable. {e}"),
+        };
+        Ok(ExplainPlanResult{sql,nodes,dbms_xplan_text:format!("SQL ID {sql_id}, child {child}, plan hash {hash}\n{text}"),elapsed_ms:start.elapsed().as_millis() as u64})
+    }
+
     async fn explain_plan(&self, sql: &str) -> Result<ExplainPlanResult> {
         let start = Instant::now();
         let stmt_id = format!("VOAD_{}", &Uuid::new_v4().simple().to_string()[..12]);
@@ -824,29 +872,7 @@ impl OracleBackend for OracleThinBackend {
                 500,
             )
             .await?;
-        let mut nodes = Vec::new();
-        for r in rows {
-            let id = r.first().and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-            let pid = r.get(1).and_then(|v| v.as_i64()).map(|x| x as i32);
-            nodes.push(ExplainPlanNode {
-                id,
-                parent_id: pid,
-                depth: r.get(15).and_then(|v|v.as_u64()).unwrap_or(0).min(500) as usize,
-                operation: r.get(2).and_then(|v| v.as_str()).unwrap_or("").into(),
-                options: r.get(3).and_then(|v| v.as_str()).unwrap_or("").into(),
-                object_owner: r.get(4).and_then(|v| v.as_str()).unwrap_or("").into(),
-                object_name: r.get(5).and_then(|v| v.as_str()).unwrap_or("").into(),
-                object_type: r.get(6).and_then(|v| v.as_str()).unwrap_or("").into(),
-                cost: r.get(7).and_then(|v| v.as_i64()).unwrap_or(0),
-                cardinality: r.get(8).and_then(|v| v.as_i64()).unwrap_or(0),
-                bytes: r.get(9).and_then(|v| v.as_i64()).unwrap_or(0),
-                cpu_cost: r.get(10).and_then(|v| v.as_i64()).unwrap_or(0),
-                io_cost: r.get(11).and_then(|v| v.as_i64()).unwrap_or(0),
-                access_predicates: r.get(12).and_then(|v| v.as_str()).unwrap_or("").into(),
-                filter_predicates: r.get(13).and_then(|v| v.as_str()).unwrap_or("").into(),
-                optimizer: r.get(14).and_then(|v| v.as_str()).unwrap_or("").into(),
-            });
-        }
+        let nodes=plan_nodes(rows);
         anyhow::ensure!(!nodes.is_empty(),"Oracle returned no plan steps. Check PLAN_TABLE and session access.");
         let xplan = match self
             .query_raw(

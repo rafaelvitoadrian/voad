@@ -28,6 +28,7 @@ mod schema_browser_prefs;
 mod schema_design;
 mod session_browser;
 mod tablespaces;
+mod space_manager;
 mod menu_tools;
 mod tool_files;
 mod pdb;
@@ -3432,6 +3433,7 @@ const TABLESPACE_TABS: &[(&str, &str)] = &[
     ("io_stats", "IO Stats"),
     ("space_history", "Space History"),
     ("io_history", "IO History"),
+    ("space_manager", "Space Manager"),
 ];
 
 fn tablespace_ddl(

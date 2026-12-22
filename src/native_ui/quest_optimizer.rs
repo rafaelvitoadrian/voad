@@ -28,9 +28,34 @@ fn hinted(sql: &str, hint: &str) -> Option<String> {
 }
 #[derive(Default)]
 struct Execution {
+    ranking:super::menu_tools::Task<Vec<Trial>>,
+    results:Vec<Trial>,
+    confirm_batch:bool,
+    faster_only:bool,
     pending: super::menu_tools::Task<Samples>,
     sample: Option<Samples>,
     confirm: bool,
+}
+struct Trial{sql:String,label:String,elapsed:Option<u64>,matched:bool,detail:String}
+async fn trials(db:&dyn crate::db::OracleBackend,original:String,alternatives:Vec<String>)->std::result::Result<Vec<Trial>,String>{
+    let base=db.execute_statement(super::menu_tools::select_sql(&original)?,500).await.map_err(|e|format!("Original failed. {e}"))?;
+    let mut rows=vec![Trial{sql:original,label:"Original".into(),elapsed:Some(base.elapsed_ms),matched:true,detail:format!("{} rows",base.rows.len())}];
+    for (i,sql) in alternatives.into_iter().enumerate(){
+        let label=format!("Alternative {}",i+1);
+        let result=match super::menu_tools::select_sql(&sql){
+            Ok(s)=>db.execute_statement(s,500).await.map_err(|e|e.to_string()),
+            Err(msg)=>Err(msg)
+        };
+        let trial=match result{
+            Ok(r)=>{
+                let sample=Samples::compare(base.clone(),r);
+                Trial{sql,label,elapsed:Some(sample.alternative),matched:sample.equal,detail:if sample.equal{"Sample matches".into()}else{"Different sample".into()}}
+            },
+            Err(detail)=>Trial{sql,label,elapsed:None,matched:false,detail}
+        };
+        rows.push(trial);
+    }
+    Ok(rows)
 }
 struct Samples {
     original: u64,
@@ -226,7 +251,7 @@ impl VoadApp {
                     }
                 });
                 ui.horizontal_wrapped(|ui|{
-                    if ui.add_enabled(!handoff.candidate.trim().is_empty()&&!handoff.alternatives.contains(&handoff.candidate),egui::Button::new("Keep alternative")).clicked(){handoff.alternatives.push(handoff.candidate.clone());}
+                    if ui.add_enabled(!handoff.candidate.trim().is_empty()&&!handoff.alternatives.contains(&handoff.candidate),egui::Button::new("Keep alternative")).clicked(){handoff.alternatives.push(handoff.candidate.clone());changed=true;}
                     let mut remove=None;
                     for (i,text) in handoff.alternatives.iter().enumerate(){
                         if ui.selectable_label(*text==handoff.candidate,format!("Alternative {}",i+1)).on_hover_text(text).clicked(){
@@ -234,7 +259,7 @@ impl VoadApp {
                         }
                         if ui.small_button("×").on_hover_text("Remove alternative").clicked(){remove=Some(i);}
                     }
-                    if let Some(i)=remove{handoff.alternatives.remove(i);}
+                    if let Some(i)=remove{handoff.alternatives.remove(i);changed=true;}
                 });
                 ui.collapsing("Alternative SQL file",|ui|{
                     if let Some(text)=handoff.alternative_file.controls(ui,"sql",true,||Ok(handoff.candidate.clone())){
@@ -259,7 +284,7 @@ impl VoadApp {
                 }
                 if ui
                     .add_enabled(
-                        oracle && pair.is_ok() && !handoff.compare.running()&&!handoff.execution.pending.running(),
+                        oracle && pair.is_ok() && !handoff.compare.running()&&!handoff.execution.pending.running()&&!handoff.execution.ranking.running(),
                         egui::Button::new("Compare estimated plans"),
                     )
                     .clicked()
@@ -296,7 +321,36 @@ impl VoadApp {
                 }
                 let e=&mut handoff.execution;
                 if let Some(stats)=e.pending.poll(ui){e.sample=Some(stats);}
-                if ui.add_enabled(oracle&&pair.is_ok()&&!handoff.compare.running()&&!e.pending.running(),egui::Button::new("Compare execution statistics…")).clicked(){e.confirm=true;}
+                if let Some(rows)=e.ranking.poll(ui){e.results=rows;}
+                if ui.add_enabled(oracle&&!e.ranking.running()&&!e.pending.running()&&!handoff.compare.running()&&!handoff.alternatives.is_empty(),egui::Button::new("Benchmark saved alternatives…")).clicked(){
+                    e.confirm_batch=true;e.confirm=false;
+                }
+                if e.confirm_batch{
+                    ui.label(format!("Run the original and {} saved alternatives once each? SELECT functions may have side effects. Only the first 500 rows are compared in order.",handoff.alternatives.len()));
+                    if ui.button("Run benchmark").clicked()&&let Some(id)=self.active_session_id.clone(){
+                        e.confirm_batch=false;e.results.clear();
+                        let sessions=self.sessions.clone();let original=handoff.sql.clone();let alternatives=handoff.alternatives.clone();
+                        e.ranking.start(&self.rt,ctx,spool.clone().observe(async move{
+                            let live=sessions.get(&id).await.map_err(|e|e.to_string())?;
+                            trials(live.backend.as_ref(),original,alternatives).await
+                        }));
+                    }
+                    if ui.button("Cancel benchmark").clicked(){e.confirm_batch=false;}
+                }
+                if let Some(base)=e.results.first(){
+                    ui.checkbox(&mut e.faster_only,"Show faster matching samples only");
+                    let fastest=e.results.iter().filter(|t|t.matched).filter_map(|t|t.elapsed).min();
+                    for t in &e.results{
+                        if e.faster_only&&(!t.matched||t.elapsed>=base.elapsed){continue;}
+                        ui.horizontal_wrapped(|ui|{
+                            ui.label(&t.label).on_hover_text(&t.sql);
+                            if let Some(ms)=t.elapsed{ui.label(format!("{ms} ms"));if t.matched&&Some(ms)==fastest{ui.strong("Fastest sample");}}
+                            ui.label(&t.detail);
+                            if ui.button("Copy SQL").clicked(){ctx.copy_text(t.sql.clone());}
+                        });
+                    }
+                }
+                if ui.add_enabled(oracle&&pair.is_ok()&&!handoff.compare.running()&&!e.pending.running()&&!e.ranking.running()&&!e.confirm_batch,egui::Button::new("Compare execution statistics…")).clicked(){e.confirm=true;}
                 if e.confirm{
                     ui.label("Run both SELECT statements on this connection? Functions can have side effects. The comparison uses up to 500 rows in returned order.");
                     ui.horizontal(|ui|{
@@ -417,6 +471,9 @@ mod tests {
             .execute_statement("SELECT EMPLOYEE_ID FROM EMPLOYEES ORDER BY EMPLOYEE_ID", 2)
             .await
             .unwrap();
+        let sql="SELECT EMPLOYEE_ID FROM EMPLOYEES ORDER BY EMPLOYEE_ID";
+        let bench=super::trials(&db,sql.into(),vec![sql.into(),"DELETE FROM EMPLOYEES".into(),"SELECT EMPLOYEE_ID FROM EMPLOYEES ORDER BY EMPLOYEE_ID DESC".into()]).await.unwrap();
+        assert!(bench[1].matched&&bench[2].elapsed.is_none()&&!bench[3].matched);
         let mut other = result.clone();
         assert!(super::Samples::compare(result.clone(), other.clone()).equal);
         other.columns[0].name = "OTHER".into();

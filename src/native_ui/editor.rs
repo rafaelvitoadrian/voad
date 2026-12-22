@@ -3017,7 +3017,7 @@ impl VoadApp {
                 EditorBottomTab::Messages => {
                     diagnostics::render(ui, &mut self.workspace.editor_tabs[tab_idx], editor_id);
                 }
-                EditorBottomTab::ExplainPlan => menu_tools::plan_view(ui,&mut self.workspace.editor_tabs[tab_idx],&mut self.workspace.grid_sorts),
+                EditorBottomTab::ExplainPlan => {self.cached_plan_controls(ui,tab_idx);menu_tools::plan_view(ui,&mut self.workspace.editor_tabs[tab_idx],&mut self.workspace.grid_sorts)},
                 EditorBottomTab::ScriptOutput => {
                     let tab=&mut self.workspace.editor_tabs[tab_idx];
                     if let Some(report)=&mut tab.last_script {match tab.tools.script_tab.as_str() {

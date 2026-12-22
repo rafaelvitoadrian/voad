@@ -227,7 +227,7 @@ impl PlanTools {
             }
         });
         if self.imported {
-            ui.weak("Loaded from XML · SQL was not executed");
+            ui.weak("Viewing a loaded plan · SQL was not executed");
         }
     }
     pub(super) fn graphic(

@@ -1,0 +1,269 @@
+dfm	node	parent	control	class	caption	action	image	shortcut	props	events	rea	flow	sha256_root
+TFRMTABLESPACES	1	0	frmTableSpaces	TfrmTableSpaces	-	-	-	-	Visible=True	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	OnCloseQuery=0x5cf7830|OnCreate=0x5cf55d0|OnDestroy=0x5cf7340|OnShow=0x5cef4f0	review	393877502e5c7f2b433a960b901d81522c6c68b399e7ba9a880e662c737d683b
+TFRMTABLESPACES	2	1	StatusBar	TToaddxStatusBar	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	3	1	PageControl1	TPageControl	-	-	-	-	Align=alClient|TabOrder=1|ActivePage=tabSpace	OnChange=PageControl1Change	OnChange=0x5cf80f0	review	-
+TFRMTABLESPACES	4	3	tabSpace	TTabSheet	Space	-	4	-	-	-	-	review	-
+TFRMTABLESPACES	5	4	gridSpace	TToadCXGrid	-	-	-	-	Align=alClient|TabOrder=0	-	-	review	-
+TFRMTABLESPACES	6	5	gridSpaceView	TToadCXGridDBBandedTableView	-	-	-	-	-	OnKeyUp=gridSpaceKeyUp|OnCellDblClick=gridSpaceViewCellDblClick|OnSelectionChanged=gridSpaceViewSelectionChanged	OnKeyUp=0x5d03cf0|OnCellDblClick=0x5d04070|OnSelectionChanged=0x5d04120	review	-
+TFRMTABLESPACES	7	6	gridSpaceViewConID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	8	6	gridSpaceViewConName	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	9	6	gridSpaceViewSpaceName	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewSpaceNameGetDisplayText	OnGetDisplayText=0x5d044e0	review	-
+TFRMTABLESPACES	10	6	gridSpaceViewUsage	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewUsageGetDisplayText	OnGetDisplayText=0x5d04840	review	-
+TFRMTABLESPACES	11	6	gridSpaceViewSize	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewSizeGetDisplayText	OnGetDisplayText=0x5d04270	review	-
+TFRMTABLESPACES	12	6	gridSpaceViewFreeSize	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewSizeGetDisplayText	OnGetDisplayText=0x5d04270	review	-
+TFRMTABLESPACES	13	6	gridSpaceViewFreeUsed	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewSizeGetDisplayText	OnGetDisplayText=0x5d04270	review	-
+TFRMTABLESPACES	14	6	gridSpaceViewFreePct	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	15	6	gridSpaceViewMaxBytes	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewSizeGetDisplayText	OnGetDisplayText=0x5d04270	review	-
+TFRMTABLESPACES	16	6	gridSpaceViewUsedPctOfMax	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewUsageGetDisplayText	OnGetDisplayText=0x5d04840	review	-
+TFRMTABLESPACES	17	6	gridSpaceViewStatus	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	18	6	gridSpaceViewContents	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	19	6	gridSpaceViewRecId	TToadCXGridDBBandedColumn	-	-	-	-	Visible=False	-	-	review	-
+TFRMTABLESPACES	20	5	gridSpaceLevel1	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	21	4	dxBarDockControl1	TdxBarDockControl	-	-	-	-	Align=dalTop	-	-	review	-
+TFRMTABLESPACES	22	4	cbIncludePluggables	TCheckBox	Include Pluggable Databases	-	-	-	TabOrder=2	OnClick=cbIncludePluggablesClick	OnClick=0x5cedbb0	review	-
+TFRMTABLESPACES	23	4	cbDBALMTFreeSpace	TCheckBox	Use DBA_LMT_FREE_SPACE	-	-	-	TabOrder=3	OnClick=tbiRefreshClick	OnClick=0x5d035a0	review	-
+TFRMTABLESPACES	24	4	cboUnits	TcxComboBox	-	-	-	-	TabOrder=4	Properties.OnChange=cboUnitsChange	Properties.OnChange=0x5ceeb60	review	-
+TFRMTABLESPACES	25	3	tabStorage	TTabSheet	Files	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	26	25	gridFiles	TToadCXGrid	-	-	-	-	Align=alClient|TabOrder=0	-	-	review	-
+TFRMTABLESPACES	27	26	gridFilesView	TToadCXGridDBBandedTableView	-	-	-	-	-	OnKeyUp=gridFilesKeyUp|OnCellDblClick=gridFilesViewCellDblClick|OnSelectionChanged=gridFilesViewSelectionChanged	OnKeyUp=0x5d04940|OnCellDblClick=0x5d04cc0|OnSelectionChanged=0x5d04d00	review	-
+TFRMTABLESPACES	28	27	gridFilesViewConID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	29	27	gridFilesViewConName	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	30	27	gridFilesViewTablespace	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewSpaceNameGetDisplayText	OnGetDisplayText=0x5d044e0	review	-
+TFRMTABLESPACES	31	27	gridFilesViewFileName	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	32	27	gridFilesViewFileType	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	33	27	gridFilesViewFileID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	34	27	gridFilesViewStatus	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	35	27	gridFilesViewFileStatus	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	36	27	gridFilesViewUsed	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewSizeGetDisplayText	OnGetDisplayText=0x5d04270	review	-
+TFRMTABLESPACES	37	27	gridFilesViewFree	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewSizeGetDisplayText	OnGetDisplayText=0x5d04270	review	-
+TFRMTABLESPACES	38	27	gridFilesViewTotal	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewSizeGetDisplayText	OnGetDisplayText=0x5d04270	review	-
+TFRMTABLESPACES	39	27	gridFilesViewAutoExtend	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	40	27	gridFilesViewCanShrinkBy	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewSizeGetDisplayText	OnGetDisplayText=0x5d04270	partial	-
+TFRMTABLESPACES	41	27	gridFilesViewMin	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewSizeGetDisplayText	OnGetDisplayText=0x5d04270	review	-
+TFRMTABLESPACES	42	27	gridFilesViewInitialExt	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridFreeSpaceViewMinGetDisplayText	OnGetDisplayText=0x5d05ee0	review	-
+TFRMTABLESPACES	43	27	gridFilesViewNextExt	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridFreeSpaceViewMinGetDisplayText	OnGetDisplayText=0x5d05ee0	review	-
+TFRMTABLESPACES	44	27	gridFilesViewMinExtents	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	45	27	gridFilesViewMaxExtents	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridFilesViewMaxExtentsGetDisplayText	OnGetDisplayText=0x5d04ce0	review	-
+TFRMTABLESPACES	46	27	gridFilesViewPctIncrease	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	47	27	gridFilesViewIncrementBy	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewSizeGetDisplayText	OnGetDisplayText=0x5d04270	review	-
+TFRMTABLESPACES	48	27	gridFilesViewFileNameFullPath	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	49	26	cxGridLevel1	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	50	25	dxBarDockControl2	TdxBarDockControl	-	-	-	-	Align=dalTop	-	-	review	-
+TFRMTABLESPACES	51	3	tabObjects	TTabSheet	Objects	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	52	51	grdObjects	TToadCXGrid	-	-	-	-	Align=alClient|TabOrder=0	-	-	review	-
+TFRMTABLESPACES	53	52	grdObjectsView	TToadCXGridDBBandedTableView	-	-	-	-	-	OnKeyUp=grdObjectsKeyUp	OnKeyUp=0x5cfb9b0	review	-
+TFRMTABLESPACES	54	53	grdObjectsViewOwner	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	55	53	grdObjectsViewObjectName	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	56	53	grdObjectsViewObjectType	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	57	53	grdObjectsViewSizeBytes	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridFreeSpaceViewMinGetDisplayText	OnGetDisplayText=0x5d05ee0	review	-
+TFRMTABLESPACES	58	53	grdObjectsViewInitialEx	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridFreeSpaceViewMinGetDisplayText	OnGetDisplayText=0x5d05ee0	review	-
+TFRMTABLESPACES	59	53	grdObjectsViewNextExt	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridFreeSpaceViewMinGetDisplayText	OnGetDisplayText=0x5d05ee0	review	-
+TFRMTABLESPACES	60	53	grdObjectsViewNumExtents	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridFilesViewMaxExtentsGetDisplayText	OnGetDisplayText=0x5d04ce0	review	-
+TFRMTABLESPACES	61	53	grdObjectsViewMaxExtents	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridFilesViewMaxExtentsGetDisplayText	OnGetDisplayText=0x5d04ce0	review	-
+TFRMTABLESPACES	62	52	cxGridLevel3	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	63	51	dxBarDockControl3	TdxBarDockControl	-	-	-	-	Align=dalTop	-	-	review	-
+TFRMTABLESPACES	64	51	cboTNames	TToadComboBox	-	-	-	-	TabOrder=2	OnCloseUp=cboTNamesCloseUp|OnExit=cboTNamesCloseUp|OnKeyDown=cboTNamesKeyDown	OnCloseUp=0x5ceea50|OnExit=0x5ceea50|OnKeyDown=0x5ceeb20	review	-
+TFRMTABLESPACES	65	51	cboPluggableTSName	TcxLookupComboBox	-	-	-	-	TabOrder=3|Visible=False	Properties.OnCloseUp=cboPluggableTSNamePropertiesCloseUp|OnExit=cboPluggableTSNamePropertiesCloseUp	Properties.OnCloseUp=0x5cede60|OnExit=0x5cede60	review	-
+TFRMTABLESPACES	66	3	tabSpaceHist	TTabSheet	Space History	-	5	-	-	-	-	partial	-
+TFRMTABLESPACES	67	66	chtUsage	TChart	-	-	-	-	Align=alClient|TabOrder=0|PopupMenu=pmCharts	OnClickLegend=chtUsageClickLegend|OnClickSeries=chtUsageClickSeries|OnMouseMove=chtUsageMouseMove	OnClickLegend=0x5cf8b60|OnClickSeries=0x5cf8c80|OnMouseMove=0x5cfab30	partial	-
+TFRMTABLESPACES	68	67	cboSHTablespaces	TcxCheckComboBox	-	-	-	-	TabOrder=0	Properties.OnChange=cboSHTablespacesPropertiesChange	Properties.OnChange=0x5cedf00	review	-
+TFRMTABLESPACES	69	67	cboSHDataFiles	TcxCheckComboBox	-	-	-	-	TabOrder=1|Enabled=False	Properties.OnChange=cboSHDataFilesPropertiesChange	Properties.OnChange=0x5cedee0	review	-
+TFRMTABLESPACES	70	66	dxBarDockControl4	TdxBarDockControl	-	-	-	-	Align=dalTop	-	-	review	-
+TFRMTABLESPACES	71	3	tabIOHist	TTabSheet	IO History	-	6	-	-	-	-	partial	-
+TFRMTABLESPACES	72	71	chtFileIO	TChart	-	-	-	-	Align=alClient|TabOrder=0|PopupMenu=pmCharts	OnClickLegend=chtUsageClickLegend|OnClickSeries=chtUsageClickSeries|OnMouseMove=chtFileIOMouseMove	OnClickLegend=0x5cf8b60|OnClickSeries=0x5cf8c80|OnMouseMove=0x5cfad70	partial	-
+TFRMTABLESPACES	73	72	cboIOTablespaces	TcxCheckComboBox	-	-	-	-	TabOrder=0	Properties.OnChange=cboIOTablespacesPropertiesChange	Properties.OnChange=0x5cede40	review	-
+TFRMTABLESPACES	74	72	cboIODataFiles	TcxCheckComboBox	-	-	-	-	TabOrder=1|Enabled=False	Properties.OnChange=cboIODataFilesPropertiesChange	Properties.OnChange=0x5cede20	review	-
+TFRMTABLESPACES	75	71	dxBarDockControl5	TdxBarDockControl	-	-	-	-	Align=dalTop	-	-	review	-
+TFRMTABLESPACES	76	1	dxBarDockControl6	TdxBarDockControl	-	-	-	-	Align=dalTop	-	-	review	-
+TFRMTABLESPACES	77	1	mSpace	TdxMemData	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	78	77	mSpaceConID	TIntegerField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	79	77	mSpaceConName	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	80	77	mSpaceSpaceName	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	81	77	mSpaceFreePct	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	82	77	mSpaceNumSegs	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	83	77	mSpaceNumExtents	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	84	77	mSpaceUsedPct	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	85	77	mSpaceSize	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	86	77	mSpaceFreeSize	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	87	77	mSpaceFreeUsed	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	88	77	mSpaceMaxBytes	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	89	77	mSpaceUsedPctOfMax	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	90	77	mSpaceStatus	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	91	77	mSpaceContents	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	92	1	dsSpace	TDataSource	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	93	1	pmCharts	TPopupMenu	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	94	93	miCopyChartImageToClipboard	TMenuItem	Copy Chart Image to Clipboard	-	-	-	-	OnClick=miCopyChartImageToClipboardClick	OnClick=0x5cf85d0	review	-
+TFRMTABLESPACES	95	93	miPrintChartImage	TMenuItem	Print Chart Image	-	-	-	-	OnClick=miPrintChartImageClick	OnClick=0x5cf8620	partial	-
+TFRMTABLESPACES	96	93	Save1	TMenuItem	Save Chart Image	-	-	-	-	OnClick=Save1Click	OnClick=0x5cf8670	partial	-
+TFRMTABLESPACES	97	93	SendtoExcel1	TMenuItem	Send Chart Data to Excel	-	-	-	-	OnClick=SendtoExcel1Click	OnClick=0x5cf4c30	partial	-
+TFRMTABLESPACES	98	1	mObjects	TdxMemData	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	99	98	mObjectsOwner	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	100	98	mObjectsObjectName	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	101	98	mObjectsObjectType	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	102	98	mObjectsSizeInMg	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	103	98	mObjectsInitialEx	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	104	98	mObjectsNextExt	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	105	98	mObjectsNumExtents	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	106	98	mObjectsMaxExtents	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	107	98	mObjectsSizeBytes	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	108	1	dsObjects	TDataSource	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	109	1	mFiles	TdxMemData	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	110	109	mFilesConID	TIntegerField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	111	109	mFilesConName	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	112	109	mFilesTablespace	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	113	109	mFilesStatus	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	114	109	mFilesFileStatus	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	115	109	mFilesUsed	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	116	109	mFilesFree	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	117	109	mFilesInitialExt	TLargeintField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	118	109	mFilesNextExt	TLargeintField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	119	109	mFilesMinExtents	TIntegerField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	120	109	mFilesMaxExtents	TIntegerField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	121	109	mFilesPctIncrease	TIntegerField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	122	109	mFilesFileName	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	123	109	mFilesFileType	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	124	109	mFilesMin	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	125	109	mFilesFileID	TIntegerField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	126	109	mFilesTotal	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	127	109	mFilesCanShrinkBy	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	128	109	mFilesAutoExtend	TBooleanField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	129	109	mFilesMaxSize	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	130	109	mFilesIncrementBy	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	131	109	mFilesFileNameFullPath	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	132	109	mFilesBlockSize	TIntegerField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	133	109	mFilesRelativeFNo	TIntegerField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	134	109	mFilesIsSet	TBooleanField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	135	1	dsFiles	TDataSource	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	136	1	mReclaimable	TdxMemData	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	137	136	mReclaimableFileNameFullPath	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	138	136	mReclaimableMin	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	139	136	mReclaimableCanShrinkBy	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	140	1	mShrunk	TdxMemData	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	141	140	mShrunkFileNameFullPath	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	142	140	mShrunkMin	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	143	140	mShrunkCanShrinkBy	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	144	1	BarManager	TdxBarManager	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	145	144	barRHS	TdxBar	tbRHS	-	-	-	Visible=True	-	-	review	-
+TFRMTABLESPACES	146	144	BarManagerBar1	TdxBar	Custom 1	-	-	-	Visible=True	-	-	review	-
+TFRMTABLESPACES	147	144	BarManagerBar2	TdxBar	Custom 2	-	-	-	Visible=True	-	-	review	-
+TFRMTABLESPACES	148	144	BarManagerBar3	TdxBar	Custom 3	-	-	-	Visible=True	-	-	review	-
+TFRMTABLESPACES	149	144	BarManagerBar4	TdxBar	Custom 4	-	-	-	Visible=True	-	-	review	-
+TFRMTABLESPACES	150	144	BarManagerBar5	TdxBar	Custom 5	-	-	-	Visible=True	-	-	review	-
+TFRMTABLESPACES	151	144	bbChangeSessions	TdxBarButton	-	-	17	-	Visible=ivAlways	OnClick=tbSelSessionClick	OnClick=0x5d04e50	review	-
+TFRMTABLESPACES	152	144	bbCreateSpace	TdxBarButton	Create Tablespace	-	52	-	Visible=ivAlways	OnClick=tbCreateSpaceClick	OnClick=0x5cef940	review	-
+TFRMTABLESPACES	153	144	bbAlterSpace	TdxBarButton	Alter Tablespace	-	93	-	Visible=ivAlways	OnClick=tbAlterSpaceClick	OnClick=0x5cef840	review	-
+TFRMTABLESPACES	154	144	bbGraphBar	TcxBarEditItem	-	-	-	-	Visible=ivAlways	OnChange=chkGraphBarClick	OnChange=0x5cef690	review	-
+TFRMTABLESPACES	155	144	bbPrint	TdxBarButton	Print	-	121	-	Visible=ivAlways	OnClick=tbiPrintClick	OnClick=0x5cef520	review	-
+TFRMTABLESPACES	156	144	bbRefresh	TdxBarButton	Refresh	-	88	-	Visible=ivAlways	OnClick=tbiRefreshClick	OnClick=0x5d035a0	review	-
+TFRMTABLESPACES	157	144	bbSpaceMan	TdxBarButton	Launch Quest Space Manager	-	230	-	Visible=ivAlways	OnClick=tbiSpaceClick	OnClick=0x5cf7900	partial	-
+TFRMTABLESPACES	158	144	dxBarStatic1	TdxBarStatic	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	159	144	bbCalculateReclaimMB	TdxBarButton	Calculate Reclaimable MB	-	48	-	Visible=ivAlways	OnClick=bbCalculateReclaimMBClick	OnClick=0x5cf8da0	partial	-
+TFRMTABLESPACES	160	144	bbShrinkToMin	TdxBarButton	Shrink selected files to minimum MB	-	102	-	Visible=ivAlways	OnClick=tbShrinkToMinClick	OnClick=0x5d05080	partial	-
+TFRMTABLESPACES	161	144	bbDescribeTablespace	TdxBarButton	Describe Tablespace	-	1	-	Visible=ivAlways	OnClick=bbDescribeTablespaceClick	OnClick=0x5cef970	review	-
+TFRMTABLESPACES	162	144	bbAlterTablespace	TdxBarButton	Alter Tablespace	-	93	-	Visible=ivAlways	OnClick=bbAlterTablespaceClick	OnClick=0x5cef920	review	-
+TFRMTABLESPACES	163	144	dxBarButton1	TdxBarButton	Alter Tablespace	-	-	-	Visible=ivAlways	OnClick=AlterTablespace1Click	OnClick=0x5cf5170	review	-
+TFRMTABLESPACES	164	144	dxBarButton2	TdxBarButton	Alter Datafile	-	-	-	Visible=ivAlways	OnClick=AlterDatafile1Click	OnClick=0x5cf4cb0	review	-
+TFRMTABLESPACES	165	144	dxBarStatic2	TdxBarStatic	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	166	144	dxBarStaticTotals	TdxBarStatic	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	167	144	bbCreateSMObjects	TdxBarButton	Create/Recreate Toad Space Manager Tables	-	52	-	Visible=ivAlways	OnClick=sbCreateSMObjectsClick	OnClick=0x5cf60a0	partial	-
+TFRMTABLESPACES	168	144	bbForecast	TdxBarButton	Forecast	-	336	-	Visible=ivAlways	OnClick=sbForecastClick	OnClick=0x5cf7510	partial	-
+TFRMTABLESPACES	169	144	bbEditSMSettings	TdxBarButton	Edit Toad Space Manager Settings	-	0	-	Visible=ivAlways	OnClick=sbEditSMSettingsClick	OnClick=0x5cf72f0	partial	-
+TFRMTABLESPACES	170	144	bbDropSMObjects	TdxBarButton	Drop Toad Space Manager Objects	-	38	-	Visible=ivAlways	OnClick=sbDropSMObjectsClick	OnClick=0x5cf60f0	partial	-
+TFRMTABLESPACES	171	144	dxBarStatic3	TdxBarStatic	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	172	144	dxBarStatic4	TdxBarStatic	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	173	144	cbSHByDatafile	TcxBarEditItem	-	-	-	-	Visible=ivAlways	OnChange=cbSHByDatafileChange	OnChange=0x5cedad0	review	-
+TFRMTABLESPACES	174	144	dxBarControlContainerItem1	TdxBarControlContainerItem	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	175	144	dxBarControlContainerItem2	TdxBarControlContainerItem	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	176	144	bbCreate2	TdxBarButton	Create/Recreate Toad Space Manager Tables	-	52	-	Visible=ivAlways	OnClick=sbCreateSMObjectsClick	OnClick=0x5cf60a0	review	-
+TFRMTABLESPACES	177	144	bbDrop2	TdxBarButton	Drop Toad Space Manager Objects	-	38	-	Visible=ivAlways	OnClick=sbDropSMObjectsClick	OnClick=0x5cf60f0	review	-
+TFRMTABLESPACES	178	144	bbEdit2	TdxBarButton	Edit Toad Space Manager Settings	-	0	-	Visible=ivAlways	OnClick=sbEditSMSettingsClick	OnClick=0x5cf72f0	review	-
+TFRMTABLESPACES	179	144	dxBarStatic5	TdxBarStatic	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	180	144	dxBarControlContainerItem3	TdxBarControlContainerItem	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	181	144	bcciTablespaceNames	TdxBarControlContainerItem	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	182	144	bbDescribeTS	TdxBarButton	Describe Selected Tablespaces	-	1	-	Visible=ivAlways	OnClick=bbDescribeTSClick	OnClick=0x5cef9b0	review	-
+TFRMTABLESPACES	183	144	dxBarStatic6	TdxBarStatic	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	184	144	cboDoubleClick	TcxBarEditItem	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	185	144	cbIOByDataFile	TcxBarEditItem	-	-	-	-	Visible=ivAlways	OnChange=cbIOByDataFileChange	OnChange=0x5cedd40	review	-
+TFRMTABLESPACES	186	144	dxBarControlContainerItem5	TdxBarControlContainerItem	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	187	144	bbObjectGrowth	TdxBarButton	Explore Object Growth in AWR Browser	-	8	-	Visible=ivAlways	OnClick=bbObjectGrowthClick	OnClick=0x5cef9f0	partial	-
+TFRMTABLESPACES	188	144	bcciIncludePluggables	TdxBarControlContainerItem	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	189	144	dxBarControlContainerItem4	TdxBarControlContainerItem	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	190	144	bccicboUnits	TdxBarControlContainerItem	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	191	1	dxPMAlterTablespace	TdxBarPopupMenu	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	192	1	mSpaceHistFiles	TdxMemData	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	193	192	mSpaceHistFilesFileID	TIntegerField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	194	192	mSpaceHistFilesFileName	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	195	192	mSpaceHistFilesTablespaceName	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	196	192	mSpaceHistFilesConID	TIntegerField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	197	1	mCDBTablespaces	TdxMemData	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	198	197	mCDBTablespacesConID	TIntegerField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	199	197	mCDBTablespacesConName	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	200	197	mCDBTablespacesTSName	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	201	197	mCDBTablespacesConAndTS	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	202	1	dsCDBTablespaces	TDataSource	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERPRIVSFORM	1	0	SpaceManagerPrivsForm	TSpaceManagerPrivsForm	-	-	-	-	-	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	OnCreate=0x38e4560|OnDestroy=0x38e4660|OnShow=0x38e46b0	review	40beebcdddd124e9c7d1dd8c17789d516af27dff6562454a442aefdf6bb66e28
+TSPACEMANAGERPRIVSFORM	2	1	pnlMiddle	TPanel	-	-	-	-	Align=alTop|TabOrder=0	-	-	review	-
+TSPACEMANAGERPRIVSFORM	3	2	Label2	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERPRIVSFORM	4	2	edPassword	TLabeledPasswordEdit	-	-	-	-	TabOrder=0	OnChange=edPasswordChange	OnChange=0x38e44e0	review	-
+TSPACEMANAGERPRIVSFORM	5	1	Panel2	TPanel	-	-	-	-	Align=alBottom|TabOrder=1	-	-	review	-
+TSPACEMANAGERPRIVSFORM	6	5	lbMoreLess	TLabel	-	-	-	-	-	OnClick=lbMoreLessClick	OnClick=0x38e74e0	partial	-
+TSPACEMANAGERPRIVSFORM	7	5	pnlButtons	TPanel	-	-	-	-	Align=alRight|TabOrder=0	-	-	review	-
+TSPACEMANAGERPRIVSFORM	8	7	btnOK	TButton	OK	-	-	-	TabOrder=0	OnClick=btnOKClick	OnClick=0x38e7710	review	-
+TSPACEMANAGERPRIVSFORM	9	7	btnCancel	TButton	Cancel	-	-	-	TabOrder=1	-	-	review	-
+TSPACEMANAGERPRIVSFORM	10	5	cbSelectAnyDictionary	TCheckBox	Grant SELECT ANY DICTIONARY instead of individual views	-	-	-	TabOrder=1	OnClick=cbSelectAnyDictionaryClick	OnClick=0x38e3d30	review	-
+TSPACEMANAGERPRIVSFORM	11	1	Memo	TtdDScintilla	-	-	-	-	Align=alClient	-	-	review	-
+TSPACEMANAGERPRIVSFORM	12	1	Panel1	TPanel	-	-	-	-	Align=alTop|TabOrder=3	-	-	review	-
+TSPACEMANAGERPRIVSFORM	13	12	Label1	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERPRIVSFORM	14	1	Sess	TOraSession	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	1	0	SpaceManagerSetupForm	TSpaceManagerSetupForm	-	-	-	-	-	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	OnCreate=0x5bdf290|OnDestroy=0x5bdf250|OnShow=0x5bdf1a0	review	889971af24c7e2a571f0f6a2167c283787dadb3d59585cdac6dd31a0d8a2d8cb
+TSPACEMANAGERSETUPFORM	2	1	GroupBox1	TGroupBox	-	-	-	-	TabOrder=1	-	-	review	-
+TSPACEMANAGERSETUPFORM	3	2	Label6	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	4	2	Label7	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	5	2	Label3	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	6	2	txtInterval	TEdit	-	-	-	-	TabOrder=3	-	-	partial	-
+TSPACEMANAGERSETUPFORM	7	2	cboNextDate	TToadComboBox	-	-	-	-	TabOrder=4	OnCloseUp=cboNextDateCloseUp	OnCloseUp=0x5bde990	partial	-
+TSPACEMANAGERSETUPFORM	8	2	dtDate	TDateTimePicker	-	-	-	-	TabOrder=1	-	-	partial	-
+TSPACEMANAGERSETUPFORM	9	2	dtTime	TDateTimePicker	-	-	-	-	TabOrder=2	-	-	partial	-
+TSPACEMANAGERSETUPFORM	10	2	chkDateLong	TCheckBox	Long date format	-	-	-	TabOrder=0|Checked=True	OnClick=chkDateLongClick	OnClick=0x5bdea50	review	-
+TSPACEMANAGERSETUPFORM	11	1	GroupBox2	TGroupBox	-	-	-	-	TabOrder=2	-	-	review	-
+TSPACEMANAGERSETUPFORM	12	11	rbDays	TRadioButton	Days	-	-	-	TabOrder=1|Checked=True	-	-	partial	-
+TSPACEMANAGERSETUPFORM	13	11	rbWeeks	TRadioButton	Weeks	-	-	-	TabOrder=2	-	-	partial	-
+TSPACEMANAGERSETUPFORM	14	11	rbMonths	TRadioButton	Months	-	-	-	TabOrder=3	-	-	partial	-
+TSPACEMANAGERSETUPFORM	15	11	Panel4	TPanel	-	-	-	-	TabOrder=0	-	-	review	-
+TSPACEMANAGERSETUPFORM	16	15	Label21	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	17	15	Label22	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	18	15	Label23	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	19	15	Label24	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	20	15	Label25	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	21	15	Label26	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	22	15	Label27	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	23	15	Label28	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	24	15	Label29	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	25	15	Label30	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	26	15	Label1	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	27	15	tbHistoryRetention	TTrackBar	-	-	-	-	TabOrder=0	-	-	partial	-
+TSPACEMANAGERSETUPFORM	28	1	gbDataInitialization	TGroupBox	-	-	-	-	TabOrder=3	-	-	review	-
+TSPACEMANAGERSETUPFORM	29	28	rbEmptyTables	TRadioButton	Start with empty tables	-	-	-	TabOrder=0|Checked=True	-	-	partial	-
+TSPACEMANAGERSETUPFORM	30	28	rbFillTables	TRadioButton	Back fill tables with generated values indicating positive growth	-	-	-	TabOrder=1	-	-	review	-
+TSPACEMANAGERSETUPFORM	31	1	btnOK	TButton	OK	-	-	-	TabOrder=4	OnClick=btnOKClick	OnClick=0x5bdc350	partial	-
+TSPACEMANAGERSETUPFORM	32	1	btnCancel	TButton	Cancel	-	-	-	TabOrder=5	-	-	partial	-
+TSPACEMANAGERSETUPFORM	33	1	GroupBox4	TGroupBox	-	-	-	-	TabOrder=0	-	-	review	-
+TSPACEMANAGERSETUPFORM	34	33	Label2	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	35	33	lblStatus	TLabel	-	-	-	-	-	-	-	partial	-
+TSPACEMANAGERSETUPFORM	36	33	lbServerSideObjects	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	37	33	lbCreateObjectsIn	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	38	33	cbJobAction	TCheckBox	Activate	-	-	-	TabOrder=0	OnClick=cbJobActionClick	OnClick=0x5bde820	partial	-
+TSPACEMANAGERSETUPFORM	39	33	rbToadSchema	TRadioButton	TOAD Schema	-	-	-	TabOrder=1	OnClick=rbMySchemaClick	OnClick=0x5bdd0a0	review	-
+TSPACEMANAGERSETUPFORM	40	33	rbAnotherSchema	TRadioButton	Another Schema	-	-	-	TabOrder=2	OnClick=rbMySchemaClick	OnClick=0x5bdd0a0	review	-
+TSPACEMANAGERSETUPFORM	41	33	cboSchema	TToadSchemaComboBox	-	-	-	-	TabOrder=3	-	-	review	-
+TSPACEMANAGERSETUPFORM	42	1	btnShowSQL	TButton	Show SQL	-	-	-	TabOrder=6	OnClick=btnOKClick	OnClick=0x5bdc350	partial	-
+TSPACEMANFORECASTFORM	1	0	SpaceManForecastForm	TSpaceManForecastForm	-	-	-	-	-	OnCreate=FormCreate|OnShow=FormShow	OnCreate=0x5bea770|OnShow=0x5bea950	review	7ec9017a36bf5d2f5bf06ab2c7bb723aa1dd43b8603b41b40df9b0c226f2e927
+TSPACEMANFORECASTFORM	2	1	Panel1	TPanel	-	-	-	-	Align=alBottom|TabOrder=0	-	-	review	-
+TSPACEMANFORECASTFORM	3	2	Label1	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANFORECASTFORM	4	2	lSize	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANFORECASTFORM	5	2	Panel2	TPanel	-	-	-	-	Align=alRight|TabOrder=0	-	-	review	-
+TSPACEMANFORECASTFORM	6	5	Label2	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANFORECASTFORM	7	5	Button1	TButton	Print	-	-	-	TabOrder=0	OnClick=Button1Click	OnClick=0x5beac10	partial	-
+TSPACEMANFORECASTFORM	8	5	Button2	TButton	Close	-	-	-	TabOrder=1	OnClick=Button2Click	OnClick=0x5bea930	partial	-
+TSPACEMANFORECASTFORM	9	2	neDaysOut	TcxSpinEdit	-	-	-	-	TabOrder=1	Properties.OnChange=neDatapointsChange	Properties.OnChange=0x5bea670	partial	-
+TSPACEMANFORECASTFORM	10	1	Chart1	TChart	-	-	-	-	Align=alClient|TabOrder=1	-	-	partial	-

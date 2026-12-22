@@ -526,18 +526,22 @@ impl UserStore {
                     PathBuf::from(path)
                 };
             use std::io::Write;
-            if opts.spool_rotate_mb>0 && let Ok(meta)=path.symlink_metadata(){
-                anyhow::ensure!(meta.is_file(),"Choose a regular file for spool rotation.");
-                if meta.len()>=u64::from(opts.spool_rotate_mb)*1024*1024{
-                    let suffix=path.extension().and_then(|s|s.to_str()).unwrap_or("log");
-                    let archive=path.with_extension(format!("{}-{}.{}",Utc::now().format("%Y%m%d-%H%M%S"),Uuid::new_v4().simple(),suffix));
-                    std::fs::rename(&path,archive)?;
-                }
+            if let Ok(meta)=path.symlink_metadata(){
+                anyhow::ensure!(meta.is_file(),"Choose a regular file to record SQL.");
             }
-            let mut file = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(&path)?;
+            // Keep the lock through formatting, the write and any archive rename.
+            let open=||->Result<std::fs::File>{
+                let file=std::fs::OpenOptions::new().create(true).read(true).append(true).open(&path)?;
+                file.try_lock().map_err(|e|anyhow::anyhow!("Cannot lock the spool log. Choose another file or retry. {e}"))?;
+                Ok(file)
+            };
+            let mut file=open()?;
+            if opts.spool_rotate_mb>0 && file.metadata()?.len()>=u64::from(opts.spool_rotate_mb)*1024*1024{
+                let suffix=path.extension().and_then(|s|s.to_str()).unwrap_or("log");
+                let archive=path.with_extension(format!("{}-{}.{}",Utc::now().format("%Y%m%d-%H%M%S"),Uuid::new_v4().simple(),suffix));
+                std::fs::rename(&path,archive)?;
+                file=open()?;
+            }
             let elapsed=if opts.spool_hide_elapsed{String::new()}else{format!(" ({} ms)",entry.elapsed_ms)};
             let rows=if opts.spool_hide_rows{""}else{entry.rows_info.as_str()};
             writeln!(file,"-- [{}] {}{} [{}] {}\n{}\n",entry.timestamp,entry.session_label.replace(['\r','\n']," "),elapsed,entry.status,rows,entry.sql)?;
@@ -568,6 +572,18 @@ impl UserStore {
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    pub fn clear_selected_spool(&self,ids:&std::collections::BTreeSet<String>)->Result<()> {
+        anyhow::ensure!(!ids.is_empty(),"Select the entries to remove first.");
+        let mut conn=self.conn.lock().unwrap();
+        let tx=conn.transaction()?;
+        {
+            let mut delete=tx.prepare("DELETE FROM spool_log WHERE id=?1")?;
+            for id in ids {delete.execute([id])?;}
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     pub fn clear_spool(&self) -> Result<()> {

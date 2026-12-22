@@ -254,6 +254,15 @@ fn printable_cell(text: &str, width: usize) -> String {
 }
 
 impl PrintPreview {
+    pub(super) fn text<'a>(title:&str,lines:impl IntoIterator<Item=&'a str>)->Self{
+        let mut v=Self::new(title,&[],std::iter::empty());
+        for line in lines{
+            let mut chars=line.chars().peekable();
+            if chars.peek().is_none(){v.body.push(String::new());}
+            while chars.peek().is_some(){v.body.push(chars.by_ref().take(96).collect());}
+        }
+        v
+    }
     pub(super) fn new<'a>(
         title: impl Into<String>,
         columns: &[String],

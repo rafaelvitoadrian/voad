@@ -62,10 +62,17 @@ impl<T: Send + 'static> Task<T> {
 #[derive(Default)]
 pub(super) struct Monitor {
     pub browser: Task<Value>,
+    overview:bool,
+    instances:Task<Vec<Vec<Value>>>,
+    instance_rows:Vec<Vec<Value>>,
+    selected_instances:std::collections::BTreeSet<String>,
+    browser_print: Option<super::grid_analysis::PrintPreview>,
+    health_print: Option<super::grid_analysis::PrintPreview>,
     health: Task<HealthCheckRun>,
     differences: super::tool_files::Output,
     findings: super::tool_files::Output,
     pub growth: super::tablespaces::Growth,
+    pub manager: super::space_manager::Manager,
     pub space: Task<Value>,
     pub apply: Task<String>,
     pub preview: Option<String>,
@@ -89,10 +96,15 @@ impl Monitor {
             WindowId::Tool(ActiveView::HealthCheck) => self.health = Task::default(),
             WindowId::Tool(ActiveView::DatabaseBrowser) => {
                 self.pdb.reset();
+                self.instances=Task::default();
+                self.instance_rows.clear();
+                self.selected_instances.clear();
+                self.overview=false;
                 self.browser = Task::default();
             }
             WindowId::Tool(ActiveView::Tablespaces) => {
                 self.space = Task::default();
+                self.manager = Default::default();
                 self.preview = None;
             }
             _ => (),
@@ -102,6 +114,11 @@ impl Monitor {
 #[derive(Default)]
 pub(super) struct Review {
     pub previous: Option<ExplainPlanResult>,
+    print: Option<super::grid_analysis::PrintPreview>,
+    include_sql: bool,
+    cached: Task<ExplainPlanResult>,
+    sql_id: String,
+    child: u32,
     pub step: Option<usize>,
     pub mode: usize,
     pub severity: String,
@@ -114,7 +131,39 @@ pub(super) struct Review {
     profile_message: String,
     report: super::tool_files::Output,
 }
+pub(super) const INSTANCE_SQL:&str="SELECT i.instance_name,i.host_name,i.version,i.status,d.name,d.open_mode,d.database_role FROM v$instance i CROSS JOIN v$database d";
+fn print_button(ui:&mut egui::Ui, title:&str,cols:&[String],rows:&[Vec<Value>],slot:&mut Option<super::grid_analysis::PrintPreview>){
+    if ui.add_enabled(!rows.is_empty(),egui::Button::new("Print preview…")).clicked(){
+        *slot=Some(super::grid_analysis::PrintPreview::new(title,cols,rows.iter().map(Vec::as_slice)));
+    }
+}
 impl VoadApp {
+    pub(super) fn cached_plan_controls(&mut self,ui:&mut egui::Ui,index:usize){
+        let Some(sid)=self.active_session_id.clone() else{return};
+        if self.active_session().is_none_or(|s|s.is_sandbox){return;}
+        let spool=self.tool_spool();
+        let r=&mut self.workspace.editor_tabs[index].review;
+        if let Some(plan)=r.cached.poll(ui){
+            r.plan.loaded=Some(plan); r.plan.imported=true; r.step=None;
+        }
+        ui.collapsing("Load cached plan",|ui|{
+            ui.horizontal_wrapped(|ui|{
+                let changed=ui.add(theme::text_field(&mut r.sql_id).hint_text("SQL ID").desired_width(150.)).changed();
+                ui.label("Child");
+                if ui.add(egui::DragValue::new(&mut r.child)).changed()||changed{r.cached=Task::default();}
+                let id=r.sql_id.trim().to_ascii_lowercase();
+                let child=r.child;
+                if ui.add_enabled(id.len()==13&&!r.cached.running(),egui::Button::new("Load cursor")).clicked(){
+                    let sessions=self.sessions.clone();
+                    r.cached.start(&self.rt,ui.ctx(),spool.observe(async move{
+                        let live=sessions.get(&sid).await.map_err(|e|e.to_string())?;
+                        live.backend.cached_plan(&id,child).await.map_err(|e|e.to_string())
+                    }));
+                }
+            });
+            ui.weak("Reads V$SQL_PLAN on this instance. Statement text is limited to the first 1,000 bytes.");
+        });
+    }
     pub(super) fn load_db_browser(&mut self, ctx: &egui::Context) {
         self.workspace.monitor.pdb.reset();
         let Some(id) = self.active_session_id.clone() else {
@@ -151,14 +200,63 @@ impl VoadApp {
                     .map_err(|e| e.to_string())
             });
     }
+    fn render_instance_overview(&mut self,ctx:&egui::Context,ui:&mut egui::Ui){
+        let spool=self.tool_spool();
+        let m=&mut self.workspace.monitor;
+        if let Some(rows)=m.instances.poll(ui){m.instance_rows=rows;}
+        m.selected_instances.retain(|key|self.active_sessions.iter().any(|s|s.session_id==*key));
+        ui.horizontal_wrapped(|ui|{
+            for session in &self.active_sessions{
+                if session.is_sandbox{continue;}
+                let id=&session.session_id;
+                let mut selected=m.selected_instances.contains(id);
+                if ui.push_id(id,|ui|ui.add_enabled(!m.instances.running(),egui::Checkbox::new(&mut selected,format!("{} · {}@{}",session.alias,session.user,session.database)))).inner.changed(){
+                    m.instance_rows.clear();
+                    if selected{m.selected_instances.insert(id.clone());}else{m.selected_instances.remove(id);}
+                }
+            }
+            if ui.add_enabled(!m.selected_instances.is_empty()&&!m.instances.running(),egui::Button::new("Refresh selected databases")).clicked(){
+                let sessions=self.sessions.clone();
+                let targets=self.active_sessions.iter().filter(|s|m.selected_instances.contains(&s.session_id)).cloned().collect::<Vec<_>>();
+                m.instance_rows.clear();
+                m.instances.start(&self.rt,ctx,async move{
+                    let mut rows=vec![];
+                    for target in targets{
+                        let mut recorder=spool.clone();
+                        if let Some((_,label,_))=&mut recorder.target{label.clone_from(&target.alias);}
+                        let mut row=vec![target.alias.into(),target.database.into()];
+                        let sample=recorder.observe(async{
+                            let live=sessions.get(&target.session_id).await?;
+                            let result=live.backend.execute_statement(INSTANCE_SQL,1).await?;
+                            result.rows.into_iter().next().ok_or_else(||anyhow::anyhow!("Empty instance result"))
+                        }).await;
+                        match sample{
+                            Ok(v)=>{row.extend(v);row.push("OK".into());}
+                            Err(e)=>{row.resize(9,Value::Null);row.push(e.to_string().into());}
+                        }
+                        rows.push(row);
+                    }
+                    Ok(rows)
+                });
+            }
+        });
+        if m.instance_rows.is_empty(){ui.weak("Select open Oracle connections to compare their current instance and database state.");return;}
+        let cols=["Connection","Service","Instance","Host","Version","Status","Database","Open mode","Role","Result"].map(String::from);
+        print_button(ui,"Database overview",&cols,&m.instance_rows,&mut m.browser_print);
+        if ui.button("Copy overview").clicked(){ctx.copy_text(rows_to_csv(&cols,&m.instance_rows));}
+        egui::ScrollArea::both().show(ui,|ui|{render_toad_grid(ui,"database-overview",&cols,&m.instance_rows,&mut self.workspace.grid_sorts,None);});
+    }
     pub(super) fn render_browser(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+        super::grid_analysis::PrintPreview::show(ctx,ui.scope_id().with("browser-print"),&mut self.workspace.monitor.browser_print);
         if let Some(data) = self.workspace.monitor.browser.poll(ui) {
             self.workspace.db_browser_data = Some(data);
         }
         let pending = self.workspace.monitor.browser.running();
         ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(&mut self.workspace.monitor.graphs, false, "Grids");
-            ui.selectable_value(&mut self.workspace.monitor.graphs, true, "Graphs");
+            let m=&mut self.workspace.monitor;
+            if ui.selectable_label(!m.overview&&!m.graphs,"Grids").clicked(){m.graphs=false;m.overview=false;}
+            if ui.selectable_label(!m.overview&&m.graphs,"Graphs").clicked(){m.graphs=true;m.overview=false;}
+            ui.selectable_value(&mut m.overview,true,"Multiple databases");
             if toad_icons::icon_text_btn(ui, toad_icons::SESSION_BROWSER, "Session Browser", false)
                 .clicked()
             {
@@ -184,6 +282,7 @@ impl VoadApp {
                 self.open_database_tool("TraceOptimization1");
             }
         });
+        if self.workspace.monitor.overview{self.render_instance_overview(ctx,ui);return;}
         ui.horizontal_wrapped(|ui| {
             if pending {
                 if ui
@@ -300,6 +399,10 @@ impl VoadApp {
             if section.get("truncated") == Some(&Value::Bool(true)) {
                 ui.label("Showing the first 2,000 rows.");
             }
+            if let Some((cols,rows))=extract_tabular(section){
+                let filtered=filter_grid_rows(rows,&w.db_browser_filter);
+                print_button(ui,&format!("Database Browser · {}",w.db_browser_tab),&cols,&filtered,&mut w.monitor.browser_print);
+            }
             if w.db_browser_tab == "sga"
                 && let Some((cols, rows)) = extract_tabular(section)
             {
@@ -341,6 +444,7 @@ impl VoadApp {
         let sandbox = self.active_session().is_some_and(|s| s.is_sandbox);
         let w = &mut self.workspace;
         let m = &mut w.monitor;
+        super::grid_analysis::PrintPreview::show(ctx,ui.scope_id().with("health-print"),&mut m.health_print);
         if let Some(mut run) = m.health.poll(ui) {
             run.database = format!("{} · {}", identity, run.database);
             m.prior = self
@@ -408,6 +512,11 @@ impl VoadApp {
                 if ui.button("Select all").clicked() {
                     m.excluded.clear();
                 }
+                egui::ComboBox::from_id_salt("health-presets").selected_text("Select category").show_ui(ui,|ui|{
+                    for group in available.iter().map(|c|c.1).collect::<std::collections::BTreeSet<_>>(){
+                        if ui.button(group).clicked(){m.excluded=available.iter().filter(|c|c.1!=group).map(|c|c.0.to_string()).collect();ui.close();}
+                    }
+                });
                 if ui.button("Clear selection").clicked() {
                     m.excluded.extend(available.iter().map(|c| c.0.to_string()));
                 }
@@ -558,6 +667,7 @@ impl VoadApp {
             if rows.is_empty() {
                 ui.weak("No differences.");
             }
+            print_button(ui,"Health Check · Differences",&cols,&rows,&mut m.health_print);
             if ui.button("Copy differences as CSV").clicked() {
                 ctx.copy_text(rows_to_csv(&cols, &rows));
             }
@@ -603,6 +713,7 @@ impl VoadApp {
         if ui.button("Copy CSV").clicked() {
             ctx.copy_text(rows_to_csv(&cols, &rows));
         }
+        print_button(ui,"Health Check",&cols,&rows,&mut m.health_print);
         ui.collapsing("Save report", |ui| {
             m.findings
                 .controls(ui, "csv", false, || Ok(rows_to_csv(&cols, &rows)));
@@ -757,10 +868,14 @@ pub(super) fn analysis_view(
     store: &UserStore,
 ) {
     let r = &mut tab.review;
+    super::grid_analysis::PrintPreview::show(ui.ctx(),id.with("analysis-print"),&mut r.print);
     ui.collapsing("Rule sets", |ui| {
         ui.horizontal_wrapped(|ui| {
             if ui.button("Enable all").clicked() {
                 r.muted.clear();
+            }
+            for (label,ids) in [("DML safety",&[4201,4202,6102,9005][..]),("Query review",&[2104,5809,5812,9001,9002,9003,9004][..]),("PL/SQL",&[2006,2110,6102,9005][..])]{
+                if ui.button(label).clicked(){r.muted=sql_engine::RULES.iter().filter(|(id,_)|!ids.contains(id)).map(|(id,_)|*id).collect();}
             }
             if ui.button("Save rule set").clicked() {
                 r.profile_message = store
@@ -881,6 +996,7 @@ pub(super) fn analysis_view(
                 tab.review.muted.insert(rule);
             }
         }
+        print_button(ui,"Code Analysis",&cols,&rows,&mut tab.review.print);
         ui.collapsing("Export report", |ui| {
             tab.review
                 .report
@@ -941,6 +1057,7 @@ pub(super) fn compare_plans(
 }
 pub(super) fn plan_view(ui: &mut egui::Ui, tab: &mut EditorTab, sorts: &mut Sorts) {
     let r = &mut tab.review;
+    super::grid_analysis::PrintPreview::show(ui.ctx(),ui.scope_id().with("plan-print"),&mut r.print);
     r.plan.select(ui, tab.last_plan.as_ref(), &mut r.step);
     let Some(plan) = (if r.plan.imported {
         r.plan.loaded.as_ref()
@@ -969,6 +1086,13 @@ pub(super) fn plan_view(ui: &mut egui::Ui, tab: &mut EditorTab, sorts: &mut Sort
             plan.nodes.len(),
             plan.elapsed_ms
         ));
+        ui.checkbox(&mut r.include_sql,"Include SQL");
+        if ui.button("Print preview…").clicked(){
+            let mut lines=vec![];
+            if r.include_sql{lines.extend(plan.sql.lines());}
+            lines.extend(plan.dbms_xplan_text.lines());
+            r.print=Some(super::grid_analysis::PrintPreview::text("Explain Plan",lines));
+        }
         if ui.button("Copy plan").clicked() {
             ui.ctx().copy_text(plan.dbms_xplan_text.clone());
         }

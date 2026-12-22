@@ -110,11 +110,13 @@ impl VoadApp {
             .is_some_and(|a| !a.read_only && !a.is_sandbox)
             && !self.workspace.busy
             && !self.workspace.monitor.apply.running()
+            && !self.workspace.monitor.manager.busy()
             && !self.workspace.monitor.space.running()
             && self.workspace.monitor.space.error.is_none();
         let mut copy = false;
         ui.horizontal_wrapped(|ui| {
-            if toad_icons::icon_text_btn(ui, toad_icons::REFRESH, "Refresh", false).clicked() {
+            if toad_icons::icon_text_btn(ui, toad_icons::REFRESH, "Refresh", false).clicked() && !self.workspace.monitor.manager.busy() {
+                self.workspace.monitor.manager.invalidate();
                 self.load_tablespaces(ctx);
             }
             for (id, title) in [
@@ -139,6 +141,7 @@ impl VoadApp {
             );
         });
         theme::object_tabs(ui, TABLESPACE_TABS, &mut self.workspace.tablespaces_tab);
+        if self.space_manager(ui,ctx,writable){return;}
         let selected_tablespace = self.workspace.tablespaces_selection.clone();
         let meta = self
             .workspace

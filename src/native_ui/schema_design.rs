@@ -1,3 +1,5 @@
+#[path="schema_design_import.rs"]
+mod import;
 use super::{
     VoadApp,
     menu_tools::{Task, select_sql},
@@ -15,6 +17,9 @@ use std::fmt::Write;
 #[derive(Default)]
 pub(super) struct Design {
     load: Task<Catalog>,
+    projection_order:Vec<(String,String)>,
+    import_error:String,
+    print:Option<super::grid_analysis::PrintPreview>,
     diagram_file: super::tool_files::Output,
     sql_file: super::tool_files::Output,
     include_neighbors: bool,
@@ -115,6 +120,8 @@ fn join_condition(key: &ForeignKey, tables: &[QueryTable], index: usize) -> Opti
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 struct SavedDesign {
     #[serde(default)]
+    projection_order:Vec<(String,String)>,
+    #[serde(default)]
     compound: Compound,
     tables: Vec<QueryTable>,
     selected_columns: BTreeSet<(String, String)>,
@@ -127,6 +134,7 @@ impl Design {
     fn saved(&self) -> SavedDesign {
         SavedDesign {
             compound: self.compound.clone(),
+            projection_order:self.projection_order.clone(),
             tables: self.tables.clone(),
             selected_columns: self.selected_columns.clone(),
             projections: self
@@ -172,6 +180,7 @@ impl Design {
         self.close_result();
         self.compound = saved.compound;
         self.tables = saved.tables;
+        self.projection_order=saved.projection_order;
         self.selected_columns = saved.selected_columns;
         self.projections = saved.projections.into_iter().collect();
         [
@@ -264,7 +273,7 @@ impl Design {
                     );
                     write!(expr, " AS {}", sql_identifier(alias))?;
                 }
-                columns.push(expr);
+                columns.push((key,expr));
             }
         }
         ensure!(
@@ -274,7 +283,8 @@ impl Design {
         let fields = if columns.is_empty() {
             "*".into()
         } else {
-            columns.join(", ")
+            columns.sort_by_key(|(key,_)|self.projection_order.iter().position(|v|v==*key).unwrap_or(usize::MAX));
+            columns.into_iter().map(|(_,s)|s).collect::<Vec<_>>().join(", ")
         };
         let mut sql = format!(
             "SELECT {}{fields}",
@@ -364,6 +374,7 @@ impl VoadApp {
         if let Some(err) = state.load.error.take() {
             state.receive(state.owner.clone(), Err(err));
         }
+        super::grid_analysis::PrintPreview::show(ctx,egui::Id::unique(("design-report",diagram)),&mut state.print);
         let prior = state.owner.clone();
         if state.owner.is_empty() {
             state.owner.clone_from(&self.workspace.sb_schema);
@@ -487,7 +498,12 @@ impl VoadApp {
             });
             if state.page == 0 {
                 ui.collapsing("Print or save diagram",|ui|{
-                    ui.weak("Save a scalable image with the current table positions. Open the SVG to print.");
+                    if ui.button("Print tables and columns…").clicked(){
+                        let headers=["Table","Column","Type","Key"].map(String::from);
+                        let rows=view.tables.iter().flat_map(|(name,columns)|columns.iter().map(move |c|[serde_json::Value::from(name.clone()),c.name.clone().into(),c.data_type.clone().into(),(if c.primary{"PK"}else{""}).into()])).collect::<Vec<_>>();
+                        state.print=Some(super::grid_analysis::PrintPreview::new("ER Diagram · Data dictionary",&headers,rows.iter().map(|r|r.as_slice())));
+                    }
+                    ui.weak("Save the diagram as SVG to print its current layout.");
                     state.diagram_file.controls(ui,"svg",false,||diagram_svg(view,&state.positions));
                 });
                 draw_diagram(ui, palette, view, &mut state.positions, "");
@@ -505,6 +521,9 @@ impl VoadApp {
                 } else {
                     relations(&catalog, &filter)
                 };
+                if ui.button("Print relationships…").clicked(){
+                    state.print=Some(super::grid_analysis::PrintPreview::new("ER Diagram · Relationships",&cols,rows.iter().map(Vec::as_slice)));
+                }
                 if ui.button("Copy CSV").clicked() {
                     ctx.copy_text(rows_to_csv(&cols, &rows));
                 }
@@ -557,6 +576,15 @@ impl VoadApp {
                         state.page = 1;
                     }
                 });
+                if state.compound.raw {
+                    if ui.add_enabled(!state.query_task.running() && state.compound.parts.is_empty(),egui::Button::new("Map SQL to designer")).on_hover_text("Replace the current design with the SELECT source. The original text stays in SQL source.").clicked(){
+                        match import::parse(&state.compound.text,&catalog).and_then(|d|state.restore_design(d,&catalog)){
+                            Ok(())=>{state.page=0;state.import_error.clear();},
+                            Err(e)=>state.import_error=e.to_string(),
+                        }
+                    }
+                    if !state.import_error.is_empty(){theme::error_banner(ui,&state.import_error);}
+                }
                 ui.collapsing("Set operations and subqueries", |ui| {
                     state.compound.edit(ui)
                 });

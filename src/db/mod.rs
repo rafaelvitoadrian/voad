@@ -49,6 +49,7 @@ pub trait OracleBackend: Send + Sync {
         Ok(result)
     }
     async fn execute_script(&self, script: &str, max_rows: usize) -> Result<ScriptExecutionResult>;
+    async fn cached_plan(&self,_sql_id:&str,_child:u32)->Result<ExplainPlanResult>{anyhow::bail!("Cached plans require an Oracle connection.")}
     async fn explain_plan(&self, sql: &str) -> Result<ExplainPlanResult>;
     async fn commit(&self) -> Result<String>;
     async fn rollback(&self) -> Result<String>;

@@ -8,6 +8,8 @@ Resource TFRMMAIN.dfm memiliki SHA-256 `b4c2994ab48237497c9a7392f1ce05cb66fc53e3
 
 Audit terbaru terhadap aturan skill ada pada [audit kepatuhan Database](toad_database_skill_audit.md), dengan 130 aksi dan inventaris kontrol per form. Jalur yang berfungsi dan tab terpisah belum berarti seluruh kontrol, ikon, wizard dan alurnya setara dengan Toad.
 
+[Pembaruan v1.4.49](voad_1_4_49.md) menambahkan Space Manager, reclaim, shrink dan forecast. Lihat [inventaris DFM](toad_space_manager_49.tsv).
+
 [Pembaruan v1.4.48](voad_1_4_48.md) merinci sepuluh fitur prioritas. [Inventaris kontrol](toad_database_48.tsv) mencatat form, action, event, ikon dan RVA yang diketahui. Kesetaraan penuh belum diverifikasi.
 
 ## Jalur eksekusi
@@ -35,7 +37,7 @@ File laporan dibuat dengan create_new agar file yang sudah ada tetap tersedia. D
 | Database/Administer/NLS Parameters | Session, Instance and Database grids; Edit/OK/Cancel dan refresh setelah perubahan parameter yang dapat diubah |
 | Database/Administer/Oracle Parameters | Grid/filter/instance; Change Setting dengan SESSION/SYSTEM, Memory/SP File/Both, Comment dan Reset |
 | Database/Administer/Redo Log Manager | Inspect members, switch/checkpoint, add/drop log groups |
-| Database/Administer/Tablespaces | Datafiles and tempfiles, bigfile resize, autoextend, samples and object details |
+| Database/Administer/Tablespaces | Datafiles and tempfiles, autoextend, reclaim and shrink, scheduled history and linear forecast |
 | Database/Compare/Data | Compare Data MDI with independent source/target table names and typed differences |
 | Database/Compare/Multiple Tables | Compare actual table row values and display changed/source-only/target-only rows |
 | Database/Compare/Databases | Compare tablespaces, users, roles, profiles and directories across active connections |
@@ -94,8 +96,8 @@ File laporan dibuat dengan create_new agar file yang sudah ada tetap tersedia. D
 | Database/Create/Non-Schema/Rollback Segment | Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution |
 | Database/Create/Non-Schema/Unified Audit Policy | Type-specific MDI form, validated Oracle DDL/PLSQL, review and direct execution |
 | Database/Diagnose/Alert Log Viewer | Alert Log Viewer MDI: recent messages with hour, text and row-limit filters |
-| Database/Diagnose/Code Analysis | 13 local rules, open documents, findings, navigation and CSV |
-| Database/Diagnose/DB Health Check | 16 Oracle checks, capacity thresholds, local reports and comparisons |
+| Database/Diagnose/Code Analysis | 13 local rules, open documents, rule groups, navigation, CSV and print |
+| Database/Diagnose/DB Health Check | 16 Oracle checks, category presets, thresholds, reports, comparisons and print |
 | Database/Diagnose/LogMiner | Add redo log, start by SCN, read redo/undo SQL, end mining |
 | Database/Diagnose/Log Switch Frequency Map | Log Switch Frequency Map MDI: daily/hourly map and ordered log history |
 | Database/Diagnose/Segment Advisor (OEM) | Create, execute, report and clean up a Segment Advisor task |
@@ -121,7 +123,7 @@ File laporan dibuat dengan create_new agar file yang sudah ada tetap tersedia. D
 | Database/Monitor/ADDM/AWR Reports (OEM) | Generate an AWR text report or create/report/clean up an ADDM task |
 | Database/Monitor/ASH Browser (OEM) | Read recent ASH samples with a time interval |
 | Database/Monitor/AWR Browser (OEM) | Inspect snapshots and create an Oracle AWR snapshot |
-| Database/Monitor/Database Browser | 22 sections, per-view errors, seven charts and guarded PDB actions |
+| Database/Monitor/Database Browser | 22 sections, multi-connection overview, seven charts and guarded PDB actions |
 | Database/Monitor/Database Monitor | Read current database metrics and refresh |
 | Database/Monitor/Database Probe | Inspect current and maximum Oracle resource consumption |
 | Database/Monitor/Index Monitoring | Inspect index usage and enable/disable index monitoring |
@@ -131,13 +133,13 @@ File laporan dibuat dengan create_new agar file yang sudah ada tetap tersedia. D
 | Database/Monitor/StatsPack Browser | Inspect installed PERFSTAT snapshots |
 | Database/Monitor/SQL Tracker | Inspect current cumulative SQL execution metrics |
 | Database/Monitor/Top Session Finder | Rank session CPU, logical reads and physical reads |
-| Database/Optimize/Advanced SQL Optimization... | Plan estimates, alternative SQL files, confirmed sample comparison and Quest launcher |
+| Database/Optimize/Advanced SQL Optimization... | Plan estimates, alternative SQL files, confirmed batch benchmarks and Quest launcher |
 | Database/Optimize/Analyze Objects | Gather schema or table statistics using DBMS_STATS |
 | Database/Optimize/Auto Optimize SQL | Run DBMS_SQLTUNE for a selected SQL ID and read its recommendations |
 | Database/Optimize/DBMS Auto Index | Inspect automatic indexing configuration and set its mode |
 | Database/Optimize/DBMS Redefinition Wizard | Check/start/copy dependents/synchronize/finish/abort DBMS_REDEFINITION |
 | Database/Optimize/Estimate Table/Index Size | Estimate table/index allocation through DBMS_SPACE |
-| Database/Optimize/Explain Plan | Tree, predicates, DBMS_XPLAN, explanations, two graphics, SVG and VOAD XML |
+| Database/Optimize/Explain Plan | Cursor cache, print preview, tree, DBMS_XPLAN, two graphics, SVG and VOAD XML |
 | Database/Optimize/Oracle Tuning Advisor (OEM) | Run Oracle SQL Tuning Advisor after checking Management Pack access |
 | Database/Optimize/Pinned Code | Inspect object cache and keep/unkeep stored code |
 | Database/Optimize/Profiler Analysis | Profiler Analysis MDI: Runs, Units and Lines |
@@ -146,16 +148,16 @@ File laporan dibuat dengan create_new agar file yang sudah ada tetap tersedia. D
 | Database/Optimize/Repair Chained Rows | Inspect chained/migrated row counters and perform a table move with index maintenance |
 | Database/Optimize/Resource Plan Scheduling | Schedule resource-plan activation through DBMS_SCHEDULER |
 | Database/Report/Code Road Map | Traverse Oracle object dependencies with cycle protection |
-| Database/Report/ER Diagram | Relationships, neighbors, keys, saved layout, Graphviz and SVG |
+| Database/Report/ER Diagram | Relationships, neighbors, keys, saved layout, dictionary and relationship print, Graphviz and SVG |
 | Database/Report/Code Analysis Metrics History | Analyze stored source and retain up to 1000 metric observations |
 | Database/Report/HTML Schema Doc Generator | Generate HTML schema documentation with escaped metadata and source |
 | Database/Report/HTML Database Doc Generator | Generate HTML documentation across accessible database schemas |
 | Database/Report/Master Detail Browser | Read master rows, inspect FK mappings and query selected detail rows |
-| Database/Report/Query Builder | Visual joins, aggregation, compound SQL, preview results and messages |
+| Database/Report/Query Builder | SELECT import into visual joins, aggregation, compound SQL and preview |
 | Database/Report/Reports Manager | Generate CSV or JSON reports from a validated SELECT |
 | Database/Report/Sensitive Data Protection Search | Find sensitive column names/comments using an Oracle LIKE pattern |
-| Database/Spool SQL/Spool SQL to Screen | Filter, copy, send SQL to Editor, optional catalog SQL and scalar binds |
-| Database/Spool SQL/Spool SQL to File | Append logs, row counts, duration, size rotation and filtered SQL export |
+| Database/Spool SQL/Spool SQL to Screen | Filter, print, remove selected entries, send SQL to Editor, optional catalog SQL and scalar binds |
+| Database/Spool SQL/Spool SQL to File | Exclusive file lock, row counts, duration, size rotation and filtered SQL export |
 
 ## Verifikasi
 

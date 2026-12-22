@@ -50,11 +50,13 @@ pub(super) enum ExchangeMode {
 #[derive(Default)]
 pub(super) struct State {
     screen: bool,
+    print:Option<super::grid_analysis::PrintPreview>,
     select: std::collections::BTreeSet<String>,
     export: super::tool_files::Output,
     filter: String,
     offset: usize,
     confirm_clear: bool,
+    clearing:std::collections::BTreeSet<String>,
     append: bool,
     rotate_mb: u32,
     last_read: Option<std::time::Instant>,
@@ -306,6 +308,7 @@ impl VoadApp {
         }
         let mut send = None;
         if self.database_menu.screen {
+            super::grid_analysis::PrintPreview::show(ctx,egui::Id::unique("spool-print"),&mut self.database_menu.print);
             let mut open = true;
             crate::native_ui::design::window("Spool SQL")
                 .open(&mut open)
@@ -335,7 +338,7 @@ impl VoadApp {
                             )
                             .changed()
                         {
-                            m.offset = 0;m.select.clear();
+                            m.offset = 0;m.select.clear();m.confirm_clear=false;
                             m.last_read = None;
                         }
                         if ui
@@ -355,17 +358,22 @@ impl VoadApp {
                         if ui.button("Refresh").clicked() {
                             m.last_read = None;
                         }
+                        if ui.add_enabled(!m.select.is_empty(),egui::Button::new("Remove selected…")).clicked(){
+                            m.clearing=m.select.clone();m.confirm_clear=true;
+                        }
                         if ui.button("Clear history…").clicked() {
+                            m.clearing.clear();
                             m.confirm_clear = true;
                         }
                     });
                     if m.confirm_clear {
                         ui.horizontal_wrapped(|ui| {
-                            ui.label(
-                                "Clear all local spool entries across sessions? Files are kept.",
-                            );
-                            if ui.button("Clear all").clicked() {
-                                match self.store.clear_spool() {
+                            let all=m.clearing.is_empty();
+                            if all{ui.label("Clear all local spool entries across sessions? Files are kept.");}
+                            else{ui.label(format!("Remove {} selected entries? Log files are kept.",m.clearing.len()));}
+                            if ui.button(if all{"Clear all"}else{"Remove entries"}).clicked() {
+                                let result=if all{self.store.clear_spool()}else{self.store.clear_selected_spool(&m.clearing)};
+                                match result {
                                     Ok(()) => {
                                         m.offset = 0;m.select.clear();
                                         m.last_read = None;
@@ -409,6 +417,10 @@ impl VoadApp {
                                 m.offset + 1,
                                 m.offset + m.entries.len().min(100)
                             ));
+                            if ui.button("Print page…").clicked(){
+                                let entries=m.entries.iter().take(100).map(|e|format!("{}  {}  {}\n{}\n",e.timestamp,e.session_label,e.status,e.sql)).collect::<Vec<_>>();
+                                m.print=Some(super::grid_analysis::PrintPreview::text("Spool SQL",entries.iter().flat_map(|s|s.lines())));
+                            }
                             if ui.button("Copy page").clicked() {
                                 ctx.copy_text(
                                     m.entries
@@ -535,6 +547,16 @@ mod tests {
         );
         assert_eq!(std::fs::read_dir(&dir)?.count(), 2);
         assert!(!store.list_spool()?[0].sql.contains("DO_NOT_LOG"));
+        let locked=std::fs::File::options().read(true).write(true).open(&log)?;
+        locked.try_lock()?;
+        assert!(store.add_spool("QA","select 1 from dual",1,"OK","").is_err());
+        drop(locked);
+        assert_eq!(std::fs::read_to_string(&log)?,text);
+        let entries=store.list_spool()?;
+        assert_eq!(entries.len(),2);
+        store.clear_selected_spool(&[entries[0].id.clone()].into_iter().collect())?;
+        assert_eq!(store.list_spool()?[0].id,entries[1].id);
+        assert!(store.clear_selected_spool(&Default::default()).is_err());
         std::fs::remove_dir_all(&dir)?;
         Ok(())
     }
