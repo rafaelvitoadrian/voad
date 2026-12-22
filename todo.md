@@ -38,6 +38,7 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 - [x] **Query Builder** Petakan SELECT satu skema ke desain visual, termasuk alias dan JOIN. Pertahankan urutan kolom. Tolak bentuk yang tidak dapat dipetakan.
 - [x] **Spool SQL to Screen** Cetak halaman dan hapus entri terpilih dengan konfirmasi. Uji bahwa entri lain tetap ada.
 - [x] **Spool SQL to File** Kunci log sebelum rotasi dan penulisan. Uji konflik penulisan serta isi file setelah kegagalan.
+- [x] **Distribusi dan Linux** [Verifikasi v1.4.49](docs/voad_1_4_49.md#verifikasi-distribusi) mencakup 477 tes Linux, 234 Windows, 315 driver, tiga tes XE, checksum, DLL, tanda tangan dan ClamAV. Biner Linux kembali berjalan langsung pada glibc 2.41.
 
 ### Syarat kesetaraan yang masih terbuka
 
