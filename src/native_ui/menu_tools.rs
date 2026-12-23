@@ -1,3 +1,5 @@
+#[path="tool_presets.rs"]
+mod presets;
 use super::*;
 use crate::db::monitor::CHECKS;
 use serde_json::Value;
@@ -61,6 +63,8 @@ impl<T: Send + 'static> Task<T> {
 }
 #[derive(Default)]
 pub(super) struct Monitor {
+    profiles: presets::Profiles,
+    overview_kind:usize,
     pub browser: Task<Value>,
     overview:bool,
     instances:Task<Vec<Vec<Value>>>,
@@ -113,6 +117,9 @@ impl Monitor {
 }
 #[derive(Default)]
 pub(super) struct Review {
+    profiles: presets::Profiles,
+    cursors:Task<Vec<Vec<Value>>>,
+    children:Vec<Vec<Value>>,
     pub previous: Option<ExplainPlanResult>,
     print: Option<super::grid_analysis::PrintPreview>,
     include_sql: bool,
@@ -132,6 +139,15 @@ pub(super) struct Review {
     report: super::tool_files::Output,
 }
 pub(super) const INSTANCE_SQL:&str="SELECT i.instance_name,i.host_name,i.version,i.status,d.name,d.open_mode,d.database_role FROM v$instance i CROSS JOIN v$database d";
+const OVERVIEW:[(&str,&str,[&str;7]);3]=[
+    ("Instance",INSTANCE_SQL,["Instance","Host","Version","Status","Database","Open mode","Role"]),
+    ("Cluster","SELECT inst_id,instance_name,host_name,status,database_status,thread#,startup_time FROM gv$instance ORDER BY inst_id",["ID","Instance","Host","Status","DB status","Thread","Startup"]),
+    ("Containers","SELECT con_id,name,open_mode,restricted,open_time,total_size,block_size FROM v$containers ORDER BY con_id",["ID","Container","Mode","Restricted","Opened","Bytes","Block size"])
+];
+fn cursor_query(id:&str)->anyhow::Result<String>{
+    anyhow::ensure!(id.len()==13&&id.bytes().all(|b|b.is_ascii_lowercase()||b.is_ascii_digit()),"Use a 13-character SQL ID.");
+    Ok(format!("SELECT child_number,plan_hash_value,executions,rows_processed,buffer_gets,elapsed_time FROM v$sql WHERE sql_id='{id}' ORDER BY child_number"))
+}
 fn print_button(ui:&mut egui::Ui, title:&str,cols:&[String],rows:&[Vec<Value>],slot:&mut Option<super::grid_analysis::PrintPreview>){
     if ui.add_enabled(!rows.is_empty(),egui::Button::new("Print preview…")).clicked(){
         *slot=Some(super::grid_analysis::PrintPreview::new(title,cols,rows.iter().map(Vec::as_slice)));
@@ -143,6 +159,7 @@ impl VoadApp {
         if self.active_session().is_none_or(|s|s.is_sandbox){return;}
         let spool=self.tool_spool();
         let r=&mut self.workspace.editor_tabs[index].review;
+        if let Some(rows)=r.cursors.poll(ui){r.children=rows;}
         if let Some(plan)=r.cached.poll(ui){
             r.plan.loaded=Some(plan); r.plan.imported=true; r.step=None;
         }
@@ -152,6 +169,28 @@ impl VoadApp {
                 ui.label("Child");
                 if ui.add(egui::DragValue::new(&mut r.child)).changed()||changed{r.cached=Task::default();}
                 let id=r.sql_id.trim().to_ascii_lowercase();
+                if changed{r.children.clear();r.cursors=Task::default();}
+                let query=cursor_query(&id);
+                if ui.add_enabled(query.is_ok()&&!r.cursors.running(),egui::Button::new("Find child cursors")).clicked() && let Ok(sql)=query{
+                    r.children.clear();
+                    let sessions=self.sessions.clone();
+                    let key=sid.clone();
+                    r.cursors.start(&self.rt,ui.ctx(),spool.clone().observe(async move{
+                        let live=sessions.get(&key).await.map_err(|e|e.to_string())?;
+                        let result=live.backend.execute_statement(&sql,10001).await.map_err(|e|e.to_string())?;
+                        match result.rows.len(){0=>Err("No matching cursors on this instance.".into()),10001.. =>Err("More than 10,000 cursors. Enter the child number directly.".into()),_=>Ok(result.rows)}
+                    }));
+                }
+                if !r.children.is_empty(){
+                    egui::ComboBox::from_id_salt("cached-child").selected_text("Choose plan").show_ui(ui,|ui|{
+                        for row in &r.children{
+                            if row.len()==6 && let Some(child)=row[0].as_u64().and_then(|n|u32::try_from(n).ok()){
+                                let label=format!("#{} · hash {} · {} executions · {} rows · {} buffers · {} µs",child,row[1],row[2],row[3],row[4],row[5]);
+                                if ui.selectable_value(&mut r.child,child,label).changed(){r.cached=Task::default();}
+                            }
+                        }
+                    });
+                }
                 let child=r.child;
                 if ui.add_enabled(id.len()==13&&!r.cached.running(),egui::Button::new("Load cursor")).clicked(){
                     let sessions=self.sessions.clone();
@@ -204,6 +243,14 @@ impl VoadApp {
         let spool=self.tool_spool();
         let m=&mut self.workspace.monitor;
         if let Some(rows)=m.instances.poll(ui){m.instance_rows=rows;}
+        ui.add_enabled_ui(!m.instances.running(),|ui|{
+            ui.horizontal_wrapped(|ui|{
+                for (i,(name,_,_)) in OVERVIEW.iter().enumerate(){
+                    if ui.selectable_value(&mut m.overview_kind,i,*name).changed(){m.instance_rows.clear();}
+                }
+            });
+        });
+        let (_,query,headers)=OVERVIEW[m.overview_kind];
         m.selected_instances.retain(|key|self.active_sessions.iter().any(|s|s.session_id==*key));
         ui.horizontal_wrapped(|ui|{
             for session in &self.active_sessions{
@@ -224,24 +271,25 @@ impl VoadApp {
                     for target in targets{
                         let mut recorder=spool.clone();
                         if let Some((_,label,_))=&mut recorder.target{label.clone_from(&target.alias);}
-                        let mut row=vec![target.alias.into(),target.database.into()];
+                        let prefix=vec![target.alias.into(),target.database.into()];
                         let sample=recorder.observe(async{
                             let live=sessions.get(&target.session_id).await?;
-                            let result=live.backend.execute_statement(INSTANCE_SQL,1).await?;
-                            result.rows.into_iter().next().ok_or_else(||anyhow::anyhow!("Empty instance result"))
+                            let result=live.backend.execute_statement(query,10001).await?;
+                            anyhow::ensure!(!result.rows.is_empty(),"No visible rows.");
+                            anyhow::ensure!(result.rows.len()<=10000,"Over 10,000 rows.");
+                            Ok::<_,anyhow::Error>(result.rows)
                         }).await;
                         match sample{
-                            Ok(v)=>{row.extend(v);row.push("OK".into());}
-                            Err(e)=>{row.resize(9,Value::Null);row.push(e.to_string().into());}
+                            Ok(data)=>for v in data{let mut row=prefix.clone();row.extend(v);row.push("OK".into());rows.push(row);}
+                            Err(e)=>{let mut row=prefix;row.resize(9,Value::Null);row.push(e.to_string().into());rows.push(row);}
                         }
-                        rows.push(row);
                     }
                     Ok(rows)
                 });
             }
         });
         if m.instance_rows.is_empty(){ui.weak("Select open Oracle connections to compare their current instance and database state.");return;}
-        let cols=["Connection","Service","Instance","Host","Version","Status","Database","Open mode","Role","Result"].map(String::from);
+        let cols=["Connection","Service"].into_iter().chain(headers).chain(["Result"]).map(String::from).collect::<Vec<_>>();
         print_button(ui,"Database overview",&cols,&m.instance_rows,&mut m.browser_print);
         if ui.button("Copy overview").clicked(){ctx.copy_text(rows_to_csv(&cols,&m.instance_rows));}
         egui::ScrollArea::both().show(ui,|ui|{render_toad_grid(ui,"database-overview",&cols,&m.instance_rows,&mut self.workspace.grid_sorts,None);});
@@ -474,6 +522,10 @@ impl VoadApp {
             m.percent = 90;
         }
         ui.collapsing("Checks and settings", |ui| {
+            if !sandbox && let Some((excluded,percent))=m.profiles.show(ui,&self.store,"health-profiles",||(m.excluded.clone(),m.percent)){
+                m.excluded=excluded;
+                m.percent=percent.clamp(1,100);
+            }
             if !sandbox {
                 ui.horizontal_wrapped(|ui| {
                     ui.label("Capacity threshold");
@@ -808,6 +860,12 @@ impl VoadApp {
     }
 }
 impl Spool {
+    pub(super) fn for_connection(mut self, alias: &str) -> Self {
+        if let Some((_, label, _)) = &mut self.target {
+            alias.clone_into(label);
+        }
+        self
+    }
     pub(super) async fn observe<T>(self, f: impl std::future::Future<Output = T>) -> T {
         use crate::db::monitor::TRACE;
         let Some((store, label, tx)) = self.target else {
@@ -870,6 +928,9 @@ pub(super) fn analysis_view(
     let r = &mut tab.review;
     super::grid_analysis::PrintPreview::show(ui.ctx(),id.with("analysis-print"),&mut r.print);
     ui.collapsing("Rule sets", |ui| {
+        if let Some(muted)=r.profiles.show(ui,store,"analysis-profiles",||r.muted.clone()){
+            r.muted=muted;
+        }
         ui.horizontal_wrapped(|ui| {
             if ui.button("Enable all").clicked() {
                 r.muted.clear();
@@ -1292,6 +1353,33 @@ mod tests {
                 .collect::<Vec<_>>(),
             [9001, 9003]
         );
+    }
+    #[tokio::test]
+    #[ignore = "Disposable XEPDB1 only. Requires VOAD_QA and VOAD_LIMITED with the QA fixture."]
+    async fn oracle_overview50()->anyhow::Result<()>{
+        let (app,_)=make_app();
+        let req=oracle_request()?;
+        anyhow::ensure!(req.host=="127.0.0.1"&&req.port==11548&&req.user=="VOAD_QA","Fixture only");
+        let info=app.sessions.connect(req).await?;
+        let live=app.sessions.get(&info.session_id).await?;
+        let db=live.backend.as_ref();
+        for (name,sql,headers) in OVERVIEW{
+            let r=db.execute_statement(sql,10001).await?;
+            anyhow::ensure!(!r.rows.is_empty()&&r.rows[0].len()==headers.len(),"Unexpected {name} output");
+        }
+        db.execute_statement("SELECT /* VOAD_QA_50 */ 50 FROM dual",1).await?;
+        let r=db.execute_statement("SELECT sql_id FROM v$sql WHERE sql_text LIKE 'SELECT /* VOAD_QA_50 */ 50%'",1).await?;
+        let id=r.rows[0][0].as_str().unwrap();
+        let r=db.execute_statement(&cursor_query(id)?,10).await?;
+        assert_eq!(r.rows[0].len(),6);
+        let child=r.rows[0][0].as_u64().unwrap() as u32;
+        db.cached_plan(id,child).await?;
+        Ok(())
+    }
+    #[test]
+    fn reject_invalid_sql_id(){
+        assert!(cursor_query("' OR 1=1 --  ").is_err());
+        assert!(cursor_query("1234567890abc").is_ok());
     }
     #[tokio::test]
     #[ignore = "Disposable XEPDB1 only. Requires VOAD_QA and VOAD_LIMITED with the QA fixture."]

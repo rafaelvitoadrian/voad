@@ -154,10 +154,7 @@ pub(super) fn parse(raw: &str, c: &Catalog) -> Result<SavedDesign> {
             table = name(t.get(pos + 1).context("Missing table")?)?;
             pos += 2;
         }
-        ensure!(
-            c.tables.contains_key(&table) && d.tables.iter().all(|o| o.name != table),
-            "Unknown or repeated table {table}"
-        );
+        ensure!(c.tables.contains_key(&table), "Unknown table {table}");
         let alias = if pos < t.len() && !boundary(pos) && key(pos) != "ON" {
             pos += 1;
             name(t[pos - 1])?
@@ -179,9 +176,9 @@ pub(super) fn parse(raw: &str, c: &Catalog) -> Result<SavedDesign> {
             String::new()
         };
         d.tables.push(QueryTable {
-            name: table,
             join_kind: kind,
             condition,
+            ..QueryTable::create(&table, &d.tables, c)
         });
     }
     ensure!(!d.tables.is_empty(), "Missing table");
@@ -225,7 +222,7 @@ pub(super) fn parse(raw: &str, c: &Catalog) -> Result<SavedDesign> {
             c.tables[table].iter().any(|x| x.name == col),
             "Unknown column {col}"
         );
-        let item = (table.clone(), col);
+        let item = (d.tables[idx].key().to_owned(), col);
         ensure!(
             d.selected_columns.insert(item.clone()),
             "Repeated column in projection"
@@ -273,6 +270,19 @@ mod tests {
                 && sql.contains("'d.id'='d.id'")
         );
         assert_eq!(parse(&sql, &c)?.tables.len(), 2);
+        let same = parse(
+            "SELECT a.id AS one, b.id AS two FROM emp a JOIN emp b ON a.id=b.id",
+            &c,
+        )?;
+        let mut model = Design::default();
+        model.restore_design(same, &c)?;
+        let generated = model.query(&c)?;
+        assert!(generated.contains("t1.\"ID\" AS \"ONE\", t2.\"ID\" AS \"TWO\""));
+        assert_eq!(generated.matches("\"HR\".\"EMP\"").count(), 2);
+        assert!(generated.contains("ON t1.id=t2.id"));
+        model.restore_design(model.saved(), &c)?;
+        assert_eq!(generated, model.query(&c)?);
+        assert!(parse("SELECT a.id FROM emp a JOIN emp a ON a.id=a.id", &c).is_err());
         for bad in [
             "select id from other.emp",
             "select abc from emp",

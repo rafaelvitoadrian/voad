@@ -553,14 +553,19 @@ impl UserStore {
     pub fn list_spool(&self) -> Result<Vec<SpoolEntry>> {
         self.spool_page("", 0, 300)
     }
+    #[cfg(test)]
     pub fn spool_page(&self, filter: &str, offset: usize, limit: usize) -> Result<Vec<SpoolEntry>> {
+        self.spool_filtered(filter,"",0,offset,limit)
+    }
+    pub fn spool_filtered(&self, filter: &str, session:&str, min_ms:u64, offset: usize, limit: usize) -> Result<Vec<SpoolEntry>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
             "SELECT id, timestamp, session_label, sql, elapsed_ms, status, rows_info FROM spool_log
-             WHERE ?1='' OR instr(lower(sql||' '||session_label||' '||status), lower(?1))>0
+             WHERE (?1='' OR instr(lower(sql||' '||session_label||' '||status), lower(?1))>0)
+             AND (?4='' OR session_label=?4) AND elapsed_ms>=?5
              ORDER BY rowid DESC LIMIT ?2 OFFSET ?3",
         )?;
-        let rows = stmt.query_map(params![filter, limit, offset], |r| {
+        let rows = stmt.query_map(params![filter, limit, offset,session,min_ms], |r| {
             Ok(SpoolEntry {
                 id: r.get(0)?,
                 timestamp: r.get(1)?,

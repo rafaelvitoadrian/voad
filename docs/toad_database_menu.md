@@ -8,6 +8,8 @@ Resource TFRMMAIN.dfm memiliki SHA-256 `b4c2994ab48237497c9a7392f1ce05cb66fc53e3
 
 Audit terbaru terhadap aturan skill ada pada [audit kepatuhan Database](toad_database_skill_audit.md), dengan 130 aksi dan inventaris kontrol per form. Jalur yang berfungsi dan tab terpisah belum berarti seluruh kontrol, ikon, wizard dan alurnya setara dengan Toad.
 
+[Pembaruan v1.4.50](voad_1_4_50.md) mencakup skema kolektor terpisah, kategori dan cetak ER, kartu self-join, blok SQL bertingkat serta tujuh alat lainnya. [Inventaris 17 form](toad_database_50.tsv) menyimpan identitas DFM dan event yang tersedia.
+
 [Pembaruan v1.4.49](voad_1_4_49.md) menambahkan Space Manager, reclaim, shrink dan forecast. Lihat [inventaris DFM](toad_space_manager_49.tsv).
 
 [Pembaruan v1.4.48](voad_1_4_48.md) merinci sepuluh fitur prioritas. [Inventaris kontrol](toad_database_48.tsv) mencatat form, action, event, ikon dan RVA yang diketahui. Kesetaraan penuh belum diverifikasi.

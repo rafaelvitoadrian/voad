@@ -1,0 +1,1689 @@
+dfm	node	parent	control	class	caption	action	image	shortcut	props	events	rea	flow	sha256_root
+TCXMAINFORM	1	0	CXMainForm	TCXMainForm	-	-	-	-	-	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	OnCloseQuery=0x5360510|OnCreate=0x5360560|OnDestroy=0x5360c80|OnShow=0x5360e70	review	e1b2fe71ce9af0ab17429342af9fb6685154bf808d4f75edbf401502d84660ed
+TCXMAINFORM	2	1	Splitter1	TdfsSplitter	-	-	-	-	Align=alTop	-	-	review	-
+TCXMAINFORM	3	1	dxDBGrid	TToadCXGrid	-	-	-	-	Align=alTop|TabOrder=1	-	-	review	-
+TCXMAINFORM	4	3	dxDBGridView	TToadCXGridDBBandedTableView	-	-	-	-	-	OnDragDrop=dxDBGridViewDragDrop|OnDragOver=dxDBGridViewDragOver|OnKeyUp=dxDBGridViewKeyUp|OnCellDblClick=dxDBGridViewCellDblClick|OnCustomDrawCell=dxDBGridViewCustomDrawCell|OnSelectionChanged=dxDBGridViewSelectionChanged	OnDragDrop=0x535fb90|OnDragOver=0x535fdd0|OnKeyUp=0x535fea0|OnCellDblClick=0x535f460|OnCustomDrawCell=0x535f770|OnSelectionChanged=0x5360400	review	-
+TCXMAINFORM	5	4	dxDBGridViewRecId	TToadCXGridDBBandedColumn	-	-	-	-	Visible=False	-	-	review	-
+TCXMAINFORM	6	4	dxDBGridViewSource	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	7	4	dxDBGridViewOwner	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	8	4	dxDBGridViewType	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	9	4	dxDBGridViewName	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	10	4	dxDBGridViewConnection	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	11	4	dxDBGridViewcxRecPtr	TToadCXGridDBBandedColumn	-	-	-	-	Visible=False	-	-	review	-
+TCXMAINFORM	12	4	dxDBGridViewCodeCorrectness	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	13	4	dxDBGridViewMaintainability	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	14	4	dxDBGridViewEfficiency	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	15	4	dxDBGridViewReadability	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	16	4	dxDBGridViewProgramStructure	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	17	4	dxDBGridViewNamingConvention	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	18	4	dxDBGridViewSevere	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	19	4	dxDBGridViewWarning	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	20	4	dxDBGridViewInformation	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	21	4	dxDBGridViewProblematicSQL	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	22	4	dxDBGridViewComplexSQL	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	23	4	dxDBGridViewSimpleSQL	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	24	4	dxDBGridViewInvalidSQL	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	25	4	dxDBGridViewNumOfStatements	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	26	4	dxDBGridViewAvgStatements	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	27	4	dxDBGridViewTCR	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	28	4	dxDBGridViewHalstedMetric	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	29	4	dxDBGridViewMcCabesCyclomatic	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	30	4	dxDBGridViewMaintainabilityIndex	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	31	4	dxDBGridViewTotalViolations	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	32	3	dxDBGridLevel1	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	33	1	cxStatusBar	TdxStatusBar	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	34	33	StatusBarContainer4	TdxStatusBarContainerControl	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	35	34	CXProgressBar	TcxProgressBar	-	-	-	-	Align=alClient|TabOrder=0|Visible=False	-	-	review	-
+TCXMAINFORM	36	1	pnlBottom	TPanel	-	-	-	-	Align=alClient|TabOrder=2	-	-	review	-
+TCXMAINFORM	37	36	pcOutput	TcxPageControl	-	-	-	-	Align=alClient|TabOrder=0	OnChange=pcOutputChange	OnChange=0x5382490	review	-
+TCXMAINFORM	38	37	tcResult	TcxTabSheet	Result	-	0	-	-	-	-	partial	-
+TCXMAINFORM	39	38	vstResult	TVirtualStringTree	-	-	-	-	Align=alClient|TabOrder=0|PopupMenu=pmTree|Images=frmBitmaps.img20x20	OnChange=vstResultChange|OnDblClick=vstResultDblClick|OnFreeNode=vstResultFreeNode|OnGetText=vstResultGetText|OnGetImageIndex=vstResultGetImageIndex|OnGetNodeDataSize=vstResultGetNodeDataSize|OnInitNode=vstResultInitNode|OnMeasureItem=vstResultMeasureItem	OnChange=0x5380ea0|OnDblClick=0x5380ef0|OnFreeNode=0x5381090|OnGetText=0x5381100|OnGetImageIndex=0x53810c0|OnGetNodeDataSize=0x53810f0|OnInitNode=0x5381180|OnMeasureItem=0x53811b0	review	-
+TCXMAINFORM	40	38	pnlSource	TPanel	-	-	-	-	Align=alRight|TabOrder=1	-	-	review	-
+TCXMAINFORM	41	40	mmoSource	TtdDScintilla	-	-	-	-	Align=alClient	OnGetMarginHint=mmoSourceGetMarginHint|OnGetTokenHint=mmoSourceGetTokenHint	OnGetMarginHint=0x5381fe0|OnGetTokenHint=0x53821b0	review	-
+TCXMAINFORM	42	38	splitmmo	TcxSplitter	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	43	37	tcReport	TcxTabSheet	Report	-	1	-	-	-	-	partial	-
+TCXMAINFORM	44	43	wbReport	TWebBrowser	-	-	-	-	Align=alClient|TabOrder=0	OnBeforeNavigate2=wbReportBeforeNavigate2|OnNavigateComplete2=wbReportNavigateComplete2	OnBeforeNavigate2=0x5381260|OnNavigateComplete2=0x53814f0	review	-
+TCXMAINFORM	45	43	dxBarDockControl2	TdxBarDockControl	-	-	-	-	Align=dalTop	-	-	review	-
+TCXMAINFORM	46	1	dxBarDockControl1	TdxBarDockControl	-	-	-	-	Align=dalTop	-	-	review	-
+TCXMAINFORM	47	1	CXMainActions	TActionList	-	-	-	-	Images=frmBitmaps.img20x20	-	-	review	-
+TCXMAINFORM	48	47	actRunAllCXItems	TAction	Run Code Analysis for All Items	-	411	116	-	OnExecute=actRunAllCXItemsExecute|OnUpdate=actRunAllCXItemsUpdate	OnExecute=0x535d220|OnUpdate=0x535d410	partial	-
+TCXMAINFORM	49	47	actRunCodeXpert	TAction	Run Code Analysis for selected items	-	26	120	-	OnExecute=actRunCodeXpertExecute|OnUpdate=actRunCodeXpertUpdate	OnExecute=0x535d470|OnUpdate=0x535d490	partial	-
+TCXMAINFORM	50	47	actLoadFile	TAction	Open File	-	15	-	-	OnExecute=actLoadFileExecute	OnExecute=0x535cb90	review	-
+TCXMAINFORM	51	47	actPrint	TAction	Print	-	121	-	-	OnExecute=actPrintExecute	OnExecute=0x535eaf0	review	-
+TCXMAINFORM	52	47	actSave	TAction	Save	-	27	-	-	OnExecute=actSaveExecute|OnUpdate=actSaveUpdate	OnExecute=0x535d5e0|OnUpdate=0x535e060	partial	-
+TCXMAINFORM	53	47	actPrintPreview	TAction	Print Preview	-	222	-	-	-	-	review	-
+TCXMAINFORM	54	47	actFind	TAction	Find	-	114	-	-	OnExecute=actFindExecute	OnExecute=0x535c7e0	review	-
+TCXMAINFORM	55	47	actIconLegend	TAction	Legend	-	242	-	Visible=False	OnExecute=actIconLegendExecute	OnExecute=0x535c9e0	review	-
+TCXMAINFORM	56	47	actIgnoreRule	TAction	Override Rule	-	-	-	-	-	-	review	-
+TCXMAINFORM	57	47	actIgnoreOccurrence	TAction	Override Occurrence	-	-	-	-	-	-	review	-
+TCXMAINFORM	58	47	actUnIgnoreRule	TAction	Accept Rule	-	-	-	-	-	-	review	-
+TCXMAINFORM	59	47	actUnIgnoreRuleOccurrence	TAction	Accept Occurrence	-	-	-	-	-	-	review	-
+TCXMAINFORM	60	47	actIncCodeXpert	TAction	Include Rule Set	-	325	-	Visible=False	OnExecute=actIncCodeXpertExecute|OnUpdate=actIncCodeXpertUpdate	OnExecute=0x535ca00|OnUpdate=0x535ca90	review	-
+TCXMAINFORM	61	47	actIncSQLScan	TAction	Include SQL Scan	-	326	-	Visible=False	OnExecute=actIncSQLScanExecute|OnUpdate=actIncSQLScanUpdate	OnExecute=0x535cae0|OnUpdate=0x535cb40	review	-
+TCXMAINFORM	62	47	actSQLScanOptions	TAction	Configure CodeXpert options	-	135	-	-	-	-	review	-
+TCXMAINFORM	63	47	actDelete	TAction	Delete Selected Items	-	-	46	-	-	-	review	-
+TCXMAINFORM	64	47	actSendToSQLEditor	TAction	Send to Editor	-	0	16504	-	OnExecute=actSendToSQLEditorExecute|OnUpdate=actSendToSQLEditorUpdate	OnExecute=0x535e0c0|OnUpdate=0x535e6f0	partial	-
+TCXMAINFORM	65	47	actAutoSizeColumns	TAction	Autosize the columns	-	-	-	-	-	-	review	-
+TCXMAINFORM	66	47	actLoadMyObjects	TAction	Load Objects	-	59	-	-	OnExecute=actLoadMyObjectsExecute	OnExecute=0x535cbb0	review	-
+TCXMAINFORM	67	47	actLoadMyFuncs	TAction	Load My Functions	-	-	-	-	OnExecute=actLoadMyFuncsExecute	OnExecute=0x535e830	review	-
+TCXMAINFORM	68	47	actLoadMyTrigs	TAction	Load My Triggers	-	-	-	-	OnExecute=actLoadMyTrigsExecute	OnExecute=0x535e970	review	-
+TCXMAINFORM	69	47	actLoadMyViews	TAction	Load My Views	-	-	-	-	OnExecute=actLoadMyViewsExecute	OnExecute=0x535e9c0	review	-
+TCXMAINFORM	70	47	actLoadMyPackages	TAction	Load My Packages	-	-	-	-	OnExecute=actLoadMyPackagesExecute	OnExecute=0x535e8d0	review	-
+TCXMAINFORM	71	47	actLoadMyProcs	TAction	Load My Procedures	-	-	-	-	OnExecute=actLoadMyProcsExecute	OnExecute=0x535e920	review	-
+TCXMAINFORM	72	47	actCodeXpertInfoTab	TAction	actCodeXpertInfoTab	-	-	-	-	-	-	review	-
+TCXMAINFORM	73	47	actPrintAllReports	TAction	Print All Reports	-	-	-	-	-	-	review	-
+TCXMAINFORM	74	47	actPrintEverything	TAction	Print Everything	-	-	-	-	-	-	review	-
+TCXMAINFORM	75	47	actPrintAllTrees	TAction	Print All Trees	-	-	-	-	-	-	review	-
+TCXMAINFORM	76	47	actSaveAsAction	TAction	Save current items as Action	-	454	-	Visible=False	OnExecute=actSaveAsActionExecute	OnExecute=0x535d550	review	-
+TCXMAINFORM	77	47	actExportToHTMLFile	TAction	Export to HTML File	-	381	-	-	-	-	review	-
+TCXMAINFORM	78	47	actChangeSession	TAction	Change Session	-	17	-	-	OnExecute=actChangeSessionExecute	OnExecute=0x535bd50	review	-
+TCXMAINFORM	79	47	actEnableServerSideTableInserts	TAction	Save results to DB	-	892	-	-	OnExecute=actEnableServerSideTableInsertsExecute	OnExecute=0x535c220	review	-
+TCXMAINFORM	80	47	actAddToTaskScheduler	TAction	Add to Task Scheduler	-	285	-	-	-	-	review	-
+TCXMAINFORM	81	47	actEmail	TAction	E-mail Results	-	407	-	Visible=False	-	-	review	-
+TCXMAINFORM	82	47	actEmailSummary	TAction	Email Summary results as XLS	-	407	-	-	-	-	review	-
+TCXMAINFORM	83	47	actSendResultsToEditor	TAction	Send results to Editor	-	306	-	-	-	-	review	-
+TCXMAINFORM	84	47	actLoadAllObjects	TAction	Load All Objects	-	-	-	-	OnExecute=actLoadAllObjectsExecute	OnExecute=0x535e880	review	-
+TCXMAINFORM	85	47	actEditCXRuleGroups	TAction	Edit Rule Sets	-	292	-	-	OnExecute=actEditCXRuleGroupsExecute	OnExecute=0x535bf90	review	-
+TCXMAINFORM	86	47	actEditCXRules	TAction	Edit Rules	-	714	-	-	OnExecute=actEditCXRulesExecute	OnExecute=0x535c190	partial	-
+TCXMAINFORM	87	47	actClear	TAction	Clear	-	113	-	-	OnExecute=actClearExecute|OnUpdate=actClearUpdate	OnExecute=0x535bd70|OnUpdate=0x535bf30	review	-
+TCXMAINFORM	88	47	actUninstallCXTables	TAction	Uninstall Code Analysis Tables	-	90	-	-	OnExecute=actUninstallCXTablesExecute	OnExecute=0x535e730	review	-
+TCXMAINFORM	89	47	actReportManager	TAction	Open Reports Manager	-	8	-	-	OnExecute=actReportManagerExecute	OnExecute=0x535cd60	review	-
+TCXMAINFORM	90	47	actRunHistory	TAction	Run History from DB	-	221	-	-	OnExecute=actRunHistoryExecute|OnUpdate=actRunHistoryUpdate	OnExecute=0x535d4e0|OnUpdate=0x535d500	review	-
+TCXMAINFORM	91	47	actBack	TAction	Back	-	130	-	Enabled=False	OnExecute=actBackExecute|OnUpdate=actBackUpdate	OnExecute=0x535bc40|OnUpdate=0x535bcd0	review	-
+TCXMAINFORM	92	47	actForward	TAction	Forward	-	131	-	Enabled=False	OnExecute=actForwardExecute|OnUpdate=actForwardUpdate	OnExecute=0x535c8d0|OnUpdate=0x535c960	review	-
+TCXMAINFORM	93	47	actCancel	TAction	Cancel	-	90	-	Enabled=False	OnExecute=actCancelExecute	OnExecute=0x535bd30	review	-
+TCXMAINFORM	94	1	CXBarManager	TdxBarManager	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	95	94	CXMainBar	TdxBar	Main	-	-	-	Visible=True	-	-	review	-
+TCXMAINFORM	96	94	CXBarManagerBar1	TdxBar	Navigator	-	-	-	Visible=True	-	-	review	-
+TCXMAINFORM	97	94	bbExecute	TdxBarButton	-	actRunCodeXpert	-	-	-	-	-	review	-
+TCXMAINFORM	98	94	bbLegend	TdxBarButton	-	actIconLegend	-	-	-	-	-	review	-
+TCXMAINFORM	99	94	bcRuleSets	TdxBarCombo	-	-	-	-	Visible=ivAlways	OnChange=bcRuleSetsChange	OnChange=0x535ec80	review	-
+TCXMAINFORM	100	94	dxLoadFiles	TdxBarButton	-	actLoadFile	-	-	-	-	-	review	-
+TCXMAINFORM	101	94	dxBarButton1	TdxBarButton	-	actLoadMyObjects	-	-	-	-	-	review	-
+TCXMAINFORM	102	94	bbChangeSession	TdxBarButton	-	actChangeSession	-	-	-	-	-	review	-
+TCXMAINFORM	103	94	bbSendToEditor	TdxBarButton	-	actSendToSQLEditor	-	-	-	-	-	review	-
+TCXMAINFORM	104	94	dxBarButton5	TdxBarButton	-	actIconLegend	-	-	-	-	-	review	-
+TCXMAINFORM	105	94	bbRuleGroups	TdxBarButton	-	actEditCXRuleGroups	-	-	-	-	-	review	-
+TCXMAINFORM	106	94	bbRuleEditor	TdxBarButton	-	actEditCXRules	-	-	-	-	-	review	-
+TCXMAINFORM	107	94	bbClearItems	TdxBarButton	-	actClear	-	-	-	-	-	review	-
+TCXMAINFORM	108	94	bbSaveAction	TdxBarButton	Create Action for command line execution	actSaveAsAction	-	-	-	-	-	review	-
+TCXMAINFORM	109	94	dxBarButton2	TdxBarButton	-	actUninstallCXTables	-	-	-	-	-	review	-
+TCXMAINFORM	110	94	dxBarButton4	TdxBarButton	New Button	-	-	-	Visible=ivAlways	-	-	review	-
+TCXMAINFORM	111	94	cbAnalysisOptions	TdxBarCombo	-	-	-	-	Visible=ivAlways	OnChange=cbAnalysisOptionsChange	OnChange=0x535ef90	review	-
+TCXMAINFORM	112	94	bbBack	TdxBarButton	-	actBack	-	-	-	-	-	review	-
+TCXMAINFORM	113	94	dxBarSubItem1	TdxBarSubItem	-	-	-	-	Visible=ivAlways	-	-	review	-
+TCXMAINFORM	114	94	bbForward	TdxBarButton	-	actForward	-	-	-	-	-	review	-
+TCXMAINFORM	115	94	bbHome	TdxBarButton	Home	-	725	-	Visible=ivAlways	OnClick=bbHomeClick	OnClick=0x535ec00	review	-
+TCXMAINFORM	116	94	dxBarSubItem2	TdxBarSubItem	-	-	-	-	Visible=ivAlways	-	-	review	-
+TCXMAINFORM	117	94	bbRunAll	TdxBarButton	-	actRunAllCXItems	-	-	-	-	-	review	-
+TCXMAINFORM	118	94	dxBarSeparator1	TdxBarSeparator	-	-	-	-	Visible=ivAlways	-	-	review	-
+TCXMAINFORM	119	94	dxBarButton6	TdxBarButton	-	actRunAllCXItems	-	-	-	-	-	review	-
+TCXMAINFORM	120	94	dxBarButton7	TdxBarButton	-	actCancel	-	-	-	-	-	review	-
+TCXMAINFORM	121	94	bbSave	TdxBarButton	-	actSave	-	-	-	-	-	review	-
+TCXMAINFORM	122	94	dxBarButton3	TdxBarButton	-	actReportManager	-	-	-	-	-	review	-
+TCXMAINFORM	123	94	bbRunHistory	TdxBarButton	Metrics History from DB	actRunHistory	-	-	-	-	-	review	-
+TCXMAINFORM	124	94	bbIncSQLScan	TdxBarButton	-	actIncSQLScan	-	-	-	-	-	review	-
+TCXMAINFORM	125	94	bbIncCodeXpert	TdxBarButton	-	actIncCodeXpert	-	-	-	-	-	review	-
+TCXMAINFORM	126	94	bbEnableServerSideTableInserts	TdxBarButton	-	actEnableServerSideTableInserts	-	-	-	-	-	review	-
+TCXMAINFORM	127	94	bbLoadMyProcs	TdxBarButton	-	actLoadMyProcs	-	-	-	-	-	review	-
+TCXMAINFORM	128	94	bbLoadMyFunctions	TdxBarButton	-	actLoadMyFuncs	-	-	-	-	-	review	-
+TCXMAINFORM	129	94	bbLoadMyTriggers	TdxBarButton	-	actLoadMyTrigs	-	-	-	-	-	review	-
+TCXMAINFORM	130	94	bbLoadMyViews	TdxBarButton	-	actLoadMyViews	-	-	-	-	-	review	-
+TCXMAINFORM	131	94	bbLoadMyPackages	TdxBarButton	-	actLoadMyPackages	-	-	-	-	-	review	-
+TCXMAINFORM	132	94	bbLoadMyObjects	TdxBarButton	-	actLoadMyObjects	-	-	-	-	-	review	-
+TCXMAINFORM	133	94	bbLoadAllObjects	TdxBarButton	-	actLoadAllObjects	-	-	-	-	-	review	-
+TCXMAINFORM	134	1	DataSource1	TDataSource	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	135	1	mdCodeReview	TdxMemData	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	136	135	mdCodeReviewSource	TWideStringField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	137	135	mdCodeReviewOwner	TWideStringField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	138	135	mdCodeReviewName	TWideStringField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	139	135	mdCodeReviewType	TWideStringField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	140	135	mdCodeReviewConnection	TWideStringField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	141	135	mdCodeReviewCodeCorrectness	TIntegerField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	142	135	mdCodeReviewMaintainability	TIntegerField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	143	135	mdCodeReviewEfficiency	TIntegerField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	144	135	mdCodeReviewReadability	TIntegerField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	145	135	mdCodeReviewProgramStructure	TIntegerField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	146	135	mdCodeReviewNamingConvention	TIntegerField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	147	135	mdCodeReviewSevere	TIntegerField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	148	135	mdCodeReviewWarning	TIntegerField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	149	135	mdCodeReviewInformation	TIntegerField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	150	135	mdCodeReviewProblematic	TIntegerField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	151	135	mdCodeReviewComplex	TIntegerField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	152	135	mdCodeReviewSimple	TIntegerField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	153	135	mdCodeReviewInvalid	TIntegerField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	154	135	mdCodeReviewCodeCorrectnessRC	TIntegerField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	155	135	mdCodeReviewMaintainabilityRC	TIntegerField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	156	135	mdCodeReviewEfficiencyRC	TIntegerField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	157	135	mdCodeReviewReadabilityRC	TIntegerField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	158	135	mdCodeReviewProgramStructureRC	TIntegerField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	159	135	mdCodeReviewSevereRC	TIntegerField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	160	135	mdCodeReviewWarningRC	TIntegerField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	161	135	mdCodeReviewInformationRC	TIntegerField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	162	135	mdCodeReviewNumOfStatements	TFloatField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	163	135	mdCodeReviewAvgNumOfStatements	TFloatField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	164	135	mdCodeReviewTCR	TFloatField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	165	135	mdCodeReviewHalstedMetric	TFloatField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	166	135	mdCodeReviewMcCabesCyclomatic	TFloatField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	167	135	mdCodeReviewMaintainabilityIndex	TFloatField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	168	135	mdCodeReviewcxRecPtr	TIntegerField	-	-	-	-	Visible=False	-	-	review	-
+TCXMAINFORM	169	135	mdCodeReviewTotalViolations	TIntegerField	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	170	1	LoadFileMRU	TToaddxBarMRUPopupMenu	-	-	-	-	-	OnMRUSelected=LoadFileMRUMRUSelected	OnMRUSelected=0x5381cd0	review	-
+TCXMAINFORM	171	1	pmLoadMyObjects	TdxBarPopupMenu	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	172	1	pmTree	TPopupMenu	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	173	172	miExpandAll	TMenuItem	Expand All	-	-	-	-	OnClick=miExpandAllClick	OnClick=0x5381fa0	review	-
+TCXMAINFORM	174	172	miCollapseall	TMenuItem	Collapse All	-	-	-	-	OnClick=miCollapseallClick	OnClick=0x5381f70	review	-
+TCXMAINFORM	175	1	rsPropSaver	TrsPropSaver	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	176	1	ApplicationEvents1	TApplicationEvents	-	-	-	-	-	OnMessage=ApplicationEvents1Message	OnMessage=0x535e7e0	review	-
+TCXMAINFORM	177	1	pmdbRemove	TdxBarPopupMenu	-	-	-	-	-	-	-	review	-
+TCXMAINFORM	178	1	pmRunAll	TdxBarPopupMenu	-	-	-	-	-	-	-	review	-
+TDBHEALTHCHECKFORM	1	0	DBHealthCheckForm	TDBHealthCheckForm	-	-	-	-	-	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy	OnClose=0x4909960|OnCloseQuery=0x48f8410|OnCreate=0x48f7930|OnDestroy=0x48fbbd0	review	56823f03abcdfed2de1ce59a918e634936f682283c954c32fd2a924763c022fe
+TDBHEALTHCHECKFORM	2	1	Splitter1	TdfsSplitter	-	-	-	-	Align=alLeft	-	-	review	-
+TDBHEALTHCHECKFORM	3	1	Panel3	TPanel	-	-	-	-	Align=alLeft|TabOrder=0	-	-	review	-
+TDBHEALTHCHECKFORM	4	3	Panel4	TPanel	-	-	-	-	Align=alTop|TabOrder=0	-	-	review	-
+TDBHEALTHCHECKFORM	5	4	ToolBar4	TToolBar	ToolBar1	-	-	-	Align=alNone|TabOrder=0|Images=frmBitmaps.img20x20	-	-	review	-
+TDBHEALTHCHECKFORM	6	5	tbChangeSession	TToolButton	-	-	17	-	-	OnClick=tbChangeSessionClick	OnClick=0x4907f90	review	-
+TDBHEALTHCHECKFORM	7	5	ToolButton3	TToolButton	ToolButton3	-	27	-	-	-	-	review	-
+TDBHEALTHCHECKFORM	8	5	tbAdd	TToolButton	tbAdd	-	177	-	-	OnClick=btnAddClick	OnClick=0x48f8750	review	-
+TDBHEALTHCHECKFORM	9	5	tbRemove	TToolButton	tbRemove	-	178	-	-	OnClick=tbRemoveClick	OnClick=0x4907160	review	-
+TDBHEALTHCHECKFORM	10	3	vtConnections	TVirtualStringTree	-	-	-	-	Align=alClient|TabOrder=1	OnGetText=vtConnectionsGetText|OnKeyDown=vtConnectionsKeyDown	OnGetText=0x49094f0|OnKeyDown=0x4909550	review	-
+TDBHEALTHCHECKFORM	11	1	Panel1	TPanel	-	-	-	-	Align=alClient|TabOrder=1	-	-	review	-
+TDBHEALTHCHECKFORM	12	11	PageControl2	TPageControl	-	-	-	-	Align=alClient|TabOrder=0|ActivePage=tabReport	OnChange=PageControl2Change	OnChange=0x48fba40	review	-
+TDBHEALTHCHECKFORM	13	12	tabChecks	TTabSheet	Checks	-	4	-	-	-	-	partial	-
+TDBHEALTHCHECKFORM	14	13	Panel5	TPanel	-	-	-	-	Align=alTop|TabOrder=0	-	-	review	-
+TDBHEALTHCHECKFORM	15	14	lbFilter	TLabel	-	-	-	-	-	-	-	review	-
+TDBHEALTHCHECKFORM	16	14	eFind	TEdit	-	-	-	-	TabOrder=0	OnChange=eFindChange	OnChange=0x4905f40	review	-
+TDBHEALTHCHECKFORM	17	14	cbCheckedOnly	TCheckBox	Show checked items only	-	-	-	TabOrder=1	OnClick=eFindChange	OnClick=0x4905f40	partial	-
+TDBHEALTHCHECKFORM	18	13	vtChecks	TVirtualStringTree	-	-	-	-	Align=alClient|TabOrder=1|PopupMenu=pmVTChecks|Images=frmBitmaps.img20x20	OnAfterCellPaint=vtChecksAfterCellPaint|OnBeforeCellPaint=vtChecksBeforeCellPaint|OnChecked=vtChecksChecked|OnClick=vtChecksClick|OnFreeNode=vtChecksFreeNode|OnGetText=vtChecksGetText|OnPaintText=vtChecksPaintText|OnGetImageIndex=vtChecksGetImageIndex|OnGetHint=vtChecksGetHint|OnMouseMove=vtChecksMouseMove|OnResize=vtChecksResize	OnAfterCellPaint=0x4906550|OnBeforeCellPaint=0x49098f0|OnChecked=0x48f8260|OnClick=0x48fd930|OnFreeNode=0x4905a10|OnGetText=0x48f8130|OnPaintText=0x48f81a0|OnGetImageIndex=0x49097d0|OnGetHint=0x49095f0|OnMouseMove=0x4905a30|OnResize=0x49093b0	partial	-
+TDBHEALTHCHECKFORM	19	12	tabSettings	TTabSheet	Settings	-	4	-	-	-	-	partial	-
+TDBHEALTHCHECKFORM	20	12	tabSchemas	TTabSheet	Schemas	-	2	-	-	-	-	review	-
+TDBHEALTHCHECKFORM	21	20	Panel6	TPanel	-	-	-	-	Align=alTop|TabOrder=0	-	-	review	-
+TDBHEALTHCHECKFORM	22	21	Label3	TLabel	-	-	-	-	-	-	-	review	-
+TDBHEALTHCHECKFORM	23	21	cbSchemas	TComboBox	-	-	-	-	TabOrder=0	OnChange=cbSchemasChange	OnChange=0x4908900	review	-
+TDBHEALTHCHECKFORM	24	21	btnSchemas	TButton	Load Schemas From Selected DB	-	-	-	TabOrder=1|Enabled=False	OnClick=btnSchemasClick	OnClick=0x4908eb0	review	-
+TDBHEALTHCHECKFORM	25	20	Panel8	TPanel	-	-	-	-	Align=alClient|TabOrder=1	-	-	review	-
+TDBHEALTHCHECKFORM	26	12	tabReport	TTabSheet	Report Output	-	5	-	-	-	-	partial	-
+TDBHEALTHCHECKFORM	27	26	Panel7	TPanel	-	-	-	-	Align=alTop|TabOrder=0	-	-	review	-
+TDBHEALTHCHECKFORM	28	27	ToolBar3	TToolBar	tbrResults	-	-	-	Align=alNone|TabOrder=0|Images=frmBitmaps.img20x20	-	-	review	-
+TDBHEALTHCHECKFORM	29	28	tbExpandAll	TToolButton	tbExpandAll	-	185	-	-	OnClick=tbExpandAllClick	OnClick=0x4906ce0	review	-
+TDBHEALTHCHECKFORM	30	28	tbExpand1	TToolButton	tbExpand1	-	483	-	-	OnClick=tbExpand1Click	OnClick=0x4906d10	review	-
+TDBHEALTHCHECKFORM	31	28	tbCollapse	TToolButton	tbCollapse	-	184	-	-	OnClick=tbCollapseClick	OnClick=0x4906d30	review	-
+TDBHEALTHCHECKFORM	32	28	ToolButton14	TToolButton	ToolButton14	-	8	-	-	-	-	review	-
+TDBHEALTHCHECKFORM	33	28	tbOpenReport	TToolButton	tbOpenReport	-	15	-	-	OnClick=tbOpenReportClick	OnClick=0x4909f60	partial	-
+TDBHEALTHCHECKFORM	34	28	tbSaveOutput	TToolButton	-	-	16	-	-	OnClick=tbSaveOutputClick	OnClick=0x4906d60	partial	-
+TDBHEALTHCHECKFORM	35	28	tbPrintResults	TToolButton	tbPrintResults	-	121	-	-	OnClick=tbPrintResultsClick	OnClick=0x4907050	review	-
+TDBHEALTHCHECKFORM	36	27	cbFormat	TComboBox	-	-	-	-	TabOrder=1	OnChange=cbFormatChange	OnChange=0x4906bb0	review	-
+TDBHEALTHCHECKFORM	37	26	vtReport	TVirtualStringTree	-	-	-	-	Align=alClient|TabOrder=1|PopupMenu=pmReport|Images=frmBitmaps.img20x20	OnAfterItemPaint=vtReportAfterItemPaint|OnDblClick=vtReportDblClick|OnExpanded=vtReportExpanded|OnFreeNode=vtReportFreeNode|OnGetText=vtReportGetText|OnPaintText=vtReportPaintText|OnGetImageIndex=vtReportGetImageIndex|OnGetHint=vtReportGetHint|OnInitNode=vtReportInitNode|OnMeasureItem=vtReportMeasureItem|OnMouseDown=vtReportMouseDown|OnMouseMove=vtReportMouseMove	OnAfterItemPaint=0x48f88a0|OnDblClick=0x48fa250|OnExpanded=0x48fbc30|OnFreeNode=0x48fbc70|OnGetText=0x48fbd40|OnPaintText=0x4907de0|OnGetImageIndex=0x48fbfb0|OnGetHint=0x48fbdb0|OnInitNode=0x48fbca0|OnMeasureItem=0x48f8c00|OnMouseDown=0x48fc100|OnMouseMove=0x48fc360	review	-
+TDBHEALTHCHECKFORM	38	12	tabDiffs	TTabSheet	Diffs Since Last Run	-	4	-	-	-	-	partial	-
+TDBHEALTHCHECKFORM	39	38	vtDiffs	TVirtualStringTree	-	-	-	-	Align=alClient|TabOrder=0|PopupMenu=pmDiffs|Images=frmBitmaps.img20x20	OnAfterItemPaint=vtDiffsAfterItemPaint|OnExpanded=vtReportExpanded|OnFreeNode=vtDiffsFreeNode|OnGetText=vtDiffsGetText|OnPaintText=vtDiffsPaintText|OnGetImageIndex=vtDiffsGetImageIndex|OnGetHint=vtDiffsGetHint|OnInitNode=vtReportInitNode|OnMeasureItem=vtReportMeasureItem|OnMouseDown=vtDiffsMouseDown|OnMouseMove=vtDiffsMouseMove	OnAfterItemPaint=0x49072b0|OnExpanded=0x48fbc30|OnFreeNode=0x4907610|OnGetText=0x49079a0|OnPaintText=0x4907cf0|OnGetImageIndex=0x4907840|OnGetHint=0x4907640|OnInitNode=0x48fbca0|OnMeasureItem=0x48f8c00|OnMouseDown=0x4907a10|OnMouseMove=0x4907b10	review	-
+TDBHEALTHCHECKFORM	40	38	Panel9	TPanel	-	-	-	-	Align=alTop|TabOrder=1	-	-	review	-
+TDBHEALTHCHECKFORM	41	40	ToolBar2	TToolBar	ToolBar1	-	-	-	Align=alLeft|TabOrder=0|Images=frmBitmaps.img20x20	-	-	review	-
+TDBHEALTHCHECKFORM	42	41	tbExpandAllDiffs	TToolButton	tbExpandAllDiffs	-	185	-	-	OnClick=tbExpandAllDiffsClick	OnClick=0x4907f40	review	-
+TDBHEALTHCHECKFORM	43	41	tbExpand1Diffs	TToolButton	tbExpand1Diffs	-	483	-	-	OnClick=tbExpand1DiffsClick	OnClick=0x4907f70	review	-
+TDBHEALTHCHECKFORM	44	41	tbCollapseAllDiffs	TToolButton	tbCollapseAllDiffs	-	184	-	-	OnClick=tbCollapseAllDiffsClick	OnClick=0x4907fb0	review	-
+TDBHEALTHCHECKFORM	45	41	ToolButton1	TToolButton	ToolButton1	-	16	-	-	-	-	review	-
+TDBHEALTHCHECKFORM	46	41	tbCompareFiles	TToolButton	tbLoadSettings	-	15	-	-	OnClick=tbCompareFilesClick	OnClick=0x4907fe0	review	-
+TDBHEALTHCHECKFORM	47	41	tbSaveDiffs	TToolButton	tbSaveDiffs	-	16	-	-	OnClick=tbSaveDiffsClick	OnClick=0x49084a0	partial	-
+TDBHEALTHCHECKFORM	48	41	tbPrintDiffs	TToolButton	tbPrintDiffs	-	121	-	-	OnClick=tbPrintDiffsClick	OnClick=0x49091b0	review	-
+TDBHEALTHCHECKFORM	49	40	cboFormat2	TComboBox	-	-	-	-	TabOrder=1	OnCloseUp=cboFormat2CloseUp|OnExit=cboFormat2CloseUp	OnCloseUp=0x4908780|OnExit=0x4908780	review	-
+TDBHEALTHCHECKFORM	50	40	cbDiffsOnly	TCheckBox	Show Differences Only	-	-	-	TabOrder=2|Checked=True	OnClick=cbDiffsOnlyClick	OnClick=0x4908840	partial	-
+TDBHEALTHCHECKFORM	51	40	cbBadOnly	TCheckBox	'Bad' results only	-	-	-	TabOrder=3|Checked=True	OnClick=cbDiffsOnlyClick	OnClick=0x4908840	partial	-
+TDBHEALTHCHECKFORM	52	11	Panel11	TPanel	-	-	-	-	Align=alTop|TabOrder=1	-	-	review	-
+TDBHEALTHCHECKFORM	53	52	ToolBar1	TToolBar	ToolBar1	-	-	-	Align=alNone|TabOrder=0|Images=frmBitmaps.img20x20	-	-	review	-
+TDBHEALTHCHECKFORM	54	53	tbRun	TToolButton	-	-	26	-	-	OnClick=btnRunClick	OnClick=0x48f82c0	partial	-
+TDBHEALTHCHECKFORM	55	52	btnCancelHC	TButton	Cancel	-	-	-	TabOrder=1|Visible=False	OnClick=btnCancelHCClick	OnClick=0x4909130	review	-
+TDBHEALTHCHECKFORM	56	1	Panel10	TPanel	-	-	-	-	Align=alBottom|TabOrder=2	-	-	review	-
+TDBHEALTHCHECKFORM	57	56	Panel16	TPanel	-	-	-	-	Align=alRight|TabOrder=0	-	-	review	-
+TDBHEALTHCHECKFORM	58	57	btnApply	TButton	Apply	-	-	-	TabOrder=0	OnClick=btnRunClick	OnClick=0x48f82c0	review	-
+TDBHEALTHCHECKFORM	59	57	btnCancel	TButton	Cancel	-	-	-	TabOrder=1	OnClick=btnCancelClick	OnClick=0x48f87f0	review	-
+TDBHEALTHCHECKFORM	60	1	sb	TdxStatusBar	-	-	-	-	-	-	-	review	-
+TDBHEALTHCHECKFORM	61	1	Timer1	TTimer	-	-	-	-	Enabled=False	OnTimer=Timer1Timer	OnTimer=0x49092c0	review	-
+TDBHEALTHCHECKFORM	62	1	pmSchemas	TPopupMenu	-	-	-	-	-	-	-	review	-
+TDBHEALTHCHECKFORM	63	62	CheckSelected1	TMenuItem	Check Selected	-	-	-	-	OnClick=CheckSelected1Click	OnClick=0x4909300	review	-
+TDBHEALTHCHECKFORM	64	62	UncheckSelected1	TMenuItem	Uncheck Selected	-	-	-	-	OnClick=CheckSelected1Click	OnClick=0x4909300	review	-
+TDBHEALTHCHECKFORM	65	1	pmReport	TPopupMenu	-	-	-	-	Images=frmBitmaps.img20x20	-	-	review	-
+TDBHEALTHCHECKFORM	66	65	ExpandAll1	TMenuItem	Expand all	-	185	-	-	OnClick=tbExpandAllClick	OnClick=0x4906ce0	review	-
+TDBHEALTHCHECKFORM	67	65	Expandtofirstlevelonly1	TMenuItem	Expand to first level only	-	483	-	-	OnClick=tbExpand1Click	OnClick=0x4906d10	review	-
+TDBHEALTHCHECKFORM	68	65	CollapseAll1	TMenuItem	Collapse all	-	184	-	-	OnClick=tbCollapseClick	OnClick=0x4906d30	review	-
+TDBHEALTHCHECKFORM	69	65	N5	TMenuItem	-	-	-	-	-	-	-	review	-
+TDBHEALTHCHECKFORM	70	65	Savetofile1	TMenuItem	Save	-	16	-	-	-	-	review	-
+TDBHEALTHCHECKFORM	71	70	miAll2	TMenuItem	All	-	-	-	-	OnClick=tbSaveOutputClick	OnClick=0x4906d60	review	-
+TDBHEALTHCHECKFORM	72	70	miSelected2	TMenuItem	Selected Nodes	-	-	-	-	OnClick=tbSaveOutputClick	OnClick=0x4906d60	review	-
+TDBHEALTHCHECKFORM	73	65	Print1	TMenuItem	Print	-	121	-	-	-	-	review	-
+TDBHEALTHCHECKFORM	74	73	miAll4	TMenuItem	All	-	-	-	-	OnClick=tbPrintResultsClick	OnClick=0x4907050	review	-
+TDBHEALTHCHECKFORM	75	73	miSelected4	TMenuItem	Selected Nodes	-	-	-	-	OnClick=tbPrintResultsClick	OnClick=0x4907050	review	-
+TDBHEALTHCHECKFORM	76	1	Session	TOraSession	-	-	-	-	-	-	-	review	-
+TDBHEALTHCHECKFORM	77	1	pmVTChecks	TPopupMenu	-	-	-	-	-	-	-	review	-
+TDBHEALTHCHECKFORM	78	77	miCheckAll	TMenuItem	Check All	-	-	-	-	OnClick=miCheckAllClick	OnClick=0x4905bb0	review	-
+TDBHEALTHCHECKFORM	79	77	miUncheckAll	TMenuItem	Uncheck All	-	-	-	-	OnClick=miCheckAllClick	OnClick=0x4905bb0	review	-
+TDBHEALTHCHECKFORM	80	77	N4	TMenuItem	-	-	-	-	-	-	-	review	-
+TDBHEALTHCHECKFORM	81	77	miCheckSelected	TMenuItem	Check Selected	-	-	-	-	OnClick=miCheckAllClick	OnClick=0x4905bb0	review	-
+TDBHEALTHCHECKFORM	82	77	miUncheckSelected	TMenuItem	Uncheck Selected	-	-	-	-	OnClick=miCheckAllClick	OnClick=0x4905bb0	review	-
+TDBHEALTHCHECKFORM	83	77	N3	TMenuItem	-	-	-	-	-	-	-	review	-
+TDBHEALTHCHECKFORM	84	77	CollapseAll2	TMenuItem	Collapse All	-	-	-	-	OnClick=CollapseAll2Click	OnClick=0x4909380	review	-
+TDBHEALTHCHECKFORM	85	77	ExpandAll2	TMenuItem	Expand All	-	-	-	-	OnClick=ExpandAll2Click	OnClick=0x49071a0	review	-
+TDBHEALTHCHECKFORM	86	1	pmDiffs	TPopupMenu	-	-	-	-	Images=frmBitmaps.img20x20	-	-	review	-
+TDBHEALTHCHECKFORM	87	86	MenuItem1	TMenuItem	Expand all	-	185	-	-	OnClick=tbExpandAllDiffsClick	OnClick=0x4907f40	review	-
+TDBHEALTHCHECKFORM	88	86	MenuItem2	TMenuItem	Expand to first level only	-	483	-	-	OnClick=tbExpand1DiffsClick	OnClick=0x4907f70	review	-
+TDBHEALTHCHECKFORM	89	86	MenuItem3	TMenuItem	Collapse all	-	184	-	-	OnClick=tbCollapseAllDiffsClick	OnClick=0x4907fb0	review	-
+TDBHEALTHCHECKFORM	90	86	MenuItem4	TMenuItem	-	-	-	-	-	-	-	review	-
+TDBHEALTHCHECKFORM	91	86	MenuItem5	TMenuItem	Save to file	-	16	-	-	-	-	review	-
+TDBHEALTHCHECKFORM	92	91	miAll7	TMenuItem	All	-	-	-	-	OnClick=tbSaveDiffsClick	OnClick=0x49084a0	review	-
+TDBHEALTHCHECKFORM	93	91	miSelected7	TMenuItem	Selected Nodes	-	-	-	-	OnClick=tbSaveDiffsClick	OnClick=0x49084a0	review	-
+TDBHEALTHCHECKFORM	94	86	MenuItem6	TMenuItem	Print	-	121	-	-	-	-	review	-
+TDBHEALTHCHECKFORM	95	94	miAll8	TMenuItem	All	-	-	-	-	OnClick=tbPrintDiffsClick	OnClick=0x49091b0	review	-
+TDBHEALTHCHECKFORM	96	94	miSelected8	TMenuItem	Selected	-	-	-	-	OnClick=tbPrintDiffsClick	OnClick=0x49091b0	review	-
+TDBHEALTHCHECKFORM	97	1	pmSaveReport	TPopupMenu	-	-	-	-	-	-	-	review	-
+TDBHEALTHCHECKFORM	98	97	miAll	TMenuItem	All	-	-	-	-	OnClick=tbSaveOutputClick	OnClick=0x4906d60	review	-
+TDBHEALTHCHECKFORM	99	97	miSelected	TMenuItem	Selected Nodes	-	-	-	-	OnClick=tbSaveOutputClick	OnClick=0x4906d60	review	-
+TDBHEALTHCHECKFORM	100	1	pmPrintReport	TPopupMenu	-	-	-	-	-	-	-	review	-
+TDBHEALTHCHECKFORM	101	100	miAll3	TMenuItem	All	-	-	-	-	OnClick=tbPrintResultsClick	OnClick=0x4907050	review	-
+TDBHEALTHCHECKFORM	102	100	miSelected3	TMenuItem	Selected Nodes	-	-	-	-	OnClick=tbPrintResultsClick	OnClick=0x4907050	review	-
+TDBHEALTHCHECKFORM	103	1	pmSaveDiff	TPopupMenu	-	-	-	-	-	-	-	review	-
+TDBHEALTHCHECKFORM	104	103	miAll5	TMenuItem	All	-	-	-	-	OnClick=tbSaveDiffsClick	OnClick=0x49084a0	review	-
+TDBHEALTHCHECKFORM	105	103	miSelected5	TMenuItem	Selected Nodes	-	-	-	-	OnClick=tbSaveDiffsClick	OnClick=0x49084a0	review	-
+TDBHEALTHCHECKFORM	106	1	pmPrintDiff	TPopupMenu	-	-	-	-	-	-	-	review	-
+TDBHEALTHCHECKFORM	107	106	miAll6	TMenuItem	All	-	-	-	-	OnClick=tbPrintDiffsClick	OnClick=0x49091b0	review	-
+TDBHEALTHCHECKFORM	108	106	miSelected6	TMenuItem	Selected Nodes	-	-	-	-	OnClick=tbPrintDiffsClick	OnClick=0x49091b0	review	-
+TDBHEALTHCHECKFORM	109	1	ActionList1	TActionList	-	-	-	-	-	-	-	review	-
+TDBHEALTHCHECKFORM	110	109	actCopy	TAction	actCopy	-	-	-	-	OnExecute=actCopyExecute|OnUpdate=actCopyUpdate	OnExecute=0x48f63a0|OnUpdate=0x48f64a0	review	-
+TDBROWSERFORM	1	0	DBrowserForm	TDBrowserForm	-	-	-	-	Visible=True	OnClose=FormClose|OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnShow=FormShow	OnClose=0x50c0800|OnCreate=0x50bd010|OnDestroy=0x50c3860|OnKeyDown=0x50e16f0|OnShow=0x50e1830	review	e9b0041ea1cce14819c6526f33e692e37b16f34d7d7b078895ba46e559599bc0
+TDBROWSERFORM	2	1	dfsSplitter1	TdfsSplitter	-	-	-	-	Align=alLeft	-	-	review	-
+TDBROWSERFORM	3	1	pcMain	TPageControl	-	-	-	-	Align=alClient|TabOrder=0|ActivePage=tsPluggable	OnChange=pcMainChange	OnChange=0x50c22d0	review	-
+TDBROWSERFORM	4	3	tsOverview	TTabSheet	Overview	-	-	-	-	OnResize=tsOverviewResize	OnResize=0x50d6bb0	review	-
+TDBROWSERFORM	5	4	PageControl1	TPageControl	-	-	-	-	Align=alClient|TabOrder=0|TabPosition=tpBottom|ActivePage=TabSheet1	-	-	review	-
+TDBROWSERFORM	6	5	TabSheet1	TTabSheet	Graphs	-	-	-	-	-	-	review	-
+TDBROWSERFORM	7	6	Chart1	TChart	-	-	-	-	TabOrder=0|PopupMenu=pmCharts	OnGetLegendRect=ChartOnGetLegendRect|OnContextPopup=Chart1ContextPopup	OnGetLegendRect=0x50daff0|OnContextPopup=0x50dafc0	review	-
+TDBROWSERFORM	8	7	Series2	TBarSeries	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	9	7	Series3	TBarSeries	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	10	7	Series4	TBarSeries	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	11	7	Series5	TBarSeries	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	12	7	Series1	TBarSeries	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	13	7	Series6	TBarSeries	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	14	6	Chart2	TChart	-	-	-	-	TabOrder=1|PopupMenu=pmCharts	OnGetLegendRect=ChartOnGetLegendRect|OnContextPopup=Chart1ContextPopup	OnGetLegendRect=0x50daff0|OnContextPopup=0x50dafc0	review	-
+TDBROWSERFORM	15	14	BarSeries1	TBarSeries	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	16	14	BarSeries2	TBarSeries	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	17	14	BarSeries3	TBarSeries	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	18	14	BarSeries4	TBarSeries	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	19	14	BarSeries5	TBarSeries	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	20	6	Chart3	TChart	-	-	-	-	TabOrder=2|PopupMenu=pmCharts	OnGetLegendRect=ChartOnGetLegendRect|OnContextPopup=Chart1ContextPopup	OnGetLegendRect=0x50daff0|OnContextPopup=0x50dafc0	review	-
+TDBROWSERFORM	21	20	BarSeries6	TBarSeries	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	22	20	BarSeries7	TBarSeries	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	23	20	BarSeries8	TBarSeries	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	24	20	BarSeries9	TBarSeries	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	25	20	BarSeries10	TBarSeries	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	26	20	BarSeries11	TBarSeries	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	27	6	Chart4	TChart	-	-	-	-	TabOrder=3|PopupMenu=pmCharts	OnGetLegendRect=ChartOnGetLegendRect|OnGetLegendText=ChartOnGetLegendText|OnContextPopup=Chart1ContextPopup	OnGetLegendRect=0x50daff0|OnGetLegendText=0x50db000|OnContextPopup=0x50dafc0	review	-
+TDBROWSERFORM	28	27	Series7	TPieSeries	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	29	5	TabSheet2	TTabSheet	Grids	-	1	-	-	-	-	review	-
+TDBROWSERFORM	30	29	dfsSplitter3	TdfsSplitter	-	-	-	-	Align=alTop	-	-	review	-
+TDBROWSERFORM	31	29	dfsSplitter4	TdfsSplitter	-	-	-	-	Align=alTop	-	-	review	-
+TDBROWSERFORM	32	29	gridWaits	TToadCXGrid	-	-	-	-	Align=alClient|TabOrder=0	-	-	review	-
+TDBROWSERFORM	33	32	gridViewWaits	TToadCXGridDBBandedTableView	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	34	33	gridViewWaitsDatabase	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	35	33	gridViewWaitsInst_ID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	36	33	gridViewWaitsName	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	37	33	gridViewWaitsTotal_Waits	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	38	33	gridViewWaitsTime_Waited	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	39	33	gridViewWaitsTime_Waited_Pct_of_Tot	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	40	32	gridWaitsLevel1	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	41	29	pnlSkinnygrids	TPanel	-	-	-	-	Align=alTop|TabOrder=1	-	-	review	-
+TDBROWSERFORM	42	41	dfsSplitter5	TdfsSplitter	-	-	-	-	Align=alLeft	-	-	review	-
+TDBROWSERFORM	43	41	gridSGASum	TToadCXGrid	-	-	-	-	Align=alLeft|TabOrder=0	-	-	review	-
+TDBROWSERFORM	44	43	gridviewSGASum	TToadCXGridDBBandedTableView	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	45	44	gridviewSGASumDatabase	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	46	44	gridviewSGASumInst_ID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	47	44	cxDBGrid11SGAArea	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	48	44	cxDBGrid11Megs	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	49	43	gridSGASumLevel1	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	50	41	gridSharedPool	TToadCXGrid	-	-	-	-	Align=alClient|TabOrder=1	-	-	review	-
+TDBROWSERFORM	51	50	gridViewSharedPool	TToadCXGridDBBandedTableView	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	52	51	gridViewSharedPoolDatabase	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	53	51	gridViewSharedPoolInst_ID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	54	51	gridViewSharedPoolArea	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	55	51	gridViewSharedPoolMegs	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	56	50	gridSharedPoolLevel1	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	57	29	gridHitRates	TToadCXGrid	-	-	-	-	Align=alTop|TabOrder=2	-	-	review	-
+TDBROWSERFORM	58	57	gridViewHitRates	TToadCXGridDBBandedTableView	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	59	58	gridViewHitRatesDatabase	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	60	58	gridViewHitRatesInst_ID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	61	58	gridViewHitRatesName	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	62	58	gridViewHitRatesValue	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	63	57	ToadCXGridLevel1	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	64	4	ToolBar5	TToolBar	ToolBar5	-	-	-	TabOrder=1|Images=frmBitmaps.img20x20	-	-	review	-
+TDBROWSERFORM	65	64	tbFlushSGA	TToolButton	tbFlushSGA	-	99	-	-	OnClick=tbFlushSGAClick	OnClick=0x50e0ae0	review	-
+TDBROWSERFORM	66	3	tsPluggable	TTabSheet	Pluggable DBs	-	10	-	-	-	-	partial	-
+TDBROWSERFORM	67	66	splitSnapshots	TdfsSplitter	-	-	-	-	Align=alBottom	-	-	review	-
+TDBROWSERFORM	68	66	Panel8	TPanel	-	-	-	-	Align=alTop|TabOrder=0	-	-	review	-
+TDBROWSERFORM	69	68	tbarPluggable	TToolBar	-	-	-	-	Align=alNone|TabOrder=0|Images=frmBitmaps.img20x20	-	-	review	-
+TDBROWSERFORM	70	69	tbStartPluggable	TToolButton	-	-	89	-	-	OnClick=tbDropPluggableClick	OnClick=0x50dce30	partial	-
+TDBROWSERFORM	71	69	tbStopPluggable	TToolButton	-	-	90	-	-	OnClick=tbDropPluggableClick	OnClick=0x50dce30	partial	-
+TDBROWSERFORM	72	69	tbSaveState	TToolButton	Save State	-	510	-	-	OnClick=tbDropPluggableClick	OnClick=0x50dce30	partial	-
+TDBROWSERFORM	73	69	tbSep1	TToolButton	tbSep1	-	92	-	-	-	-	review	-
+TDBROWSERFORM	74	69	tbPlug	TToolButton	-	-	17	-	-	OnClick=tbCreatePluggableClick	OnClick=0x50e4980	review	-
+TDBROWSERFORM	75	69	tbUnplug	TToolButton	Unplug	-	167	-	-	OnClick=tbDropPluggableClick	OnClick=0x50dce30	partial	-
+TDBROWSERFORM	76	69	ToolButton1	TToolButton	ToolButton1	-	703	-	-	-	-	review	-
+TDBROWSERFORM	77	69	tbCreatePluggable	TToolButton	-	-	177	-	-	OnClick=tbCreatePluggableClick	OnClick=0x50e4980	partial	-
+TDBROWSERFORM	78	69	tbDropPluggable	TToolButton	-	-	178	-	-	OnClick=tbDropPluggableClick	OnClick=0x50dce30	partial	-
+TDBROWSERFORM	79	69	tbSep3	TToolButton	tbSep3	-	179	-	-	-	-	review	-
+TDBROWSERFORM	80	69	tbCreateTNSNames	TToolButton	-	-	702	-	-	OnClick=tbCreateTNSNamesClick	OnClick=0x50e51c0	review	-
+TDBROWSERFORM	81	68	cbPlugInstances	TCheckBox	Display all instances	-	-	-	TabOrder=1	OnClick=cbPlugInstancesClick	OnClick=0x50c9ad0	review	-
+TDBROWSERFORM	82	66	pnlSnapshots	TPanel	-	-	-	-	Align=alBottom|TabOrder=1	-	-	review	-
+TDBROWSERFORM	83	82	tbrSnapshots	TToolBar	-	-	-	-	TabOrder=0|Images=frmBitmaps.img20x20	-	-	review	-
+TDBROWSERFORM	84	83	tbCreateFromSnapshot	TToolButton	-	-	177	-	Enabled=False	OnClick=tbCreatePluggableClick	OnClick=0x50e4980	review	-
+TDBROWSERFORM	85	83	tbCreateSnapshot	TToolButton	-	-	652	-	-	OnClick=tbCreateSnapshotClick	OnClick=0x50e4ce0	review	-
+TDBROWSERFORM	86	83	tbDropSnapshot	TToolButton	-	-	653	-	Enabled=False	OnClick=tbDropSnapshotClick	OnClick=0x50de310	review	-
+TDBROWSERFORM	87	82	gridSnapshots	TToadCXGrid	-	-	-	-	Align=alClient|TabOrder=1	-	-	review	-
+TDBROWSERFORM	88	87	gridViewSnapshots	TToadCXGridDBBandedTableView	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	89	88	gridViewSnapshotsCON_ID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	90	88	gridViewSnapshotsSNAPSHOT_NAME	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	91	88	gridViewSnapshotsSNAPSHOT_SCN	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	92	88	gridViewSnapshotsPREVIOUS_SNAPSHOT_SCN	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	93	88	gridViewSnapshotsSNAPSHOT_TIME	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	94	88	gridViewSnapshotsPREVIOUS_SNAPSHOT_TIME	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	95	88	gridViewSnapshotsFULL_SNAPSHOT_PATH	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	96	87	gridLevelSnapshots	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	97	66	gridPluggables	TToadCXGrid	-	-	-	-	Align=alClient|TabOrder=2	-	-	review	-
+TDBROWSERFORM	98	97	gridViewPluggables	TToadCXGridDBBandedTableView	-	-	-	-	-	OnFocusedRecordChanged=gridViewPluggablesFocusedRecordChanged|OnSelectionChanged=gridViewPluggablesSelectionChanged	OnFocusedRecordChanged=0x50e0d60|OnSelectionChanged=0x50e0e20	review	-
+TDBROWSERFORM	99	98	gridViewPluggablesInstID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	100	98	gridViewPluggablesConID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	101	98	gridViewPluggablesDBID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	102	98	gridViewPluggablesName	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	103	98	gridViewPluggablesTotalSize	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridViewPluggablesTotalSizeGetDisplayText	OnGetDisplayText=0x50e0e70	review	-
+TDBROWSERFORM	104	98	gridViewPluggablesOpenMode	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	105	98	gridViewPluggablesRestricted	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	106	98	gridViewPluggablesOpenTime	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	107	98	gridViewPluggablesApplicationPDB	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	108	98	gridViewPluggablesApplicationRoot	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	109	98	gridViewPluggablesApplicationSeed	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	110	98	gridViewPluggablesApplicationRootClone	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	111	98	gridViewPluggablesApplicationRootConID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	112	98	gridViewPluggablesSavedOpenMode	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	113	98	gridViewPluggablesSavedRestricted	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	114	98	gridViewPluggablesSnapshots	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	115	97	gridLevelPluggables	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	116	3	tsInstance	TTabSheet	Instance	-	1	-	-	-	-	partial	-
+TDBROWSERFORM	117	116	pcInstance	TPageControl	-	-	-	-	Align=alClient|TabOrder=0|TabPosition=tpBottom|ActivePage=tabInstanceSingle	OnChange=pcInstanceChange	OnChange=0x50c2310	review	-
+TDBROWSERFORM	118	117	tabInstanceSingle	TTabSheet	Single	-	-	-	-	-	-	review	-
+TDBROWSERFORM	119	118	Panel1	TPanel	-	-	-	-	Align=alTop|TabOrder=0	-	-	review	-
+TDBROWSERFORM	120	119	DBNavigator1	TDBNavigator	-	-	-	-	TabOrder=0	-	-	review	-
+TDBROWSERFORM	121	118	gridInstanceSingle	TToadCXGrid	-	-	-	-	Align=alClient|TabOrder=1	-	-	review	-
+TDBROWSERFORM	122	121	gridInstanceSingleView	TToadCXGridDBBandedTableView	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	123	122	ToadCXGridDBBandedColumn5	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	124	122	ToadCXGridDBBandedColumn6	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	125	121	gridInstanceSingleLevel	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	126	117	tabInstanceMulti	TTabSheet	Multi	-	1	-	-	-	-	review	-
+TDBROWSERFORM	127	126	cxDBGrid4	TToadCXGrid	-	-	-	-	Align=alClient|TabOrder=0|PopupMenu=pmGrids	-	-	review	-
+TDBROWSERFORM	128	127	cxDBGrid4BandedTableView1	TToadCXGridDBBandedTableView	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	129	128	cxDBGrid4Inst_ID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	130	128	cxDBGrid4TheSID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	131	128	cxDBGrid4InstanceNum	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	132	128	cxDBGrid4InstanceName	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	133	128	cxDBGrid4HostName	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	134	128	cxDBGrid4Version	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	135	128	cxDBGrid4StartupTime	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	136	128	cxDBGrid4Status	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	137	128	cxDBGrid4Parallel	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	138	128	cxDBGrid4Thread	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	139	128	cxDBGrid4Archiver	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	140	128	cxDBGrid4LogSwitchWait	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	141	128	cxDBGrid4Logins	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	142	128	cxDBGrid4ShutdownPending	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	143	128	cxDBGrid4DBStatus	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	144	128	cxDBGrid4InstanceRole	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	145	128	cxDBGrid4Key	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	146	128	cxDBGrid4Value	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	147	128	cxDBGrid4BandedTableView1ActiveState	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	148	128	cxDBGrid4BandedTableView1Blocked	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	149	128	cxDBGrid4BandedTableView1ConID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	150	128	cxDBGrid4BandedTableView1InstanceMode	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	151	128	cxDBGrid4BandedTableView1Edition	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	152	128	cxDBGrid4BandedTableView1Family	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	153	127	cxDBGrid4Level1	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	154	3	tsDatabase	TTabSheet	Database	-	2	-	-	-	-	partial	-
+TDBROWSERFORM	155	154	pcDatabase	TPageControl	-	-	-	-	Align=alClient|TabOrder=0|TabPosition=tpBottom|ActivePage=tabDatabaseSingle	OnChange=pcDatabaseChange	OnChange=0x50c22f0	review	-
+TDBROWSERFORM	156	155	tabDatabaseSingle	TTabSheet	Single	-	-	-	-	-	-	review	-
+TDBROWSERFORM	157	156	Panel2	TPanel	-	-	-	-	Align=alTop|TabOrder=0	-	-	review	-
+TDBROWSERFORM	158	157	DBNavigator2	TDBNavigator	-	-	-	-	TabOrder=0	-	-	review	-
+TDBROWSERFORM	159	156	gridDatabaseSingle	TToadCXGrid	-	-	-	-	Align=alClient|TabOrder=1	-	-	review	-
+TDBROWSERFORM	160	159	gridDatabaseSingleView	TToadCXGridDBBandedTableView	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	161	160	ToadCXGridDBBandedColumn1	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	162	160	ToadCXGridDBBandedColumn2	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	163	159	gridDatabaseSingleLevel	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	164	155	tabDatabaseMulti	TTabSheet	Multi	-	1	-	-	-	-	review	-
+TDBROWSERFORM	165	164	gridDatabase	TToadCXGrid	-	-	-	-	Align=alClient|TabOrder=0|PopupMenu=pmGrids	-	-	review	-
+TDBROWSERFORM	166	165	gridDatabaseView	TToadCXGridDBBandedTableView	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	167	166	cxDBGrid5Database	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	168	166	cxDBGrid5Inst_ID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	169	166	cxDBGrid5DBID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	170	166	cxDBGrid5Name	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	171	166	cxDBGrid5Created	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	172	166	cxDBGrid5ResetLogsChangeNo	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	173	166	cxDBGrid5ResetLogs_Time	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	174	166	cxDBGrid5PriorResetLogsChangeNo	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	175	166	cxDBGrid5PriorResetLogs_Time	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	176	166	cxDBGrid5LogMode	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	177	166	cxDBGrid5CheckpointChangeNo	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	178	166	cxDBGrid5ArchiveChangeNo	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	179	166	cxDBGrid5ControlFileType	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	180	166	cxDBGrid5ControlFileCreated	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	181	166	cxDBGrid5ControlFileSequenceNo	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	182	166	cxDBGrid5ControlFileChangeNo	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	183	166	cxDBGrid5ControlFileTime	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	184	166	cxDBGrid5OpenResetLogs	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	185	166	cxDBGrid5VersionTime	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	186	166	cxDBGrid5OpenMode	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	187	166	cxDBGrid5StandbyMode	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	188	166	cxDBGrid5RemoteArchive	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	189	166	cxDBGrid5ActivationNo	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	190	166	cxDBGrid5DatabaseRole	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	191	166	cxDBGrid5ArchiveLogChangeNo	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	192	166	cxDBGrid5SwitchOverStatus	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	193	166	cxDBGrid5ProtectionMode	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	194	166	cxDBGrid5ProtectionLevel	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	195	166	cxDBGrid5DataguardBroker	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	196	166	cxDBGrid5GuardStatus	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	197	166	cxDBGrid5SupplementalLogDataMin	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	198	166	cxDBGrid5SupplementalLogDataPK	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	199	166	cxDBGrid5SupplementalLogDataUI	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	200	166	cxDBGrid5ForceLogging	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	201	166	gridDatabaseViewSwitchOverNum	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	202	166	gridDatabaseViewArchiveLogCompression	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	203	166	gridDatabaseViewPlatformID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	204	166	gridDatabaseViewPlatformName	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	205	166	gridDatabaseViewRecoveryTargetIncarnationNum	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	206	166	gridDatabaseViewLastOpenIncarnationNum	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	207	166	gridDatabaseViewCurrentSCN	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	208	166	gridDatabaseViewFlashbackOn	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	209	166	gridDatabaseViewSupplementalLogDataFK	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	210	166	gridDatabaseViewSupplementalLogDataAll	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	211	166	gridDatabaseViewDBUniqueName	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	212	166	gridDatabaseViewStandbyBecamePrimarySCN	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	213	166	gridDatabaseViewFSFailoverStatus	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	214	166	gridDatabaseViewFSFailoverThreshold	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	215	166	gridDatabaseViewFSFailoverCurrentTarget	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	216	166	gridDatabaseViewFSFailoverObserverPresent	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	217	166	gridDatabaseViewFSFailoverObserverHost	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	218	166	gridDatabaseViewControlFileConverted	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	219	166	gridDatabaseViewPrimaryDBUniqueName	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	220	166	gridDatabaseViewSupplementalLogDataPL	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	221	166	gridDatabaseViewMinRequiredCaptureChangeNum	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	222	166	gridDatabaseViewCDB	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	223	166	gridDatabaseViewConID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	224	166	gridDatabaseViewPendingRoleChangeTasks	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	225	166	gridDatabaseViewConDBID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	226	165	gridDatabaseLevel	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	227	3	tcOptions	TTabSheet	Options	-	3	-	-	-	-	review	-
+TDBROWSERFORM	228	227	gridOptions	TToadCXGrid	-	-	-	-	Align=alClient|TabOrder=0|PopupMenu=pmGrids	-	-	review	-
+TDBROWSERFORM	229	228	gridOptionsView	TToadCXGridDBBandedTableView	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	230	229	gridOptionsColumn1	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	231	229	gridOptionsColumn2	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	232	229	gridOptionsColumn3	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	233	229	gridOptionsColumn4	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	234	228	gridOptionsLevel	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	235	3	tsParameters	TTabSheet	Parameters	-	4	-	-	-	-	partial	-
+TDBROWSERFORM	236	235	gridParameters	TToadCXGrid	-	-	-	-	Align=alClient|TabOrder=0|PopupMenu=pmGrids	-	-	review	-
+TDBROWSERFORM	237	236	gridParametersView	TToadCXGridDBBandedTableView	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	238	237	gridParametersViewDatabase	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	239	237	gridParametersViewInstID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	240	237	gridParametersViewParameter	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	241	237	gridParametersViewValue	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	242	237	gridParametersViewDefault	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	243	237	gridParametersViewDescription	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	244	237	gridParametersViewSesModifiable	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	245	237	gridParametersViewSysModifiable	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	246	236	gridParametersLevel	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	247	3	tsSIDSessions	TTabSheet	Sessions	-	5	-	-	-	-	partial	-
+TDBROWSERFORM	248	247	gridSessions	TToadCXGrid	-	-	-	-	Align=alClient|TabOrder=0|PopupMenu=pmGrids	-	-	review	-
+TDBROWSERFORM	249	248	gridSessionsView	TToadCXGridDBBandedTableView	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	250	249	cxDBGrid1Database	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	251	249	cxDBGrid1InstID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	252	249	cxDBGrid1Machine	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	253	249	cxDBGrid1Process	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	254	249	cxDBGrid1OSUser	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	255	249	cxDBGrid1Username	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	256	249	cxDBGrid1SchemaName	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	257	249	cxDBGrid1Status	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	258	249	cxDBGrid1Lockwait	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	259	249	cxDBGrid1SID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	260	249	cxDBGrid1Serial	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	261	249	cxDBGrid1Module	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	262	249	cxDBGrid1Action	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	263	248	gridSessionsLevel	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	264	247	Panel10	TPanel	-	-	-	-	Align=alTop|TabOrder=1	-	-	review	-
+TDBROWSERFORM	265	264	lbPlugDBsSessions	TLabel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	266	264	ToolBar3	TToolBar	ToolBar2	-	-	-	Align=alLeft|TabOrder=0|Images=frmBitmaps.img20x20	-	-	review	-
+TDBROWSERFORM	267	266	tbSessionBrowser	TToolButton	ToolButton10	-	244	-	-	OnClick=tbSessionBrowserClick	OnClick=0x50df790	partial	-
+TDBROWSERFORM	268	266	tbSGATrace	TToolButton	tbSGATrace	-	160	-	-	OnClick=tbSGATraceClick	OnClick=0x50df950	review	-
+TDBROWSERFORM	269	264	cboPlugDBsSessions	TComboBox	-	-	-	-	TabOrder=1	OnChange=cboPlugDBsSessionsChange|OnCloseUp=cboPlugDBsSessionsCloseUp	OnChange=0x50c97d0|OnCloseUp=0x50c9810	review	-
+TDBROWSERFORM	270	3	tsTopSessions	TTabSheet	Top Sessions	-	6	-	-	-	-	partial	-
+TDBROWSERFORM	271	270	dfsSplitter2	TdfsSplitter	-	-	-	-	Align=alTop	-	-	review	-
+TDBROWSERFORM	272	270	PageControl4	TPageControl	-	-	-	-	Align=alClient|TabOrder=0|TabPosition=tpBottom	-	-	review	-
+TDBROWSERFORM	273	270	ToolBar4	TToolBar	ToolBar2	-	-	-	TabOrder=1|Images=frmBitmaps.img20x20	-	-	review	-
+TDBROWSERFORM	274	273	tbSessionBrowser2	TToolButton	ToolButton10	-	244	-	-	OnClick=tbSessionBrowserClick	OnClick=0x50df790	review	-
+TDBROWSERFORM	275	273	tbSGATrace2	TToolButton	ToolButton12	-	160	-	-	OnClick=tbSGATraceClick	OnClick=0x50df950	review	-
+TDBROWSERFORM	276	273	tbEditor2	TToolButton	tbEditor2	-	0	-	-	OnClick=tbEditor2Click	OnClick=0x50e0f20	review	-
+TDBROWSERFORM	277	273	tbTuning	TToolButton	tbTuning	-	500	-	-	OnClick=tbTuningClick	OnClick=0x50e1030	review	-
+TDBROWSERFORM	278	270	GroupBox3	TGroupBox	-	-	-	-	Align=alTop|TabOrder=2	-	-	review	-
+TDBROWSERFORM	279	278	Label25	TLabel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	280	278	Label26	TLabel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	281	278	Label27	TLabel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	282	278	SpeedButton1	TSpeedButton	-	-	-	-	-	OnClick=SpeedButton1Click	OnClick=0x50da6c0	review	-
+TDBROWSERFORM	283	278	lbPlugDBsTopSessions	TLabel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	284	278	seCPUTime	TcxSpinEdit	-	-	-	-	TabOrder=0	-	-	review	-
+TDBROWSERFORM	285	278	sePhysicalReads	TcxSpinEdit	-	-	-	-	TabOrder=1	-	-	review	-
+TDBROWSERFORM	286	278	seBlockGets	TcxSpinEdit	-	-	-	-	TabOrder=2	-	-	review	-
+TDBROWSERFORM	287	278	cboPlugDBsTopSessions	TComboBox	-	-	-	-	TabOrder=3	-	-	review	-
+TDBROWSERFORM	288	270	gridTopSessions	TToadCXGrid	-	-	-	-	Align=alTop|TabOrder=3|PopupMenu=pmGrids	-	-	review	-
+TDBROWSERFORM	289	288	gridTopSessionsView	TToadCXGridDBBandedTableView	-	-	-	-	-	OnFocusedRecordChanged=gridTopSessionsViewFocusedRecordChanged	OnFocusedRecordChanged=0x50e0d30	review	-
+TDBROWSERFORM	290	289	cxDBGrid2Database	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	291	289	cxDBGrid2Inst_ID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	292	289	cxDBGrid2Username	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	293	289	cxDBGrid2SID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	294	289	cxDBGrid2SerialNum	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	295	289	cxDBGrid2Command	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	296	289	cxDBGrid2CPUTime	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	297	289	cxDBGrid2PhysReads	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	298	289	cxDBGrid2BlkGets	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	299	289	cxDBGrid2Status	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	300	289	cxDBGrid2LockWait	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	301	289	cxDBGrid2SQL	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	302	288	gridTopSessionsLevel	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	303	270	Panel5	TPanel	-	-	-	-	Align=alClient|TabOrder=4	-	-	review	-
+TDBROWSERFORM	304	303	Panel6	TPanel	-	-	-	-	Align=alTop|TabOrder=0	-	-	review	-
+TDBROWSERFORM	305	304	Label28	TLabel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	306	303	Memo1	TtdDScintilla	-	-	-	-	Align=alClient	-	-	review	-
+TDBROWSERFORM	307	3	tsRBSActivity	TTabSheet	RBS Activity	-	10	-	-	-	-	partial	-
+TDBROWSERFORM	308	307	gridRBS	TToadCXGrid	-	-	-	-	Align=alClient|TabOrder=0|PopupMenu=pmGrids	-	-	review	-
+TDBROWSERFORM	309	308	gridRBSView	TToadCXGridDBBandedTableView	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	310	309	cxDBGrid10Database	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	311	309	cxDBGrid10Inst_ID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	312	309	cxDBGrid10Segment	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	313	309	cxDBGrid10Owner	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	314	309	cxDBGrid10Tablespace	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	315	309	cxDBGrid10Status	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	316	309	cxDBGrid10InitialExtents	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	317	309	cxDBGrid10NextExtents	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	318	309	cxDBGrid10Extents	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	319	309	cxDBGrid10rssize	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	320	309	cxDBGrid10xacts	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	321	308	gridRBSLevel	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	322	3	tsSpaceUsage	TTabSheet	Space Usage	-	9	-	-	-	-	partial	-
+TDBROWSERFORM	323	322	gridFiles	TToadCXGrid	-	-	-	-	Align=alClient|TabOrder=0	-	-	review	-
+TDBROWSERFORM	324	323	gridFilesView	TToadCXGridDBBandedTableView	-	-	-	-	-	OnCellDblClick=gridFilesViewCellDblClick	OnCellDblClick=0x50c0d00	review	-
+TDBROWSERFORM	325	324	gridFilesViewDatabase	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	326	324	gridFilesViewSpaceName	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	327	324	gridFilesViewUsage	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridFilesViewUsageGetDisplayText	OnGetDisplayText=0x50c0d20	review	-
+TDBROWSERFORM	328	324	gridFilesViewSize	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	329	324	gridFilesViewFreeSize	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	330	324	gridFilesViewFreeUsed	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	331	324	gridFilesViewFreePct	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	332	324	gridFilesViewMaxBytes	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	333	324	gridFilesViewUsedPctOfMax	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridFilesViewUsageGetDisplayText	OnGetDisplayText=0x50c0d20	review	-
+TDBROWSERFORM	334	323	gridFilesLevel	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	335	322	Panel7	TPanel	-	-	-	-	Align=alTop|TabOrder=1	-	-	review	-
+TDBROWSERFORM	336	335	lbPlugDBsSpaceUsage	TLabel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	337	335	ToolBar2	TToolBar	ToolBar2	-	-	-	Align=alNone|TabOrder=0|Images=frmBitmaps.img20x20	-	-	review	-
+TDBROWSERFORM	338	337	tbSpaceMan	TToolButton	tbSpaceMan	-	230	-	-	OnClick=tbSpaceManClick	OnClick=0x50dc970	review	-
+TDBROWSERFORM	339	335	chkGraphBar	TCheckBox	Show graph bar	-	-	-	TabOrder=1|Checked=True	OnClick=chkGraphBarClick	OnClick=0x50db010	review	-
+TDBROWSERFORM	340	335	cboPlugDBsSpaceUsage	TComboBox	-	-	-	-	TabOrder=2	OnChange=cboPlugDBsSpaceUsageChange|OnCloseUp=cboPlugDBsSpaceUsageCloseUp	OnChange=0x50c9950|OnCloseUp=0x50c9990	review	-
+TDBROWSERFORM	341	3	tsDatafileIO	TTabSheet	Datafile IO	-	8	-	-	-	-	partial	-
+TDBROWSERFORM	342	341	gridIO	TToadCXGrid	-	-	-	-	Align=alClient|TabOrder=0|PopupMenu=pmGrids	-	-	review	-
+TDBROWSERFORM	343	342	gridIOView	TToadCXGridDBBandedTableView	-	-	-	-	-	OnCellDblClick=gridFilesViewCellDblClick	OnCellDblClick=0x50c0d00	review	-
+TDBROWSERFORM	344	343	cxDBGrid8Database	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	345	343	cxDBGrid8Inst_ID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	346	343	cxDBGrid8Tablespace	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	347	343	cxDBGrid8Filename	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	348	343	cxDBGrid8TotalIO	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=ColumnCommaDisplayText	OnGetDisplayText=0x50e5d00	review	-
+TDBROWSERFORM	349	343	cxDBGrid8TotalBlockIO	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=ColumnCommaDisplayText	OnGetDisplayText=0x50e5d00	review	-
+TDBROWSERFORM	350	343	cxDBGrid8StatReads	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=ColumnCommaDisplayText	OnGetDisplayText=0x50e5d00	review	-
+TDBROWSERFORM	351	343	cxDBGrid8StatBReads	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=ColumnCommaDisplayText	OnGetDisplayText=0x50e5d00	review	-
+TDBROWSERFORM	352	343	cxDBGrid8StatWrites	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=ColumnCommaDisplayText	OnGetDisplayText=0x50e5d00	review	-
+TDBROWSERFORM	353	343	cxDBGrid8StatBWrites	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=ColumnCommaDisplayText	OnGetDisplayText=0x50e5d00	review	-
+TDBROWSERFORM	354	342	gridIOLevel1	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	355	341	pnlODatabase	TPanel	-	-	-	-	Align=alTop|TabOrder=1	-	-	review	-
+TDBROWSERFORM	356	355	lbPlugDBsIO	TLabel	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	357	355	cboPlugDBsIO	TComboBox	-	-	-	-	TabOrder=0	OnChange=cboPlugDBsIOChange|OnCloseUp=cboPlugDBsIOCloseUp	OnChange=0x50c9650|OnCloseUp=0x50c9690	review	-
+TDBROWSERFORM	358	3	tsRedoLogs	TTabSheet	Redo Logs	-	11	-	-	-	-	partial	-
+TDBROWSERFORM	359	358	pcRedoLogs	TPageControl	-	-	-	-	Align=alClient|TabOrder=0|ActivePage=tsLogSwitch	OnChange=pcMainChange	OnChange=0x50c22d0	review	-
+TDBROWSERFORM	360	359	tsLogSwitch	TTabSheet	Log Switch Frequency Map	-	-	-	-	-	-	partial	-
+TDBROWSERFORM	361	359	tsRedoLogManager	TTabSheet	Redo Log Manager	-	1	-	-	-	-	partial	-
+TDBROWSERFORM	362	1	ToolBar1	TToolBar	ToolBar1	-	-	-	TabOrder=1|Images=frmBitmaps.img20x20	-	-	review	-
+TDBROWSERFORM	363	362	tbRefresh	TToolButton	tbRefresh	-	88	-	-	OnClick=tbRefreshClick	OnClick=0x50dc950	partial	-
+TDBROWSERFORM	364	362	tbPing	TToolButton	TNS Ping	-	78	-	-	OnClick=tbPingClick	OnClick=0x50dbeb0	review	-
+TDBROWSERFORM	365	362	ToolButton3	TToolButton	ToolButton3	-	189	-	-	-	-	review	-
+TDBROWSERFORM	366	362	tbHC	TToolButton	Health Check	-	159	-	-	OnClick=tbHCClick	OnClick=0x50df9b0	review	-
+TDBROWSERFORM	367	362	tbDBMon	TToolButton	D&atabase Monitor	-	151	-	-	OnClick=tbDBMonClick	OnClick=0x50e00f0	review	-
+TDBROWSERFORM	368	362	tbEditor	TToolButton	tbEditor	-	0	-	-	OnClick=tbEditorClick	OnClick=0x50da6a0	review	-
+TDBROWSERFORM	369	362	tbScriptManager	TToolButton	Script Manager	-	19	-	-	OnClick=tbScriptManagerClick	OnClick=0x50da430	review	-
+TDBROWSERFORM	370	362	tbSchemaBrowser	TToolButton	tbSchemaBrowser	-	1	-	-	OnClick=tbSchemaBrowserClick	OnClick=0x50da410	review	-
+TDBROWSERFORM	371	362	tbMainSessionBrowser	TToolButton	Session Browser	-	244	-	-	OnClick=tbSessionBrowserClick	OnClick=0x50df790	review	-
+TDBROWSERFORM	372	362	tbMainSGATrace	TToolButton	SGA Trace	-	160	-	-	OnClick=tbSGATraceClick	OnClick=0x50df950	review	-
+TDBROWSERFORM	373	362	tbiSpotlight	TToolButton	tbiSpotlight	-	229	-	-	OnClick=tbiSpotlightClick	OnClick=0x50dfb40	review	-
+TDBROWSERFORM	374	362	tbTopSessionFinder	TToolButton	Top Session Finder	-	336	-	-	OnClick=tbTopSessionFinderClick	OnClick=0x50e1010	review	-
+TDBROWSERFORM	375	362	ToolButton15	TToolButton	ToolButton15	-	200	-	-	-	-	review	-
+TDBROWSERFORM	376	362	tbObjSearch	TToolButton	&Object Search	-	6	-	-	OnClick=tbObjSearchClick	OnClick=0x50df970	review	-
+TDBROWSERFORM	377	362	tbDBProbe	TToolButton	DB Probe	-	334	-	-	OnClick=tbDBProbeClick	OnClick=0x50e0110	review	-
+TDBROWSERFORM	378	362	btnProjectLucy	TToolButton	-	dmCommonActions.actProjectLucy	-	-	-	-	-	review	-
+TDBROWSERFORM	379	362	tbOracleParameters	TToolButton	Oracle parameters	-	338	-	-	OnClick=tbOracleParametersClick	OnClick=0x50df990	review	-
+TDBROWSERFORM	380	1	StatusBar1	TToaddxStatusBar	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	381	1	pnlVST	TPanel	-	-	-	-	Align=alLeft|TabOrder=3	-	-	review	-
+TDBROWSERFORM	382	381	Panel12	TPanel	-	-	-	-	Align=alTop|TabOrder=0	-	-	review	-
+TDBROWSERFORM	383	382	Panel9	TPanel	-	-	-	-	Align=alTop|TabOrder=0	-	-	review	-
+TDBROWSERFORM	384	383	tbrConfig	TToolBar	ToolBar2	-	-	-	Align=alLeft|TabOrder=0|Images=frmBitmaps.img20x20	-	-	review	-
+TDBROWSERFORM	385	384	tbFile	TToolButton	-	-	15	-	-	OnClick=tbFileClick	OnClick=0x50e1db0	review	-
+TDBROWSERFORM	386	384	ToolButton2	TToolButton	ToolButton2	-	331	-	-	-	-	review	-
+TDBROWSERFORM	387	384	tbAddFolder	TToolButton	-	-	439	-	-	OnClick=tbAddFolderClick	OnClick=0x50dfdf0	review	-
+TDBROWSERFORM	388	384	tbNewDatabase	TToolButton	-	-	188	-	-	OnClick=tbNewDatabaseClick	OnClick=0x50da6e0	review	-
+TDBROWSERFORM	389	384	tbUpDownSep	TToolButton	ToolButton1	-	188	-	-	-	-	review	-
+TDBROWSERFORM	390	384	tbMoveUp	TToolButton	-	-	331	-	-	OnClick=tbMoveUpClick	OnClick=0x50dfc70	review	-
+TDBROWSERFORM	391	384	tbMoveDown	TToolButton	tbMoveDown	-	330	-	-	OnClick=tbMoveDownClick	OnClick=0x50dfd30	review	-
+TDBROWSERFORM	392	383	pnlQuickFilter	TPanel	-	-	-	-	Align=alClient|TabOrder=1	-	-	review	-
+TDBROWSERFORM	393	382	cbConnectedOnly	TCheckBox	Connected servers only	-	-	-	TabOrder=1	OnClick=cbConnectedOnlyClick	OnClick=0x50e1d90	review	-
+TDBROWSERFORM	394	381	VST	TVirtualStringTree	-	-	-	-	Align=alClient|TabOrder=1|PopupMenu=pmVST|DragMode=dmAutomatic|Images=frmBitmaps.img20x20	OnChange=VSTChange|OnCompareNodes=VSTCompareNodes|OnDragOver=VSTDragOver|OnDragDrop=VSTDragDrop|OnExpanding=VSTExpanding|OnFreeNode=VSTFreeNode|OnGetText=VSTGetText|OnGetImageIndex=VSTGetImageIndex|OnHeaderClick=VSTHeaderClick|OnIncrementalSearch=VSTIncrementalSearch|OnKeyUp=VSTKeyUp	OnChange=0x50e3290|OnCompareNodes=0x50e3400|OnDragOver=0x50e3710|OnDragDrop=0x50e35a0|OnExpanding=0x50e3900|OnFreeNode=0x50e3b00|OnGetText=0x50e3e40|OnGetImageIndex=0x50e3b30|OnHeaderClick=0x50e45b0|OnIncrementalSearch=0x50e4780|OnKeyUp=0x50e4920	review	-
+TDBROWSERFORM	395	1	dsSessions	TDataSource	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	396	1	mdSessions	TdxMemData	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	397	396	mdSessionsDatabase	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	398	396	mdSessionsInst_ID	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	399	396	mdSessionsMachine	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	400	396	mdSessionsProcess	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	401	396	mdSessionsOSUser	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	402	396	mdSessionsUsername	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	403	396	mdSessionsSchemaName	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	404	396	mdSessionsStatus	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	405	396	mdSessionsLockwait	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	406	396	mdSessionsSID	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	407	396	mdSessionsModule	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	408	396	mdSessionsSerial	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	409	396	mdSessionsAction	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	410	1	dsTopSessions	TDataSource	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	411	1	mdTopSessions	TdxMemData	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	412	411	mdTopSessionsDatabase	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	413	411	mdTopSessionsUsername	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	414	411	mdTopSessionsSID	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	415	411	mdTopSessionsSerialNum	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	416	411	mdTopSessionsCommand	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	417	411	mdTopSessionsCPUTime	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	418	411	mdTopSessionsPhysReads	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	419	411	mdTopSessionsBlkGets	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	420	411	mdTopSessionsStatus	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	421	411	mdTopSessionsLockWait	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	422	411	mdTopSessionsSQLHashValue	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	423	411	mdTopSessionsInst_ID	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	424	411	mdTopSessionsSQL	TWideMemoField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	425	411	mdTopSessionsOracleVersion	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	426	411	mdTopSessionsSQLAddress	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	427	1	dsParams	TDataSource	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	428	1	mdInstance	TdxMemData	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	429	428	mdInstanceInst_ID	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	430	428	mdInstanceTheSID	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	431	428	mdInstanceInstanceNum	TFloatField	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	432	428	mdInstanceInstanceName	TWideStringField	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	433	428	mdInstanceHostName	TWideStringField	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	434	428	mdInstanceVersion	TWideStringField	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	435	428	mdInstanceStartupTime	TDateTimeField	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	436	428	mdInstanceStatus	TWideStringField	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	437	428	mdInstanceParallel	TWideStringField	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	438	428	mdInstanceThread	TFloatField	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	439	428	mdInstanceArchiver	TWideStringField	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	440	428	mdInstanceLogSwitchWait	TWideStringField	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	441	428	mdInstanceLogins	TWideStringField	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	442	428	mdInstanceShutdownPending	TWideStringField	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	443	428	mdInstanceDBStatus	TWideStringField	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	444	428	mdInstanceInstanceRole	TWideStringField	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	445	428	mdInstanceKey	TWideStringField	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	446	428	mdInstanceValue	TFloatField	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	447	428	mdInstanceRowNum	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	448	428	mdInstanceActiveState	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	449	428	mdInstanceBlocked	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	450	428	mdInstanceConID	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	451	428	mdInstanceEdition	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	452	428	mdInstanceFamily	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	453	428	mdInstanceInstanceMode	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	454	1	dsInstance	TDataSource	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	455	1	mdDatabase	TdxMemData	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	456	455	mdDatabaseDatabase	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	457	455	mdDatabaseDBID	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	458	455	mdDatabaseName	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	459	455	mdDatabaseCreated	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	460	455	mdDatabaseResetLogsChangeNo	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	461	455	mdDatabaseResetLogs_Time	TDateTimeField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	462	455	mdDatabasePriorResetLogsChangeNo	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	463	455	mdDatabasePriorResetLogs_Time	TDateTimeField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	464	455	mdDatabaseLogMode	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	465	455	mdDatabaseCheckpointChangeNo	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	466	455	mdDatabaseArchiveChangeNo	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	467	455	mdDatabaseControlFileType	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	468	455	mdDatabaseControlFileCreated	TDateTimeField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	469	455	mdDatabaseControlFileSequenceNo	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	470	455	mdDatabaseControlFileChangeNo	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	471	455	mdDatabaseControlFileTime	TDateTimeField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	472	455	mdDatabaseOpenResetLogs	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	473	455	mdDatabaseVersionTime	TDateTimeField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	474	455	mdDatabaseOpenMode	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	475	455	mdDatabaseStandbyMode	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	476	455	mdDatabaseRemoteArchive	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	477	455	mdDatabaseActivationNo	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	478	455	mdDatabaseDatabaseRole	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	479	455	mdDatabaseArchiveLogChangeNo	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	480	455	mdDatabaseSwitchOverStatus	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	481	455	mdDatabaseProtectionMode	TWideStringField	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	482	455	mdDatabaseProtectionLevel	TWideStringField	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	483	455	mdDatabaseDataguardBroker	TWideStringField	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	484	455	mdDatabaseGuardStatus	TWideStringField	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	485	455	mdDatabaseSupplementalLogDataMin	TWideStringField	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	486	455	mdDatabaseSupplementalLogDataPK	TWideStringField	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	487	455	mdDatabaseSupplementalLogDataUI	TWideStringField	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	488	455	mdDatabaseForceLogging	TWideStringField	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	489	455	mdDatabaseInst_ID	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	490	455	mdDatabaseRowNum	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	491	455	mdDatabaseSwitchOverNum	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	492	455	mdDatabaseArchiveLogCompression	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	493	455	mdDatabasePlatformID	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	494	455	mdDatabasePlatformName	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	495	455	mdDatabaseRecoveryTargetIncarnationNum	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	496	455	mdDatabaseLastOpenIncarnationNum	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	497	455	mdDatabaseCurrentSCN	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	498	455	mdDatabaseFlashbackOn	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	499	455	mdDatabaseSupplementalLogDataFK	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	500	455	mdDatabaseSupplementalLogDataAll	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	501	455	mdDatabaseDBUniqueName	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	502	455	mdDatabaseStandbyBecamePrimarySCN	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	503	455	mdDatabaseFSFailoverStatus	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	504	455	mdDatabaseFSFailoverThreshold	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	505	455	mdDatabaseFSFailoverCurrentTarget	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	506	455	mdDatabaseFSFailoverObserverPresent	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	507	455	mdDatabaseFSFailoverObserverHost	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	508	455	mdDatabaseControlFileConverted	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	509	455	mdDatabasePrimaryDBUniqueName	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	510	455	mdDatabaseSupplementalLogDataPL	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	511	455	mdDatabaseMinRequiredCaptureChangeNum	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	512	455	mdDatabaseCDB	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	513	455	mdDatabaseConID	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	514	455	mdDatabasePendingRoleChangeTasks	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	515	455	mdDatabaseConDBID	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	516	1	dsDatabase	TDataSource	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	517	1	dsDatafileIO	TDataSource	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	518	1	mdDatafileIO	TdxMemData	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	519	518	mdDatafileIODatabase	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	520	518	mdDatafileIOTablespace	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	521	518	mdDatafileIOFilename	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	522	518	mdDatafileIOTotalIO	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	523	518	mdDatafileIOTotalBlockIO	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	524	518	mdDatafileIOStatReads	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	525	518	mdDatafileIOStatBReads	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	526	518	mdDatafileIOStatWrites	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	527	518	mdDatafileIOStatBWrites	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	528	518	mdDatafileIOInst_ID	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	529	518	mdDatafileIOCon_ID	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	530	518	mdDatafileIOCon_Name	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	531	1	mdRBSActivity	TdxMemData	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	532	531	mdRBSActivityDatabase	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	533	531	mdRBSActivitySegment	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	534	531	mdRBSActivityOwner	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	535	531	mdRBSActivityTablespace	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	536	531	mdRBSActivityStatus	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	537	531	mdRBSActivityInitialExtents	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	538	531	mdRBSActivityNextExtents	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	539	531	mdRBSActivityExtents	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	540	531	mdRBSActivityrssize	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	541	531	mdRBSActivityxacts	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	542	531	mdRBSActivityInst_ID	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	543	1	dsRBS	TDataSource	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	544	1	mdSGASum	TdxMemData	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	545	544	mdSGASumDatabase	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	546	544	mdSGASumInst_ID	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	547	544	mdSGASumSGAArea	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	548	544	mdSGASumMegs	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	549	1	mdSharedPoolSum	TdxMemData	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	550	549	mdSharedPoolSumArea	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	551	549	mdSharedPoolSumMegs	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	552	549	mdSharedPoolSumDatabase	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	553	549	mdSharedPoolSumInst_ID	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	554	1	dsSGASum	TDataSource	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	555	1	dsSharedPoolSum	TDataSource	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	556	1	pmCharts	TPopupMenu	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	557	556	Print1	TMenuItem	&Print	-	-	-	-	OnClick=Print1Click	OnClick=0x50dafa0	review	-
+TDBROWSERFORM	558	1	mdSorter	TdxMemData	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	559	558	mdSorterName	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	560	558	mdSorterDatabase	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	561	558	mdSorterInst_ID	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	562	558	mdSorterTotal_Waits	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	563	558	mdSorterTime_Waited	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	564	558	mdSorterTime_Waited_Pct_of_Tot	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	565	1	dsSorter	TDataSource	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	566	1	pmPing	TPopupMenu	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	567	566	miTNSPing	TMenuItem	Perform TNSPing	-	-	-	-	OnClick=miTNSPingClick	OnClick=0x50dbd30	review	-
+TDBROWSERFORM	568	566	miPing	TMenuItem	Perform network ping	-	-	-	-	OnClick=miPingClick	OnClick=0x50dbc30	review	-
+TDBROWSERFORM	569	1	pmGrids	TPopupMenu	-	-	-	-	-	OnPopup=pmGridsPopup	OnPopup=0x50e05d0	review	-
+TDBROWSERFORM	570	569	Describe1	TMenuItem	Describe	-	-	-	Visible=False	OnClick=Describe1Click	OnClick=0x50e05b0	review	-
+TDBROWSERFORM	571	569	N1	TMenuItem	-	-	-	-	Visible=False	-	-	review	-
+TDBROWSERFORM	572	569	PrintGrid1	TMenuItem	Print Grid	-	-	-	-	OnClick=PrintGrid1Click	OnClick=0x50dc900	review	-
+TDBROWSERFORM	573	569	ExportGrid1	TMenuItem	Save As...	-	-	-	-	-	-	review	-
+TDBROWSERFORM	574	1	pmFlush	TPopupMenu	-	-	-	-	-	OnPopup=pmFlushPopup	OnPopup=0x50e0a20	review	-
+TDBROWSERFORM	575	574	FlushSGA1	TMenuItem	Flush &SGA	-	-	-	-	OnClick=FlushSGA1Click	OnClick=0x50e0670	review	-
+TDBROWSERFORM	576	574	FlushBufferCache1	TMenuItem	Flush &Buffer Cache	-	-	-	-	OnClick=FlushBufferCache1Click	OnClick=0x50e0690	review	-
+TDBROWSERFORM	577	1	pmTuning	TPopupMenu	-	-	-	-	Images=frmBitmaps.img20x20	-	-	review	-
+TDBROWSERFORM	578	577	OptimizeCurrentSQL1	TMenuItem	Auto Optimize SQL	-	500	-	-	OnClick=OptimizeCurrentSQL1Click	OnClick=0x50df840	review	-
+TDBROWSERFORM	579	577	SQLab1	TMenuItem	Advanced SQL Optimization...	-	25	-	-	OnClick=SQLab1Click	OnClick=0x50e10d0	review	-
+TDBROWSERFORM	580	577	OracleTuningAdvisor1	TMenuItem	Oracle Tuning Advisor	-	391	-	-	OnClick=OracleTuningAdvisor1Click	OnClick=0x50e1280	review	-
+TDBROWSERFORM	581	1	mdOptions	TdxMemData	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	582	581	mdOptionsDatabase	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	583	581	mdOptionsINST_ID	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	584	581	mdOptionsPARAMETER	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	585	581	mdOptionsVALUE	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	586	1	dsOptions	TDataSource	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	587	1	mdParams	TdxMemData	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	588	587	mdParamsDatabase	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	589	587	mdParamsInstID	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	590	587	mdParamsParameter	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	591	587	mdParamsValue	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	592	587	mdParamsDefault	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	593	587	mdParamsDescription	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	594	587	mdParamsSesModifiable	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	595	587	mdParamsSysModifiable	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	596	1	mdWaitsChart	TdxMemData	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	597	596	mdWaitsChartName	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	598	596	mdWaitsChartValue	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	599	1	dsHitRates	TDataSource	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	600	1	mdHitRates	TdxMemData	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	601	600	mdHitRatesDatabase	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	602	600	mdHitRatesInst_ID	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	603	600	mdHitRatesName	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	604	600	mdHitRatesValue	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	605	1	mFiles	TdxMemData	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	606	605	mFilesSpaceName	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	607	605	mFilesFreePct	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	608	605	mFilesNumSegs	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	609	605	mFilesNumExtents	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	610	605	mFilesUsedPct	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	611	605	mFilesSize	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	612	605	mFilesFreeSize	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	613	605	mFilesFreeUsed	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	614	605	mFilesMaxBytes	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	615	605	mFilesUsedPctOfMax	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	616	605	mFilesDatabase	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	617	1	dsFiles	TDataSource	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	618	1	dsInstanceSingle	TDataSource	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	619	1	mdInstanceSingle	TdxMemData	-	-	-	-	-	OnFilterRecord=mdInstanceSingleFilterRecord	OnFilterRecord=0x50dec70	review	-
+TDBROWSERFORM	620	619	mdInstanceSingleParameter	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	621	619	mdInstanceSingleValue	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	622	619	mdInstanceSingleRowNum	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	623	1	mdDatabaseSingle	TdxMemData	-	-	-	-	-	OnFilterRecord=mdDatabaseSingleFilterRecord	OnFilterRecord=0x50debb0	review	-
+TDBROWSERFORM	624	623	mdDatabaseSingleParameter	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	625	623	mdDatabaseSingleValue	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	626	623	mdDatabaseSingleRowNum	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	627	1	dsDatabaseSingle	TDataSource	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	628	1	mdPluggables	TdxMemData	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	629	628	mdPluggablesInstID	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	630	628	mdPluggablesInstName	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	631	628	mdPluggablesConID	TLargeintField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	632	628	mdPluggablesDBID	TLargeintField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	633	628	mdPluggablesName	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	634	628	mdPluggablesTotalSize	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	635	628	mdPluggablesOpenMode	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	636	628	mdPluggablesRestricted	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	637	628	mdPluggablesOpenTime	TDateTimeField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	638	628	mdPluggablesApplicationPDB	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	639	628	mdPluggablesApplicationRoot	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	640	628	mdPluggablesApplicationSeed	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	641	628	mdPluggablesApplicationRootConID	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	642	628	mdPluggablesApplicationRootClone	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	643	628	mdPluggablesSavedOpenMode	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	644	628	mdPluggablesSavedRestricted	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	645	628	mdPluggablesSnapshots	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	646	1	dsPluggables	TDataSource	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	647	1	pmFilterHistory	TPopupMenu	-	-	-	-	-	OnPopup=pmFilterHistoryPopup	OnPopup=0x50e2510	review	-
+TDBROWSERFORM	648	1	pmVST	TPopupMenu	-	-	-	-	Images=frmBitmaps.img20x20	OnPopup=pmVSTPopup	OnPopup=0x50c18a0	review	-
+TDBROWSERFORM	649	648	miConnect	TMenuItem	Connect	-	17	-	-	OnClick=miConnectClick	OnClick=0x50defb0	review	-
+TDBROWSERFORM	650	648	miDisconnect	TMenuItem	Disconnect	-	167	-	-	OnClick=miDisconnectClick	OnClick=0x50df170	review	-
+TDBROWSERFORM	651	648	miAssociateSeparator	TMenuItem	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	652	648	miAssociate	TMenuItem	Associate with Schema	-	551	-	-	-	-	review	-
+TDBROWSERFORM	653	648	miDisassociate	TMenuItem	Disassociate Connection Info	-	-	-	-	OnClick=miDisassociateClick	OnClick=0x50df040	review	-
+TDBROWSERFORM	654	648	miRemove	TMenuItem	Remove	-	90	46	-	OnClick=miRemoveClick	OnClick=0x50db130	review	-
+TDBROWSERFORM	655	648	miWindowSeparator	TMenuItem	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	656	648	miAWRBrowser	TMenuItem	AWR Browser (OEM)	-	-	-	-	OnClick=miAWRBrowserClick	OnClick=0x50c22b0	review	-
+TDBROWSERFORM	657	648	miADDMReports	TMenuItem	&ADDM/AWR Reports (OEM)	-	-	-	-	OnClick=miADDMReportsClick	OnClick=0x50c1cf0	review	-
+TDBROWSERFORM	658	648	miHealthCheck	TMenuItem	Database Health Check	-	159	-	-	OnClick=tbHCClick	OnClick=0x50df9b0	review	-
+TDBROWSERFORM	659	648	miDatabaseMonitor	TMenuItem	Database Monitor	-	151	-	-	OnClick=tbDBMonClick	OnClick=0x50e00f0	review	-
+TDBROWSERFORM	660	648	miEditor	TMenuItem	Editor	-	0	-	-	OnClick=tbEditorClick	OnClick=0x50da6a0	review	-
+TDBROWSERFORM	661	648	miRMAN	TMenuItem	Generate RMAN Script	-	-	-	-	-	-	review	-
+TDBROWSERFORM	662	648	miScriptManager	TMenuItem	Script Manager	-	19	-	-	OnClick=tbScriptManagerClick	OnClick=0x50da430	review	-
+TDBROWSERFORM	663	648	miQuickScripts	TMenuItem	Script Manager Quick Scripts	-	19	-	-	-	-	review	-
+TDBROWSERFORM	664	648	miSchemaBrowser	TMenuItem	Schema Browser	-	1	-	-	OnClick=tbSchemaBrowserClick	OnClick=0x50da410	review	-
+TDBROWSERFORM	665	648	miSessionBrowser	TMenuItem	Session Browser	-	244	-	-	OnClick=tbSessionBrowserClick	OnClick=0x50df790	review	-
+TDBROWSERFORM	666	648	miSGATrace	TMenuItem	SGA Trace	-	160	-	-	OnClick=tbSGATraceClick	OnClick=0x50df950	review	-
+TDBROWSERFORM	667	648	miSpotLight	TMenuItem	Spotlight for Oracle	-	229	-	-	OnClick=tbiSpotlightClick	OnClick=0x50dfb40	review	-
+TDBROWSERFORM	668	648	miStatsPackBrowser	TMenuItem	StatsPack Browser	-	-	-	-	OnClick=miStatsPackBrowserClick	OnClick=0x50db150	review	-
+TDBROWSERFORM	669	648	miTopSessionFinder	TMenuItem	Top Session Finder	-	336	-	-	OnClick=tbTopSessionFinderClick	OnClick=0x50e1010	review	-
+TDBROWSERFORM	670	648	miShutdownSeparator	TMenuItem	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	671	648	miShutdown	TMenuItem	Shutdown...	-	589	-	-	OnClick=miShutdownClick	OnClick=0x50e54f0	review	-
+TDBROWSERFORM	672	648	miPropertiesSeparator	TMenuItem	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	673	648	miProperties	TMenuItem	Properties...	-	93	113	-	OnClick=miPropertiesClick	OnClick=0x50c03a0	review	-
+TDBROWSERFORM	674	648	miCollapseAllSeparator	TMenuItem	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	675	648	miCollapseAll	TMenuItem	Collapse all	-	184	-	-	OnClick=miCollapseAllClick	OnClick=0x50ded00	review	-
+TDBROWSERFORM	676	648	miExpandAll	TMenuItem	Expand all	-	185	-	-	OnClick=miExpandAllClick	OnClick=0x50df710	review	-
+TDBROWSERFORM	677	1	pmFile	TPopupMenu	-	-	-	-	-	OnPopup=pmFilePopup	OnPopup=0x50e1fb0	review	-
+TDBROWSERFORM	678	1	pmVSTHeader	TPopupMenu	-	-	-	-	-	OnPopup=pmVSTHeaderPopup	OnPopup=0x50c0d90	review	-
+TDBROWSERFORM	679	1	ActionList1	TActionList	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	680	679	actDescribe	TAction	Describe	-	-	-	-	OnExecute=actDescribeExecute	OnExecute=0x50e2f40	review	-
+TDBROWSERFORM	681	1	mdSnapshots	TdxMemData	-	-	-	-	-	OnFilterRecord=mdSnapshotsFilterRecord	OnFilterRecord=0x50decc0	review	-
+TDBROWSERFORM	682	681	mdSnapshotsCON_ID	TIntegerField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	683	681	mdSnapshotsCON_UID	TLargeintField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	684	681	mdSnapshotsCON_NAME	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	685	681	mdSnapshotsSNAPSHOT_NAME	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	686	681	mdSnapshotsSNAPSHOT_SCN	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	687	681	mdSnapshotsPREVIOUS_SNAPSHOT_SCN	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	688	681	mdSnapshotsSNAPSHOT_TIME	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	689	681	mdSnapshotsPREVIOUS_SNAPSHOT_TIME	TFloatField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	690	681	mdSnapshotsFULL_SNAPSHOT_PATH	TWideStringField	-	-	-	-	-	-	-	review	-
+TDBROWSERFORM	691	1	dsSnapshots	TDataSource	-	-	-	-	-	-	-	review	-
+TERDCATEGORIES	1	0	ERDCategories	TERDCategories	-	-	-	-	-	OnCreate=TntFormCreate|OnKeyDown=TntFormKeyDown	OnCreate=0x44f6c70|OnKeyDown=0x44f8030	review	22ed77ef1a5ab2738aa6306fcfce568d959491a0d5226ae68b004ea6bb542f0b
+TERDCATEGORIES	2	1	PaBottom	TPanel	-	-	-	-	Visible=False	-	-	review	-
+TERDCATEGORIES	3	2	PaBottomButtons	TPanel	-	-	-	-	-	-	-	review	-
+TERDCATEGORIES	4	1	PaControlButtons	TPanel	-	-	-	-	Align=alBottom|TabOrder=1	-	-	review	-
+TERDCATEGORIES	5	4	BtAdd	TButton	-	Add	-	-	TabOrder=0	-	-	partial	-
+TERDCATEGORIES	6	4	BtDelete	TButton	-	Delete	-	-	TabOrder=1	-	-	partial	-
+TERDCATEGORIES	7	4	BtEdit	TButton	-	Edit	-	-	TabOrder=2	-	-	partial	-
+TERDCATEGORIES	8	1	VtCategories	TVirtualStringTree	-	-	-	-	Align=alClient|TabOrder=2	OnAfterCellPaint=VtCategoriesAfterCellPaint|OnCompareNodes=VtCategoriesCompareNodes|OnDblClick=VtCategoriesDblClick|OnFreeNode=VtCategoriesFreeNode|OnGetText=VtCategoriesGetText|OnHeaderClick=VtCategoriesHeaderClick|OnKeyDown=VtCategoriesKeyDown	OnAfterCellPaint=0x44f7d80|OnCompareNodes=0x44f7e30|OnDblClick=0x44f6c90|OnFreeNode=0x44f80b0|OnGetText=0x44f6b40|OnHeaderClick=0x44f6bf0|OnKeyDown=0x44f7fe0	review	-
+TERDCATEGORIES	9	1	ActionList	TActionList	-	-	-	-	-	OnUpdate=ActionListUpdate	OnUpdate=0x44f6cd0	review	-
+TERDCATEGORIES	10	9	Add	TAction	&Add	-	-	-	-	OnExecute=AddExecute	OnExecute=0x44f6e30	review	-
+TERDCATEGORIES	11	9	Edit	TAction	&Edit	-	-	-	-	OnExecute=EditExecute	OnExecute=0x44f6d30	review	-
+TERDCATEGORIES	12	9	Delete	TAction	&Delete	-	-	-	-	OnExecute=DeleteExecute	OnExecute=0x44f7690	review	-
+TERDCATEGORY	1	0	ERDCategory	TERDCategory	-	-	-	-	-	-	-	review	672c65870520e5dcca637f29cf13628f08e1dc9ed03a3107c6410fc72cc03955
+TERDCATEGORY	2	1	PaBottom	TPanel	-	-	-	-	-	-	-	review	-
+TERDCATEGORY	3	2	PaBottomButtons	TPanel	-	-	-	-	-	-	-	review	-
+TERDCATEGORY	4	1	PaCenter	TPanel	-	-	-	-	Align=alClient|TabOrder=1	-	-	review	-
+TERDCATEGORY	5	4	PcGeneral	TPageControl	-	-	-	-	Align=alClient|TabOrder=0|MultiLine=True|ActivePage=TsGeneral	-	-	review	-
+TERDCATEGORY	6	5	TsGeneral	TTabSheet	&General	-	-	-	-	-	-	review	-
+TERDCATEGORY	7	6	LabelName	TLabel	-	-	-	-	-	-	-	review	-
+TERDCATEGORY	8	6	LaColor	TLabel	-	-	-	-	-	-	-	review	-
+TERDCATEGORY	9	6	EdName	TEdit	-	-	-	-	TabOrder=0	-	-	partial	-
+TERDCATEGORY	10	6	CbColor	TColorBox	-	-	-	-	TabOrder=1	-	-	review	-
+TERDCATEGORY	11	5	TsDescription	TTabSheet	&Description	-	1	-	-	-	-	review	-
+TERDCATEGORY	12	11	MeDescription	TMemo	-	-	-	-	Align=alClient|TabOrder=0	-	-	partial	-
+TERDCATEGORY	13	5	TsObjects	TTabSheet	O&bjects	-	-	-	-	-	-	review	-
+TERDCATEGORY	14	13	SpAvailableItems	TSplitter	-	-	-	-	-	-	-	review	-
+TERDCATEGORY	15	13	PaAvailableKeyItems	TPanel	-	-	-	-	Align=alLeft|TabOrder=0	-	-	review	-
+TERDCATEGORY	16	15	VtAvailable	TVirtualStringTree	-	-	-	-	Align=alClient|TabOrder=0	OnCompareNodes=VtSelectedCompareNodes|OnDblClick=VtAvailableDblClick|OnFreeNode=VtAvailableFreeNode|OnGetText=VtAvailableGetText	OnCompareNodes=0x389a360|OnDblClick=0x389a220|OnFreeNode=0x389a4c0|OnGetText=0x3899be0	review	-
+TERDCATEGORY	17	13	PaCenterButtons	TPanel	-	-	-	-	Align=alLeft|TabOrder=1	-	-	review	-
+TERDCATEGORY	18	17	BtRight	TButton	-	AAddObject	-	-	TabOrder=0	-	-	review	-
+TERDCATEGORY	19	17	BtLeft	TButton	-	ADelObject	-	-	TabOrder=1	-	-	review	-
+TERDCATEGORY	20	17	BtAllRight	TButton	-	AAddAllObjects	-	-	TabOrder=2	-	-	review	-
+TERDCATEGORY	21	17	BtAllLeft	TButton	-	ADelAllObjects	-	-	TabOrder=3	-	-	review	-
+TERDCATEGORY	22	13	PaKeyItems	TPanel	-	-	-	-	Align=alClient|TabOrder=2	-	-	review	-
+TERDCATEGORY	23	22	VtSelected	TVirtualStringTree	-	-	-	-	Align=alClient|TabOrder=0	OnCompareNodes=VtSelectedCompareNodes|OnDblClick=VtSelectedDblClick|OnFreeNode=VtSelectedFreeNode|OnGetText=VtAvailableGetText	OnCompareNodes=0x389a360|OnDblClick=0x389a260|OnFreeNode=0x389a4f0|OnGetText=0x3899be0	review	-
+TERDCATEGORY	24	1	ActionList	TActionList	-	-	-	-	-	OnUpdate=ActionListUpdate	OnUpdate=0x389a2a0	review	-
+TERDCATEGORY	25	24	AAddObject	TAction	>	-	-	-	-	OnExecute=AAddObjectExecute	OnExecute=0x3899dc0	review	-
+TERDCATEGORY	26	24	ADelObject	TAction	<	-	-	-	-	OnExecute=ADelObjectExecute	OnExecute=0x3899fa0	review	-
+TERDCATEGORY	27	24	AAddAllObjects	TAction	>>	-	-	-	-	OnExecute=AAddAllObjectsExecute	OnExecute=0x389a180	review	-
+TERDCATEGORY	28	24	ADelAllObjects	TAction	<<	-	-	-	-	OnExecute=ADelAllObjectsExecute	OnExecute=0x389a1d0	review	-
+TERDMODELTITLE	1	0	ERDModelTitle	TERDModelTitle	-	-	-	-	-	-	-	partial	78504e739dca65779b3028ef604de7c275ff3378df05af695405a782bd9aa96c
+TERDMODELTITLE	2	1	PaBottom	TPanel	-	-	-	-	-	-	-	review	-
+TERDMODELTITLE	3	2	PaBottomButtons	TPanel	-	-	-	-	-	-	-	review	-
+TERDMODELTITLE	4	1	PaCenter	TPanel	-	-	-	-	Align=alClient|TabOrder=1	-	-	review	-
+TERDMODELTITLE	5	4	PcGeneral	TPageControl	-	-	-	-	Align=alClient|TabOrder=0|MultiLine=True|ActivePage=TsGeneral	-	-	review	-
+TERDMODELTITLE	6	5	TsGeneral	TTabSheet	General	-	-	-	-	-	-	review	-
+TERDMODELTITLE	7	6	LaModel	TLabel	-	-	-	-	-	-	-	review	-
+TERDMODELTITLE	8	6	LaAuthor	TLabel	-	-	-	-	-	-	-	review	-
+TERDMODELTITLE	9	6	LaCompany	TLabel	-	-	-	-	-	-	-	review	-
+TERDMODELTITLE	10	6	LaVersion	TLabel	-	-	-	-	-	-	-	review	-
+TERDMODELTITLE	11	6	LaCreated	TLabel	-	-	-	-	-	-	-	review	-
+TERDMODELTITLE	12	6	Label6	TLabel	-	-	-	-	-	-	-	review	-
+TERDMODELTITLE	13	6	LaProject	TLabel	-	-	-	-	-	-	-	review	-
+TERDMODELTITLE	14	6	EdModelName	TEdit	-	-	-	-	TabOrder=1	-	-	review	-
+TERDMODELTITLE	15	6	EdAuthor	TEdit	-	-	-	-	TabOrder=2	-	-	review	-
+TERDMODELTITLE	16	6	EdCompany	TEdit	-	-	-	-	TabOrder=3	-	-	review	-
+TERDMODELTITLE	17	6	EdVersion	TEdit	-	-	-	-	TabOrder=4	-	-	review	-
+TERDMODELTITLE	18	6	EdCreatedDate	TEdit	-	-	-	-	TabOrder=5	-	-	review	-
+TERDMODELTITLE	19	6	EdModifiedDate	TEdit	-	-	-	-	TabOrder=6	-	-	review	-
+TERDMODELTITLE	20	6	EdProject	TEdit	-	-	-	-	TabOrder=0	-	-	review	-
+TERDMODELTITLE	21	5	TsDescription	TTabSheet	Description	-	-	-	-	-	-	review	-
+TERDMODELTITLE	22	21	MeDescription	TMemo	-	-	-	-	Align=alClient|TabOrder=0	-	-	review	-
+TERDMODELTITLE	23	5	TsWorkspaceCaptions	TTabSheet	Workspace Captions	-	2	-	-	-	-	review	-
+TERDMODELTITLE	24	23	LaModelCaption	TLabel	-	-	-	-	-	-	-	review	-
+TERDMODELTITLE	25	23	LaAuthorCaption	TLabel	-	-	-	-	-	-	-	review	-
+TERDMODELTITLE	26	23	LaCompanyCaption	TLabel	-	-	-	-	-	-	-	review	-
+TERDMODELTITLE	27	23	LaVersionCaption	TLabel	-	-	-	-	-	-	-	review	-
+TERDMODELTITLE	28	23	LaCreatedCaption	TLabel	-	-	-	-	-	-	-	review	-
+TERDMODELTITLE	29	23	LaModifiedCaption	TLabel	-	-	-	-	-	-	-	review	-
+TERDMODELTITLE	30	23	LaProjectCaption	TLabel	-	-	-	-	-	-	-	review	-
+TERDMODELTITLE	31	23	EdModelCaption	TEdit	-	-	-	-	TabOrder=0	-	-	review	-
+TERDMODELTITLE	32	23	EdAuthorCaption	TEdit	-	-	-	-	TabOrder=1	-	-	review	-
+TERDMODELTITLE	33	23	EdCompanyCaption	TEdit	-	-	-	-	TabOrder=2	-	-	review	-
+TERDMODELTITLE	34	23	EdVersionCaption	TEdit	-	-	-	-	TabOrder=3	-	-	review	-
+TERDMODELTITLE	35	23	EdCreatedCaption	TEdit	-	-	-	-	TabOrder=4	-	-	review	-
+TERDMODELTITLE	36	23	EdModifiedCaption	TEdit	-	-	-	-	TabOrder=5	-	-	review	-
+TERDMODELTITLE	37	23	EdProjectCaption	TEdit	-	-	-	-	TabOrder=6	-	-	review	-
+TERDMODELTITLE	38	1	PaTop	TPanel	-	-	-	-	Align=alTop|TabOrder=2	-	-	review	-
+TERDNOTE	1	0	ERDNote	TERDNote	-	-	-	-	-	-	-	partial	2857dce1e3f09ee642393b3e53e153acc2ccb98390a37384b7e7ba52b336eb52
+TERDNOTE	2	1	PaBottom	TPanel	-	-	-	-	-	-	-	review	-
+TERDNOTE	3	2	PaBottomButtons	TPanel	-	-	-	-	-	-	-	review	-
+TERDNOTE	4	1	PaTop	TPanel	-	-	-	-	Align=alTop|TabOrder=1	-	-	review	-
+TERDNOTE	5	1	PaCenter	TPanel	-	-	-	-	Align=alClient|TabOrder=2	-	-	review	-
+TERDNOTE	6	5	PcGeneral	TPageControl	-	-	-	-	Align=alClient|TabOrder=0|MultiLine=True|ActivePage=TsGeneral	-	-	review	-
+TERDNOTE	7	6	TsGeneral	TTabSheet	&General	-	-	-	-	-	-	review	-
+TERDNOTE	8	7	MeNote	TMemo	-	-	-	-	Align=alClient|TabOrder=0	-	-	review	-
+TERDNOTE	9	7	PaName	TPanel	-	-	-	-	Align=alTop|TabOrder=1	-	-	review	-
+TERDNOTE	10	9	LaName	TLabel	-	-	-	-	-	-	-	review	-
+TERDNOTE	11	9	EdName	TEdit	-	-	-	-	TabOrder=0	-	-	review	-
+TERDPAGEFORMAT	1	0	ERDPageFormat	TERDPageFormat	-	-	-	-	-	-	-	review	ad13edd73942e1da0f21272f4fec60e89b6e82123f7f0fd131ebe1416dc90238
+TERDPAGEFORMAT	2	1	PaBottom	TPanel	-	-	-	-	-	-	-	review	-
+TERDPAGEFORMAT	3	1	PaMain	TPanel	-	-	-	-	Align=alClient|TabOrder=1	-	-	review	-
+TERDPAGEFORMAT	4	3	GBMargin	TGroupBox	-	-	-	-	TabOrder=3	-	-	partial	-
+TERDPAGEFORMAT	5	4	LaLeft	TLabel	-	-	-	-	-	-	-	review	-
+TERDPAGEFORMAT	6	4	LaTop	TLabel	-	-	-	-	-	-	-	review	-
+TERDPAGEFORMAT	7	4	LaRight	TLabel	-	-	-	-	-	-	-	review	-
+TERDPAGEFORMAT	8	4	LaBottom	TLabel	-	-	-	-	-	-	-	review	-
+TERDPAGEFORMAT	9	4	EdLeft	TEdit	-	-	-	-	TabOrder=0	OnExit=EdLeftChange	OnExit=0x4501a80	review	-
+TERDPAGEFORMAT	10	4	EdTop	TEdit	-	-	-	-	TabOrder=1	OnExit=EdTopChange	OnExit=0x4502620	review	-
+TERDPAGEFORMAT	11	4	EdRight	TEdit	-	-	-	-	TabOrder=2	OnExit=EdRightChange	OnExit=0x4501dd0	review	-
+TERDPAGEFORMAT	12	4	EdBottom	TEdit	-	-	-	-	TabOrder=3	OnExit=EdBottomChange	OnExit=0x45027d0	review	-
+TERDPAGEFORMAT	13	3	RGOrientation	TRadioGroup	-	-	-	-	TabOrder=2	-	-	partial	-
+TERDPAGEFORMAT	14	3	GBSize	TGroupBox	-	-	-	-	TabOrder=0	-	-	partial	-
+TERDPAGEFORMAT	15	14	LaPage	TLabel	-	-	-	-	-	-	-	review	-
+TERDPAGEFORMAT	16	14	LaHeight	TLabel	-	-	-	-	-	-	-	review	-
+TERDPAGEFORMAT	17	14	LaWidth	TLabel	-	-	-	-	-	-	-	review	-
+TERDPAGEFORMAT	18	14	CBPage	TComboBox	-	-	-	-	TabOrder=0	OnChange=CBPageChange	OnChange=0x44ff510	review	-
+TERDPAGEFORMAT	19	14	EWidth	TEdit	-	-	-	-	TabOrder=1	OnExit=EWidthChange	OnExit=0x4502200	review	-
+TERDPAGEFORMAT	20	14	EHeight	TEdit	-	-	-	-	TabOrder=2	OnExit=EHeightChange	OnExit=0x4502120	review	-
+TERDPAGEFORMAT	21	3	GBScale	TGroupBox	-	-	-	-	TabOrder=1	-	-	review	-
+TERDPAGEFORMAT	22	21	LaEnlarge	TLabel	-	-	-	-	-	-	-	review	-
+TERDPAGEFORMAT	23	21	CHBFitToPage	TToadCheckBox	&Fit to Page:	-	-	-	TabOrder=0	OnClick=CHBFitToPageClick	OnClick=0x44ff380	review	-
+TERDPAGEFORMAT	24	21	EPercentSize	TEdit	-	-	-	-	TabOrder=1	-	-	review	-
+TERDPAGEFORMAT	25	21	UpDownResize	TUpDown	-	-	-	-	TabOrder=2	-	-	review	-
+TEXPLAINPLANFRAME	1	0	ExplainPlanFrame	TExplainPlanFrame	-	-	-	-	TabOrder=0	-	-	review	b490c0ee976be2870b04a3a94c88a893965a6ea6098c0159eec5c621c990c0eb
+TEXPLAINPLANFRAME	2	1	pnlEP	TPanel	-	-	-	-	TabOrder=0	-	-	review	-
+TEXPLAINPLANFRAME	3	2	pnlImages	TPanel	-	-	-	-	Align=alBottom|TabOrder=0	-	-	review	-
+TEXPLAINPLANFRAME	4	3	Image1	TImage	-	-	-	-	Align=alClient	-	-	review	-
+TEXPLAINPLANFRAME	5	3	Image2	TImage	-	-	-	-	Align=alRight	-	-	review	-
+TEXPLAINPLANFRAME	6	3	Image3	TImage	-	-	-	-	Align=alRight	-	-	review	-
+TEXPLAINPLANFRAME	7	1	pnlXPlan	TPanel	-	-	-	-	TabOrder=1	-	-	review	-
+TEXPLAINPLANFRAME	8	7	memo	TtdDScintilla	-	-	-	-	PopupMenu=pmExplan	-	-	review	-
+TEXPLAINPLANFRAME	9	1	pnlPlanType	TPanel	-	-	-	-	Align=alTop|TabOrder=2	OnResize=pnlPlanTypeResize	OnResize=0x3a3b3b0	review	-
+TEXPLAINPLANFRAME	10	9	lbChild	TLabel	-	-	-	-	Visible=False	-	-	review	-
+TEXPLAINPLANFRAME	11	9	cboChild	TComboBox	-	-	-	-	TabOrder=0|Visible=False	OnChange=cboChildCloseUp|OnCloseUp=cboChildCloseUp|OnExit=cboChildCloseUp	OnChange=0x3a348b0|OnCloseUp=0x3a348b0|OnExit=0x3a348b0	review	-
+TEXPLAINPLANFRAME	12	1	pmExplan	TPopupMenu	-	-	-	-	-	OnPopup=pmExplanPopup	OnPopup=0x3a3a740	review	-
+TEXPLAINPLANFRAME	13	12	miDisplayMode	TMenuItem	Display mode	-	-	-	-	-	-	review	-
+TEXPLAINPLANFRAME	14	13	miTree	TMenuItem	Tree	-	-	-	-	OnClick=miTreeClick	OnClick=0x3a3cf90	partial	-
+TEXPLAINPLANFRAME	15	13	miXPlan	TMenuItem	DBMS_XPlan	-	-	-	-	OnClick=miXPlanClick	OnClick=0x3a3c450	partial	-
+TEXPLAINPLANFRAME	16	13	miPlainEnglish	TMenuItem	Plain English	-	-	-	-	OnClick=miTreeClick	OnClick=0x3a3cf90	partial	-
+TEXPLAINPLANFRAME	17	13	miGraphic	TMenuItem	Graphic	-	-	-	-	OnClick=miTreeClick	OnClick=0x3a3cf90	partial	-
+TEXPLAINPLANFRAME	18	13	miMSGraph	TMenuItem	MS Graphic	-	-	-	-	OnClick=miTreeClick	OnClick=0x3a3cf90	partial	-
+TEXPLAINPLANFRAME	19	13	N2	TMenuItem	-	-	-	-	-	-	-	review	-
+TEXPLAINPLANFRAME	20	13	miUseKMG	TMenuItem	Abbreviate numbers	-	-	-	-	OnClick=CommonPopupMenuHandler	OnClick=0x3a3b970	review	-
+TEXPLAINPLANFRAME	21	13	miAnimate	TMenuItem	Animate	-	-	-	-	OnClick=CommonPopupMenuHandler	OnClick=0x3a3b970	review	-
+TEXPLAINPLANFRAME	22	13	miAutosizeMainCol	TMenuItem	Autosize main column in Tree mode	-	-	-	-	OnClick=CommonPopupMenuHandler	OnClick=0x3a3b970	review	-
+TEXPLAINPLANFRAME	23	12	miAdjustContent	TMenuItem	Adjust content...	-	-	-	-	OnClick=CommonPopupMenuHandler	OnClick=0x3a3b970	review	-
+TEXPLAINPLANFRAME	24	12	miAdjustFont	TMenuItem	Adjust colors/fonts...	-	-	-	-	OnClick=CommonPopupMenuHandler	OnClick=0x3a3b970	review	-
+TEXPLAINPLANFRAME	25	12	miXPlanFormat	TMenuItem	DBMS_XPlan Format...	-	-	-	-	OnClick=miXPlanFormatClick	OnClick=0x3a3caf0	review	-
+TEXPLAINPLANFRAME	26	12	miLoadCachedPlan	TMenuItem	Load cached plan if possible	-	-	-	-	OnClick=CommonPopupMenuHandler	OnClick=0x3a3b970	review	-
+TEXPLAINPLANFRAME	27	12	N5	TMenuItem	-	-	-	-	-	-	-	review	-
+TEXPLAINPLANFRAME	28	12	miSavePlanSettings	TMenuItem	Name current settings	-	-	-	-	OnClick=CommonPopupMenuHandler	OnClick=0x3a3b970	review	-
+TEXPLAINPLANFRAME	29	12	miLoadNamedSettings	TMenuItem	Load named settings	-	-	-	-	-	-	review	-
+TEXPLAINPLANFRAME	30	12	miDeleteNamedSettings	TMenuItem	Delete named settings	-	-	-	-	-	-	review	-
+TEXPLAINPLANFRAME	31	12	N8	TMenuItem	-	-	-	-	-	-	-	review	-
+TEXPLAINPLANFRAME	32	12	miSavePlanImage	TMenuItem	Save image	-	-	-	-	OnClick=CommonPopupMenuHandler	OnClick=0x3a3b970	partial	-
+TEXPLAINPLANFRAME	33	12	miSavePlan	TMenuItem	Save plan to XML	-	-	-	-	OnClick=CommonPopupMenuHandler	OnClick=0x3a3b970	partial	-
+TEXPLAINPLANFRAME	34	12	miLoadPlan	TMenuItem	Load plan from XML	-	-	-	-	OnClick=CommonPopupMenuHandler	OnClick=0x3a3b970	partial	-
+TEXPLAINPLANFRAME	35	12	miComparePlan	TMenuItem	Compare to another plan	-	-	-	-	OnClick=CommonPopupMenuHandler	OnClick=0x3a3b970	partial	-
+TEXPLAINPLANFRAME	36	12	N6	TMenuItem	-	-	-	-	-	-	-	review	-
+TEXPLAINPLANFRAME	37	12	miCopyToClipboard	TMenuItem	Copy to clipboard	-	-	-	-	OnClick=CommonPopupMenuHandler	OnClick=0x3a3b970	partial	-
+TEXPLAINPLANFRAME	38	12	miPrint	TMenuItem	Print	-	-	-	-	OnClick=CommonPopupMenuHandler	OnClick=0x3a3b970	review	-
+TEXPLAINPLANFRAME	39	12	miPrintPreview	TMenuItem	Print preview	-	-	-	-	OnClick=CommonPopupMenuHandler	OnClick=0x3a3b970	review	-
+TEXPLAINPLANFRAME	40	12	miIncludeSQLTextinPrintout	TMenuItem	Include SQL text in printout	-	-	-	Checked=True	OnClick=CommonPopupMenuHandler	OnClick=0x3a3b970	review	-
+TEXPLAINPLANFRAME	41	12	N1	TMenuItem	-	-	-	-	-	-	-	review	-
+TEXPLAINPLANFRAME	42	12	miShowObjectUsage	TMenuItem	Show object usage	-	-	-	-	OnClick=CommonPopupMenuHandler	OnClick=0x3a3b970	review	-
+TEXPLAINPLANFRAME	43	12	miSingleRecordView	TMenuItem	Single record view	-	-	-	-	OnClick=CommonPopupMenuHandler	OnClick=0x3a3b970	review	-
+TEXPLAINPLANFRAME	44	12	miDescribe	TMenuItem	Describe...	-	-	-	-	OnClick=CommonPopupMenuHandler	OnClick=0x3a3b970	review	-
+TEXPLAINPLANFRAME	45	1	tmrExPlan	TTimer	-	-	-	-	Enabled=False	OnTimer=tmrExPlanTimer	OnTimer=0x3a3b420	review	-
+TFMQUERYBUILDER	1	0	FmQueryBuilder	TFmQueryBuilder	-	-	-	-	Visible=True	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	OnClose=0x40b03e0|OnCloseQuery=0x40b0410|OnCreate=0x40b0460|OnDestroy=0x40b0a20|OnShow=0x40b0ab0	review	d1b01049fafc0f3481a65efc11f84d395e097dece94569507467900185853cf0
+TFMQUERYBUILDER	2	1	StatusBar	TdxStatusBar	-	-	-	-	-	OnMouseMove=StatusBarMouseMove	OnMouseMove=0x40b16d0	review	-
+TFMQUERYBUILDER	3	1	TabControl	TToadCXTabControl	-	-	-	-	Align=alClient|TabOrder=1	-	-	review	-
+TFMQUERYBUILDER	4	3	dsRight	TdxDockSite	-	-	-	-	Align=alRight|AutoSize=True	-	-	review	-
+TFMQUERYBUILDER	5	3	dsTop	TdxDockSite	-	-	-	-	Align=alTop|AutoSize=True	-	-	review	-
+TFMQUERYBUILDER	6	3	dsLeft	TdxDockSite	-	-	-	-	Align=alLeft|AutoSize=True	-	-	review	-
+TFMQUERYBUILDER	7	6	dxLayoutDockSite1	TdxLayoutDockSite	-	-	-	-	-	-	-	review	-
+TFMQUERYBUILDER	8	6	dpLeft	TdxDockPanel	Query Browser	-	182	-	-	-	-	partial	-
+TFMQUERYBUILDER	9	3	dsBottom	TdxDockSite	-	-	-	-	Align=alBottom|AutoSize=True	-	-	review	-
+TFMQUERYBUILDER	10	9	dxLayoutDockSite2	TdxLayoutDockSite	-	-	-	-	-	-	-	review	-
+TFMQUERYBUILDER	11	9	dxTabContainerDockSite1	TdxTabContainerDockSite	-	-	-	-	-	-	-	review	-
+TFMQUERYBUILDER	12	11	dpGeneratedQuery	TdxDockPanel	Generated Query	-	182	-	-	-	-	partial	-
+TFMQUERYBUILDER	13	11	dpQueryResults	TdxDockPanel	Query Results	-	149	-	-	-	-	partial	-
+TFMQUERYBUILDER	14	11	dpMessages	TdxDockPanel	Messages	-	677	-	-	-	-	partial	-
+TFMQUERYBUILDER	15	1	BarManager	TToadBarManager	-	-	-	-	-	-	-	review	-
+TFMQUERYBUILDER	16	15	dxBarDesigner	TdxBar	Designer Toolbar	-	-	-	Visible=True	-	-	review	-
+TFMQUERYBUILDER	17	15	dxBarWorkspaceFormat	TdxBar	Workspace Format Toolbar	-	-	-	Visible=True	-	-	review	-
+TFMQUERYBUILDER	18	15	dxBarCommon	TdxBar	Common Toolbar	-	-	-	Visible=True	-	-	review	-
+TFMQUERYBUILDER	19	15	dxBarDesktopLayout	TdxBar	Desktop	-	-	-	Visible=False	-	-	review	-
+TFMQUERYBUILDER	20	15	cbDockLayoutNames	TdxBarCombo	-	-	-	-	Visible=ivAlways	OnChange=cbDockLayoutNamesChange	OnChange=0x40b0050	review	-
+TFMQUERYBUILDER	21	1	DockingManager	TdxDockingManager	-	-	-	-	Images=frmBitmaps.img20x20	-	-	review	-
+TFMQUERYBUILDER	22	1	pmMRU	TToaddxBarMRUPopupMenu	-	-	-	-	-	-	-	review	-
+TFMQUERYBUILDER	23	1	Actions	TActionList	-	-	-	-	Images=frmBitmaps.img20x20	-	-	review	-
+TFMQUERYBUILDER	24	23	actSaveDesktop	TAction	Save Desktop	-	251	-	-	OnExecute=actSaveDesktopExecute	OnExecute=0x40afee0	review	-
+TFMQUERYBUILDER	25	23	actDeleteDesktop	TAction	Delete Desktop	-	260	-	-	-	-	review	-
+TFMQUERYBUILDER	26	23	actResetCurrentDesktop	TAction	Revert to Last Saved Desktop	-	-	-	-	-	-	review	-
+TFMQUERYBUILDER	27	23	actRestoreDefaultDesktop	TAction	Restore Default Desktop	-	-	-	-	-	-	review	-
+TFMQUERYBUILDER	28	23	actToggleDesktopPanel	TAction	Toggle Desktop Panel	-	-	-	-	-	-	review	-
+TFMQUERYBUILDER	29	23	actToggleFullScreenEditor	TAction	Toggle Full Screen Editor	-	-	-	-	-	-	review	-
+TFMQUERYBUILDER	30	23	actToggleFullScreenGrid	TAction	Toggle Full Screen Grid	-	-	-	-	-	-	review	-
+TFMQUERYBUILDER	31	23	actConfigureDesktopLayout	TAction	Configure Desktop Layout...	-	-	-	-	-	-	review	-
+TFMQUERYBUILDER	32	23	actSelectAll	TAction	SelectAll	-	-	-	-	OnExecute=actSelectAllExecute	OnExecute=0x40afef0	review	-
+TFMQUERYBUILDER	33	23	actCopy	TAction	Copy	-	-	-	-	OnExecute=actCopyExecute	OnExecute=0x40afc00	review	-
+TFMQUERYBUILDER	34	23	actCut	TAction	Cut	-	-	-	-	OnExecute=actCutExecute	OnExecute=0x40afd20	review	-
+TFORMERD	1	0	FormERD	TFormERD	-	-	-	-	-	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	OnClose=0x45a8760|OnCloseQuery=0x45a8710|OnCreate=0x45a83d0|OnDestroy=0x45a8790|OnShow=0x45a8670	partial	cc75dafbd8f8d31a3cac02f94abe136bbc7adef3fa1e784b76a0022321e6825b
+TFORMERD	2	1	pmMRU	TToaddxBarMRUPopupMenu	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	1	0	FormSQLOptimizer	TFormSQLOptimizer	-	-	-	-	Visible=True	OnClose=FormClose|OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnKeyDown=FormKeyDown|OnShow=FormShow	OnClose=0x3a533b0|OnCloseQuery=0x3a53490|OnCreate=0x3a53710|OnDestroy=0x3a53bb0|OnKeyDown=0x3a53c00|OnShow=0x3a53ca0	review	e1bec7b4a358dc6edbfbe1cc2e99693fbaed5e8fd50de36f4c9c2c8e84cce9ae
+TFORMSQLOPTIMIZER	2	1	Splitter1	TSplitter	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	3	1	dxStatusBar1	TdxStatusBar	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	4	1	Panel1	TPanel	-	-	-	-	Align=alLeft|TabOrder=1	-	-	review	-
+TFORMSQLOPTIMIZER	5	4	NavBar	TdxNavBar	-	-	-	-	Align=alClient|TabOrder=0	-	-	review	-
+TFORMSQLOPTIMIZER	6	5	grAlternatives	TdxNavBarGroup	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	7	5	grOptions	TdxNavBarGroup	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	8	5	NavPanelResults1	TdxNavBarGroupControl	-	-	-	-	TabOrder=1	-	-	review	-
+TFORMSQLOPTIMIZER	9	8	Panel26	TPanel	-	-	-	-	Align=alBottom|TabOrder=3	-	-	review	-
+TFORMSQLOPTIMIZER	10	9	chkShowFasterAlts	TToadCheckBox	Hide slower alternatives	-	-	-	TabOrder=0|Checked=True	OnClick=chkShowFasterAltsClick	OnClick=0x3a52260	review	-
+TFORMSQLOPTIMIZER	11	8	Panel6	TPanel	-	-	-	-	Align=alClient|TabOrder=2	-	-	review	-
+TFORMSQLOPTIMIZER	12	11	dbGrid	TToadCXGrid	-	-	-	-	Align=alClient|TabOrder=0	OnEnter=dbGridEnter	OnEnter=0x3a5a870	review	-
+TFORMSQLOPTIMIZER	13	12	dbGridView	TToadCXGridDBBandedTableView	-	-	-	-	-	OnFocusedRecordChanged=dbGridViewFocusedRecordChanged|OnSelectionChanged=dbGridViewSelectionChanged|DataController.OnCompare=dbGridViewDataControllerCompare	OnFocusedRecordChanged=0x3a53030|OnSelectionChanged=0x3a530f0|DataController.OnCompare=0x3a528c0	review	-
+TFORMSQLOPTIMIZER	14	13	dbGridViewName	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	15	13	dbGridViewColumnMetric	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDataText=dbGridViewColumnMetricGetDataText	OnGetDataText=0x3a522f0	review	-
+TFORMSQLOPTIMIZER	16	13	dbGridViewColumnPointer	TToadCXGridDBBandedColumn	-	-	-	-	Visible=False	-	-	review	-
+TFORMSQLOPTIMIZER	17	12	dbGridLevel	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	18	11	dxBarDockControl6	TdxBarDockControl	-	-	-	-	Align=dalTop	-	-	review	-
+TFORMSQLOPTIMIZER	19	8	Panel17	TPanel	-	-	-	-	Align=alTop|TabOrder=1	-	-	review	-
+TFORMSQLOPTIMIZER	20	19	Label4	TLabel	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	21	19	cbMetric	TComboBox	-	-	-	-	TabOrder=0	OnChange=cbMetricChange|OnDrawItem=cbMetricDrawItem	OnChange=0x3a52100|OnDrawItem=0x3a52130	review	-
+TFORMSQLOPTIMIZER	22	8	Panel5	TPanel	-	-	-	-	Align=alTop|TabOrder=0	-	-	review	-
+TFORMSQLOPTIMIZER	23	22	lblProgress	TLabel	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	24	22	lblAltsTested	TLabel	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	25	22	lblRewritesFound	TLabel	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	26	22	lblRunningAlt	TLabel	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	27	22	lblFastest	TLabel	-	-	-	-	-	OnClick=LinkLabelClick	OnClick=0x3a54410	review	-
+TFORMSQLOPTIMIZER	28	22	lblFastestAltName	TLabel	-	-	-	-	-	OnClick=LinkLabelClick	OnClick=0x3a54410	review	-
+TFORMSQLOPTIMIZER	29	22	lblTotalExecTime	TLabel	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	30	22	OptimizeProgress	TProgressBar	-	-	-	-	TabOrder=0	-	-	review	-
+TFORMSQLOPTIMIZER	31	5	NavPanelOptions1	TdxNavBarGroupControl	-	-	-	-	TabOrder=0	-	-	review	-
+TFORMSQLOPTIMIZER	32	31	Panel23	TPanel	-	-	-	-	Align=alClient|TabOrder=0	-	-	review	-
+TFORMSQLOPTIMIZER	33	1	Panel2	TPanel	-	-	-	-	Align=alClient|TabOrder=2	-	-	review	-
+TFORMSQLOPTIMIZER	34	33	PageControl	TPageControl	-	-	-	-	Align=alClient|TabOrder=0|ActivePage=tabCompare	-	-	review	-
+TFORMSQLOPTIMIZER	35	34	tabSQL	TTabSheet	Statement to Tune	-	2	-	-	-	-	partial	-
+TFORMSQLOPTIMIZER	36	35	dxBarDockControl2	TdxBarDockControl	-	-	-	-	Align=dalTop	-	-	review	-
+TFORMSQLOPTIMIZER	37	35	Panel21	TPanel	-	-	-	-	Align=alClient|TabOrder=1	-	-	review	-
+TFORMSQLOPTIMIZER	38	37	mmoSQLToTune	TtdDScintilla	-	-	-	-	Align=alClient|PopupMenu=pmMemo	OnChange=mmoSQLToTuneChange	OnChange=0x3a54320	review	-
+TFORMSQLOPTIMIZER	39	34	tabDetail	TTabSheet	Alternative Detail	-	-	-	-	OnEnter=tabDetailEnter	OnEnter=0x3a5a5c0	review	-
+TFORMSQLOPTIMIZER	40	39	Splitter2	TSplitter	-	-	-	-	Align=alBottom	-	-	review	-
+TFORMSQLOPTIMIZER	41	39	PageControlDetail	TPageControl	-	-	-	-	Align=alBottom|TabOrder=0|ActivePage=tabDetailStats	OnChange=PageControlDetailChange	OnChange=0x3a5a6d0	review	-
+TFORMSQLOPTIMIZER	42	41	tabDetailPlan	TTabSheet	Explain Plan	-	-	-	-	-	-	partial	-
+TFORMSQLOPTIMIZER	43	41	tabDetailStats	TTabSheet	Execution Statistics	-	1	-	-	-	-	partial	-
+TFORMSQLOPTIMIZER	44	43	vstStatsDetail	TVirtualStringTree	-	-	-	-	Align=alClient|TabOrder=0|PopupMenu=pmStatsDetail	OnFreeNode=TreeFreeNode|OnGetText=TreeGetText|OnPaintText=TreePaintText|OnGetNodeDataSize=TreeGetNodeDataSize	OnFreeNode=0x3a59ed0|OnGetText=0x3a5abc0|OnPaintText=0x3a599a0|OnGetNodeDataSize=0x3a5abb0	review	-
+TFORMSQLOPTIMIZER	45	39	Panel3	TPanel	-	-	-	-	Align=alTop|TabOrder=1	-	-	review	-
+TFORMSQLOPTIMIZER	46	45	Label1	TLabel	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	47	45	cbDetailScenarios	TComboBox	-	-	-	-	TabOrder=0	OnChange=ScenarioChange	OnChange=0x3a549c0	review	-
+TFORMSQLOPTIMIZER	48	39	Panel4	TPanel	-	-	-	-	Align=alClient|TabOrder=2	-	-	review	-
+TFORMSQLOPTIMIZER	49	48	mmoSQLDetail	TtdDScintilla	-	-	-	-	Align=alClient|PopupMenu=pmMemo	-	-	review	-
+TFORMSQLOPTIMIZER	50	39	dxBarDockControl3	TdxBarDockControl	-	-	-	-	Align=dalTop	-	-	review	-
+TFORMSQLOPTIMIZER	51	34	tabCompare	TTabSheet	Compare Alternatives	-	1	-	-	-	-	partial	-
+TFORMSQLOPTIMIZER	52	51	Splitter3	TSplitter	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	53	51	Panel7	TPanel	-	-	-	-	Align=alLeft|TabOrder=0	-	-	review	-
+TFORMSQLOPTIMIZER	54	53	Splitter5	TSplitter	-	-	-	-	Align=alBottom	-	-	review	-
+TFORMSQLOPTIMIZER	55	53	Panel12	TPanel	-	-	-	-	Align=alTop|TabOrder=0	-	-	review	-
+TFORMSQLOPTIMIZER	56	55	Label2	TLabel	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	57	55	cbCompareLeftScenarios	TComboBox	-	-	-	-	TabOrder=0	OnChange=ScenarioChange	OnChange=0x3a549c0	review	-
+TFORMSQLOPTIMIZER	58	53	dxBarDockControl4	TdxBarDockControl	-	-	-	-	Align=dalTop	-	-	review	-
+TFORMSQLOPTIMIZER	59	53	PageControlCompareLeft	TPageControl	-	-	-	-	Align=alBottom|TabOrder=3|ActivePage=tabCompareLeftStats	OnChange=ComparePageControlChange|OnResize=ComparePageControlResize	OnChange=0x3a5a5d0|OnResize=0x3a5a650	review	-
+TFORMSQLOPTIMIZER	60	59	tabCompareLeftPlan	TTabSheet	Explain Plan	-	-	-	-	-	-	partial	-
+TFORMSQLOPTIMIZER	61	59	tabCompareLeftStats	TTabSheet	Execution Statistics	-	1	-	-	-	-	partial	-
+TFORMSQLOPTIMIZER	62	61	vstStatsCompareLeft	TVirtualStringTree	-	-	-	-	Align=alClient|TabOrder=0|PopupMenu=pmStatsCompareLeft	OnCollapsed=TreeCollapsed|OnExpanded=TreeExpanded|OnFocusChanged=CompareTreeFocusChanged|OnFreeNode=TreeFreeNode|OnGetText=TreeGetText|OnPaintText=TreePaintText|OnGetNodeDataSize=TreeGetNodeDataSize|OnScroll=TreeScroll	OnCollapsed=0x3a59df0|OnExpanded=0x3a59e60|OnFocusChanged=0x3a59b80|OnFreeNode=0x3a59ed0|OnGetText=0x3a5abc0|OnPaintText=0x3a599a0|OnGetNodeDataSize=0x3a5abb0|OnScroll=0x3a59b30	review	-
+TFORMSQLOPTIMIZER	63	53	Panel9	TPanel	-	-	-	-	Align=alClient|TabOrder=1	-	-	review	-
+TFORMSQLOPTIMIZER	64	63	mmoSQLCompareLeft	TtdDScintilla	-	-	-	-	Align=alClient|PopupMenu=pmMemo	-	-	review	-
+TFORMSQLOPTIMIZER	65	51	Panel8	TPanel	-	-	-	-	Align=alClient|TabOrder=1	OnEnter=Panel8Enter	OnEnter=0x3a5a6e0	review	-
+TFORMSQLOPTIMIZER	66	65	Splitter6	TSplitter	-	-	-	-	Align=alBottom	-	-	review	-
+TFORMSQLOPTIMIZER	67	65	Panel13	TPanel	-	-	-	-	Align=alTop|TabOrder=0	-	-	review	-
+TFORMSQLOPTIMIZER	68	67	Label3	TLabel	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	69	67	cbCompareRightScenarios	TComboBox	-	-	-	-	TabOrder=0	OnChange=ScenarioChange	OnChange=0x3a549c0	review	-
+TFORMSQLOPTIMIZER	70	65	dxBarDockControl5	TdxBarDockControl	-	-	-	-	Align=dalTop	-	-	review	-
+TFORMSQLOPTIMIZER	71	65	PageControlCompareRight	TPageControl	-	-	-	-	Align=alBottom|TabOrder=3|ActivePage=tabCompareRightStats	OnChange=ComparePageControlChange|OnResize=ComparePageControlResize	OnChange=0x3a5a5d0|OnResize=0x3a5a650	review	-
+TFORMSQLOPTIMIZER	72	71	tabCompareRightPlan	TTabSheet	Explain Plan	-	-	-	-	-	-	partial	-
+TFORMSQLOPTIMIZER	73	71	tabCompareRightStats	TTabSheet	Execution Statistics	-	1	-	-	-	-	partial	-
+TFORMSQLOPTIMIZER	74	73	vstStatsCompareRight	TVirtualStringTree	-	-	-	-	Align=alClient|TabOrder=0|PopupMenu=pmStatsCompareRight	OnCollapsed=TreeCollapsed|OnExpanded=TreeExpanded|OnFocusChanged=CompareTreeFocusChanged|OnFreeNode=TreeFreeNode|OnGetText=TreeGetText|OnPaintText=TreePaintText|OnGetNodeDataSize=TreeGetNodeDataSize|OnScroll=TreeScroll	OnCollapsed=0x3a59df0|OnExpanded=0x3a59e60|OnFocusChanged=0x3a59b80|OnFreeNode=0x3a59ed0|OnGetText=0x3a5abc0|OnPaintText=0x3a599a0|OnGetNodeDataSize=0x3a5abb0|OnScroll=0x3a59b30	review	-
+TFORMSQLOPTIMIZER	75	65	Panel10	TPanel	-	-	-	-	Align=alClient|TabOrder=1	-	-	review	-
+TFORMSQLOPTIMIZER	76	75	mmoSQLCompareRight	TtdDScintilla	-	-	-	-	Align=alClient|PopupMenu=pmMemo	-	-	review	-
+TFORMSQLOPTIMIZER	77	51	Panel20	TPanel	-	-	-	-	Align=alTop|TabOrder=2	-	-	review	-
+TFORMSQLOPTIMIZER	78	77	dxBarDockControl1	TdxBarDockControl	-	-	-	-	Align=dalTop	-	-	review	-
+TFORMSQLOPTIMIZER	79	1	cbCurrentSchema	TToadSchemaComboBox	-	-	-	-	TabOrder=7|Visible=False	-	-	review	-
+TFORMSQLOPTIMIZER	80	1	BarManager	TdxBarManager	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	81	80	BarManagerBar1	TdxBar	Main	-	-	-	Visible=True	-	-	review	-
+TFORMSQLOPTIMIZER	82	80	BarManagerBar2	TdxBar	Compare	-	-	-	Visible=True	-	-	review	-
+TFORMSQLOPTIMIZER	83	80	BarManagerBar3	TdxBar	SQLToTune	-	-	-	Visible=True	-	-	review	-
+TFORMSQLOPTIMIZER	84	80	BarManagerBar4	TdxBar	Detail	-	-	-	Visible=True	-	-	review	-
+TFORMSQLOPTIMIZER	85	80	BarManagerBar5	TdxBar	CompareLeft	-	-	-	Visible=True	-	-	review	-
+TFORMSQLOPTIMIZER	86	80	BarManagerBar6	TdxBar	CompareRight	-	-	-	Visible=True	-	-	review	-
+TFORMSQLOPTIMIZER	87	80	BarManagerBar7	TdxBar	Scenarios	-	-	-	Visible=True	-	-	review	-
+TFORMSQLOPTIMIZER	88	80	bbOptimize	TdxBarButton	-	actOptimize	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	89	80	bbHalt	TdxBarButton	-	actHalt	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	90	80	bbShowSQL	TdxBarButton	SQL	-	-	-	Visible=ivAlways	OnClick=bbShowSQLClick	OnClick=0x3a532c0	review	-
+TFORMSQLOPTIMIZER	91	80	bbShowPlan	TdxBarButton	Plan	-	-	-	Visible=ivAlways	OnClick=bbShowSQLClick	OnClick=0x3a532c0	review	-
+TFORMSQLOPTIMIZER	92	80	bbShowStats	TdxBarButton	Stats	-	-	-	Visible=ivAlways	OnClick=bbShowSQLClick	OnClick=0x3a532c0	review	-
+TFORMSQLOPTIMIZER	93	80	bbLoadSQL	TdxBarButton	-	actLoadFile	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	94	80	bbSaveSQL	TdxBarButton	-	actSaveSQL	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	95	80	bbSaveDetailSQL	TdxBarButton	-	actSaveDetailSQL	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	96	80	bbSaveCompareLeftSQL	TdxBarButton	-	actSaveCompareLeftSQL	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	97	80	bbSaveCompareRightSQL	TdxBarButton	-	actSaveCompareRightSQL	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	98	80	bbSendEditorSQL	TdxBarButton	-	actSendEditorSQL	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	99	80	bbSendDetailSQLToEditor	TdxBarButton	-	actSendEditorDetail	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	100	80	bbSendCompareLeftSQLToEditor	TdxBarButton	-	actSendEditorCompareLeft	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	101	80	bbSendCompareRightSQLToEditor	TdxBarButton	-	actSendEditorCompareRight	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	102	80	bbLoadSession	TdxBarButton	-	actLoadSession	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	103	80	bbSaveSession	TdxBarButton	-	actSaveSession	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	104	80	bbChangeSession	TdxBarButton	-	actChangeSession	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	105	80	bbDeleteSessions	TdxBarButton	-	actDeleteSessions	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	106	80	bbClipboardSQL	TdxBarButton	-	actClipboardSQL	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	107	80	bbClipboardDetail	TdxBarButton	-	actClipboardDetail	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	108	80	bbClipboardCompareLeft	TdxBarButton	-	actClipboardCompareLeft	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	109	80	bbClipboardCompareRight	TdxBarButton	-	actClipboardCompareRight	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	110	80	bbSQLOptimizerSQL	TdxBarButton	-	actSQLOptimizerSQL	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	111	80	bbSQLOptimizerDetail	TdxBarButton	-	actSQLOptimizerDetail	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	112	80	bbSQLOptimizerCompareLeft	TdxBarButton	-	actSQLOptimizerCompareLeft	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	113	80	bbSQLOptimizerCompareRight	TdxBarButton	-	actSQLOptimizerCompareRight	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	114	80	bbClearSQL	TdxBarButton	-	actClearSQL	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	115	80	dxBarControlContainerItem1	TdxBarControlContainerItem	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFORMSQLOPTIMIZER	116	80	bbPrint	TdxBarButton	-	actPrintSQL	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	117	80	bbPrintDetail	TdxBarButton	-	actPrintDetailSQL	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	118	80	bbPrintCompareLeft	TdxBarButton	-	actPrintCompareLeftSQL	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	119	80	bbPrintCompareRight	TdxBarButton	-	actPrintCompareRightSQL	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	120	80	bbRetestAll	TdxBarButton	-	actRetestAll	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	121	80	bbRetestSelected	TdxBarButton	-	actRetestSelected	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	122	1	MainActions	TActionList	-	-	-	-	Images=frmBitmaps.img20x20	OnExecute=MainActionsExecute|OnUpdate=MainActionsUpdate	OnExecute=0x3a53ec0|OnUpdate=0x3a542e0	review	-
+TFORMSQLOPTIMIZER	123	122	actOptimize	TAction	Optimize	-	26	120	-	-	-	review	-
+TFORMSQLOPTIMIZER	124	122	actHalt	TAction	Cancel	-	65	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	125	122	actLoadFile	TAction	Open	-	15	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	126	122	actSaveSQL	TAction	Save As...	-	16	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	127	122	actSaveDetailSQL	TAction	Save As...	-	16	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	128	122	actSaveCompareLeftSQL	TAction	Save As...	-	16	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	129	122	actSaveCompareRightSQL	TAction	Save As...	-	16	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	130	122	actSendEditorSQL	TAction	Send to Editor	-	0	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	131	122	actSendEditorDetail	TAction	Send to Editor	-	0	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	132	122	actSendEditorCompareLeft	TAction	Send to Editor	-	0	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	133	122	actSendEditorCompareRight	TAction	Send to Editor	-	0	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	134	122	actLoadSession	TAction	Open	-	15	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	135	122	actSaveSession	TAction	Save As...	-	16	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	136	122	actChangeSession	TAction	actChangeSession	-	17	-	-	OnExecute=actChangeSessionExecute	OnExecute=0x3a532a0	review	-
+TFORMSQLOPTIMIZER	137	122	actDeleteSessions	TAction	Delete Sessions	-	37	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	138	122	actClipboardSQL	TAction	Copy	-	110	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	139	122	actClipboardDetail	TAction	Copy	-	110	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	140	122	actClipboardCompareLeft	TAction	Copy	-	110	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	141	122	actClipboardCompareRight	TAction	Copy	-	110	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	142	122	actSQLOptimizerSQL	TAction	Advanced SQL Optimization...	-	25	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	143	122	actSQLOptimizerDetail	TAction	Advanced SQL Optimization...	-	25	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	144	122	actSQLOptimizerCompareLeft	TAction	Advanced SQL Optimization...	-	25	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	145	122	actSQLOptimizerCompareRight	TAction	Advanced SQL Optimization...	-	25	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	146	122	actClipboardStatsDetail	TAction	Copy	-	110	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	147	122	actClipboardStatsCompareLeft	TAction	Copy	-	110	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	148	122	actClipboardStatsCompareRight	TAction	Copy	-	110	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	149	122	actClearSQL	TAction	Clear	-	113	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	150	122	actPrintSQL	TAction	Print	-	121	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	151	122	actPrintDetailSQL	TAction	Print	-	121	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	152	122	actPrintCompareLeftSQL	TAction	Print	-	121	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	153	122	actPrintCompareRightSQL	TAction	Print	-	121	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	154	122	actRetestSelected	TAction	Retest Selected Scenarios	-	702	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	155	122	actRetestAll	TAction	Retest All Scenarios	-	703	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	156	122	actOpenFile	TAction	Open File	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	157	122	actSaveFile	TAction	Save File	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	158	122	actSaveAs	TAction	Save As	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	159	122	actPrint	TAction	Print	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	160	1	mScenarios	TdxMemData	-	-	-	-	-	OnFilterRecord=mScenariosFilterRecord	OnFilterRecord=0x3a54360	review	-
+TFORMSQLOPTIMIZER	161	160	mScenariosName	TWideStringField	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	162	160	mScenariosPointer	TIntegerField	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	163	1	datScenarios	TDataSource	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	164	1	tmrAutoCancel	TTimer	-	-	-	-	Enabled=False	OnTimer=tmrAutoCancelTimer	OnTimer=0x3a59ef0	review	-
+TFORMSQLOPTIMIZER	165	1	tmrSQLRun	TTimer	-	-	-	-	Enabled=False	OnTimer=tmrSQLRunTimer	OnTimer=0x3a59f30	review	-
+TFORMSQLOPTIMIZER	166	1	pmStatsDetail	TPopupMenu	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	167	166	Copy1	TMenuItem	-	actClipboardStatsDetail	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	168	1	pmStatsCompareLeft	TPopupMenu	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	169	168	MenuItem1	TMenuItem	-	actClipboardStatsCompareLeft	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	170	1	pmStatsCompareRight	TPopupMenu	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	171	170	MenuItem2	TMenuItem	-	actClipboardStatsCompareRight	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	172	1	tmrTotalExec	TTimer	-	-	-	-	Enabled=False	OnTimer=tmrTotalExecTimer	OnTimer=0x3a59fa0	review	-
+TFORMSQLOPTIMIZER	173	1	pmMemo	TtdDBPopupMenu	-	-	-	-	Images=frmBitmaps.img20x20	OnPopup=pmMemoPopup|OnGetCurrentSchema=pmMemoGetCurrentSchema	OnPopup=0x3a5a7a0|OnGetCurrentSchema=0x3a5a720	review	-
+TFORMSQLOPTIMIZER	174	173	Undo1	TMenuItem	Undo	-	-	-	-	OnClick=Undo1Click	OnClick=0x3a5a880	review	-
+TFORMSQLOPTIMIZER	175	173	Redo1	TMenuItem	Redo	-	-	-	-	OnClick=Redo1Click	OnClick=0x3a57ac0	review	-
+TFORMSQLOPTIMIZER	176	173	N7	TMenuItem	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	177	173	Cut1	TMenuItem	Cut	-	-	-	-	OnClick=Cut1Click	OnClick=0x3a52010	review	-
+TFORMSQLOPTIMIZER	178	173	Copy2	TMenuItem	Copy	-	-	-	-	OnClick=Copy2Click	OnClick=0x3a542f0	review	-
+TFORMSQLOPTIMIZER	179	173	Paste1	TMenuItem	Paste	-	-	-	-	OnClick=Paste1Click	OnClick=0x3a5a6f0	review	-
+TFORMSQLOPTIMIZER	180	173	N8	TMenuItem	-	-	-	-	-	-	-	review	-
+TFORMSQLOPTIMIZER	181	173	SelectAll1	TMenuItem	Select All	-	-	-	-	OnClick=SelectAll1Click	OnClick=0x3a547b0	review	-
+TFRMDATAFILE	1	0	frmDatafile	TfrmDatafile	-	-	-	-	-	OnCreate=FormCreate|OnDestroy=FormDestroy|OnResize=FormResize|OnShow=FormShow	OnCreate=0x3d00890|OnDestroy=0x3d043d0|OnResize=0x3d04900|OnShow=0x3cfedb0	review	23e71638a506854d6801a43d9bc0d68c84a09e34a957e799057b70403edc6b91
+TFRMDATAFILE	2	1	StatusBar1	TToaddxStatusBar	-	-	-	-	-	-	-	review	-
+TFRMDATAFILE	3	1	pnlButtons	TPanel	-	-	-	-	Align=alBottom|TabOrder=1	-	-	review	-
+TFRMDATAFILE	4	3	btnShowSQL	TButton	Show SQL	-	-	-	TabOrder=0|Enabled=False	OnClick=btnShowSQLClick	OnClick=0x3d03630	partial	-
+TFRMDATAFILE	5	3	Panel15	TPanel	-	-	-	-	Align=alRight|TabOrder=1	-	-	review	-
+TFRMDATAFILE	6	5	btnOK	TButton	O&K	-	-	-	TabOrder=0	OnClick=btnOKClick	OnClick=0x3cfeae0	partial	-
+TFRMDATAFILE	7	5	btnCancel	TButton	Ca&ncel	-	-	-	TabOrder=1	-	-	review	-
+TFRMDATAFILE	8	1	Panel1	TPanel	-	-	-	-	Align=alClient|TabOrder=2	-	-	review	-
+TFRMDATAFILE	9	8	lbSize	TLabel	-	-	-	-	-	-	-	review	-
+TFRMDATAFILE	10	8	imgRecycleBin	TImage	-	-	-	-	Visible=False	OnClick=imgRecycleBinClick	OnClick=0x3cff400	review	-
+TFRMDATAFILE	11	8	lbNextExtent	TLabel	-	-	-	-	Enabled=False	-	-	review	-
+TFRMDATAFILE	12	8	lbMaxSize	TLabel	-	-	-	-	Enabled=False	-	-	review	-
+TFRMDATAFILE	13	8	eFileSize	TEdit	-	-	-	-	TabOrder=0|PopupMenu=pm64k	OnChange=eFileSizeChange|OnKeyPress=eFileSizeKeyPress	OnChange=0x3d00840|OnKeyPress=0x3cffbe0	review	-
+TFRMDATAFILE	14	8	cboFileSizeUnits	TComboBox	-	-	-	-	TabOrder=1	OnChange=eFileSizeChange|OnClick=eFileSizeChange	OnChange=0x3d00840|OnClick=0x3d00840	review	-
+TFRMDATAFILE	15	8	cbAutoExtend	TCheckBox	Auto &Extend	-	-	-	TabOrder=4	OnClick=cbAutoExtendClick	OnClick=0x3cfff60	partial	-
+TFRMDATAFILE	16	8	chkbxReuse	TCheckBox	Reuse	-	-	-	TabOrder=2|Visible=False	OnClick=chkbxReuseClick	OnClick=0x3d00be0	review	-
+TFRMDATAFILE	17	8	btnMinSize	TButton	Min Size...	-	-	-	TabOrder=3	OnClick=btnMinSizeClick	OnClick=0x3d00c30	review	-
+TFRMDATAFILE	18	8	eNextExtent	TEdit	-	-	-	-	TabOrder=5|Enabled=False	OnChange=eNextExtentChange|OnKeyPress=eFileSizeKeyPress	OnChange=0x3d036e0|OnKeyPress=0x3cffbe0	review	-
+TFRMDATAFILE	19	8	cboNextExtent	TComboBox	-	-	-	-	TabOrder=6|Enabled=False	OnChange=eNextExtentChange|OnClick=eNextExtentChange	OnChange=0x3d036e0|OnClick=0x3d036e0	partial	-
+TFRMDATAFILE	20	8	cboMaxSize	TToadNumericComboBox	-	-	-	-	TabOrder=7|Enabled=False	OnChange=cboMaxSizeChange|OnCloseUp=cboMaxSizeCloseUp|OnKeyDown=cboMaxSizeKeyDown	OnChange=0x3d00500|OnCloseUp=0x3d00570|OnKeyDown=0x3d007d0	review	-
+TFRMDATAFILE	21	8	cboMaxSizeUnits	TComboBox	-	-	-	-	TabOrder=8|Enabled=False	OnChange=eNextExtentChange	OnChange=0x3d036e0	review	-
+TFRMDATAFILE	22	1	fpTop	TFlowPanel	-	-	-	-	Align=alTop|TabOrder=3|AutoSize=True	-	-	review	-
+TFRMDATAFILE	23	22	cbOMF	TCheckBox	Add Oracle Managed File	-	-	-	TabOrder=0	OnClick=cbOMFClick	OnClick=0x3d03cc0	partial	-
+TFRMDATAFILE	24	22	pnlFileName	TPanel	-	-	-	-	Align=alClient|TabOrder=1	-	-	review	-
+TFRMDATAFILE	25	24	lbName	TLabel	-	-	-	-	-	-	-	review	-
+TFRMDATAFILE	26	24	txtFilename	TEdit	-	-	-	-	TabOrder=0	OnChange=eFileSizeChange	OnChange=0x3d00840	review	-
+TFRMDATAFILE	27	24	btnCopy	TButton	Find/Copy	-	-	-	TabOrder=1|Visible=False	OnClick=btnCopyClick	OnClick=0x3d03730	review	-
+TFRMDATAFILE	28	24	btnRename	TButton	Rename	-	-	-	TabOrder=2	OnClick=btnRenameClick	OnClick=0x3d02f80	review	-
+TFRMDATAFILE	29	1	pm64k	TPopupMenu	-	-	-	-	-	-	-	review	-
+TFRMDATAFILE	30	29	mi64KB	TMenuItem	Add 64Kb to the entered value	-	-	-	-	OnClick=mi64KBClick	OnClick=0x3d03e00	review	-
+TFRMDATAFILE	31	29	miAdd1Mb	TMenuItem	Add 1Mb to the entered value	-	-	-	-	OnClick=miAdd1MbClick	OnClick=0x3d040e0	review	-
+TFRMTABLESPACES	1	0	frmTableSpaces	TfrmTableSpaces	-	-	-	-	Visible=True	OnCloseQuery=FormCloseQuery|OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	OnCloseQuery=0x5cf7830|OnCreate=0x5cf55d0|OnDestroy=0x5cf7340|OnShow=0x5cef4f0	review	393877502e5c7f2b433a960b901d81522c6c68b399e7ba9a880e662c737d683b
+TFRMTABLESPACES	2	1	StatusBar	TToaddxStatusBar	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	3	1	PageControl1	TPageControl	-	-	-	-	Align=alClient|TabOrder=1|ActivePage=tabSpace	OnChange=PageControl1Change	OnChange=0x5cf80f0	review	-
+TFRMTABLESPACES	4	3	tabSpace	TTabSheet	Space	-	4	-	-	-	-	partial	-
+TFRMTABLESPACES	5	4	gridSpace	TToadCXGrid	-	-	-	-	Align=alClient|TabOrder=0	-	-	review	-
+TFRMTABLESPACES	6	5	gridSpaceView	TToadCXGridDBBandedTableView	-	-	-	-	-	OnKeyUp=gridSpaceKeyUp|OnCellDblClick=gridSpaceViewCellDblClick|OnSelectionChanged=gridSpaceViewSelectionChanged	OnKeyUp=0x5d03cf0|OnCellDblClick=0x5d04070|OnSelectionChanged=0x5d04120	review	-
+TFRMTABLESPACES	7	6	gridSpaceViewConID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	8	6	gridSpaceViewConName	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	9	6	gridSpaceViewSpaceName	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewSpaceNameGetDisplayText	OnGetDisplayText=0x5d044e0	review	-
+TFRMTABLESPACES	10	6	gridSpaceViewUsage	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewUsageGetDisplayText	OnGetDisplayText=0x5d04840	review	-
+TFRMTABLESPACES	11	6	gridSpaceViewSize	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewSizeGetDisplayText	OnGetDisplayText=0x5d04270	review	-
+TFRMTABLESPACES	12	6	gridSpaceViewFreeSize	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewSizeGetDisplayText	OnGetDisplayText=0x5d04270	review	-
+TFRMTABLESPACES	13	6	gridSpaceViewFreeUsed	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewSizeGetDisplayText	OnGetDisplayText=0x5d04270	review	-
+TFRMTABLESPACES	14	6	gridSpaceViewFreePct	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	15	6	gridSpaceViewMaxBytes	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewSizeGetDisplayText	OnGetDisplayText=0x5d04270	review	-
+TFRMTABLESPACES	16	6	gridSpaceViewUsedPctOfMax	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewUsageGetDisplayText	OnGetDisplayText=0x5d04840	review	-
+TFRMTABLESPACES	17	6	gridSpaceViewStatus	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	18	6	gridSpaceViewContents	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	19	6	gridSpaceViewRecId	TToadCXGridDBBandedColumn	-	-	-	-	Visible=False	-	-	review	-
+TFRMTABLESPACES	20	5	gridSpaceLevel1	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	21	4	dxBarDockControl1	TdxBarDockControl	-	-	-	-	Align=dalTop	-	-	review	-
+TFRMTABLESPACES	22	4	cbIncludePluggables	TCheckBox	Include Pluggable Databases	-	-	-	TabOrder=2	OnClick=cbIncludePluggablesClick	OnClick=0x5cedbb0	review	-
+TFRMTABLESPACES	23	4	cbDBALMTFreeSpace	TCheckBox	Use DBA_LMT_FREE_SPACE	-	-	-	TabOrder=3	OnClick=tbiRefreshClick	OnClick=0x5d035a0	review	-
+TFRMTABLESPACES	24	4	cboUnits	TcxComboBox	-	-	-	-	TabOrder=4	Properties.OnChange=cboUnitsChange	Properties.OnChange=0x5ceeb60	review	-
+TFRMTABLESPACES	25	3	tabStorage	TTabSheet	Files	-	-	-	-	-	-	partial	-
+TFRMTABLESPACES	26	25	gridFiles	TToadCXGrid	-	-	-	-	Align=alClient|TabOrder=0	-	-	review	-
+TFRMTABLESPACES	27	26	gridFilesView	TToadCXGridDBBandedTableView	-	-	-	-	-	OnKeyUp=gridFilesKeyUp|OnCellDblClick=gridFilesViewCellDblClick|OnSelectionChanged=gridFilesViewSelectionChanged	OnKeyUp=0x5d04940|OnCellDblClick=0x5d04cc0|OnSelectionChanged=0x5d04d00	review	-
+TFRMTABLESPACES	28	27	gridFilesViewConID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	29	27	gridFilesViewConName	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	30	27	gridFilesViewTablespace	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewSpaceNameGetDisplayText	OnGetDisplayText=0x5d044e0	review	-
+TFRMTABLESPACES	31	27	gridFilesViewFileName	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	32	27	gridFilesViewFileType	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	33	27	gridFilesViewFileID	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	34	27	gridFilesViewStatus	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	35	27	gridFilesViewFileStatus	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	36	27	gridFilesViewUsed	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewSizeGetDisplayText	OnGetDisplayText=0x5d04270	review	-
+TFRMTABLESPACES	37	27	gridFilesViewFree	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewSizeGetDisplayText	OnGetDisplayText=0x5d04270	review	-
+TFRMTABLESPACES	38	27	gridFilesViewTotal	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewSizeGetDisplayText	OnGetDisplayText=0x5d04270	review	-
+TFRMTABLESPACES	39	27	gridFilesViewAutoExtend	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	40	27	gridFilesViewCanShrinkBy	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewSizeGetDisplayText	OnGetDisplayText=0x5d04270	review	-
+TFRMTABLESPACES	41	27	gridFilesViewMin	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewSizeGetDisplayText	OnGetDisplayText=0x5d04270	review	-
+TFRMTABLESPACES	42	27	gridFilesViewInitialExt	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridFreeSpaceViewMinGetDisplayText	OnGetDisplayText=0x5d05ee0	review	-
+TFRMTABLESPACES	43	27	gridFilesViewNextExt	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridFreeSpaceViewMinGetDisplayText	OnGetDisplayText=0x5d05ee0	review	-
+TFRMTABLESPACES	44	27	gridFilesViewMinExtents	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	45	27	gridFilesViewMaxExtents	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridFilesViewMaxExtentsGetDisplayText	OnGetDisplayText=0x5d04ce0	review	-
+TFRMTABLESPACES	46	27	gridFilesViewPctIncrease	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	47	27	gridFilesViewIncrementBy	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridSpaceViewSizeGetDisplayText	OnGetDisplayText=0x5d04270	review	-
+TFRMTABLESPACES	48	27	gridFilesViewFileNameFullPath	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	49	26	cxGridLevel1	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	50	25	dxBarDockControl2	TdxBarDockControl	-	-	-	-	Align=dalTop	-	-	review	-
+TFRMTABLESPACES	51	3	tabObjects	TTabSheet	Objects	-	-	-	-	-	-	partial	-
+TFRMTABLESPACES	52	51	grdObjects	TToadCXGrid	-	-	-	-	Align=alClient|TabOrder=0	-	-	review	-
+TFRMTABLESPACES	53	52	grdObjectsView	TToadCXGridDBBandedTableView	-	-	-	-	-	OnKeyUp=grdObjectsKeyUp	OnKeyUp=0x5cfb9b0	review	-
+TFRMTABLESPACES	54	53	grdObjectsViewOwner	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	55	53	grdObjectsViewObjectName	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	56	53	grdObjectsViewObjectType	TToadCXGridDBBandedColumn	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	57	53	grdObjectsViewSizeBytes	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridFreeSpaceViewMinGetDisplayText	OnGetDisplayText=0x5d05ee0	review	-
+TFRMTABLESPACES	58	53	grdObjectsViewInitialEx	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridFreeSpaceViewMinGetDisplayText	OnGetDisplayText=0x5d05ee0	review	-
+TFRMTABLESPACES	59	53	grdObjectsViewNextExt	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridFreeSpaceViewMinGetDisplayText	OnGetDisplayText=0x5d05ee0	review	-
+TFRMTABLESPACES	60	53	grdObjectsViewNumExtents	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridFilesViewMaxExtentsGetDisplayText	OnGetDisplayText=0x5d04ce0	review	-
+TFRMTABLESPACES	61	53	grdObjectsViewMaxExtents	TToadCXGridDBBandedColumn	-	-	-	-	-	OnGetDisplayText=gridFilesViewMaxExtentsGetDisplayText	OnGetDisplayText=0x5d04ce0	review	-
+TFRMTABLESPACES	62	52	cxGridLevel3	TToadCXGridLevel	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	63	51	dxBarDockControl3	TdxBarDockControl	-	-	-	-	Align=dalTop	-	-	review	-
+TFRMTABLESPACES	64	51	cboTNames	TToadComboBox	-	-	-	-	TabOrder=2	OnCloseUp=cboTNamesCloseUp|OnExit=cboTNamesCloseUp|OnKeyDown=cboTNamesKeyDown	OnCloseUp=0x5ceea50|OnExit=0x5ceea50|OnKeyDown=0x5ceeb20	review	-
+TFRMTABLESPACES	65	51	cboPluggableTSName	TcxLookupComboBox	-	-	-	-	TabOrder=3|Visible=False	Properties.OnCloseUp=cboPluggableTSNamePropertiesCloseUp|OnExit=cboPluggableTSNamePropertiesCloseUp	Properties.OnCloseUp=0x5cede60|OnExit=0x5cede60	review	-
+TFRMTABLESPACES	66	3	tabSpaceHist	TTabSheet	Space History	-	5	-	-	-	-	partial	-
+TFRMTABLESPACES	67	66	chtUsage	TChart	-	-	-	-	Align=alClient|TabOrder=0|PopupMenu=pmCharts	OnClickLegend=chtUsageClickLegend|OnClickSeries=chtUsageClickSeries|OnMouseMove=chtUsageMouseMove	OnClickLegend=0x5cf8b60|OnClickSeries=0x5cf8c80|OnMouseMove=0x5cfab30	review	-
+TFRMTABLESPACES	68	67	cboSHTablespaces	TcxCheckComboBox	-	-	-	-	TabOrder=0	Properties.OnChange=cboSHTablespacesPropertiesChange	Properties.OnChange=0x5cedf00	review	-
+TFRMTABLESPACES	69	67	cboSHDataFiles	TcxCheckComboBox	-	-	-	-	TabOrder=1|Enabled=False	Properties.OnChange=cboSHDataFilesPropertiesChange	Properties.OnChange=0x5cedee0	review	-
+TFRMTABLESPACES	70	66	dxBarDockControl4	TdxBarDockControl	-	-	-	-	Align=dalTop	-	-	review	-
+TFRMTABLESPACES	71	3	tabIOHist	TTabSheet	IO History	-	6	-	-	-	-	partial	-
+TFRMTABLESPACES	72	71	chtFileIO	TChart	-	-	-	-	Align=alClient|TabOrder=0|PopupMenu=pmCharts	OnClickLegend=chtUsageClickLegend|OnClickSeries=chtUsageClickSeries|OnMouseMove=chtFileIOMouseMove	OnClickLegend=0x5cf8b60|OnClickSeries=0x5cf8c80|OnMouseMove=0x5cfad70	review	-
+TFRMTABLESPACES	73	72	cboIOTablespaces	TcxCheckComboBox	-	-	-	-	TabOrder=0	Properties.OnChange=cboIOTablespacesPropertiesChange	Properties.OnChange=0x5cede40	review	-
+TFRMTABLESPACES	74	72	cboIODataFiles	TcxCheckComboBox	-	-	-	-	TabOrder=1|Enabled=False	Properties.OnChange=cboIODataFilesPropertiesChange	Properties.OnChange=0x5cede20	review	-
+TFRMTABLESPACES	75	71	dxBarDockControl5	TdxBarDockControl	-	-	-	-	Align=dalTop	-	-	review	-
+TFRMTABLESPACES	76	1	dxBarDockControl6	TdxBarDockControl	-	-	-	-	Align=dalTop	-	-	review	-
+TFRMTABLESPACES	77	1	mSpace	TdxMemData	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	78	77	mSpaceConID	TIntegerField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	79	77	mSpaceConName	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	80	77	mSpaceSpaceName	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	81	77	mSpaceFreePct	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	82	77	mSpaceNumSegs	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	83	77	mSpaceNumExtents	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	84	77	mSpaceUsedPct	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	85	77	mSpaceSize	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	86	77	mSpaceFreeSize	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	87	77	mSpaceFreeUsed	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	88	77	mSpaceMaxBytes	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	89	77	mSpaceUsedPctOfMax	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	90	77	mSpaceStatus	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	91	77	mSpaceContents	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	92	1	dsSpace	TDataSource	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	93	1	pmCharts	TPopupMenu	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	94	93	miCopyChartImageToClipboard	TMenuItem	Copy Chart Image to Clipboard	-	-	-	-	OnClick=miCopyChartImageToClipboardClick	OnClick=0x5cf85d0	review	-
+TFRMTABLESPACES	95	93	miPrintChartImage	TMenuItem	Print Chart Image	-	-	-	-	OnClick=miPrintChartImageClick	OnClick=0x5cf8620	review	-
+TFRMTABLESPACES	96	93	Save1	TMenuItem	Save Chart Image	-	-	-	-	OnClick=Save1Click	OnClick=0x5cf8670	review	-
+TFRMTABLESPACES	97	93	SendtoExcel1	TMenuItem	Send Chart Data to Excel	-	-	-	-	OnClick=SendtoExcel1Click	OnClick=0x5cf4c30	review	-
+TFRMTABLESPACES	98	1	mObjects	TdxMemData	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	99	98	mObjectsOwner	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	100	98	mObjectsObjectName	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	101	98	mObjectsObjectType	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	102	98	mObjectsSizeInMg	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	103	98	mObjectsInitialEx	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	104	98	mObjectsNextExt	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	105	98	mObjectsNumExtents	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	106	98	mObjectsMaxExtents	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	107	98	mObjectsSizeBytes	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	108	1	dsObjects	TDataSource	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	109	1	mFiles	TdxMemData	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	110	109	mFilesConID	TIntegerField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	111	109	mFilesConName	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	112	109	mFilesTablespace	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	113	109	mFilesStatus	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	114	109	mFilesFileStatus	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	115	109	mFilesUsed	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	116	109	mFilesFree	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	117	109	mFilesInitialExt	TLargeintField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	118	109	mFilesNextExt	TLargeintField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	119	109	mFilesMinExtents	TIntegerField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	120	109	mFilesMaxExtents	TIntegerField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	121	109	mFilesPctIncrease	TIntegerField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	122	109	mFilesFileName	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	123	109	mFilesFileType	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	124	109	mFilesMin	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	125	109	mFilesFileID	TIntegerField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	126	109	mFilesTotal	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	127	109	mFilesCanShrinkBy	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	128	109	mFilesAutoExtend	TBooleanField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	129	109	mFilesMaxSize	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	130	109	mFilesIncrementBy	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	131	109	mFilesFileNameFullPath	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	132	109	mFilesBlockSize	TIntegerField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	133	109	mFilesRelativeFNo	TIntegerField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	134	109	mFilesIsSet	TBooleanField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	135	1	dsFiles	TDataSource	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	136	1	mReclaimable	TdxMemData	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	137	136	mReclaimableFileNameFullPath	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	138	136	mReclaimableMin	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	139	136	mReclaimableCanShrinkBy	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	140	1	mShrunk	TdxMemData	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	141	140	mShrunkFileNameFullPath	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	142	140	mShrunkMin	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	143	140	mShrunkCanShrinkBy	TFloatField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	144	1	BarManager	TdxBarManager	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	145	144	barRHS	TdxBar	tbRHS	-	-	-	Visible=True	-	-	review	-
+TFRMTABLESPACES	146	144	BarManagerBar1	TdxBar	Custom 1	-	-	-	Visible=True	-	-	review	-
+TFRMTABLESPACES	147	144	BarManagerBar2	TdxBar	Custom 2	-	-	-	Visible=True	-	-	review	-
+TFRMTABLESPACES	148	144	BarManagerBar3	TdxBar	Custom 3	-	-	-	Visible=True	-	-	review	-
+TFRMTABLESPACES	149	144	BarManagerBar4	TdxBar	Custom 4	-	-	-	Visible=True	-	-	review	-
+TFRMTABLESPACES	150	144	BarManagerBar5	TdxBar	Custom 5	-	-	-	Visible=True	-	-	review	-
+TFRMTABLESPACES	151	144	bbChangeSessions	TdxBarButton	-	-	17	-	Visible=ivAlways	OnClick=tbSelSessionClick	OnClick=0x5d04e50	review	-
+TFRMTABLESPACES	152	144	bbCreateSpace	TdxBarButton	Create Tablespace	-	52	-	Visible=ivAlways	OnClick=tbCreateSpaceClick	OnClick=0x5cef940	partial	-
+TFRMTABLESPACES	153	144	bbAlterSpace	TdxBarButton	Alter Tablespace	-	93	-	Visible=ivAlways	OnClick=tbAlterSpaceClick	OnClick=0x5cef840	review	-
+TFRMTABLESPACES	154	144	bbGraphBar	TcxBarEditItem	-	-	-	-	Visible=ivAlways	OnChange=chkGraphBarClick	OnChange=0x5cef690	review	-
+TFRMTABLESPACES	155	144	bbPrint	TdxBarButton	Print	-	121	-	Visible=ivAlways	OnClick=tbiPrintClick	OnClick=0x5cef520	review	-
+TFRMTABLESPACES	156	144	bbRefresh	TdxBarButton	Refresh	-	88	-	Visible=ivAlways	OnClick=tbiRefreshClick	OnClick=0x5d035a0	partial	-
+TFRMTABLESPACES	157	144	bbSpaceMan	TdxBarButton	Launch Quest Space Manager	-	230	-	Visible=ivAlways	OnClick=tbiSpaceClick	OnClick=0x5cf7900	review	-
+TFRMTABLESPACES	158	144	dxBarStatic1	TdxBarStatic	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	159	144	bbCalculateReclaimMB	TdxBarButton	Calculate Reclaimable MB	-	48	-	Visible=ivAlways	OnClick=bbCalculateReclaimMBClick	OnClick=0x5cf8da0	review	-
+TFRMTABLESPACES	160	144	bbShrinkToMin	TdxBarButton	Shrink selected files to minimum MB	-	102	-	Visible=ivAlways	OnClick=tbShrinkToMinClick	OnClick=0x5d05080	review	-
+TFRMTABLESPACES	161	144	bbDescribeTablespace	TdxBarButton	Describe Tablespace	-	1	-	Visible=ivAlways	OnClick=bbDescribeTablespaceClick	OnClick=0x5cef970	review	-
+TFRMTABLESPACES	162	144	bbAlterTablespace	TdxBarButton	Alter Tablespace	-	93	-	Visible=ivAlways	OnClick=bbAlterTablespaceClick	OnClick=0x5cef920	review	-
+TFRMTABLESPACES	163	144	dxBarButton1	TdxBarButton	Alter Tablespace	-	-	-	Visible=ivAlways	OnClick=AlterTablespace1Click	OnClick=0x5cf5170	review	-
+TFRMTABLESPACES	164	144	dxBarButton2	TdxBarButton	Alter Datafile	-	-	-	Visible=ivAlways	OnClick=AlterDatafile1Click	OnClick=0x5cf4cb0	review	-
+TFRMTABLESPACES	165	144	dxBarStatic2	TdxBarStatic	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	166	144	dxBarStaticTotals	TdxBarStatic	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	167	144	bbCreateSMObjects	TdxBarButton	Create/Recreate Toad Space Manager Tables	-	52	-	Visible=ivAlways	OnClick=sbCreateSMObjectsClick	OnClick=0x5cf60a0	review	-
+TFRMTABLESPACES	168	144	bbForecast	TdxBarButton	Forecast	-	336	-	Visible=ivAlways	OnClick=sbForecastClick	OnClick=0x5cf7510	review	-
+TFRMTABLESPACES	169	144	bbEditSMSettings	TdxBarButton	Edit Toad Space Manager Settings	-	0	-	Visible=ivAlways	OnClick=sbEditSMSettingsClick	OnClick=0x5cf72f0	review	-
+TFRMTABLESPACES	170	144	bbDropSMObjects	TdxBarButton	Drop Toad Space Manager Objects	-	38	-	Visible=ivAlways	OnClick=sbDropSMObjectsClick	OnClick=0x5cf60f0	review	-
+TFRMTABLESPACES	171	144	dxBarStatic3	TdxBarStatic	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	172	144	dxBarStatic4	TdxBarStatic	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	173	144	cbSHByDatafile	TcxBarEditItem	-	-	-	-	Visible=ivAlways	OnChange=cbSHByDatafileChange	OnChange=0x5cedad0	review	-
+TFRMTABLESPACES	174	144	dxBarControlContainerItem1	TdxBarControlContainerItem	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	175	144	dxBarControlContainerItem2	TdxBarControlContainerItem	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	176	144	bbCreate2	TdxBarButton	Create/Recreate Toad Space Manager Tables	-	52	-	Visible=ivAlways	OnClick=sbCreateSMObjectsClick	OnClick=0x5cf60a0	review	-
+TFRMTABLESPACES	177	144	bbDrop2	TdxBarButton	Drop Toad Space Manager Objects	-	38	-	Visible=ivAlways	OnClick=sbDropSMObjectsClick	OnClick=0x5cf60f0	review	-
+TFRMTABLESPACES	178	144	bbEdit2	TdxBarButton	Edit Toad Space Manager Settings	-	0	-	Visible=ivAlways	OnClick=sbEditSMSettingsClick	OnClick=0x5cf72f0	review	-
+TFRMTABLESPACES	179	144	dxBarStatic5	TdxBarStatic	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	180	144	dxBarControlContainerItem3	TdxBarControlContainerItem	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	181	144	bcciTablespaceNames	TdxBarControlContainerItem	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	182	144	bbDescribeTS	TdxBarButton	Describe Selected Tablespaces	-	1	-	Visible=ivAlways	OnClick=bbDescribeTSClick	OnClick=0x5cef9b0	review	-
+TFRMTABLESPACES	183	144	dxBarStatic6	TdxBarStatic	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	184	144	cboDoubleClick	TcxBarEditItem	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	185	144	cbIOByDataFile	TcxBarEditItem	-	-	-	-	Visible=ivAlways	OnChange=cbIOByDataFileChange	OnChange=0x5cedd40	review	-
+TFRMTABLESPACES	186	144	dxBarControlContainerItem5	TdxBarControlContainerItem	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	187	144	bbObjectGrowth	TdxBarButton	Explore Object Growth in AWR Browser	-	8	-	Visible=ivAlways	OnClick=bbObjectGrowthClick	OnClick=0x5cef9f0	review	-
+TFRMTABLESPACES	188	144	bcciIncludePluggables	TdxBarControlContainerItem	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	189	144	dxBarControlContainerItem4	TdxBarControlContainerItem	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	190	144	bccicboUnits	TdxBarControlContainerItem	-	-	-	-	Visible=ivAlways	-	-	review	-
+TFRMTABLESPACES	191	1	dxPMAlterTablespace	TdxBarPopupMenu	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	192	1	mSpaceHistFiles	TdxMemData	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	193	192	mSpaceHistFilesFileID	TIntegerField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	194	192	mSpaceHistFilesFileName	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	195	192	mSpaceHistFilesTablespaceName	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	196	192	mSpaceHistFilesConID	TIntegerField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	197	1	mCDBTablespaces	TdxMemData	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	198	197	mCDBTablespacesConID	TIntegerField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	199	197	mCDBTablespacesConName	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	200	197	mCDBTablespacesTSName	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	201	197	mCDBTablespacesConAndTS	TWideStringField	-	-	-	-	-	-	-	review	-
+TFRMTABLESPACES	202	1	dsCDBTablespaces	TDataSource	-	-	-	-	-	-	-	review	-
+TOUTPUTFRM	1	0	OutputFrm	TOutputFrm	-	-	-	-	PopupMenu=PopupMenu1|DragMode=dmAutomatic	OnCreate=FormCreate|OnDestroy=FormDestroy	OnCreate=0x5a549b0|OnDestroy=0x5a54180	review	b8d3fa9c12a91e5746776a9a0b30fd67b22978f2906b235934b91c64a473b08b
+TOUTPUTFRM	2	1	pcOutput	TPageControl	-	-	-	-	Align=alClient|TabOrder=0|ActivePage=tabSpoolSQL|PopupMenu=PopupMenu1	-	-	review	-
+TOUTPUTFRM	3	2	tabGeneral	TTabSheet	General	-	1	-	-	-	-	review	-
+TOUTPUTFRM	4	3	VSTGeneral	TVirtualStringTree	-	-	-	-	Align=alClient|TabOrder=0|PopupMenu=PopupMenu1|Images=ImageList1	OnDblClick=VSTGeneralDblClick|OnFreeNode=VSTGeneralFreeNode|OnGetText=VSTVCSGetText|OnGetImageIndex=VSTVCSGetImageIndex|OnGetNodeDataSize=VSTGeneralGetNodeDataSize	OnDblClick=0x5a53a60|OnFreeNode=0x5a53b20|OnGetText=0x5a53bb0|OnGetImageIndex=0x5a53b50|OnGetNodeDataSize=0x5a53b40	review	-
+TOUTPUTFRM	5	2	tabSpoolSQL	TTabSheet	Spool SQL	-	-	-	TabVisible=False	-	-	partial	-
+TOUTPUTFRM	6	5	spoolMemo	TtdDScintilla	-	-	-	-	Align=alClient	-	-	review	-
+TOUTPUTFRM	7	5	pnlSpoolSQL	TPanel	-	-	-	-	Align=alTop|TabOrder=1	-	-	review	-
+TOUTPUTFRM	8	7	tbSpoolSQL	TToolBar	tbSpoolSQL	-	-	-	Align=alLeft|TabOrder=0|Images=frmBitmaps.img20x20	-	-	review	-
+TOUTPUTFRM	9	8	tbSendToEditor	TToolButton	-	-	0	-	-	OnClick=tbSendToEditorClick	OnClick=0x5a548b0	partial	-
+TOUTPUTFRM	10	8	tbOptions	TToolButton	-	-	135	-	-	OnClick=tbOptionsClick	OnClick=0x5a54880	partial	-
+TOUTPUTFRM	11	8	tbClearOutput	TToolButton	Clear	-	113	-	-	OnClick=tbClearOutputClick	OnClick=0x5a547f0	partial	-
+TOUTPUTFRM	12	2	tabFmtResults	TTabSheet	Format Results	-	3	-	TabVisible=False	-	-	review	-
+TOUTPUTFRM	13	12	vstFmtResults	TVirtualStringTree	-	-	-	-	TabOrder=0	OnAfterAutoFitColumns=vstFmtResultsAfterAutoFitColumns|OnCompareNodes=vstFmtResultsCompareNodes|OnDblClick=vstFmtResultsDblClick|OnFreeNode=vstFmtResultsFreeNode|OnGetText=vstFmtResultsGetText|OnPaintText=vstFmtResultsPaintText|OnGetNodeDataSize=vstFmtResultsGetNodeDataSize|OnInitChildren=vstFmtResultsInitChildren|OnInitNode=vstFmtResultsInitNode	OnAfterAutoFitColumns=0x5a54aa0|OnCompareNodes=0x5a54ae0|OnDblClick=0x5a54b80|OnFreeNode=0x5a54c00|OnGetText=0x5a54c50|OnPaintText=0x5a54fe0|OnGetNodeDataSize=0x5a54c40|OnInitChildren=0x5a54f10|OnInitNode=0x5a54f60	review	-
+TOUTPUTFRM	14	2	tabProfResults	TTabSheet	Profile Results	-	4	-	TabVisible=False	-	-	review	-
+TOUTPUTFRM	15	2	tabProfCodeResults	TTabSheet	Profile Code	-	4	-	TabVisible=False	-	-	review	-
+TOUTPUTFRM	16	2	tabAnalyzeCodeResults	TTabSheet	Analyze Code Results	-	5	-	TabVisible=False	-	-	review	-
+TOUTPUTFRM	17	2	tabVCSCommand	TTabSheet	VCS Command Log	-	6	-	TabVisible=False	-	-	review	-
+TOUTPUTFRM	18	17	VSTVCS	TVirtualStringTree	-	-	-	-	Align=alClient|TabOrder=0|PopupMenu=PopupMenu1|Images=ImageList1	OnDblClick=VSTGeneralDblClick|OnFreeNode=VSTGeneralFreeNode|OnGetText=VSTVCSGetText|OnGetImageIndex=VSTVCSGetImageIndex|OnGetNodeDataSize=VSTGeneralGetNodeDataSize	OnDblClick=0x5a53a60|OnFreeNode=0x5a53b20|OnGetText=0x5a53bb0|OnGetImageIndex=0x5a53b50|OnGetNodeDataSize=0x5a53b40	review	-
+TOUTPUTFRM	19	1	PopupMenu1	TtdDBPopupMenu	-	-	-	-	Images=frmBitmaps.img20x20	-	-	review	-
+TOUTPUTFRM	20	19	CloseTab1	TMenuItem	-	actCloseTab	-	-	-	-	-	review	-
+TOUTPUTFRM	21	19	Clear1	TMenuItem	-	actClear	-	-	-	-	-	review	-
+TOUTPUTFRM	22	19	ViewMessages1	TMenuItem	-	actView	-	-	-	-	-	review	-
+TOUTPUTFRM	23	19	Copy1	TMenuItem	-	actCopy	-	-	-	-	-	review	-
+TOUTPUTFRM	24	19	Print1	TMenuItem	-	actPrint	-	-	-	-	-	review	-
+TOUTPUTFRM	25	19	Savetofile1	TMenuItem	-	actSaveToFile	-	-	-	-	-	review	-
+TOUTPUTFRM	26	19	N1	TMenuItem	-	-	-	-	-	-	-	review	-
+TOUTPUTFRM	27	19	ToScreen1	TMenuItem	-	dmCommonActions.SpoolSQLToScreen	-	-	-	-	-	review	-
+TOUTPUTFRM	28	1	ImageList1	TImageList	-	-	-	-	-	-	-	review	-
+TOUTPUTFRM	29	1	ActionList1	TActionList	-	-	-	-	-	OnUpdate=ActionList1Update	OnUpdate=0x5a55580	review	-
+TOUTPUTFRM	30	29	actClear	TAction	C&lear	-	-	-	-	OnExecute=actClearExecute	OnExecute=0x5a53be0	partial	-
+TOUTPUTFRM	31	29	actCopy	TAction	&Copy	-	-	-	-	OnExecute=actCopyExecute	OnExecute=0x5a53cb0	partial	-
+TOUTPUTFRM	32	29	actPrint	TAction	&Print	-	-	-	-	OnExecute=actPrintExecute	OnExecute=0x5a53db0	review	-
+TOUTPUTFRM	33	29	actSaveToFile	TAction	&Save to file...	-	-	-	-	OnExecute=actSaveToFileExecute	OnExecute=0x5a53ea0	partial	-
+TOUTPUTFRM	34	29	actCloseTab	TAction	Close Tab	-	-	-	-	OnExecute=actCloseTabExecute	OnExecute=0x5a54680	review	-
+TOUTPUTFRM	35	29	actView	TAction	&View Messages	-	-	-	-	OnExecute=actViewExecute	OnExecute=0x5a54760	review	-
+TOUTPUTFRM	36	1	tmrFlash	TTimer	-	-	-	-	Enabled=False	OnTimer=tmrFlashTimer	OnTimer=0x5a548e0	review	-
+TOUTPUTFRM	37	1	pmSendToEditor	TPopupMenu	-	-	-	-	-	-	-	review	-
+TOUTPUTFRM	38	37	miSendAllToEditor	TMenuItem	Send All to Editor	-	-	-	-	OnClick=miSendAllToEditorClick	OnClick=0x5a54540	partial	-
+TOUTPUTFRM	39	37	miSendSelectedToEditor	TMenuItem	Send Selected to Editor	-	-	-	-	OnClick=miSendAllToEditorClick	OnClick=0x5a54540	partial	-
+TOUTPUTFRM	40	37	miSendLastStatementToEditor	TMenuItem	Send Last Statement to Editor	-	-	-	-	OnClick=miSendAllToEditorClick	OnClick=0x5a54540	partial	-
+TOUTPUTFRM	41	1	pmOptions	TPopupMenu	-	-	-	-	-	-	-	review	-
+TOUTPUTFRM	42	41	miElapsedTime	TMenuItem	Elapsed Time	-	-	-	-	OnClick=miSpoolSQLOptionsClick	OnClick=0x5a55240	partial	-
+TOUTPUTFRM	43	41	miRowCounts	TMenuItem	Row Counts	-	-	-	-	OnClick=miSpoolSQLOptionsClick	OnClick=0x5a55240	partial	-
+TOUTPUTFRM	44	41	miSubstituteBinds	TMenuItem	Substitute binds back into SQL	-	-	-	-	OnClick=miSpoolSQLOptionsClick	OnClick=0x5a55240	partial	-
+TSPACEMANAGERPRIVSFORM	1	0	SpaceManagerPrivsForm	TSpaceManagerPrivsForm	-	-	-	-	-	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	OnCreate=0x38e4560|OnDestroy=0x38e4660|OnShow=0x38e46b0	review	40beebcdddd124e9c7d1dd8c17789d516af27dff6562454a442aefdf6bb66e28
+TSPACEMANAGERPRIVSFORM	2	1	pnlMiddle	TPanel	-	-	-	-	Align=alTop|TabOrder=0	-	-	review	-
+TSPACEMANAGERPRIVSFORM	3	2	Label2	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERPRIVSFORM	4	2	edPassword	TLabeledPasswordEdit	-	-	-	-	TabOrder=0	OnChange=edPasswordChange	OnChange=0x38e44e0	review	-
+TSPACEMANAGERPRIVSFORM	5	1	Panel2	TPanel	-	-	-	-	Align=alBottom|TabOrder=1	-	-	review	-
+TSPACEMANAGERPRIVSFORM	6	5	lbMoreLess	TLabel	-	-	-	-	-	OnClick=lbMoreLessClick	OnClick=0x38e74e0	partial	-
+TSPACEMANAGERPRIVSFORM	7	5	pnlButtons	TPanel	-	-	-	-	Align=alRight|TabOrder=0	-	-	review	-
+TSPACEMANAGERPRIVSFORM	8	7	btnOK	TButton	OK	-	-	-	TabOrder=0	OnClick=btnOKClick	OnClick=0x38e7710	review	-
+TSPACEMANAGERPRIVSFORM	9	7	btnCancel	TButton	Cancel	-	-	-	TabOrder=1	-	-	review	-
+TSPACEMANAGERPRIVSFORM	10	5	cbSelectAnyDictionary	TCheckBox	Grant SELECT ANY DICTIONARY instead of individual views	-	-	-	TabOrder=1	OnClick=cbSelectAnyDictionaryClick	OnClick=0x38e3d30	review	-
+TSPACEMANAGERPRIVSFORM	11	1	Memo	TtdDScintilla	-	-	-	-	Align=alClient	-	-	review	-
+TSPACEMANAGERPRIVSFORM	12	1	Panel1	TPanel	-	-	-	-	Align=alTop|TabOrder=3	-	-	review	-
+TSPACEMANAGERPRIVSFORM	13	12	Label1	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERPRIVSFORM	14	1	Sess	TOraSession	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	1	0	SpaceManagerSetupForm	TSpaceManagerSetupForm	-	-	-	-	-	OnCreate=FormCreate|OnDestroy=FormDestroy|OnShow=FormShow	OnCreate=0x5bdf290|OnDestroy=0x5bdf250|OnShow=0x5bdf1a0	review	889971af24c7e2a571f0f6a2167c283787dadb3d59585cdac6dd31a0d8a2d8cb
+TSPACEMANAGERSETUPFORM	2	1	GroupBox1	TGroupBox	-	-	-	-	TabOrder=1	-	-	review	-
+TSPACEMANAGERSETUPFORM	3	2	Label6	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	4	2	Label7	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	5	2	Label3	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	6	2	txtInterval	TEdit	-	-	-	-	TabOrder=3	-	-	review	-
+TSPACEMANAGERSETUPFORM	7	2	cboNextDate	TToadComboBox	-	-	-	-	TabOrder=4	OnCloseUp=cboNextDateCloseUp	OnCloseUp=0x5bde990	partial	-
+TSPACEMANAGERSETUPFORM	8	2	dtDate	TDateTimePicker	-	-	-	-	TabOrder=1	-	-	review	-
+TSPACEMANAGERSETUPFORM	9	2	dtTime	TDateTimePicker	-	-	-	-	TabOrder=2	-	-	review	-
+TSPACEMANAGERSETUPFORM	10	2	chkDateLong	TCheckBox	Long date format	-	-	-	TabOrder=0|Checked=True	OnClick=chkDateLongClick	OnClick=0x5bdea50	review	-
+TSPACEMANAGERSETUPFORM	11	1	GroupBox2	TGroupBox	-	-	-	-	TabOrder=2	-	-	review	-
+TSPACEMANAGERSETUPFORM	12	11	rbDays	TRadioButton	Days	-	-	-	TabOrder=1|Checked=True	-	-	review	-
+TSPACEMANAGERSETUPFORM	13	11	rbWeeks	TRadioButton	Weeks	-	-	-	TabOrder=2	-	-	review	-
+TSPACEMANAGERSETUPFORM	14	11	rbMonths	TRadioButton	Months	-	-	-	TabOrder=3	-	-	review	-
+TSPACEMANAGERSETUPFORM	15	11	Panel4	TPanel	-	-	-	-	TabOrder=0	-	-	review	-
+TSPACEMANAGERSETUPFORM	16	15	Label21	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	17	15	Label22	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	18	15	Label23	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	19	15	Label24	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	20	15	Label25	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	21	15	Label26	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	22	15	Label27	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	23	15	Label28	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	24	15	Label29	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	25	15	Label30	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	26	15	Label1	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	27	15	tbHistoryRetention	TTrackBar	-	-	-	-	TabOrder=0	-	-	review	-
+TSPACEMANAGERSETUPFORM	28	1	gbDataInitialization	TGroupBox	-	-	-	-	TabOrder=3	-	-	review	-
+TSPACEMANAGERSETUPFORM	29	28	rbEmptyTables	TRadioButton	Start with empty tables	-	-	-	TabOrder=0|Checked=True	-	-	partial	-
+TSPACEMANAGERSETUPFORM	30	28	rbFillTables	TRadioButton	Back fill tables with generated values indicating positive growth	-	-	-	TabOrder=1	-	-	partial	-
+TSPACEMANAGERSETUPFORM	31	1	btnOK	TButton	OK	-	-	-	TabOrder=4	OnClick=btnOKClick	OnClick=0x5bdc350	review	-
+TSPACEMANAGERSETUPFORM	32	1	btnCancel	TButton	Cancel	-	-	-	TabOrder=5	-	-	review	-
+TSPACEMANAGERSETUPFORM	33	1	GroupBox4	TGroupBox	-	-	-	-	TabOrder=0	-	-	review	-
+TSPACEMANAGERSETUPFORM	34	33	Label2	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	35	33	lblStatus	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	36	33	lbServerSideObjects	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	37	33	lbCreateObjectsIn	TLabel	-	-	-	-	-	-	-	review	-
+TSPACEMANAGERSETUPFORM	38	33	cbJobAction	TCheckBox	Activate	-	-	-	TabOrder=0	OnClick=cbJobActionClick	OnClick=0x5bde820	review	-
+TSPACEMANAGERSETUPFORM	39	33	rbToadSchema	TRadioButton	TOAD Schema	-	-	-	TabOrder=1	OnClick=rbMySchemaClick	OnClick=0x5bdd0a0	partial	-
+TSPACEMANAGERSETUPFORM	40	33	rbAnotherSchema	TRadioButton	Another Schema	-	-	-	TabOrder=2	OnClick=rbMySchemaClick	OnClick=0x5bdd0a0	partial	-
+TSPACEMANAGERSETUPFORM	41	33	cboSchema	TToadSchemaComboBox	-	-	-	-	TabOrder=3	-	-	partial	-
+TSPACEMANAGERSETUPFORM	42	1	btnShowSQL	TButton	Show SQL	-	-	-	TabOrder=6	OnClick=btnOKClick	OnClick=0x5bdc350	review	-

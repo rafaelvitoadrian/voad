@@ -1,3 +1,5 @@
+#[path="spool_archives.rs"]
+mod archives;
 use super::database_menu_data::DATABASE;
 use super::*;
 
@@ -53,6 +55,9 @@ pub(super) struct State {
     print:Option<super::grid_analysis::PrintPreview>,
     select: std::collections::BTreeSet<String>,
     export: super::tool_files::Output,
+    archives: archives::Archives,
+    min_ms:u64,
+    session:String,
     filter: String,
     offset: usize,
     confirm_clear: bool,
@@ -277,6 +282,9 @@ impl VoadApp {
                         );
                         ui.weak("0 keeps a single file. Archives stay in the same folder.");
                     });
+                    ui.collapsing("Archive history",|ui|{
+                        self.database_menu.archives.show(ui,&self.database_menu.file_path,&self.rt);
+                    });
                     if let Some(error) = &self.database_menu.file_error {
                         theme::error_banner(ui, error);
                     }
@@ -341,6 +349,9 @@ impl VoadApp {
                             m.offset = 0;m.select.clear();m.confirm_clear=false;
                             m.last_read = None;
                         }
+                        let session=ui.add(theme::text_field(&mut m.session).desired_width(124.).hint_text("Exact session")).changed();
+                        let elapsed=ui.add(egui::DragValue::new(&mut m.min_ms).range(0..=86_400_000).prefix("Min ").suffix(" ms")).changed();
+                        if session||elapsed{m.offset=0;m.select.clear();m.confirm_clear=false;m.last_read=None;}
                         if ui
                             .add_enabled(m.offset > 0, egui::Button::new("Newer"))
                             .clicked()
@@ -391,7 +402,7 @@ impl VoadApp {
                         .is_none_or(|time| m.offset == 0 && time.elapsed().as_secs() >= 1)
                     {
                         m.last_read = Some(std::time::Instant::now());
-                        match self.store.spool_page(&m.filter, m.offset, 101) {
+                        match self.store.spool_filtered(&m.filter,m.session.trim(),m.min_ms, m.offset, 101) {
                             Ok(rows) => {
                                 m.entries = rows;
                                 m.read_error = None;
@@ -434,7 +445,7 @@ impl VoadApp {
                         });
                     }
                     let load=|selected:bool|->anyhow::Result<String>{
-                        let mut entries=self.store.spool_page(&m.filter,0,100_001)?;
+                        let mut entries=self.store.spool_filtered(&m.filter,m.session.trim(),m.min_ms,0,100_001)?;
                         anyhow::ensure!(entries.len()<=100_000,"Narrow the filter to fewer than 100,001 entries.");
                         entries.reverse();
                         let rows=entries.into_iter().filter(|e|!selected||m.select.contains(&e.id)).map(|e|e.sql).collect::<Vec<_>>();
@@ -446,10 +457,15 @@ impl VoadApp {
                         if ui.add_enabled(connected&&!m.entries.is_empty(),egui::Button::new("Send all to Editor")).clicked(){send=Some(load(false));}
                         if ui.add_enabled(connected&&!m.select.is_empty(),egui::Button::new(format!("Send selected ({})",m.select.len()))).clicked(){send=Some(load(true));}
                         if ui.add_enabled(connected&&!m.entries.is_empty(),egui::Button::new("Send last to Editor")).clicked(){
-                            send=Some(self.store.spool_page(&m.filter,0,1).and_then(|rows|rows.into_iter().next().map(|e|e.sql).ok_or_else(||anyhow::anyhow!("No matching statement."))));
+                            send=Some(self.store.spool_filtered(&m.filter,m.session.trim(),m.min_ms,0,1).and_then(|rows|rows.into_iter().next().map(|e|e.sql).ok_or_else(||anyhow::anyhow!("No matching statement."))));
                         }
                     });
-                    ui.collapsing("Save filtered history",|ui|{m.export.controls(ui,"sql",false,||load(false));});
+                    ui.collapsing("Save filtered history",|ui|{
+                        if ui.add_enabled(!m.select.is_empty(),egui::Button::new("Copy selected SQL")).clicked(){
+                            match load(true){Ok(sql)=>ctx.copy_text(sql),Err(e)=>m.read_error=Some(e.to_string())}
+                        }
+                        m.export.controls(ui,"sql",false,||load(false));
+                    });
                     egui::ScrollArea::both().show(ui, |ui| {
                         for entry in m.entries.iter().take(100) {
                             ui.horizontal(|ui| {
@@ -577,6 +593,10 @@ mod tests {
             )?;
         }
         assert_eq!(store.spool_page("qa", 305, 1)?[0].sql, "select 0");
+        let entry=store.spool_page("",0,1)?.remove(0);
+        assert!(store.spool_filtered("",&entry.session_label,entry.elapsed_ms,0,1)?.len()==1);
+        assert!(store.spool_filtered("","qa-not-present",0,0,1)?.is_empty());
+        assert!(store.spool_filtered("","",86_400_000,0,1)?.is_empty());
         assert_eq!(store.spool_page("error", 0, 100)?.len(), 1);
         let path = std::env::temp_dir().join(format!("voad-{}.log", uuid::Uuid::new_v4()));
         assert!(validate_target(&path.with_extension("exe"), true).is_err());

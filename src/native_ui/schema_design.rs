@@ -1,3 +1,7 @@
+#[path="schema_diagram.rs"]
+mod diagram_model;
+#[path="schema_query_blocks.rs"]
+mod blocks;
 #[path="schema_design_import.rs"]
 mod import;
 use super::{
@@ -16,6 +20,8 @@ use std::fmt::Write;
 
 #[derive(Default)]
 pub(super) struct Design {
+    blocks: blocks::Browser,
+    er:diagram_model::Workspace,
     load: Task<Catalog>,
     projection_order:Vec<(String,String)>,
     import_error:String,
@@ -51,9 +57,25 @@ pub(super) struct Design {
 
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 struct QueryTable {
+    #[serde(default)]
+    instance:Option<String>,
     name: String,
     join_kind: JoinKind,
     condition: String,
+}
+
+impl QueryTable {
+    // SQL uses the physical name. Per-instance keys identify cards and expressions only.
+    fn key(&self)->&str { self.instance.as_deref().unwrap_or(&self.name) }
+    fn create(name:&str,previous:&[Self],catalog:&Catalog)->Self{
+        let mut suffix=1;
+        let mut key=name.to_owned();
+        while previous.iter().any(|t|t.key()==key) || (suffix>1 && catalog.tables.contains_key(&key)){
+            suffix+=1;
+            key=format!("{name} ({suffix})");
+        }
+        Self{name:name.into(),instance:(suffix>1).then_some(key),..Self::default()}
+    }
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -171,13 +193,15 @@ impl Design {
             "A saved table no longer exists. Refresh the catalog."
         );
         ensure!(
-            saved.selected_columns.iter().all(|(table, name)| catalog
-                .tables
-                .get(table)
+            saved.tables.iter().map(QueryTable::key).collect::<BTreeSet<_>>().len()==saved.tables.len() &&
+            saved.selected_columns.iter().all(|(table, name)| saved.tables.iter().find(|t|t.key()==table)
+                .and_then(|t|catalog.tables.get(&t.name))
                 .is_some_and(|cols| cols.iter().any(|c| &c.name == name))),
             "A saved column is missing. Review the schema."
         );
         self.close_result();
+        self.import_error.clear();
+        self.blocks=blocks::Browser::default();
         self.compound = saved.compound;
         self.tables = saved.tables;
         self.projection_order=saved.projection_order;
@@ -221,9 +245,7 @@ impl Design {
                     self.tables
                         .retain(|table| catalog.tables.contains_key(&table.name));
                     self.selected_columns.retain(|(table, column)| {
-                        catalog
-                            .tables
-                            .get(table)
+                        self.tables.iter().find(|t|t.key()==table).and_then(|t|catalog.tables.get(&t.name))
                             .is_some_and(|columns| columns.iter().any(|item| item.name == *column))
                     });
                     self.positions
@@ -250,7 +272,7 @@ impl Design {
         let mut plain = Vec::new();
         let mut aggregated = false;
         for (i, t) in self.tables.iter().enumerate() {
-            for key in self.selected_columns.iter().filter(|k| k.0 == t.name) {
+            for key in self.selected_columns.iter().filter(|k| k.0 == t.key()) {
                 let mut expr = reference(i, &key.1);
                 let (func, alias) = self
                     .projections
@@ -456,12 +478,25 @@ impl VoadApp {
                     state.positions.clear();
                 }
             });
+            egui::ScrollArea::vertical().id_salt("erd-model-options").max_height((ui.available_height()*0.4).max(80.)).show(ui,|ui|state.er.controls(ui,&catalog));
+            state.er.preview(ui,&self.rt);
+            let model_key=format!("erd-model:{alias:?}:{:?}",catalog.owner);
+            ui.horizontal_wrapped(|ui|{
+                if ui.button("Save model").clicked(){
+                    self.workspace.status_text=match self.store.save_tool_setting(&model_key,&state.er.model.snapshot(&state.positions)){Ok(())=>"Saved model, categories and positions locally.".into(),Err(e)=>e.to_string()};
+                }
+                if ui.button("Restore model").clicked(){
+                    self.workspace.status_text=match state.er.restore(self.store.load_tool_setting(&model_key),&catalog,&mut state.positions){Ok(())=>"Model restored.".into(),Err(e)=>e.to_string()};
+                }
+            });
+            let scoped=state.er.model.scope(&catalog,state.include_neighbors);
+            let base=scoped.as_ref().unwrap_or(&catalog);
             let filtered;
             let view = if filter.is_empty() && !state.key_columns {
-                &catalog
+                base
             } else {
                 filtered = diagram_view(
-                    &catalog,
+                    base,
                     &filter,
                     state.include_neighbors,
                     state.key_columns,
@@ -503,7 +538,7 @@ impl VoadApp {
                         let rows=view.tables.iter().flat_map(|(name,columns)|columns.iter().map(move |c|[serde_json::Value::from(name.clone()),c.name.clone().into(),c.data_type.clone().into(),(if c.primary{"PK"}else{""}).into()])).collect::<Vec<_>>();
                         state.print=Some(super::grid_analysis::PrintPreview::new("ER Diagram · Data dictionary",&headers,rows.iter().map(|r|r.as_slice())));
                     }
-                    ui.weak("Save the diagram as SVG to print its current layout.");
+                    state.er.output(ui,view,&state.positions);
                     state.diagram_file.controls(ui,"svg",false,||diagram_svg(view,&state.positions));
                 });
                 draw_diagram(ui, palette, view, &mut state.positions, "");
@@ -519,7 +554,7 @@ impl VoadApp {
                 let rows = if state.include_neighbors {
                     relations(view, "")
                 } else {
-                    relations(&catalog, &filter)
+                    relations(base, &filter)
                 };
                 if ui.button("Print relationships…").clicked(){
                     state.print=Some(super::grid_analysis::PrintPreview::new("ER Diagram · Relationships",&cols,rows.iter().map(Vec::as_slice)));
@@ -556,6 +591,14 @@ impl VoadApp {
                 state.close_result();
             }
             let key = format!("query-design:{alias:?}:{:?}", catalog.owner);
+            let pending=state.compound.raw && state.blocks.pending(&state.compound.text);
+            if pending{
+                ui.horizontal_wrapped(|ui|{
+                    ui.label("Apply or cancel the pending clause before running or saving.");
+                    if ui.button("Return to clause").clicked(){state.page=0;}
+                });
+            }
+            ui.add_enabled_ui(!pending,|ui|{
             ui.horizontal_wrapped(|ui|{
                 if ui.add_enabled(!state.tables.is_empty()||state.compound.raw,egui::Button::new("Save design")).on_hover_text("Save tables, joins and expressions locally for this schema. Result rows are excluded.").clicked(){
                     self.workspace.status_text=match self.store.save_tool_setting(&key,&state.saved()){Ok(())=>"Query design saved locally.".into(),Err(e)=>e.to_string()};
@@ -580,6 +623,15 @@ impl VoadApp {
                     if ui.add_enabled(!state.query_task.running() && state.compound.parts.is_empty(),egui::Button::new("Map SQL to designer")).on_hover_text("Replace the current design with the SELECT source. The original text stays in SQL source.").clicked(){
                         match import::parse(&state.compound.text,&catalog).and_then(|d|state.restore_design(d,&catalog)){
                             Ok(())=>{state.page=0;state.import_error.clear();},
+                            Err(e)=>match state.blocks.map(&state.compound.text){
+                                Ok(())=>{state.close_result();state.import_error.clear();},
+                                Err(detail)=>state.import_error=format!("{e} {detail}"),
+                            },
+                        }
+                    }
+                    if ui.add_enabled(!state.query_task.running(),egui::Button::new("Edit query blocks")).clicked(){
+                        match state.blocks.map(&state.compound.text){
+                            Ok(())=>{state.close_result();state.import_error.clear();},
                             Err(e)=>state.import_error=e.to_string(),
                         }
                     }
@@ -589,11 +641,12 @@ impl VoadApp {
                     state.compound.edit(ui)
                 });
             }
+            });
             let validation = state.query(&catalog);
             ui.horizontal_wrapped(|ui| {
                 if ui
                     .add_enabled(
-                        !state.query_task.running() && !state.loading && validation.is_ok(),
+                        !state.query_task.running() && !state.loading && !pending && validation.is_ok(),
                         egui::Button::new("Run query"),
                     )
                     .clicked()
@@ -630,13 +683,13 @@ impl VoadApp {
             }
             match state.page {
                 0 if state.compound.raw => {
-                    ui.label("The SQL source is active. Choose Use designer to work with the visual model.");
-                    if ui.button("Edit source").clicked() {
-                        state.page = 1;
-                    }
+                    ui.add_enabled_ui(!state.query_task.running(),|ui|{
+                        if state.blocks.show(ui,&mut state.compound.text){state.close_result();}
+                    });
                     None
                 }
                 0 => render_builder(ui, state, &catalog, &filter),
+                1 if pending => None,
                 1 => {
                     let mut refresh = false;
                     if let Some(text) = state.sql_file.controls(ui, "sql", true, || {
@@ -954,15 +1007,12 @@ fn render_builder(
                         .keys()
                         .filter(|name| name.to_uppercase().contains(filter))
                     {
-                        let exists = state.tables.iter().any(|table| table.name == *name);
+                        let next=QueryTable::create(name,&state.tables,catalog);
                         if ui
-                            .add_enabled(!exists, egui::Button::new(name).frame(false))
+                            .add(egui::Button::new(next.key()).frame(false))
                             .clicked()
                         {
-                            state.tables.push(QueryTable {
-                                name: name.clone(),
-                                ..QueryTable::default()
-                            });
+                            state.tables.push(next);
                             let index = state.tables.len() - 1;
                             if let Some(condition) = catalog
                                 .relations
@@ -977,7 +1027,7 @@ fn render_builder(
                 });
             let mut remove = None;
             for index in 0..state.tables.len() {
-                let name = state.tables[index].name.clone();
+                let name = state.tables[index].key().to_owned();
                 let conditions = catalog
                     .relations
                     .iter()
@@ -1036,7 +1086,7 @@ fn render_builder(
                     }
                     ui.collapsing("Select columns", |ui| {
                         ui.horizontal_wrapped(|ui| {
-                            for column in &catalog.tables[&name] {
+                            for column in &catalog.tables[&table.name] {
                                 let key = (name.clone(), column.name.clone());
                                 let selected = state.selected_columns.contains(&key);
                                 if ui
@@ -1060,7 +1110,10 @@ fn render_builder(
                 let removed = state.tables.remove(index);
                 state
                     .selected_columns
-                    .retain(|(name, _)| name != &removed.name);
+                    .retain(|(name, _)| name != removed.key());
+                state.projections.retain(|(name,_),_|name!=removed.key());
+                state.projection_order.retain(|(name,_)|name!=removed.key());
+                state.builder_positions.remove(removed.key());
                 for index in 1..state.tables.len() {
                     state.tables[index].condition = catalog
                         .relations
@@ -1075,26 +1128,21 @@ fn render_builder(
                         .tables
                         .iter()
                         .filter_map(|table| {
-                            Some((table.name.clone(), catalog.tables.get(&table.name)?.clone()))
+                            Some((table.key().to_string(), catalog.tables.get(&table.name)?.clone()))
                         })
                         .collect::<BTreeMap<_, _>>();
-                    let relations =
-                        catalog
-                            .relations
-                            .iter()
-                            .filter(|key| {
-                                tables.contains_key(&key.from)
-                                    && tables.contains_key(&key.to)
-                                    && state.tables.iter().enumerate().skip(1).any(
-                                        |(index, table)| {
-                                            join_condition(key, &state.tables, index).is_some_and(
-                                                |condition| table.condition == condition,
-                                            )
-                                        },
-                                    )
-                            })
-                            .cloned()
-                            .collect();
+                    let mut relations=vec![];
+                    for (i,t) in state.tables.iter().enumerate().skip(1){
+                        for fk in &catalog.relations{
+                            if join_condition(fk,&state.tables,i).as_deref()!=Some(t.condition.as_str()){continue;}
+                            let forward=fk.from==t.name;
+                            let other=if forward{&fk.to}else{&fk.from};
+                            if let Some(prev)=state.tables[..i].iter().find(|x|&x.name==other){
+                                let (from,to)=if forward{(t,prev)}else{(prev,t)};
+                                relations.push(ForeignKey{from:from.key().into(),to:to.key().into(),..fk.clone()});
+                            }
+                        }
+                    }
                     let selection = Catalog {
                         owner: catalog.owner.clone(),
                         tables,

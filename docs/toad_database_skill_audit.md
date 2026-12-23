@@ -1,5 +1,7 @@
 # Audit kepatuhan menu Database terhadap SKILL.md
 
+[Pembaruan v1.4.50](voad_1_4_50.md) memeriksa [1.688 node pada 17 form](toad_database_50.tsv). Status kesetaraan sepuluh alat tetap parsial. Gunakan [checklist aktif](../todo.md) untuk sisa uji lintas produk, platform dan edisi.
+
 Audit ini mencakup seluruh menu pada screenshot pengguna, termasuk submenu Create/Scheduler, Create/Schema, Create/Non-Schema dan Spool SQL. Baseline adalah v1.4.12 (`1c00731`), dengan aturan skill terakhir dari `b2fd168`.
 
 **Kesetaraan penuh belum terbukti.** Seluruh 130 aksi memiliki jalur kode, tetapi jumlah jalur dan tab tidak membuktikan seluruh kontrol, opsi, ikon, state, wizard dan alur Toad telah diterapkan. Jangan memakai laporan ini untuk menyatakan semua gap ditutup.

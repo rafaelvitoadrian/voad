@@ -1,0 +1,763 @@
+//! Local workspace metadata only. A category never changes Oracle objects.
+use super::*;
+use anyhow::Context;
+use serde::{Deserialize, Serialize};
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct Category {
+    description: String,
+    tables: BTreeSet<String>,
+}
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub(super) struct Model {
+    title: String,
+    note: String,
+    groups: BTreeMap<String, Category>,
+    selected: String,
+    layout: BTreeMap<String, [f32; 2]>,
+    landscape: bool,
+    fit: bool,
+}
+struct Draft {
+    original: Option<String>,
+    name: String,
+    group: Category,
+    remove: bool,
+}
+#[derive(Default)]
+pub(super) struct Workspace {
+    pub model: Model,
+    draft: Option<Draft>,
+    title: Option<(String, String)>,
+    error: String,
+    pdf: super::super::tool_files::Output,
+    preview: Option<(Document, usize)>,
+    print: Task<String>,
+    message: String,
+}
+impl Model {
+    fn apply(&mut self, d: &Draft, c: &Catalog) -> Result<()> {
+        let name = d.name.trim();
+        if let Some(old) = &d.original {
+            ensure!(self.groups.contains_key(old), "Category no longer exists");
+        }
+        if !d.remove {
+            ensure!(
+                !name.is_empty() && name.chars().count() <= 80,
+                "Use a name of 1–80 characters."
+            );
+            ensure!(
+                !self
+                    .groups
+                    .keys()
+                    .any(|k| Some(k) != d.original.as_ref() && k.eq_ignore_ascii_case(name)),
+                "This name is already in use."
+            );
+            ensure!(
+                !d.group.tables.is_empty()
+                    && d.group.tables.iter().all(|t| c.tables.contains_key(t)),
+                "Select existing tables."
+            );
+        }
+        if let Some(old) = &d.original {
+            self.groups.remove(old);
+        }
+        if d.remove {
+            self.selected.clear();
+        } else {
+            self.groups.insert(name.into(), d.group.clone());
+            self.selected = name.into();
+        }
+        Ok(())
+    }
+    pub(super) fn snapshot(&self, layout: &BTreeMap<String, Vec2>) -> Self {
+        Self {
+            layout: layout
+                .iter()
+                .map(|(k, v)| (k.clone(), [v.x, v.y]))
+                .collect(),
+            ..self.clone()
+        }
+    }
+    pub(super) fn scope(&self, c: &Catalog, neighbors: bool) -> Option<Catalog> {
+        let g = self.groups.get(&self.selected)?;
+        let mut names = g.tables.clone();
+        if neighbors {
+            for r in &c.relations {
+                if g.tables.contains(&r.from) || g.tables.contains(&r.to) {
+                    names.insert(r.from.clone());
+                    names.insert(r.to.clone());
+                }
+            }
+        }
+        let mut view = c.clone();
+        view.tables.retain(|k, _| names.contains(k));
+        view.relations
+            .retain(|r| names.contains(&r.from) && names.contains(&r.to));
+        Some(view)
+    }
+}
+impl Workspace {
+    pub(super) fn restore(
+        &mut self,
+        m: Model,
+        c: &Catalog,
+        positions: &mut BTreeMap<String, Vec2>,
+    ) -> Result<()> {
+        ensure!(
+            !m.layout.is_empty()
+                || !m.groups.is_empty()
+                || !m.title.is_empty()
+                || !m.note.is_empty(),
+            "No saved model."
+        );
+        ensure!(
+            m.selected.is_empty() || m.groups.contains_key(&m.selected),
+            "Unknown category."
+        );
+        ensure!(
+            m.groups
+                .values()
+                .flat_map(|g| &g.tables)
+                .all(|k| c.tables.contains_key(k)),
+            "A table in the saved categories is missing."
+        );
+        let mut layout = BTreeMap::new();
+        for (k, &[x, y]) in &m.layout {
+            ensure!(
+                x.is_finite() && y.is_finite() && x >= 0. && y >= 0.,
+                "Invalid layout"
+            );
+            if c.tables.contains_key(k) {
+                layout.insert(k.clone(), vec2(x, y));
+            }
+        }
+        self.model = m;
+        *positions = layout;
+        self.draft = None;
+        self.title = None;
+        self.preview = None;
+        self.error.clear();
+        Ok(())
+    }
+    pub(super) fn controls(&mut self, ui: &mut egui::Ui, c: &Catalog) {
+        let m = &mut self.model;
+        ui.horizontal_wrapped(|ui| {
+            ui.add_enabled_ui(self.draft.is_none(), |ui| {
+                egui::ComboBox::from_id_salt("erd-cat")
+                    .selected_text(if m.selected.is_empty() {
+                        "All tables"
+                    } else {
+                        &m.selected
+                    })
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut m.selected, String::new(), "All tables");
+                        for k in m.groups.keys() {
+                            ui.selectable_value(&mut m.selected, k.clone(), k);
+                        }
+                    });
+                if ui.button("Add category").clicked() {
+                    self.draft = Some(Draft {
+                        original: None,
+                        name: String::new(),
+                        group: Category::default(),
+                        remove: false,
+                    });
+                }
+                if let Some(group) = m.groups.get(&m.selected) {
+                    let edit = ui.button("Edit").clicked();
+                    let remove = ui.button("Delete…").clicked();
+                    if edit || remove {
+                        self.draft = Some(Draft {
+                            original: Some(m.selected.clone()),
+                            name: m.selected.clone(),
+                            group: group.clone(),
+                            remove,
+                        });
+                    }
+                }
+            });
+            if ui
+                .add_enabled(self.title.is_none(), egui::Button::new("Title and note…"))
+                .clicked()
+            {
+                self.title = Some((m.title.clone(), m.note.clone()));
+            }
+        });
+        if let Some(d) = &mut self.draft {
+            if d.remove {
+                ui.label(format!(
+                    "Remove category “{}” from this model? Tables stay in Oracle.",
+                    d.name
+                ));
+            } else {
+                ui.horizontal_wrapped(|ui| {
+                    ui.add(theme::text_field(&mut d.name).hint_text("Name"));
+                    ui.add(theme::text_field(&mut d.group.description).hint_text("Description"));
+                    if ui.button("All").clicked() {
+                        d.group.tables = c.tables.keys().cloned().collect();
+                    }
+                    if ui.button("None").clicked() {
+                        d.group.tables.clear();
+                    }
+                });
+                egui::ScrollArea::vertical()
+                    .id_salt("category-tables")
+                    .max_height(106.)
+                    .show(ui, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            for k in c.tables.keys() {
+                                let mut on = d.group.tables.contains(k);
+                                if ui.checkbox(&mut on, k).changed() {
+                                    if on {
+                                        d.group.tables.insert(k.clone());
+                                    } else {
+                                        d.group.tables.remove(k);
+                                    }
+                                }
+                            }
+                        });
+                    });
+            }
+            let mut done = false;
+            ui.horizontal(|ui| {
+                if ui
+                    .button(if d.remove {
+                        "Delete category"
+                    } else {
+                        "Apply category"
+                    })
+                    .clicked()
+                {
+                    match m.apply(d, c) {
+                        Ok(()) => done = true,
+                        Err(e) => self.error = e.to_string(),
+                    }
+                }
+                done |= ui.button("Cancel").clicked();
+            });
+            if done {
+                self.error.clear();
+                self.draft = None;
+            }
+            if !self.error.is_empty() {
+                theme::error_banner(ui, &self.error);
+            }
+        }
+        if let Some((title, note)) = &mut self.title {
+            let mut done = false;
+            ui.horizontal_wrapped(|ui| {
+                ui.add(theme::text_field(title).hint_text("Diagram title"));
+                ui.add(theme::text_field(note).hint_text("Note"));
+                if ui.button("Apply title and note").clicked() {
+                    m.title = title.trim().into();
+                    m.note = note.trim().into();
+                    done = true;
+                }
+                done |= ui.button("Cancel edit").clicked();
+            });
+            if done {
+                self.title = None;
+            }
+        }
+        if !m.title.is_empty() {
+            ui.strong(&m.title);
+        }
+        if !m.note.is_empty() {
+            ui.label(&m.note);
+        }
+        if let Some(g) = m.groups.get(&m.selected)
+            && !g.description.is_empty()
+        {
+            ui.weak(&g.description);
+        }
+    }
+}
+
+#[derive(Default, Serialize, Clone)]
+struct Page {
+    lines: Vec<[f32; 4]>,
+    text: Vec<(f32, f32, f32, String)>,
+}
+#[derive(Serialize, Clone)]
+struct Document {
+    w: f32,
+    h: f32,
+    pages: Vec<Page>,
+}
+impl Page {
+    fn line(&mut self, a: Pos2, b: Pos2) {
+        self.lines.push([a.x, a.y, b.x, b.y]);
+    }
+    fn label(&mut self, p: Pos2, size: f32, text: &str, width: f32) {
+        let n = (width / (size * 0.61)) as usize;
+        let mut line = text
+            .chars()
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .take(n)
+            .collect::<String>();
+        if text.chars().count() > n && n > 3 {
+            for _ in 0..3 {
+                line.pop();
+            }
+            line.push_str("...");
+        }
+        self.text.push((p.x, p.y, size, line));
+    }
+}
+impl Document {
+    fn new(c: &Catalog, layout: &BTreeMap<String, Vec2>, m: &Model) -> Result<Self> {
+        ensure!(!c.tables.is_empty(), "Choose tables to print.");
+        let (w, h) = if m.landscape {
+            (842., 595.)
+        } else {
+            (595., 842.)
+        };
+        let area = vec2(w - 64., h - 108.);
+        let mut size = Vec2::ZERO;
+        let mut cards = BTreeMap::new();
+        for (name, cols) in &c.tables {
+            let p = layout
+                .get(name)
+                .context("Wait for the diagram layout before printing.")?;
+            let rect = Rect::from_min_size(p.to_pos2(), vec2(224., 30. + 24. * cols.len() as f32));
+            size = size.max(rect.max.to_vec2() + vec2(28., 18.));
+            cards.insert(name, rect);
+        }
+        let scale = if m.fit {
+            (area.x / size.x).min(area.y / size.y).min(1.)
+        } else {
+            0.72
+        };
+        ensure!(scale > 0. && size.is_finite(), "Invalid diagram size");
+        let grid = size * scale / area;
+        let nx = (grid.x - 0.00001).ceil().max(1.) as usize;
+        let ny = (grid.y - 0.00001).ceil().max(1.) as usize;
+        ensure!(
+            nx.saturating_mul(ny) <= 100,
+            "More than 100 pages. Select a category or fit to one page."
+        );
+        let mut pages = vec![];
+        let table = |name: &str| c.tables.get(name);
+        for n in 0..nx * ny {
+            let mut page = Page::default();
+            let title = if m.title.is_empty() {
+                &c.owner
+            } else {
+                &m.title
+            };
+            page.label(pos2(32., 20.), 14., title, w - 160.);
+            page.label(
+                pos2(w - 118., 20.),
+                10.,
+                &format!("{} / {}", n + 1, nx * ny),
+                90.,
+            );
+            page.label(pos2(32., 40.), 10., &m.note, w - 64.);
+            page.label(
+                pos2(32., h - 30.),
+                9.,
+                &format!(
+                    "{}   {}   row {} column {}",
+                    c.owner,
+                    m.selected,
+                    n / nx + 1,
+                    n % nx + 1
+                ),
+                w - 64.,
+            );
+            let origin = pos2(32., 62.);
+            let bounds = Rect::from_min_size(origin, area);
+            let offset = origin - vec2((n % nx) as f32, (n / nx) as f32) * area;
+            let at = |p: Pos2| offset + p.to_vec2() * scale;
+            // All segments are orthogonal, so clipping both ends is exact.
+            let line = |page: &mut Page, a: Pos2, b: Pos2| {
+                let (a, b) = (at(a), at(b));
+                if bounds.intersects(Rect::from_two_pos(a, b)) {
+                    page.line(bounds.clamp(a), bounds.clamp(b));
+                }
+            };
+            for r in &c.relations {
+                let (Some(a), Some(b)) = (cards.get(&r.from), cards.get(&r.to)) else {
+                    continue;
+                };
+                for (left, right) in &r.columns {
+                    let row =
+                        |name: &str, col: &str| table(name)?.iter().position(|v| v.name == col);
+                    let (Some(i), Some(j)) = (row(&r.from, left), row(&r.to, right)) else {
+                        continue;
+                    };
+                    let p = pos2(a.right(), a.top() + 42. + 24. * i as f32);
+                    let q = pos2(
+                        if b.left() > a.right() {
+                            b.left()
+                        } else {
+                            b.right()
+                        },
+                        b.top() + 42. + 24. * j as f32,
+                    );
+                    let elbow = if b.left() > a.right() {
+                        (p.x + q.x) / 2.
+                    } else {
+                        p.x.max(q.x) + 16.
+                    };
+                    let path = [p, pos2(elbow, p.y), pos2(elbow, q.y), q];
+                    for s in path.windows(2) {
+                        line(&mut page, s[0], s[1]);
+                    }
+                }
+            }
+            for (name, r) in &cards {
+                let top = r.left_top();
+                let bottom = r.right_bottom();
+                let path = [top, r.right_top(), bottom, r.left_bottom(), top];
+                for s in path.windows(2) {
+                    line(&mut page, s[0], s[1]);
+                }
+                line(
+                    &mut page,
+                    top + vec2(0., 30.),
+                    r.right_top() + vec2(0., 30.),
+                );
+                let mut label = |y: f32, text: &str| {
+                    let p = at(top + vec2(6., y));
+                    if bounds.contains(p) {
+                        page.label(p, 12. * scale, text, 212. * scale);
+                    }
+                };
+                label(8., name);
+                for (i, col) in c.tables[*name].iter().enumerate() {
+                    label(
+                        36. + i as f32 * 24.,
+                        &format!(
+                            "{}{}  {}",
+                            if col.primary { "PK " } else { "" },
+                            col.name,
+                            col.data_type
+                        ),
+                    );
+                }
+            }
+            pages.push(page);
+        }
+        Ok(Self { w, h, pages })
+    }
+    fn pdf(&self) -> Result<String> {
+        let mut objects = vec![
+            "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+            String::new(),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>".into(),
+        ];
+        let mut kids = String::new();
+        for p in &self.pages {
+            let mut stream = String::from("0.6 w\n");
+            for &[a, b, x, y] in &p.lines {
+                writeln!(
+                    stream,
+                    "{a:.3} {:.3} m {x:.3} {:.3} l S",
+                    self.h - b,
+                    self.h - y
+                )?;
+            }
+            for (x, y, size, label) in &p.text {
+                ensure!(
+                    label.is_ascii(),
+                    "For Unicode labels use SVG or the Windows printer."
+                );
+                let escaped = label
+                    .replace('\\', "\\\\")
+                    .replace('(', "\\(")
+                    .replace(')', "\\)");
+                writeln!(
+                    stream,
+                    "BT /F1 {size:.3} Tf {x:.3} {:.3} Td ({escaped}) Tj ET",
+                    self.h - y - size
+                )?;
+            }
+            write!(kids, "{} 0 R ", objects.len() + 1)?;
+            objects.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Resources << /Font << /F1 3 0 R >> >> /Contents {} 0 R >>",self.w,self.h,objects.len()+2));
+            objects.push(format!(
+                "<< /Length {} >>\nstream\n{stream}endstream",
+                stream.len()
+            ));
+        }
+        objects[1] = format!(
+            "<< /Type /Pages /Kids [{kids}] /Count {} >>",
+            self.pages.len()
+        );
+        let mut out = "%PDF-1.4\n".to_string();
+        let mut xref = format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1);
+        for (i, o) in objects.iter().enumerate() {
+            writeln!(xref, "{:010} 00000 n ", out.len())?;
+            writeln!(out, "{} 0 obj\n{o}\nendobj", i + 1)?;
+        }
+        let start = out.len();
+        writeln!(
+            out,
+            "{xref}trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF",
+            objects.len() + 1
+        )?;
+        Ok(out)
+    }
+    fn print(&self) -> Result<String> {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        #[cfg(not(windows))]
+        let (mut cmd, input) = (Command::new("lp"), self.pdf()?);
+        #[cfg(windows)]
+        let (mut cmd, input) = {
+            use std::os::windows::process::CommandExt;
+            let mut cmd = Command::new("powershell.exe");
+            cmd.creation_flags(0x08000000).args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                include_str!("diagram_print.ps1"),
+            ]);
+            (cmd, serde_json::to_string(self)?)
+        };
+        let mut child = cmd
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let mut stdin = child.stdin.take().context("Printer unavailable")?;
+        let output = std::thread::scope(|s| {
+            let w = s.spawn(move || stdin.write_all(input.as_bytes()));
+            let result = child.wait_with_output()?;
+            ensure!(
+                result.status.success(),
+                "Printer rejected the job. {}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+            w.join()
+                .map_err(|_| anyhow::anyhow!("Printer input failed"))??;
+            Ok::<_, anyhow::Error>(result)
+        })?;
+        ensure!(output.status.success(), "Printing failed");
+        Ok(format!(
+            "Sent {} page(s) to the default printer.",
+            self.pages.len()
+        ))
+    }
+}
+impl Workspace {
+    pub(super) fn output(
+        &mut self,
+        ui: &mut egui::Ui,
+        c: &Catalog,
+        positions: &BTreeMap<String, Vec2>,
+    ) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label("A4");
+            ui.checkbox(&mut self.model.landscape, "Landscape");
+            ui.checkbox(&mut self.model.fit, "Fit to one page");
+            if ui.button("Preview diagram…").clicked() {
+                match Document::new(c, positions, &self.model) {
+                    Ok(doc) => {
+                        self.preview = Some((doc, 0));
+                        self.message.clear();
+                    }
+                    Err(e) => self.message = e.to_string(),
+                }
+            }
+        });
+        self.pdf.controls(ui, "pdf", false, || {
+            Document::new(c, positions, &self.model)?.pdf()
+        });
+    }
+    pub(super) fn preview(&mut self, ui: &mut egui::Ui, rt: &tokio::runtime::Handle) {
+        if let Some(done) = self.print.poll(ui) {
+            self.message = done;
+        }
+        if !self.message.is_empty() {
+            ui.label(&self.message);
+        }
+        let Some((doc, i)) = &mut self.preview else {
+            return;
+        };
+        let mut open = true;
+        egui::Window::new("Print diagram")
+            .open(&mut open)
+            .default_size(vec2(610., 520.))
+            .show(ui.ctx(), |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .add_enabled(*i > 0, egui::Button::new("Previous"))
+                        .clicked()
+                    {
+                        *i -= 1;
+                    }
+                    ui.label(format!("{} / {}", *i + 1, doc.pages.len()));
+                    if ui
+                        .add_enabled(*i + 1 < doc.pages.len(), egui::Button::new("Next"))
+                        .clicked()
+                    {
+                        *i += 1;
+                    }
+                    if ui
+                        .add_enabled(
+                            !self.print.running(),
+                            egui::Button::new("Print all to default printer"),
+                        )
+                        .clicked()
+                    {
+                        let job = doc.clone();
+                        self.print.start(rt, ui.ctx(), async move {
+                            tokio::task::spawn_blocking(move || job.print())
+                                .await
+                                .map_err(|e| e.to_string())?
+                                .map_err(|e| e.to_string())
+                        });
+                    }
+                });
+                let palette = theme::ThemeTokens::of(ui);
+                egui::ScrollArea::both().show(ui, |ui| {
+                    let (rect, _) =
+                        ui.allocate_exact_size(vec2(doc.w, doc.h), egui::Sense::hover());
+                    let painter = ui.painter_at(rect);
+                    painter.rect_filled(rect, 0., palette.bg_content);
+                    for &[a, b, x, y] in &doc.pages[*i].lines {
+                        painter.line_segment(
+                            [rect.min + vec2(a, b), rect.min + vec2(x, y)],
+                            egui::Stroke::new(1., palette.text_muted),
+                        );
+                    }
+                    for (x, y, size, s) in &doc.pages[*i].text {
+                        painter.text(
+                            rect.min + vec2(*x, *y),
+                            egui::Align2::LEFT_TOP,
+                            s,
+                            egui::FontId::monospace(*size),
+                            palette.text_primary,
+                        );
+                    }
+                });
+            });
+        if !open {
+            self.preview = None;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn fixture() -> Catalog {
+        let mut c = Catalog {
+            owner: "TEST".into(),
+            ..Default::default()
+        };
+        for name in ["A", "B", "C"] {
+            c.tables.insert(
+                name.into(),
+                vec![crate::db::catalog::Column {
+                    name: "ID".into(),
+                    data_type: "NUMBER".into(),
+                    primary: true,
+                }],
+            );
+        }
+        c.relations.push(ForeignKey {
+            name: "FK".into(),
+            from: "B".into(),
+            to: "A".into(),
+            columns: vec![("ID".into(), "ID".into())],
+        });
+        c
+    }
+    #[tokio::test]
+    async fn diagram_controls_and_preview_keep_their_model() -> Result<()> {
+        let (app, ctx) = crate::native_ui::tests::make_app();
+        let c = fixture();
+        let mut w = Workspace::default();
+        w.model.title = "Sales".into();
+        let mut layout = BTreeMap::new();
+        for dark in [false, true] {
+            theme::apply_theme(&ctx, dark);
+            for size in [vec2(680., 480.), vec2(1260., 800.)] {
+                let mut out = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                        ..Default::default()
+                    },
+                    |ui| {
+                        w.controls(ui, &c);
+                        w.preview(ui, &app.rt);
+                        draw_diagram(ui, theme::ThemeTokens::of(ui), &c, &mut layout, "");
+                    },
+                );
+                out.textures_delta.clear();
+                assert_eq!(layout.len(), 3);
+                assert!(out.shapes.iter().all(|v| v.clip_rect.is_finite()));
+                w.preview = Some((Document::new(&c, &layout, &w.model)?, 0));
+            }
+        }
+        assert_eq!(w.model.title, "Sales");
+        Ok(())
+    }
+    #[test]
+    fn categories_save_restore_rename_and_delete() -> Result<()> {
+        let c = fixture();
+        let mut m = Model::default();
+        let mut d = Draft {
+            original: None,
+            name: "Orders".into(),
+            group: Category::default(),
+            remove: false,
+        };
+        assert!(m.apply(&d, &c).is_err());
+        d.group.tables.insert("A".into());
+        m.apply(&d, &c)?;
+        assert!(m.apply(&d, &c).is_err());
+        assert_eq!(m.scope(&c, false).unwrap().tables.len(), 1);
+        assert_eq!(m.scope(&c, true).unwrap().relations.len(), 1);
+        d.original = Some("Orders".into());
+        d.name = "Sales".into();
+        m.apply(&d, &c)?;
+        let mut w = Workspace::default();
+        let mut out = BTreeMap::new();
+        let saved = m.snapshot(&BTreeMap::from([("A".into(), vec2(11., 12.))]));
+        w.restore(
+            serde_json::from_str(&serde_json::to_string(&saved)?)?,
+            &c,
+            &mut out,
+        )?;
+        assert_eq!(out["A"], vec2(11., 12.));
+        assert!(w.restore(saved, &Catalog::default(), &mut out).is_err());
+        assert_eq!(w.model.selected, "Sales");
+        d.original = Some("Sales".into());
+        d.remove = true;
+        w.model.apply(&d, &c)?;
+        assert!(w.model.groups.is_empty());
+        assert_eq!(c.tables.len(), 3);
+        Ok(())
+    }
+    #[test]
+    fn diagram_pdf_is_paginated_and_escapes_text() -> Result<()> {
+        let c = fixture();
+        let layout = BTreeMap::from([
+            ("A".into(), vec2(16., 16.)),
+            ("B".into(), vec2(304., 16.)),
+            ("C".into(), vec2(810., 16.)),
+        ]);
+        let mut m = Model {
+            title: "Sales (test)".into(),
+            ..Default::default()
+        };
+        assert!(Document::new(&c, &BTreeMap::new(), &m).is_err());
+        let doc = Document::new(&c, &layout, &m)?;
+        assert_eq!(doc.pages.len(), 2);
+        assert!(doc.pages[0].lines.len() > 10);
+        let pdf = doc.pdf()?;
+        assert!(pdf.contains(r"Sales \(test\)"));
+        if let Ok(path) = std::env::var("VOAD_QA_DIAGRAM_PDF") {
+            std::fs::write(path, pdf)?;
+        }
+        m.landscape = true;
+        m.fit = true;
+        assert_eq!(Document::new(&c, &layout, &m)?.pages.len(), 1);
+        m.note = "日本語".into();
+        assert!(Document::new(&c, &layout, &m)?.pdf().is_err());
+        Ok(())
+    }
+}

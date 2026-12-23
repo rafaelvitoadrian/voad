@@ -36,6 +36,10 @@ jobs:
           native_ui::schema_manage::
           native_ui::schema_design::tests::
           native_ui::schema_design::import::tests::
+          native_ui::schema_design::blocks::tests::
+          native_ui::schema_design::diagram_model::tests::
+          native_ui::database_menu::archives::tests::
+          native_ui::menu_tools::presets::tests::
           native_ui::formatter_options::tests::
           native_ui::toolbar::tests::
           native_ui::database_menu::tests::
@@ -53,3 +57,11 @@ jobs:
           native_ui::editor::find_replace_tests::
           native_ui::tests::sandbox_login_creates_window_and_editor_shortcuts_run_in_egui
           db::sandbox::read::tests::
+      - name: Parse the native ER print adapter without contacting a printer
+        shell: powershell
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          $file = (Resolve-Path 'src/native_ui/diagram_print.ps1').Path
+          [void][System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$tokens, [ref]$parseErrors)
+          if ($parseErrors.Count) { throw ($parseErrors -join [Environment]::NewLine) }

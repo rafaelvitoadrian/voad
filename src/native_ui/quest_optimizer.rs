@@ -15,8 +15,16 @@ type Plans = (
     crate::models::ExplainPlanResult,
 );
 fn hinted(sql: &str, hint: &str) -> Option<String> {
-    let head = crate::sql_engine::code_tokens(sql)
-        .find(|t| !t.as_str().starts_with("--") && !t.as_str().starts_with("/*"))?;
+    super::menu_tools::select_sql(sql).ok()?;
+    let mut depth=0usize;
+    let head=crate::sql_engine::code_tokens(sql).find(|t|{
+        match t.as_str(){
+            "("=>depth+=1,
+            ")"=>depth=depth.saturating_sub(1),
+            _=>{}
+        }
+        depth==0&&t.as_str().eq_ignore_ascii_case("SELECT")
+    })?;
     let rest = &sql[head.end()..];
     if !head.as_str().eq_ignore_ascii_case("SELECT")
         || rest.trim_start().starts_with("/*+")
@@ -234,7 +242,7 @@ impl VoadApp {
                     )
                     .changed();
                 ui.horizontal_wrapped(|ui| {
-                    for hint in ["ALL_ROWS", "FIRST_ROWS(10)"] {
+                    for hint in ["ALL_ROWS", "FIRST_ROWS(10)", "NO_PARALLEL", "NO_QUERY_TRANSFORMATION"] {
                         let sql = hinted(&handoff.sql, hint);
                         if ui
                             .add_enabled(sql.is_some(), egui::Button::new(hint))
@@ -492,6 +500,9 @@ mod tests {
         );
         assert!(super::hinted("select /*+ INDEX(t) */ * from t", "ALL_ROWS").is_none());
         assert!(super::hinted("update t set a=1", "ALL_ROWS").is_none());
+        let cte="WITH x AS (SELECT 1 n FROM dual) SELECT n FROM x";
+        assert_eq!(super::hinted(cte,"ALL_ROWS").unwrap(),"WITH x AS (SELECT 1 n FROM dual) SELECT /*+ ALL_ROWS */ n FROM x");
+        assert!(super::hinted("WITH x AS (SELECT 1 FROM dual) SELECT /*+ NO_MERGE */ * FROM x","ALL_ROWS").is_none());
     }
 
     use super::*;

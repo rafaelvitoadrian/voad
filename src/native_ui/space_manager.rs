@@ -10,7 +10,13 @@ const INSPECT: &str = r#"SELECT USER,SYS_CONTEXT('USERENV','CURRENT_SCHEMA'),SYS
  (SELECT COUNT(*) FROM user_tab_columns WHERE table_name='VOAD_SM_HISTORY' AND column_name='VOAD_SM_V1'),
  j.state,j.comments,TO_CHAR(j.next_run_date,'YYYY-MM-DD HH24:MI'),j.repeat_interval,
  TO_CHAR(SYSTIMESTAMP+INTERVAL '5' MINUTE,'YYYY-MM-DD HH24:MI'),
- TO_CHAR(j.start_date,'YYYY-MM-DD HH24:MI'), j.enabled
+ TO_CHAR(j.start_date,'YYYY-MM-DD HH24:MI'), j.enabled,
+ (SELECT COUNT(*) FROM session_privs WHERE privilege='CREATE JOB'),
+ (SELECT COUNT(*) FROM session_privs WHERE privilege='CREATE TABLE'),
+ (SELECT COUNT(*) FROM user_tab_privs_recd WHERE owner='SYS' AND table_name='DBA_TABLESPACES' AND privilege='SELECT'),
+ (SELECT COUNT(*) FROM user_tab_privs_recd WHERE owner='SYS' AND table_name='DBA_DATA_FILES' AND privilege='SELECT'),
+ (SELECT COUNT(*) FROM user_tab_privs_recd WHERE owner='SYS' AND table_name='DBA_FREE_SPACE' AND privilege='SELECT'),
+ (SELECT COUNT(*) FROM user_tab_privs_recd WHERE owner='SYS' AND table_name='V_$FILESTAT' AND privilege='SELECT')
  FROM dual LEFT JOIN user_scheduler_jobs j ON j.job_name='VOAD_SM_COLLECT'"#;
 const CREATE: &str = "CREATE TABLE VOAD_SM_HISTORY (voad_sm_v1 DATE NOT NULL, ts_name VARCHAR2(128) NOT NULL, file_id NUMBER NOT NULL, file_path VARCHAR2(1024) NOT NULL, allocated_mb NUMBER NOT NULL, used_mb NUMBER NOT NULL, reads NUMBER, writes NUMBER, PRIMARY KEY(voad_sm_v1,file_id))";
 const DROP_JOB: &str = "BEGIN DBMS_SCHEDULER.DROP_JOB('VOAD_SM_COLLECT', force=>FALSE); END;";
@@ -109,6 +115,7 @@ async fn files(db: &dyn OracleBackend, id: Option<u64>) -> Result<Vec<File>> {
 }
 #[derive(Clone, PartialEq, Debug, Default)]
 struct Status {
+    missing: Vec<String>,
     owner: String,
     container: String,
     table: bool,
@@ -141,7 +148,24 @@ async fn inspect(db: &dyn OracleBackend) -> Result<Status> {
     } else {
         String::new()
     };
+    let mut missing = vec![];
+    for (i, name) in [
+        "CREATE JOB",
+        "CREATE TABLE",
+        "SELECT ON SYS.DBA_TABLESPACES",
+        "SELECT ON SYS.DBA_DATA_FILES",
+        "SELECT ON SYS.DBA_FREE_SPACE",
+        "SELECT ON SYS.V_$FILESTAT",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if number(r, 12 + i)? == 0 {
+            missing.push(name.to_owned());
+        }
+    }
     Ok(Status {
+        missing,
         owner: owner.into(),
         container: field(r, 2)?.into(),
         table,
@@ -155,6 +179,8 @@ async fn inspect(db: &dyn OracleBackend) -> Result<Status> {
 }
 #[derive(Clone, PartialEq, Debug)]
 struct Settings {
+    frequency: usize,
+    initial: bool,
     start: String,
     interval: u32,
     retention: u32,
@@ -166,12 +192,15 @@ impl Default for Settings {
         Self {
             start: String::new(),
             interval: 1,
+            frequency: 0,
+            initial: false,
             retention: 30,
             unit: 0,
             active: false,
         }
     }
 }
+const PERIODS: [&str; 4] = ["DAILY", "WEEKLY", "MONTHLY", "HOURLY"];
 const UNITS: [&str; 3] = ["Days", "Weeks", "Months"];
 impl Settings {
     fn load(s: &Status) -> Self {
@@ -180,7 +209,12 @@ impl Settings {
             active: s.enabled,
             ..Default::default()
         };
-        if let Some(n) = s.interval.strip_prefix("FREQ=DAILY;INTERVAL=") {
+        if let Some((freq, n)) = s
+            .interval
+            .strip_prefix("FREQ=")
+            .and_then(|v| v.split_once(";INTERVAL="))
+        {
+            v.frequency = PERIODS.iter().position(|x| *x == freq).unwrap_or_default();
             v.interval = n.parse().unwrap_or(1);
         }
         if let Some((n, u)) = s.retention.split_once(' ') {
@@ -206,14 +240,15 @@ impl Settings {
     fn job(&self) -> Result<String> {
         ensure!(
             (1..=99).contains(&self.interval),
-            "Use an interval of 1–99 days."
+            "Use an interval of 1–99."
         );
         let dt = chrono::NaiveDateTime::parse_from_str(&self.start, "%Y-%m-%d %H:%M")
             .context("Use YYYY-MM-DD HH:MM in server session time")?;
         let action = literal(&self.action()?);
         Ok(format!(
-            "BEGIN DBMS_SCHEDULER.CREATE_JOB(job_name=>'VOAD_SM_COLLECT',job_type=>'PLSQL_BLOCK',job_action=>{action},start_date=>FROM_TZ(TO_TIMESTAMP('{}','YYYY-MM-DD HH24:MI'),SESSIONTIMEZONE),repeat_interval=>'FREQ=DAILY;INTERVAL={}',enabled=>{},auto_drop=>FALSE,comments=>'VOAD Space Manager v1 {} {}'); END;",
+            "BEGIN DBMS_SCHEDULER.CREATE_JOB(job_name=>'VOAD_SM_COLLECT',job_type=>'PLSQL_BLOCK',job_action=>{action},start_date=>FROM_TZ(TO_TIMESTAMP('{}','YYYY-MM-DD HH24:MI'),SESSIONTIMEZONE),repeat_interval=>'FREQ={};INTERVAL={}',enabled=>{},auto_drop=>FALSE,comments=>'VOAD Space Manager v1 {} {}'); END;",
             dt.format("%Y-%m-%d %H:%M"),
+            PERIODS.get(self.frequency).context("Invalid schedule")?,
             self.interval,
             if self.active { "TRUE" } else { "FALSE" },
             self.retention,
@@ -255,6 +290,9 @@ impl Plan {
         }
         if *op == Op::Create {
             sql.push(CREATE.into());
+            if v.initial {
+                sql.push(format!("BEGIN {SAMPLE}; COMMIT; END;"));
+            }
         }
         if *op == Op::Edit {
             ensure!(s.table, "Create history first.");
@@ -280,6 +318,14 @@ impl Plan {
                     && (s.job.is_none() || s.start == now.start),
                 "Server settings changed. Reload status before applying."
             );
+            if matches!(op, Op::Edit | Op::Create) {
+                ensure!(
+                    !now.missing
+                        .iter()
+                        .any(|g| g == "CREATE JOB" || (*op == Op::Create && g == "CREATE TABLE")),
+                    "Missing CREATE privileges. Review Required privileges before changing existing objects."
+                );
+            }
             if *op != Op::Drop {
                 db.execute_statement(PROBE, 1).await.context(
                     "Check access to data files, tablespaces, free space and file statistics",
@@ -398,6 +444,7 @@ enum Data {
 }
 #[derive(Default)]
 pub(super) struct Manager {
+    target: Option<(String, String)>,
     read: Task<Data>,
     write: Task<String>,
     status: Option<Status>,
@@ -437,6 +484,56 @@ macro_rules! sm_button {
         .clicked()
     }};
 }
+const IDENTITY: &str = "SELECT SYS_CONTEXT('USERENV','DB_UNIQUE_NAME'), SYS_CONTEXT('USERENV','CON_NAME'),SYS_CONTEXT('USERENV','CON_ID'), USER,SYS_CONTEXT('USERENV','CURRENT_SCHEMA') FROM dual";
+async fn identity(db: &dyn OracleBackend) -> Result<(String, String, String, String)> {
+    let data = db.execute_statement(IDENTITY, 1).await?;
+    let r = data
+        .rows
+        .first()
+        .context("Cannot verify the collection connection")?;
+    let user = field(r, 3)?;
+    ensure!(user == field(r, 4)?, "Restore the login schema first.");
+    Ok((
+        field(r, 0)?.into(),
+        field(r, 1)?.into(),
+        field(r, 2)?.into(),
+        user.into(),
+    ))
+}
+async fn collection_connection(
+    sessions: &crate::db::SessionManager,
+    origin: &str,
+    target: Option<&(String, String)>,
+    write: bool,
+) -> Result<std::sync::Arc<crate::db::LiveSession>> {
+    let source = sessions.get(origin).await?;
+    ensure!(
+        !write || !source.info.read().await.read_only,
+        "Read-only source connection"
+    );
+    let Some((id, user)) = target else {
+        return Ok(source);
+    };
+    let other = sessions
+        .get(id)
+        .await
+        .context("Reconnect and reselect the collection schema.")?;
+    ensure!(
+        !write || !other.info.read().await.read_only,
+        "Read-only target connection"
+    );
+    let (database, pdb, uid, _) = identity(source.backend.as_ref()).await?;
+    let dest = identity(other.backend.as_ref()).await?;
+    ensure!(
+        (database, pdb, uid) == (dest.0, dest.1, dest.2),
+        "Select a connection to this database and container."
+    );
+    ensure!(
+        user == &dest.3,
+        "The selected login changed. Select the schema again."
+    );
+    Ok(other)
+}
 impl Manager {
     pub(super) fn busy(&self) -> bool {
         self.write.running()
@@ -459,7 +556,7 @@ impl Manager {
     }
     fn settings(&mut self, ui: &mut egui::Ui, writable: bool) {
         let Some(s) = self.status.clone() else {
-            ui.weak("Load status to manage the collection job in your login schema.");
+            ui.weak("Load status to manage the collection job in the selected schema.");
             return;
         };
         ui.label(format!(
@@ -473,6 +570,15 @@ impl Manager {
             s.job.as_deref().unwrap_or("Not present"),
             s.next
         ));
+        let missing = s
+            .missing
+            .iter()
+            .map(|grant| format!("GRANT {grant} TO \"{}\";", s.owner.replace('"', "\"\"")))
+            .collect::<Vec<_>>()
+            .join("\n");
+        if !missing.is_empty() {
+            ui.label("Review missing grants under Required privileges. A role may allow a query but not the scheduled job.");
+        }
         let before = self.settings.clone();
         ui.horizontal_wrapped(|ui| {
             let v = &mut self.settings;
@@ -481,11 +587,16 @@ impl Manager {
             ui.add(theme::text_field(&mut v.start).desired_width(145.))
                 .on_hover_text("Session time zone · YYYY-MM-DD HH:MM");
             ui.label("Every");
-            ui.add(
-                egui::DragValue::new(&mut v.interval)
-                    .range(1..=99)
-                    .suffix(" days"),
-            );
+            ui.add(egui::DragValue::new(&mut v.interval).range(1..=99));
+            egui::ComboBox::from_id_salt("sm-every")
+                .selected_text(PERIODS[v.frequency])
+                .show_ui(ui, |ui| {
+                    for (i, period) in PERIODS.iter().enumerate() {
+                        ui.selectable_value(&mut v.frequency, i, *period);
+                    }
+                });
+            ui.checkbox(&mut v.initial, "Collect on creation")
+                .on_hover_text("Store a real first sample on Create or Recreate.");
             ui.label("Keep");
             ui.add(egui::DragValue::new(&mut v.retention).range(1..=100));
             egui::ComboBox::from_id_salt("history-retention")
@@ -532,6 +643,12 @@ impl Manager {
         });
         ui.collapsing("Required privileges",|ui|{
  ui.label("Use your collection schema with CREATE JOB, CREATE TABLE, quota and direct SELECT grants on SYS.DBA_TABLESPACES, SYS.DBA_DATA_FILES, SYS.DBA_FREE_SPACE and SYS.V_$FILESTAT. Ask the DBA to grant missing privileges.");
+ if missing.is_empty(){ui.label("Session CREATE privileges and direct SELECT grants found. Verify quota separately.");}
+ else{
+    ui.label("Suggested grants for DBA review only");
+    ui.monospace(&missing);
+    if ui.button("Copy missing grants").clicked(){ui.ctx().copy_text(missing);}
+ }
  ui.code(PROBE);
  });
     }
@@ -901,11 +1018,7 @@ impl Manager {
         if self.forecasting && !io {
             ui.horizontal_wrapped(|ui| {
                 ui.label("In");
-                ui.add(
-                    egui::DragValue::new(&mut self.days)
-                        .range(1..=3650)
-                        .suffix(" days"),
-                );
+                ui.add(egui::DragValue::new(&mut self.days).range(1..=3650));
                 if let Some((rate, value)) = forecast(points, self.days) {
                     ui.strong(format!("{value:.2} MB estimated · {rate:+.3} MB/day"));
                     predicted = Some((self.days, value));
@@ -969,7 +1082,7 @@ impl VoadApp {
         let Some(id) = self.active_session_id.clone() else {
             return false;
         };
-        let spool = self.tool_spool();
+        let mut spool = self.tool_spool();
         let sessions = self.sessions.clone();
         let tab = &self.workspace.tablespaces_tab;
         let manager = tab == "space_manager";
@@ -1000,6 +1113,64 @@ impl VoadApp {
                     s.samples = Some((scope, v));
                     s.zoom = None;
                 }
+            }
+        }
+        let mut target = None;
+        let mut writable = writable;
+        if live && (manager || history) && !s.busy() {
+            let before = s.target.clone();
+            let choice = |a: &ActiveSessionInfo| format!("{} · {}", a.user, a.alias);
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Collection schema");
+                egui::ComboBox::from_id_salt("collection-schema")
+                    .selected_text(s.target.as_ref().map_or_else(
+                        || "Current login".to_string(),
+                        |(key, user)| {
+                            self.active_sessions
+                                .iter()
+                                .find(|a| &a.session_id == key)
+                                .map_or_else(|| format!("{user} (disconnected)"), choice)
+                        },
+                    ))
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut s.target, None, "Current login");
+                        for a in self
+                            .active_sessions
+                            .iter()
+                            .filter(|a| !a.is_sandbox && a.session_id != id)
+                        {
+                            ui.push_id(&a.session_id, |ui| {
+                                ui.selectable_value(
+                                    &mut s.target,
+                                    Some((a.session_id.clone(), a.user.clone())),
+                                    choice(a),
+                                )
+                            });
+                        }
+                    });
+                ui.weak("For another owner, connect as that user in the same PDB.");
+            });
+            if s.target != before {
+                s.invalidate();
+                s.note.clear();
+                s.scope = Scope::default();
+                s.print = None;
+                s.write.error = None;
+            }
+            target = s.target.clone();
+            if let Some((key, user)) = &target {
+                let Some(other) = self
+                    .active_sessions
+                    .iter()
+                    .find(|a| &a.session_id == key && &a.user == user && !a.is_sandbox)
+                else {
+                    s.invalidate();
+                    ui.label("Connection closed. Select the owner again.");
+                    return true;
+                };
+                writable &= !other.read_only;
+                spool = spool.for_connection(&other.alias);
+                ui.strong(format!("{} · {} — DDL can commit pending work here. Commit or roll back manual samples on this connection.",user,other.alias));
             }
         }
         let entered = s.last_page != *tab;
@@ -1086,7 +1257,9 @@ impl VoadApp {
                 &self.rt,
                 ctx,
                 spool.observe(async move {
-                    let live = sessions.get(&id).await.map_err(|e| e.to_string())?;
+                    let live = collection_connection(&sessions, &id, target.as_ref(), true)
+                        .await
+                        .map_err(|e| format!("{e:#}"))?;
                     p.apply(live.backend.as_ref())
                         .await
                         .map_err(|e| format!("{e:#}"))
@@ -1102,7 +1275,9 @@ impl VoadApp {
                 &self.rt,
                 ctx,
                 spool.observe(async move {
-                    let live = sessions.get(&id).await.map_err(|e| e.to_string())?;
+                    let live = collection_connection(&sessions, &id, target.as_ref(), false)
+                        .await
+                        .map_err(|e| format!("{e:#}"))?;
                     let db = live.backend.as_ref();
                     match request {
                         Read::Files => files(db, None).await.map(Data::Files),
@@ -1222,6 +1397,64 @@ mod tests {
                     && out.shapes.iter().all(|shape| shape.clip_rect.is_finite())
             );
         }
+    }
+    #[tokio::test]
+    #[ignore = "Disposable QA XE only"]
+    async fn oracle_space50() -> Result<()> {
+        let (app, _) = make_app();
+        let mut req = oracle_request()?;
+        ensure!(
+            req.host == "127.0.0.1"
+                && req.port == 11548
+                && req.user == "VOAD_QA"
+                && req.service_name.eq_ignore_ascii_case("XEPDB1"),
+            "Fixture only"
+        );
+        req.read_only = false;
+        let a = app.sessions.connect(req.clone()).await?.session_id;
+        req.user = std::env::var("VOAD_TEST_LIMITED_USER")?;
+        ensure!(req.user == "VOAD_LIMITED", "Wrong owner");
+        req.password = std::env::var("VOAD_TEST_LIMITED_PASSWORD")?;
+        let b = app.sessions.connect(req.clone()).await?.session_id;
+        let target = (b.clone(), req.user.clone());
+        assert!(
+            collection_connection(&app.sessions, &a, Some(&(b, "wrong".into())), true)
+                .await
+                .is_err()
+        );
+        let origin = app.sessions.get(&a).await?;
+        let dest = collection_connection(&app.sessions, &a, Some(&target), true).await?;
+        let db = dest.backend.as_ref();
+        let s = inspect(db).await?;
+        ensure!(
+            !s.table && s.job.is_none() && !inspect(origin.backend.as_ref()).await?.table,
+            "Expected clean schemas"
+        );
+        ensure!(
+            s.missing.is_empty(),
+            "Missing grants in fixture {:?}",
+            s.missing
+        );
+        let mut v = Settings::load(&s);
+        v.frequency = 1;
+        v.initial = true;
+        Plan::Setup(Box::new(s), Op::Create, v).apply(db).await?;
+        let now = inspect(db).await?;
+        assert_eq!(Settings::load(&now).frequency, 1);
+        assert_eq!(load_history(db, &Scope::default()).await?.len(), 1);
+        assert!(!inspect(origin.backend.as_ref()).await?.table);
+        Plan::Setup(Box::new(now), Op::Drop, Settings::default())
+            .apply(db)
+            .await?;
+        assert!(!inspect(db).await?.table);
+        req.read_only = true;
+        let ro = app.sessions.connect(req).await?;
+        assert!(
+            collection_connection(&app.sessions, &a, Some(&(ro.session_id, ro.user)), true)
+                .await
+                .is_err()
+        );
+        Ok(())
     }
     #[tokio::test]
     #[ignore = "Disposable QA XE only"]
