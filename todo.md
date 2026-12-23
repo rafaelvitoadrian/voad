@@ -37,6 +37,7 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 - [x] **Explain Plan** Cari child cursor berdasarkan SQL ID, tampilkan statistik dan muat plan child terpilih. Verifikasi di XE.
 - [x] **Spool SQL to Screen** Filter label sesi dan batas durasi, salin SQL terpilih. Uji filter sebelum pembagian halaman.
 - [x] **Spool SQL to File** Temukan arsip sesuai nama log dan tampilkan pratinjau terbatas. Uji nama yang tidak cocok, ukuran, kunci lokal dan rotasi.
+- [x] **Rilis v1.4.50** [Verifikasi distribusi](docs/voad_1_4_50.md#verifikasi-distribusi) mencakup 486 tes aplikasi Linux, 243 Windows, 315 driver, 5 XE, checksum, tanda tangan, DLL dan pemindaian ClamAV.
 
 ### Bukti dan fungsi yang masih diperlukan untuk kesetaraan penuh
 
