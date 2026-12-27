@@ -30,6 +30,7 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 - [x] **Space Manager** Tampilkan enam izin langsung. Uji Grant dan Revoke CREATE JOB dari login berbeda, penolakan status kedaluwarsa, jadwal BYDAY dan kegagalan kalender sebelum penggantian job di XE.
 - [x] **Database Browser** Uji Create PDB dari seed, pembacaan GV$PDBS satu instance dan katalog snapshot, penolakan Open tanpa hak memadai serta SQL Open, Save State, Close dan clone lokal di XE dengan SYSDBA.
 - [x] **Advanced SQL Optimization** Temukan kandidat SELECT, urutkan perkiraan biaya, pertahankan CTE, hentikan antrean dan bandingkan sampel. Uji 12 alternatif dan benchmark tiga alternatif di XE.
+- [x] **Rilis v1.4.52** [Distribusi terverifikasi](docs/voad_1_4_52.md#distribusi) dengan 498 tes Linux, 255 Windows, 315 driver, 6 XE, checksum, tanda tangan dan ClamAV.
 - [ ] **Query Builder** Lengkapi fungsi bersarang, beberapa sumber dan filter internal pada subquery, serta impor balik dialek Oracle.
 - [ ] **ER Diagram** Cocokkan gaya font, warna dan bentuk lengkap, ukuran kertas bebas, font pengganti CJK dan printer Windows.
 - [ ] **Space Manager** Uji keenam izin satu per satu, kalender tingkat lanjut, hak yang diwariskan, kuota, simulasi dan pembandingan Quest.
