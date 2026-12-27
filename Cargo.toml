@@ -1,6 +1,6 @@
 [package]
 name = "voad"
-version = "1.4.51"
+version = "1.4.52"
 edition = "2024"
 authors = ["Rafael Vito Adrian"]
 description = "Voad — 100% Pure Native Rust Oracle Database IDE & Administration Client (Zero WebView, Zero Ports)"
@@ -14,6 +14,7 @@ codegen-units = 1
 strip = "debuginfo"
 
 [dependencies]
+skrifa = "0.49.0"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util"] }
 eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "clipboard", "x11", "wayland"] }
 egui_extras = { version = "0.38", features = ["image"] }

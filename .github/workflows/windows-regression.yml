@@ -38,6 +38,7 @@ jobs:
           native_ui::schema_design::import::tests::
           native_ui::schema_design::blocks::tests::
           native_ui::schema_design::desktop::tests::
+          native_ui::schema_design::expressions::tests::
           native_ui::schema_design::diagram_model::tests::
           native_ui::database_menu::archives::tests::
           native_ui::menu_tools::presets::tests::
@@ -50,6 +51,9 @@ jobs:
           native_ui::menu_tools::tests::
           native_ui::tool_files::tests::
           native_ui::pdb::tests::
+          native_ui::pdb::wizard::tests::
+          native_ui::space_manager::actions52::
+          native_ui::quest_optimizer::search::tests::
           db::monitor::tests::
           sql_engine::formatter::profile_select_lists
           native_ui::session_browser::tests::

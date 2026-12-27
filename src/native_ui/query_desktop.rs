@@ -713,7 +713,7 @@ impl Desktop {
 
 impl Design {
     pub(super) fn query_pending(&self) -> bool {
-        self.compound.raw && self.blocks.pending(&self.compound.text)
+        self.expr.pending() || self.compound.raw && self.blocks.pending(&self.compound.text)
     }
     pub(super) fn design_menu(
         &mut self,
@@ -891,7 +891,7 @@ impl Design {
                         if ui.button("Copy SQL").clicked() {
                             ui.ctx().copy_text(sql.clone());
                         }
-                        if !self.compound.raw
+                        if !self.compound.raw && !locked
                             && ui.button("Edit as source").clicked()
                             && let Ok(text) = self.visual_query(c)
                         {

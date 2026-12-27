@@ -1,5 +1,17 @@
 //! Local workspace metadata only. A category never changes Oracle objects.
 use super::*;
+#[path = "diagram_unicode.rs"]
+mod unicode;
+#[derive(Default, Clone, Serialize, Deserialize)]
+pub(super) struct Style {
+    pub(super) caption: String,
+    pub(super) hide_types: bool,
+    pub(super) highlight: bool,
+}
+fn margins() -> [f32; 4] {
+    [11., 11., 7., 7.]
+}
+
 use anyhow::Context;
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -7,15 +19,37 @@ struct Category {
     description: String,
     tables: BTreeSet<String>,
 }
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Model {
     title: String,
-    note: String,
+    pub(super) note: String,
+    #[serde(default)]
+    pub(super) note_at: Option<[f32; 2]>,
+    #[serde(default)]
+    pub(super) styles: BTreeMap<String, Style>,
+    #[serde(default = "margins")]
+    margins: [f32; 4],
     groups: BTreeMap<String, Category>,
     selected: String,
     layout: BTreeMap<String, [f32; 2]>,
     landscape: bool,
     fit: bool,
+}
+impl Default for Model {
+    fn default() -> Self {
+        Self {
+            title: String::new(),
+            note: String::new(),
+            note_at: None,
+            styles: Default::default(),
+            margins: margins(),
+            groups: Default::default(),
+            selected: String::new(),
+            layout: Default::default(),
+            landscape: false,
+            fit: false,
+        }
+    }
 }
 struct Draft {
     original: Option<String>,
@@ -27,6 +61,7 @@ struct Draft {
 pub(super) struct Workspace {
     pub model: Model,
     draft: Option<Draft>,
+    style: Option<(String, Style)>,
     title: Option<(String, String)>,
     error: String,
     pdf: super::super::tool_files::Output,
@@ -35,6 +70,29 @@ pub(super) struct Workspace {
     message: String,
 }
 impl Model {
+    pub(super) fn caption<'a>(&'a self, name: &'a str) -> &'a str {
+        self.styles
+            .get(name)
+            .map(|s| s.caption.trim())
+            .filter(|s| !s.is_empty())
+            .unwrap_or(name)
+    }
+    pub(super) fn show_type(&self, name: &str) -> bool {
+        self.styles.get(name).is_none_or(|s| !s.hide_types)
+    }
+    fn validate(&self) -> Result<()> {
+        ensure!(
+            self.margins.iter().all(|v| (0.0..=65.).contains(v)),
+            "Margins must be between 0 and 65 mm."
+        );
+        ensure!(
+            self.note_at
+                .is_none_or(|p| p.iter().all(|v| (0.0..=50000.).contains(v))),
+            "Invalid note position."
+        );
+        Ok(())
+    }
+
     fn apply(&mut self, d: &Draft, c: &Catalog) -> Result<()> {
         let name = d.name.trim();
         if let Some(old) = &d.original {
@@ -131,6 +189,8 @@ impl Workspace {
                 layout.insert(k.clone(), vec2(x, y));
             }
         }
+        m.validate()?;
+        self.style = None;
         self.model = m;
         *positions = layout;
         self.draft = None;
@@ -183,6 +243,50 @@ impl Workspace {
                 self.title = Some((m.title.clone(), m.note.clone()));
             }
         });
+        ui.horizontal_wrapped(|ui| {
+            egui::ComboBox::from_id_salt("erd-object")
+                .selected_text("Format object…")
+                .show_ui(ui, |ui| {
+                    for k in c.tables.keys() {
+                        if ui.selectable_label(false, k).clicked() {
+                            self.style =
+                                Some((k.clone(), m.styles.get(k).cloned().unwrap_or_default()));
+                        }
+                    }
+                });
+            if !m.note.is_empty() {
+                let mut placed = m.note_at.is_some();
+                if ui.checkbox(&mut placed, "Place note on canvas").changed() {
+                    m.note_at = placed.then_some([8., 0.]);
+                }
+                if let Some(p) = &mut m.note_at {
+                    for (v, label) in p.iter_mut().zip(["X ", "Y "]) {
+                        ui.add(egui::DragValue::new(v).prefix(label).range(0.0..=50000.0));
+                    }
+                }
+            }
+        });
+        if let Some((name, style)) = &mut self.style {
+            let mut done = false;
+            ui.horizontal_wrapped(|ui| {
+                ui.strong(name.as_str());
+                ui.add(theme::text_field(&mut style.caption).hint_text("Display name"));
+                ui.checkbox(&mut style.hide_types, "Hide types");
+                ui.checkbox(&mut style.highlight, "Highlight header");
+                if ui.button("Apply format").clicked() {
+                    m.styles.insert(name.clone(), style.clone());
+                    done = true;
+                }
+                if ui.button("Reset format").clicked() {
+                    m.styles.remove(name);
+                    done = true;
+                }
+                done |= ui.button("Cancel").clicked();
+            });
+            if done {
+                self.style = None;
+            }
+        }
         if let Some(d) = &mut self.draft {
             if d.remove {
                 ui.label(format!(
@@ -251,6 +355,9 @@ impl Workspace {
                 if ui.button("Apply title and note").clicked() {
                     m.title = title.trim().into();
                     m.note = note.trim().into();
+                    if m.note.is_empty() {
+                        m.note_at = None;
+                    }
                     done = true;
                 }
                 done |= ui.button("Cancel edit").clicked();
@@ -262,7 +369,7 @@ impl Workspace {
         if !m.title.is_empty() {
             ui.strong(&m.title);
         }
-        if !m.note.is_empty() {
+        if !m.note.is_empty() && m.note_at.is_none() {
             ui.label(&m.note);
         }
         if let Some(g) = m.groups.get(&m.selected)
@@ -289,7 +396,14 @@ impl Page {
         self.lines.push([a.x, a.y, b.x, b.y]);
     }
     fn label(&mut self, p: Pos2, size: f32, text: &str, width: f32) {
-        let n = (width / (size * 0.61)) as usize;
+        let mut advance = 0.;
+        let n = text
+            .chars()
+            .take_while(|c| {
+                advance += size * if c.is_ascii() { 0.61 } else { 1.0 };
+                advance <= width
+            })
+            .count();
         let mut line = text
             .chars()
             .map(|c| if c.is_control() { ' ' } else { c })
@@ -312,7 +426,9 @@ impl Document {
         } else {
             (595., 842.)
         };
-        let area = vec2(w - 64., h - 108.);
+        m.validate()?;
+        let [left, right, top, bottom] = m.margins.map(|v| v * 72. / 25.4);
+        let area = vec2(w - left - right, h - top - bottom - 68.);
         let mut size = Vec2::ZERO;
         let mut cards = BTreeMap::new();
         for (name, cols) in &c.tables {
@@ -322,6 +438,9 @@ impl Document {
             let rect = Rect::from_min_size(p.to_pos2(), vec2(224., 30. + 24. * cols.len() as f32));
             size = size.max(rect.max.to_vec2() + vec2(28., 18.));
             cards.insert(name, rect);
+        }
+        if let Some([x, y]) = m.note_at {
+            size = size.max(vec2(x + 300., y + 26.));
         }
         let scale = if m.fit {
             (area.x / size.x).min(area.y / size.y).min(1.)
@@ -345,16 +464,18 @@ impl Document {
             } else {
                 &m.title
             };
-            page.label(pos2(32., 20.), 14., title, w - 160.);
+            page.label(pos2(left, top), 14., title, area.x - 96.);
             page.label(
-                pos2(w - 118., 20.),
+                pos2(w - right - 90., top),
                 10.,
                 &format!("{} / {}", n + 1, nx * ny),
                 90.,
             );
-            page.label(pos2(32., 40.), 10., &m.note, w - 64.);
+            if m.note_at.is_none() {
+                page.label(pos2(left, top + 20.), 10., &m.note, area.x);
+            }
             page.label(
-                pos2(32., h - 30.),
+                pos2(left, h - bottom - 10.),
                 9.,
                 &format!(
                     "{}   {}   row {} column {}",
@@ -363,9 +484,9 @@ impl Document {
                     n / nx + 1,
                     n % nx + 1
                 ),
-                w - 64.,
+                area.x,
             );
-            let origin = pos2(32., 62.);
+            let origin = pos2(left, top + 42.);
             let bounds = Rect::from_min_size(origin, area);
             let offset = origin - vec2((n % nx) as f32, (n / nx) as f32) * area;
             let at = |p: Pos2| offset + p.to_vec2() * scale;
@@ -386,20 +507,15 @@ impl Document {
                     let (Some(i), Some(j)) = (row(&r.from, left), row(&r.to, right)) else {
                         continue;
                     };
-                    let p = pos2(a.right(), a.top() + 42. + 24. * i as f32);
-                    let q = pos2(
-                        if b.left() > a.right() {
-                            b.left()
-                        } else {
-                            b.right()
-                        },
-                        b.top() + 42. + 24. * j as f32,
-                    );
-                    let elbow = if b.left() > a.right() {
-                        (p.x + q.x) / 2.
+                    let (source, dest, elbow) = if b.left() > a.right() {
+                        (a.right(), b.left(), (a.right() + b.left()) * 0.5)
+                    } else if b.right() < a.left() {
+                        (a.left(), b.right(), (a.left() + b.right()) * 0.5)
                     } else {
-                        p.x.max(q.x) + 16.
+                        (a.right(), b.right(), a.right().max(b.right()) + 16.)
                     };
+                    let p = pos2(source, a.top() + 42. + 24. * i as f32);
+                    let q = pos2(dest, b.top() + 42. + 24. * j as f32);
                     let path = [p, pos2(elbow, p.y), pos2(elbow, q.y), q];
                     for s in path.windows(2) {
                         line(&mut page, s[0], s[1]);
@@ -421,10 +537,15 @@ impl Document {
                 let mut label = |y: f32, text: &str| {
                     let p = at(top + vec2(6., y));
                     if bounds.contains(p) {
-                        page.label(p, 12. * scale, text, 212. * scale);
+                        page.label(
+                            p,
+                            12. * scale,
+                            text,
+                            (212. * scale).min(bounds.right() - p.x),
+                        );
                     }
                 };
-                label(8., name);
+                label(8., m.caption(name));
                 for (i, col) in c.tables[*name].iter().enumerate() {
                     label(
                         36. + i as f32 * 24.,
@@ -432,8 +553,23 @@ impl Document {
                             "{}{}  {}",
                             if col.primary { "PK " } else { "" },
                             col.name,
-                            col.data_type
+                            if m.show_type(name) {
+                                &col.data_type
+                            } else {
+                                ""
+                            }
                         ),
+                    );
+                }
+            }
+            if let Some([x, y]) = m.note_at {
+                let p = at(pos2(x, y));
+                if bounds.contains(p) {
+                    page.label(
+                        p,
+                        12. * scale,
+                        &m.note,
+                        (300. * scale).min(bounds.right() - p.x),
                     );
                 }
             }
@@ -447,6 +583,7 @@ impl Document {
             String::new(),
             "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>".into(),
         ];
+        let fonts = unicode::Fonts::new(&self.pages, &mut objects)?;
         let mut kids = String::new();
         for p in &self.pages {
             let mut stream = String::from("0.6 w\n");
@@ -459,22 +596,11 @@ impl Document {
                 )?;
             }
             for (x, y, size, label) in &p.text {
-                ensure!(
-                    label.is_ascii(),
-                    "For Unicode labels use SVG or the Windows printer."
-                );
-                let escaped = label
-                    .replace('\\', "\\\\")
-                    .replace('(', "\\(")
-                    .replace(')', "\\)");
-                writeln!(
-                    stream,
-                    "BT /F1 {size:.3} Tf {x:.3} {:.3} Td ({escaped}) Tj ET",
-                    self.h - y - size
-                )?;
+                let text = fonts.text(label, *size)?;
+                writeln!(stream, "BT {x:.3} {:.3} Td {text} ET", self.h - y - size)?;
             }
             write!(kids, "{} 0 R ", objects.len() + 1)?;
-            objects.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Resources << /Font << /F1 3 0 R >> >> /Contents {} 0 R >>",self.w,self.h,objects.len()+2));
+            objects.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Resources << /Font << /F1 3 0 R{} >> >> /Contents {} 0 R >>",self.w,self.h,fonts.resources,objects.len()+2));
             objects.push(format!(
                 "<< /Length {} >>\nstream\n{stream}endstream",
                 stream.len()
@@ -547,6 +673,20 @@ impl Workspace {
         c: &Catalog,
         positions: &BTreeMap<String, Vec2>,
     ) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Margins (mm)");
+            for (margin, name) in self
+                .model
+                .margins
+                .iter_mut()
+                .zip(["Left ", "Right ", "Top ", "Bottom "])
+            {
+                ui.add(egui::DragValue::new(margin).range(0.0..=65.0).prefix(name));
+            }
+            if ui.button("Default margins").clicked() {
+                self.model.margins = margins();
+            }
+        });
         ui.horizontal_wrapped(|ui| {
             ui.label("A4");
             ui.checkbox(&mut self.model.landscape, "Landscape");
@@ -683,7 +823,14 @@ mod tests {
                     |ui| {
                         w.controls(ui, &c);
                         w.preview(ui, &app.rt);
-                        draw_diagram(ui, theme::ThemeTokens::of(ui), &c, &mut layout, "");
+                        draw_diagram(
+                            ui,
+                            theme::ThemeTokens::of(ui),
+                            &c,
+                            &mut layout,
+                            "",
+                            Some(&mut w.model),
+                        );
                     },
                 );
                 out.textures_delta.clear();
@@ -693,6 +840,69 @@ mod tests {
             }
         }
         assert_eq!(w.model.title, "Sales");
+        Ok(())
+    }
+    #[test]
+    fn drag_note52_then_restore() -> Result<()> {
+        let ctx = egui::Context::default();
+        let c = fixture();
+        for dark in [false, true] {
+            theme::apply_theme(&ctx, dark);
+            let mut model = Model {
+                note: "Local annotation".into(),
+                note_at: Some([70., 350.]),
+                ..Default::default()
+            };
+            let mut layout = BTreeMap::new();
+            let mut frame = |events| {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(680., 480.))),
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| {
+                        draw_diagram(
+                            ui,
+                            theme::ThemeTokens::of(ui),
+                            &c,
+                            &mut layout,
+                            "",
+                            Some(&mut model),
+                        );
+                    },
+                );
+                output.textures_delta.clear();
+                output
+                    .shapes
+                    .into_iter()
+                    .find_map(|s| match s.shape {
+                        egui::Shape::Text(t) if t.galley.text() == "Local annotation" => {
+                            Some(t.visual_bounding_rect().center())
+                        }
+                        _ => None,
+                    })
+                    .unwrap()
+            };
+            let start = frame(vec![]);
+            let end = start + vec2(42., 21.);
+            let button = |pos, pressed| egui::Event::PointerButton {
+                pos,
+                pressed,
+                button: egui::PointerButton::Primary,
+                modifiers: egui::Modifiers::NONE,
+            };
+            frame(vec![egui::Event::PointerMoved(start)]);
+            frame(vec![button(start, true)]);
+            frame(vec![egui::Event::PointerMoved(start.lerp(end, 0.5))]);
+            frame(vec![egui::Event::PointerMoved(end)]);
+            frame(vec![button(end, false)]);
+            assert!(frame(vec![]).distance(start) > 10.);
+            let stored = serde_json::to_string(&model.snapshot(&layout))?;
+            let mut workspace = Workspace::default();
+            workspace.restore(serde_json::from_str(&stored)?, &c, &mut layout)?;
+            assert_eq!(workspace.model.note_at, model.note_at);
+        }
         Ok(())
     }
     #[test]
@@ -748,6 +958,10 @@ mod tests {
         let doc = Document::new(&c, &layout, &m)?;
         assert_eq!(doc.pages.len(), 2);
         assert!(doc.pages[0].lines.len() > 10);
+        // B is to the right of A. The first connector must leave B on its left.
+        let [from, _, turn, _] = doc.pages[0].lines[0];
+        assert!((from - (11. * 72. / 25.4 + 304. * 0.72)).abs() < 0.01);
+        assert!(turn < from && turn > 11. * 72. / 25.4 + 240. * 0.72);
         let pdf = doc.pdf()?;
         assert!(pdf.contains(r"Sales \(test\)"));
         if let Ok(path) = std::env::var("VOAD_QA_DIAGRAM_PDF") {
@@ -756,8 +970,31 @@ mod tests {
         m.landscape = true;
         m.fit = true;
         assert_eq!(Document::new(&c, &layout, &m)?.pages.len(), 1);
-        m.note = "日本語".into();
-        assert!(Document::new(&c, &layout, &m)?.pdf().is_err());
+        m.note = "日本語 · café · Москва · Αθήνα".into();
+        m.note_at = Some([28., 300.]);
+        m.styles.insert(
+            "A".into(),
+            Style {
+                caption: "Pesanan".into(),
+                hide_types: true,
+                highlight: true,
+            },
+        );
+        m.margins = [16., 10., 12., 12.];
+        let doc = Document::new(&c, &layout, &m)?;
+        assert!(
+            doc.pages[0]
+                .text
+                .iter()
+                .any(|(x, _, _, s)| s == "Pesanan" && *x > 45.)
+        );
+        let pdf = doc.pdf()?;
+        assert!(pdf.contains("/ToUnicode") && pdf.contains("/FontFile2"));
+        if let Ok(path) = std::env::var("VOAD_QA_UNICODE_PDF") {
+            std::fs::write(path, pdf)?;
+        }
+        m.margins[3] = 99.;
+        assert!(Document::new(&c, &layout, &m).is_err());
         Ok(())
     }
 }

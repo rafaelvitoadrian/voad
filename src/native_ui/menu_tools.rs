@@ -320,14 +320,6 @@ impl VoadApp {
             if ui.button("Redo Log Manager").clicked() {
                 self.open_database_tool("RedoLogManager1");
             }
-            if self.workspace.db_browser_tab == "pluggable_databases"
-                && self
-                    .active_session()
-                    .is_some_and(|s| !s.read_only && !s.is_sandbox)
-                && ui.button("Create PDB…").clicked()
-            {
-                self.open_database_tool("bbCreatePluggableDatabase");
-            }
             if ui.button("SGA Trace").clicked() {
                 self.open_database_tool("TraceOptimization1");
             }

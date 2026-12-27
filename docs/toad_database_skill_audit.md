@@ -1,5 +1,7 @@
 # Audit kepatuhan menu Database terhadap SKILL.md
 
+[v1.4.52](voad_1_4_52.md) menambah ekspresi lintas skema, format ER dan PDF Unicode, izin dan kalender Space Manager, wizard PDB serta pencarian alternatif SQL. [Pemetaan 12 form dan 1.206 node](toad_database_52.tsv) memisahkan padanan parsial dan kontrol yang masih perlu dicocokkan.
+
 [Pembaruan v1.4.51](voad_1_4_51.md) menambah desktop empat sisi, ukuran panel, preset lokal dan pemilihan tab berdasarkan hasil Query Builder. Pemetaan masih parsial untuk seluruh alur Toad.
 
 [Pembaruan v1.4.50](voad_1_4_50.md) memeriksa [1.688 node pada 17 form](toad_database_50.tsv). Status kesetaraan sepuluh alat tetap parsial. Gunakan [checklist aktif](../todo.md) untuk sisa uji lintas produk, platform dan edisi.

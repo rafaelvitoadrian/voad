@@ -1,3 +1,5 @@
+#[path="query_expressions.rs"]
+mod expressions;
 #[path="query_desktop.rs"]
 mod desktop;
 use desktop::Pane;
@@ -23,6 +25,7 @@ use std::fmt::Write;
 
 #[derive(Default)]
 pub(super) struct Design {
+    expr:expressions::Editor,
     blocks: blocks::Browser,
     er:diagram_model::Workspace,
     load: Task<Catalog>,
@@ -145,6 +148,8 @@ fn join_condition(key: &ForeignKey, tables: &[QueryTable], index: usize) -> Opti
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 struct SavedDesign {
     #[serde(default)]
+    terms:Vec<expressions::Term>,
+    #[serde(default)]
     projection_order:Vec<(String,String)>,
     #[serde(default)]
     compound: Compound,
@@ -158,6 +163,7 @@ struct SavedDesign {
 impl Design {
     fn saved(&self) -> SavedDesign {
         SavedDesign {
+            terms:self.expr.terms.clone(),
             compound: self.compound.clone(),
             projection_order:self.projection_order.clone(),
             tables: self.tables.clone(),
@@ -202,6 +208,9 @@ impl Design {
                 .is_some_and(|cols| cols.iter().any(|c| &c.name == name))),
             "A saved column is missing. Review the schema."
         );
+        for term in &saved.terms {term.sql(&saved.tables,catalog)?;}
+        self.expr=Default::default();
+        self.expr.terms=saved.terms;
         self.close_result();
         self.import_error.clear();
         self.blocks=blocks::Browser::default();
@@ -301,16 +310,12 @@ impl Design {
                 columns.push((key,expr));
             }
         }
-        ensure!(
-            !columns.is_empty() || self.group_by.trim().is_empty(),
-            "Select columns to group"
-        );
-        let fields = if columns.is_empty() {
-            "*".into()
-        } else {
-            columns.sort_by_key(|(key,_)|self.projection_order.iter().position(|v|v==*key).unwrap_or(usize::MAX));
-            columns.into_iter().map(|(_,s)|s).collect::<Vec<_>>().join(", ")
-        };
+        let mut filters=[self.where_clause.trim().to_string(),self.having.trim().to_string()];
+        columns.sort_by_key(|(key,_)|self.projection_order.iter().position(|v|v==*key).unwrap_or(usize::MAX));
+        let mut items=columns.into_iter().map(|(_,s)|s).collect::<Vec<_>>();
+        items.extend(self.expr.build(&self.tables,catalog,&mut aliases,&mut plain,&mut aggregated,&mut filters)?);
+        ensure!(!items.is_empty() || self.group_by.trim().is_empty(),"Select columns to group");
+        let fields=if items.is_empty(){"*".into()}else{items.join(", ")};
         let mut sql = format!(
             "SELECT {}{fields}",
             if self.distinct { "DISTINCT " } else { "" }
@@ -337,8 +342,8 @@ impl Design {
                 write!(sql, " ON {}", table.condition.trim())?;
             }
         }
-        if !self.where_clause.trim().is_empty() {
-            write!(sql, "\n WHERE {}", self.where_clause.trim())?;
+        if !filters[0].is_empty() {
+            write!(sql, "\n WHERE {}", filters[0])?;
         }
         let group = if self.group_by.trim().is_empty() && aggregated {
             plain.join(", ")
@@ -348,12 +353,12 @@ impl Design {
         if !group.is_empty() {
             write!(sql, "\n GROUP BY {group}")?;
         }
-        if !self.having.trim().is_empty() {
+        if !filters[1].is_empty() {
             ensure!(
                 aggregated || !group.is_empty(),
                 "Choose an aggregate or group before using HAVING"
             );
-            write!(sql, "\n HAVING {}", self.having.trim())?;
+            write!(sql, "\n HAVING {}", filters[1])?;
         }
         if !self.order_by.trim().is_empty() {
             write!(sql, "\n ORDER BY {}", self.order_by.trim())?;
@@ -543,9 +548,9 @@ impl VoadApp {
                         state.print=Some(super::grid_analysis::PrintPreview::new("ER Diagram · Data dictionary",&headers,rows.iter().map(|r|r.as_slice())));
                     }
                     state.er.output(ui,view,&state.positions);
-                    state.diagram_file.controls(ui,"svg",false,||diagram_svg(view,&state.positions));
+                    state.diagram_file.controls(ui,"svg",false,||diagram_svg(view,&state.positions,&state.er.model));
                 });
-                draw_diagram(ui, palette, view, &mut state.positions, "");
+                draw_diagram(ui, palette, view, &mut state.positions, "",Some(&mut state.er.model));
             } else {
                 let cols = [
                     "Constraint",
@@ -588,10 +593,19 @@ impl VoadApp {
                 state.close_result();
             }
             let key = format!("query-design:{alias:?}:{:?}", catalog.owner);
+            if state.expr.owners!=self.workspace.schemas { state.expr.owners.clone_from(&self.workspace.schemas); }
+            if let Some(owner)=state.expr.request.take(){
+                let id=sid.clone();
+                let sessions=self.sessions.clone();
+                state.expr.load.start(&self.rt,ctx,spool.clone().observe(async move {
+                    let live=sessions.get(&id).await.map_err(|e|e.to_string())?;
+                    live.backend.schema_catalog(&owner).await.map_err(|e|e.to_string())
+                }));
+            }
             let pending = state.query_pending();
             if pending {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label("Apply or cancel the pending clause before running or saving.");
+                    ui.label("Apply or cancel the pending edit before running or saving.");
                     if ui.button("Return to clause").clicked() {
                         state.desktop.reveal(Pane::Designer);
                     }
@@ -799,7 +813,7 @@ fn diagram_view(c: &Catalog, filter: &str, neighbors: bool, keys: bool) -> Catal
     }
     view
 }
-fn diagram_svg(c: &Catalog, positions: &BTreeMap<String, Vec2>) -> Result<String> {
+fn diagram_svg(c: &Catalog, positions: &BTreeMap<String, Vec2>,model:&diagram_model::Model) -> Result<String> {
     use super::tool_files::{svg_card, svg_edge, svg_head};
     ensure!(!c.tables.is_empty(), "No tables to export.");
     let mut size = vec2(1., 1.);
@@ -812,16 +826,17 @@ fn diagram_svg(c: &Catalog, positions: &BTreeMap<String, Vec2>) -> Result<String
         size = size.max(rect.max.to_vec2() + vec2(40., 30.));
         cards.insert(name, rect);
     }
+    if let Some([x,y])=model.note_at{size=size.max(vec2(x+300.,y+26.));}
     let mut xml = svg_head(size);
     for r in &c.relations {
         if let (Some(a), Some(b)) = (cards.get(&r.from), cards.get(&r.to)) {
-            let p = a.right_center();
+            let p = if b.right()<a.left(){a.left_center()}else{a.right_center()};
             let q = if a.right() < b.left() {
                 b.left_center()
             } else {
                 b.right_center()
             };
-            let elbow = if p.x < q.x && q.x == b.left() {
+            let elbow = if p.x==a.left() || p.x < q.x && q.x == b.left() {
                 (p.x + q.x) / 2.
             } else {
                 p.x.max(q.x) + 20.
@@ -830,16 +845,19 @@ fn diagram_svg(c: &Catalog, positions: &BTreeMap<String, Vec2>) -> Result<String
         }
     }
     for (name, cols) in &c.tables {
-        let mut lines = vec![name.clone()];
+        let mut lines = vec![model.caption(name).to_string()];
         lines.extend(cols.iter().map(|col| {
             format!(
                 "{}{}   {}",
                 if col.primary { "PK  " } else { "" },
                 col.name,
-                col.data_type
+                if model.show_type(name){&col.data_type}else{""}
             )
         }));
         svg_card(&mut xml, cards[name], &lines);
+    }
+    if let Some([x,y])=model.note_at{
+        svg_card(&mut xml,Rect::from_min_size(pos2(x,y),vec2(300.,26.)),std::slice::from_ref(&model.note));
     }
     Ok(xml + "</svg>")
 }
@@ -908,7 +926,9 @@ fn render_builder(
                         }
                     }
                 });
-            let mut remove = None;
+            state.expr.render(ui,&state.tables,catalog);
+            if state.expr.pending(){return;}
+            let mut remove=None;
             for index in 0..state.tables.len() {
                 let name = state.tables[index].key().to_owned();
                 let conditions = catalog
@@ -992,6 +1012,7 @@ fn render_builder(
             }
             if let Some(index) = remove {
                 let removed = state.tables.remove(index);
+                state.expr.terms.retain(|t|t.table!=removed.key());
                 state
                     .selected_columns
                     .retain(|(name, _)| name != removed.key());
@@ -1035,7 +1056,7 @@ fn render_builder(
                     let palette = theme::ThemeTokens::of(ui);
                     ui.allocate_ui(vec2(ui.available_width(), 240.), |ui| {
                         ui.set_max_height(240.);
-                        draw_diagram(ui, palette, &selection, &mut state.builder_positions, "");
+                        draw_diagram(ui, palette, &selection, &mut state.builder_positions, "",None);
                     });
                 });
             }
@@ -1121,6 +1142,7 @@ fn draw_diagram(
     catalog: &Catalog,
     positions: &mut BTreeMap<String, Vec2>,
     filter: &str,
+    mut model:Option<&mut diagram_model::Model>,
 ) {
     let tables = catalog
         .tables
@@ -1152,7 +1174,7 @@ fn draw_diagram(
             .unwrap_or(0);
         origin_y += header + max_rows as f32 * row_height + pad * 2.;
     }
-    let size = tables.iter().fold(
+    let mut size = tables.iter().fold(
         vec2(ui.available_width(), ui.available_height()),
         |area, (name, cols)| {
             area.max(
@@ -1160,6 +1182,8 @@ fn draw_diagram(
             )
         },
     );
+    let note_size=vec2(300.,26.);
+    if let Some([x,y])=model.as_ref().and_then(|m|m.note_at){size=size.max(vec2(x,y)+note_size);}
     egui::ScrollArea::both()
         .id_salt("schema-designer-canvas")
         .show(ui, |ui| {
@@ -1240,14 +1264,14 @@ fn draw_diagram(
                         sw: 0,
                         se: 0,
                     },
-                    palette.bg_chrome,
+                    if model.as_ref().and_then(|m|m.styles.get(name)).is_some_and(|s|s.highlight){palette.selection}else{palette.bg_chrome},
                 );
                 painter.hline(title.x_range(), title.bottom(), border);
                 painter.rect_stroke(card, 6., border, egui::StrokeKind::Inside);
                 card_text(
                     &painter,
                     title.shrink2(vec2(10., 0.)),
-                    name,
+                    model.as_ref().map_or(name.as_str(),|m|m.caption(name)),
                     theme::heading_font(13.),
                     palette.text_primary,
                 );
@@ -1284,10 +1308,11 @@ fn draw_diagram(
                         );
                     }
                     let label = Rect::from_min_max(row.min + vec2(52., 0.), row.max - vec2(8., 0.));
+                    let display=if model.as_ref().is_some_and(|m|m.show_type(name)){format!("{}  {}",column.name,column.data_type)}else{column.name.clone()};
                     card_text(
                         &painter,
                         label,
-                        &column.name,
+                        &display,
                         egui::FontId::monospace(12.5),
                         palette.text_primary,
                     );
@@ -1298,6 +1323,19 @@ fn draw_diagram(
                     )
                     .on_hover_text(format!("{}  {}", column.name, column.data_type));
                 }
+            }
+            if let Some(m)=model.as_mut()&&let Some([x,y])=m.note_at{
+                let rect=Rect::from_min_size(canvas.min+vec2(x,y),note_size);
+                let response=ui.interact(rect,ui.scope_id().with("erd-note"),egui::Sense::drag());
+                if response.dragged(){
+                    let p=(vec2(x,y)+response.drag_delta()).clamp(Vec2::ZERO,Vec2::splat(50000.));
+                    m.note_at=Some([p.x,p.y]);
+                    ui.ctx().request_repaint();
+                }
+                painter.rect_filled(rect,4.,palette.bg_popover);
+                painter.rect_stroke(rect,4.,border,egui::StrokeKind::Inside);
+                card_text(&painter,rect.shrink2(vec2(6.,0.)),&m.note,egui::FontId::proportional(12.),palette.text_primary);
+                response.on_hover_text(&m.note);
             }
         });
 }
@@ -1396,14 +1434,14 @@ mod tests {
         let catalog = db.schema_catalog("HR").await.unwrap();
         let view = diagram_view(&catalog, "EMPLOYEES", true, true);
         assert!(view.tables.contains_key("DEPARTMENTS"));
-        assert!(diagram_svg(&view, &BTreeMap::new()).is_err());
+        assert!(diagram_svg(&view, &BTreeMap::new(),&Default::default()).is_err());
         let layout = view
             .tables
             .keys()
             .enumerate()
             .map(|(i, k)| (k.clone(), vec2(12. + 300. * i as f32, 20.)))
             .collect();
-        let svg = diagram_svg(&view, &layout).unwrap();
+        let svg = diagram_svg(&view, &layout,&Default::default()).unwrap();
         assert!(svg.contains("<polyline") && svg.contains("EMPLOYEES"));
         assert!(roxmltree::Document::parse(&svg).is_ok());
         let mut cmp = Compound {

@@ -82,6 +82,26 @@ pub fn menu_icon(id: &str) -> Option<Icon> {
 
 pub fn indexed(index: u16) -> Option<Icon> {
     Some(match index {
+        26 => (
+            "bytes://toad-index-26.png",
+            include_bytes!("../../assets/toad/icons/indexed/icon_026.png"),
+        ),
+        177 => (
+            "bytes://toad-index-177.png",
+            include_bytes!("../../assets/toad/icons/indexed/icon_177.png"),
+        ),
+        652 => (
+            "bytes://toad-index-652.png",
+            include_bytes!("../../assets/toad/icons/indexed/icon_652.png"),
+        ),
+        653 => (
+            "bytes://toad-index-653.png",
+            include_bytes!("../../assets/toad/icons/indexed/icon_653.png"),
+        ),
+        703 => (
+            "bytes://toad-index-703.png",
+            include_bytes!("../../assets/toad/icons/indexed/icon_703.png"),
+        ),
         0 => (
             "bytes://toad-index-0.png",
             include_bytes!("../../assets/toad/icons/indexed/icon_000.png"),

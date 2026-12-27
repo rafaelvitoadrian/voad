@@ -1,5 +1,7 @@
 # Menu Database Toad 14 dan VOAD
 
+[v1.4.52](voad_1_4_52.md) menambah ekspresi lintas skema, format ER dan PDF Unicode, izin dan kalender Space Manager, wizard PDB serta pencarian alternatif SQL. [Pemetaan 12 form dan 1.206 node](toad_database_52.tsv) memisahkan padanan parsial dan kontrol yang masih perlu dicocokkan.
+
 Referensi Toad for Oracle 14.0.75.662 berasal dari ItemLinks TFRMMAIN dan action TDMCOMMONACTIONS. Hierarki mencakup 144 entri, dengan 130 aksi dan 14 menu/submenu. Urutan, caption dan separator dipertahankan.
 
 Resource TFRMMAIN.dfm memiliki SHA-256 `b4c2994ab48237497c9a7392f1ce05cb66fc53e3d271710130d916251e19d745`. TDMCOMMONACTIONS.dfm memiliki SHA-256 `2e26e2c2d1ab6b247c5f5403016e103f46961eaa25b4a7900685ab9bcb709367`.

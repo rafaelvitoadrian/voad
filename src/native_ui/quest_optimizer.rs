@@ -1,3 +1,4 @@
+#[path="optimizer_search.rs"] mod search;
 use super::{VoadApp, editor_tools, theme};
 use anyhow::{Context, Result, ensure};
 use eframe::egui;
@@ -88,6 +89,7 @@ impl Samples {
     }
 }
 pub(super) struct Handoff {
+    search:search::Search,
     execution: Execution,
     alternatives: Vec<String>,
     alternative_file: super::tool_files::Output,
@@ -186,6 +188,7 @@ impl VoadApp {
         }
         self.workspace.quest_handoff = Some(Handoff {
             candidate: sql.clone(),
+            search:Default::default(),
             execution: Default::default(),
             alternatives: vec![],
             alternative_file: Default::default(),
@@ -202,6 +205,7 @@ impl VoadApp {
     pub(super) fn render_quest_handoff(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
         let spool = self.tool_spool();
         let oracle = self.active_session().is_some_and(|s| !s.is_sandbox);
+        let writable=self.active_session().is_some_and(|s|!s.read_only);
         let Some(handoff) = &mut self.workspace.quest_handoff else {
             ui.weak("Select a statement in the Editor or Session Browser to start a comparison.");
             return;
@@ -215,7 +219,7 @@ impl VoadApp {
                     ui.code(&next);
                     ui.horizontal(|ui| {
                         if ui.button("Replace").clicked() {
-                            handoff.execution=Default::default();handoff.alternatives.clear();
+                            handoff.execution=Default::default();handoff.search=Default::default();handoff.alternatives.clear();
                             handoff.sql = next.clone();
                             handoff.candidate = next;
                             handoff.plans = None;
@@ -274,6 +278,24 @@ impl VoadApp {
                         handoff.candidate=text;changed=true;
                     }
                 });
+                let can_search=oracle&&writable&&!handoff.execution.pending.running()&&!handoff.execution.ranking.running()&&!handoff.compare.running();
+                let (updated,request)=handoff.search.render(ui,&handoff.sql,can_search,&mut handoff.alternatives,&mut handoff.candidate);
+                changed|=updated;
+                if let Some(stop)=request && let Some(id)=self.active_session_id.clone(){
+                    let sql=handoff.sql.clone();
+                    let limit=handoff.search.limit;
+                    let sessions=self.sessions.clone();
+                    handoff.execution.confirm=false;
+                    handoff.execution.confirm_batch=false;
+                    handoff.search.task.start(&self.rt,ctx,spool.clone().observe(async move{
+                        let choices=search::candidates(&sql,limit);
+                        if choices.is_empty(){return Err("Select one read-only query without an existing outer hint.".into());}
+                        let live=sessions.get(&id).await.map_err(|e|e.to_string())?;
+                        let items=std::iter::once(("Original".into(),sql)).chain(choices).collect();
+                        search::estimate(live.backend.as_ref(),items,stop).await
+                    }));
+                }
+                let oracle=oracle&&!handoff.search.running();
                 if changed {
                     handoff.execution=Default::default();
                     handoff.compare = Default::default();
@@ -284,15 +306,16 @@ impl VoadApp {
                     super::menu_tools::select_sql(&handoff.candidate)
                         .map(|b| (a.to_owned(), b.to_owned()))
                 });
-                if !oracle {
+                if !oracle && !handoff.search.running() {
                     ui.weak("Connect to Oracle to estimate execution plans.");
                 }
+                if oracle&&!writable{ui.weak("Estimating plans needs a writable PLAN_TABLE.");}
                 if let Err(e) = &pair {
                     ui.label(e);
                 }
                 if ui
                     .add_enabled(
-                        oracle && pair.is_ok() && !handoff.compare.running()&&!handoff.execution.pending.running()&&!handoff.execution.ranking.running(),
+                        oracle && writable && pair.is_ok() && !handoff.compare.running()&&!handoff.execution.pending.running()&&!handoff.execution.ranking.running(),
                         egui::Button::new("Compare estimated plans"),
                     )
                     .clicked()
@@ -330,7 +353,7 @@ impl VoadApp {
                 let e=&mut handoff.execution;
                 if let Some(stats)=e.pending.poll(ui){e.sample=Some(stats);}
                 if let Some(rows)=e.ranking.poll(ui){e.results=rows;}
-                if ui.add_enabled(oracle&&!e.ranking.running()&&!e.pending.running()&&!handoff.compare.running()&&!handoff.alternatives.is_empty(),egui::Button::new("Benchmark saved alternatives…")).clicked(){
+                if ui.add_enabled(oracle&&!e.ranking.running()&&!e.pending.running()&&!handoff.compare.running()&&!handoff.alternatives.is_empty(),egui::Button::image_and_text(crate::toad_icons::img(crate::toad_icons::database::indexed(703).unwrap(),16.),"Benchmark saved alternatives…")).clicked(){
                     e.confirm_batch=true;e.confirm=false;
                 }
                 if e.confirm_batch{

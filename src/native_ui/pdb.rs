@@ -1,6 +1,8 @@
 // TDBROWSERFORM / tbarPluggable. The preview is tied to the selected database ID.
 use super::{menu_tools::Task, *};
 use serde_json::Value;
+#[path = "pdb_wizard.rs"]
+mod wizard;
 
 const QUERY: &str = "SELECT con_id,name,open_mode,restricted,open_time,dbid,SYS_CONTEXT('USERENV','CON_NAME') AS current_container FROM v$pdbs";
 #[derive(Clone, Debug, PartialEq)]
@@ -51,6 +53,7 @@ impl Target {
 }
 #[derive(Default)]
 pub(super) struct Pdb {
+    panel: wizard::Panel,
     selected: Option<Target>,
     file: String,
     confirm: String,
@@ -60,6 +63,7 @@ pub(super) struct Pdb {
 }
 impl Pdb {
     pub(super) fn reset(&mut self) {
+        self.panel = Default::default();
         self.selected = None;
         self.preview = None;
         self.confirm.clear();
@@ -95,12 +99,58 @@ impl VoadApp {
         if !p.result.is_empty() {
             ui.label(&p.result);
         }
-        if targets.is_empty() || !writable {
-            ui.weak("Manage pluggable databases from a writable CDB root connection.");
+        if !rows
+            .iter()
+            .any(|r| r.get(6).and_then(Value::as_str) == Some("CDB$ROOT"))
+        {
+            ui.weak("Manage pluggable databases from CDB$ROOT.");
             return;
         }
         if busy || p.apply.running() {
             return;
+        }
+        if p.preview.is_none()
+            && let Some(sid) = self.active_session_id.clone()
+        {
+            let sessions = self.sessions.clone();
+            let target = p.selected.clone();
+            match p.panel.render(ui, target.as_ref(), writable) {
+                wizard::Action::Apply(w) => {
+                    p.result.clear();
+                    p.apply.start(
+                        &self.rt,
+                        ctx,
+                        spool.observe(async move {
+                            let live = sessions.get(&sid).await.map_err(|e| e.to_string())?;
+                            if live.info.read().await.read_only {
+                                return Err("Read-only session.".into());
+                            }
+                            w.apply(live.backend.as_ref(), target.as_ref())
+                                .await
+                                .map_err(|e| e.to_string())
+                        }),
+                    );
+                    return;
+                }
+                wizard::Action::Read(inst) => {
+                    if let Some(t) = target {
+                        p.panel.read.start(
+                            &self.rt,
+                            ctx,
+                            spool.clone().observe(async move {
+                                let live = sessions.get(&sid).await.map_err(|e| e.to_string())?;
+                                wizard::details(live.backend.as_ref(), &t, inst)
+                                    .await
+                                    .map_err(|e| e.to_string())
+                            }),
+                        );
+                    }
+                }
+                wizard::Action::None => {}
+            }
+            if p.panel.active() {
+                return;
+            }
         }
         ui.horizontal_wrapped(|ui| {
             egui::ComboBox::from_id_salt("pdb-target")
@@ -120,7 +170,7 @@ impl VoadApp {
                         }
                     }
                 });
-            if let Some(t) = &p.selected {
+            if writable && let Some(t) = &p.selected {
                 ui.label(&t.mode);
                 if t.mode == "MOUNTED"
                     && ui
@@ -143,7 +193,7 @@ impl VoadApp {
                 }
             }
         });
-        if let (Some(target), Some(sql)) = (p.selected.clone(), p.preview.clone()) {
+        if writable && let (Some(target), Some(sql)) = (p.selected.clone(), p.preview.clone()) {
             ui.code(&sql);
             ui.label("DDL commits pending changes. Closing disconnects users. Unplug before Drop. Datafiles are kept.");
             ui.horizontal_wrapped(|ui| {

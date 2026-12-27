@@ -5,14 +5,22 @@ use anyhow::{Context as _, Result, ensure};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
+const GRANTS: [&str; 6] = [
+    "CREATE JOB",
+    "CREATE TABLE",
+    "SELECT ON SYS.DBA_TABLESPACES",
+    "SELECT ON SYS.DBA_DATA_FILES",
+    "SELECT ON SYS.DBA_FREE_SPACE",
+    "SELECT ON SYS.V_$FILESTAT",
+];
 const INSPECT: &str = r#"SELECT USER,SYS_CONTEXT('USERENV','CURRENT_SCHEMA'),SYS_CONTEXT('USERENV','CON_NAME'),
  (SELECT COUNT(*) FROM user_tables WHERE table_name='VOAD_SM_HISTORY'),
  (SELECT COUNT(*) FROM user_tab_columns WHERE table_name='VOAD_SM_HISTORY' AND column_name='VOAD_SM_V1'),
  j.state,j.comments,TO_CHAR(j.next_run_date,'YYYY-MM-DD HH24:MI'),j.repeat_interval,
  TO_CHAR(SYSTIMESTAMP+INTERVAL '5' MINUTE,'YYYY-MM-DD HH24:MI'),
  TO_CHAR(j.start_date,'YYYY-MM-DD HH24:MI'), j.enabled,
- (SELECT COUNT(*) FROM session_privs WHERE privilege='CREATE JOB'),
- (SELECT COUNT(*) FROM session_privs WHERE privilege='CREATE TABLE'),
+ (SELECT COUNT(*) FROM user_sys_privs WHERE privilege='CREATE JOB'),
+ (SELECT COUNT(*) FROM user_sys_privs WHERE privilege='CREATE TABLE'),
  (SELECT COUNT(*) FROM user_tab_privs_recd WHERE owner='SYS' AND table_name='DBA_TABLESPACES' AND privilege='SELECT'),
  (SELECT COUNT(*) FROM user_tab_privs_recd WHERE owner='SYS' AND table_name='DBA_DATA_FILES' AND privilege='SELECT'),
  (SELECT COUNT(*) FROM user_tab_privs_recd WHERE owner='SYS' AND table_name='DBA_FREE_SPACE' AND privilege='SELECT'),
@@ -149,17 +157,7 @@ async fn inspect(db: &dyn OracleBackend) -> Result<Status> {
         String::new()
     };
     let mut missing = vec![];
-    for (i, name) in [
-        "CREATE JOB",
-        "CREATE TABLE",
-        "SELECT ON SYS.DBA_TABLESPACES",
-        "SELECT ON SYS.DBA_DATA_FILES",
-        "SELECT ON SYS.DBA_FREE_SPACE",
-        "SELECT ON SYS.V_$FILESTAT",
-    ]
-    .into_iter()
-    .enumerate()
-    {
+    for (i, name) in GRANTS.into_iter().enumerate() {
         if number(r, 12 + i)? == 0 {
             missing.push(name.to_owned());
         }
@@ -179,6 +177,7 @@ async fn inspect(db: &dyn OracleBackend) -> Result<Status> {
 }
 #[derive(Clone, PartialEq, Debug)]
 struct Settings {
+    custom: String,
     frequency: usize,
     initial: bool,
     start: String,
@@ -192,6 +191,7 @@ impl Default for Settings {
         Self {
             start: String::new(),
             interval: 1,
+            custom: String::new(),
             frequency: 0,
             initial: false,
             retention: 30,
@@ -217,6 +217,10 @@ impl Settings {
             v.frequency = PERIODS.iter().position(|x| *x == freq).unwrap_or_default();
             v.interval = n.parse().unwrap_or(1);
         }
+        if !s.interval.is_empty() && v.calendar().ok().as_ref() != Some(&s.interval) {
+            v.frequency = PERIODS.len();
+            v.custom = s.interval.clone();
+        }
         if let Some((n, u)) = s.retention.split_once(' ') {
             v.retention = n.parse().unwrap_or(30);
             v.unit = UNITS.iter().position(|&x| x == u).unwrap_or_default();
@@ -237,6 +241,43 @@ impl Settings {
             "BEGIN\n {SAMPLE};\n DELETE FROM VOAD_SM_HISTORY WHERE voad_sm_v1 < {cutoff};\nEND;"
         ))
     }
+    fn calendar(&self) -> Result<String> {
+        if self.frequency == PERIODS.len() {
+            let rule = self.custom.trim().to_ascii_uppercase();
+            ensure!(
+                rule.starts_with("FREQ=")
+                    && rule.len() <= 255
+                    && rule
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b" =;,+-_/".contains(&b))
+                    && rule
+                        .split(';')
+                        .all(
+                            |s| s.split_once('=').is_some_and(|(k, v)| !k.trim().is_empty()
+                                && !v.trim().is_empty()
+                                && !v.contains('='))
+                        ),
+                "Enter an Oracle Scheduler calendar starting with FREQ= (up to 255 characters)."
+            );
+            return Ok(rule);
+        }
+        Ok(format!(
+            "FREQ={};INTERVAL={}",
+            PERIODS.get(self.frequency).context("Invalid schedule")?,
+            self.interval
+        ))
+    }
+    async fn validate_calendar(&self, db: &dyn OracleBackend) -> Result<()> {
+        let sql = format!(
+            "DECLARE d TIMESTAMP WITH TIME ZONE := FROM_TZ(TO_TIMESTAMP({},'YYYY-MM-DD HH24:MI'),SESSIONTIMEZONE); n TIMESTAMP WITH TIME ZONE; BEGIN DBMS_SCHEDULER.EVALUATE_CALENDAR_STRING({},d,GREATEST(SYSTIMESTAMP,d-INTERVAL '1' SECOND),n); IF n IS NULL THEN RAISE_APPLICATION_ERROR(-20001,'No future run'); END IF; END;",
+            literal(&self.start),
+            literal(&self.calendar()?)
+        );
+        db.execute_statement(&sql, 1)
+            .await
+            .context("Calendar rejected before changing the job")?;
+        Ok(())
+    }
     fn job(&self) -> Result<String> {
         ensure!(
             (1..=99).contains(&self.interval),
@@ -246,10 +287,9 @@ impl Settings {
             .context("Use YYYY-MM-DD HH:MM in server session time")?;
         let action = literal(&self.action()?);
         Ok(format!(
-            "BEGIN DBMS_SCHEDULER.CREATE_JOB(job_name=>'VOAD_SM_COLLECT',job_type=>'PLSQL_BLOCK',job_action=>{action},start_date=>FROM_TZ(TO_TIMESTAMP('{}','YYYY-MM-DD HH24:MI'),SESSIONTIMEZONE),repeat_interval=>'FREQ={};INTERVAL={}',enabled=>{},auto_drop=>FALSE,comments=>'VOAD Space Manager v1 {} {}'); END;",
+            "BEGIN DBMS_SCHEDULER.CREATE_JOB(job_name=>'VOAD_SM_COLLECT',job_type=>'PLSQL_BLOCK',job_action=>{action},start_date=>FROM_TZ(TO_TIMESTAMP('{}','YYYY-MM-DD HH24:MI'),SESSIONTIMEZONE),repeat_interval=>{},enabled=>{},auto_drop=>FALSE,comments=>'VOAD Space Manager v1 {} {}'); END;",
             dt.format("%Y-%m-%d %H:%M"),
-            PERIODS.get(self.frequency).context("Invalid schedule")?,
-            self.interval,
+            literal(&self.calendar()?),
             if self.active { "TRUE" } else { "FALSE" },
             self.retention,
             UNITS[self.unit]
@@ -265,11 +305,69 @@ enum Op {
 }
 #[derive(Clone)]
 enum Plan {
+    Access(Box<Status>, usize, bool),
     Shrink(Vec<File>),
     Setup(Box<Status>, Op, Settings),
 }
 impl Plan {
+    async fn change_access(
+        &self,
+        admin: &dyn OracleBackend,
+        owner: &dyn OracleBackend,
+    ) -> Result<String> {
+        let Self::Access(saved, idx, grant) = self else {
+            anyhow::bail!("Select a privilege.")
+        };
+        let sql = self.statements()?.remove(0);
+        let current = inspect(owner).await?;
+        ensure!(
+            current.owner == saved.owner
+                && current.container == saved.container
+                && current.missing == saved.missing
+                && current.job == saved.job
+                && current.enabled == saved.enabled,
+            "Owner, grants or job changed. Reload status."
+        );
+        ensure!(
+            identity(admin).await?.3 != current.owner,
+            "Select a different owner."
+        );
+        crate::db::monitor::traced(&sql, admin.execute_statement(&sql, 1)).await?;
+        let after = inspect(owner)
+            .await
+            .context("DDL executed. Reload owner privileges to verify.")?;
+        ensure!(
+            after.owner == current.owner
+                && after.container == current.container
+                && after.missing.iter().any(|g| g == GRANTS[*idx]) != *grant,
+            "Grant state could not be verified. Reload status."
+        );
+        Ok(format!("Verified {} for {}.", GRANTS[*idx], current.owner))
+    }
     fn statements(&self) -> Result<Vec<String>> {
+        if let Self::Access(s, idx, grant) = self {
+            let privilege = *GRANTS.get(*idx).context("Unknown privilege")?;
+            ensure!(
+                !s.owner.is_empty()
+                    && !matches!(s.owner.as_str(), "SYS" | "SYSTEM" | "PUBLIC")
+                    && !s.owner.chars().any(char::is_control),
+                "Choose a collection owner."
+            );
+            ensure!(
+                s.missing.iter().any(|g| g == privilege) == *grant,
+                "Reload the grants."
+            );
+            ensure!(
+                *grant || (!s.enabled && s.job.as_deref() != Some("RUNNING")),
+                "Disable the collection job and wait for it to stop before revoking access."
+            );
+            let owner = crate::db::sql_identifier(&s.owner);
+            return Ok(vec![if *grant {
+                format!("GRANT {privilege} TO {owner}")
+            } else {
+                format!("REVOKE {privilege} FROM {owner}")
+            }]);
+        }
         let Self::Setup(s, op, v) = self else {
             if let Self::Shrink(f) = self {
                 ensure!(!f.is_empty(), "Select at least one file.");
@@ -305,7 +403,11 @@ impl Plan {
     }
     async fn apply(&self, db: &dyn OracleBackend) -> Result<String> {
         let sql = self.statements()?;
-        if let Self::Setup(s, op, _) = self {
+        ensure!(
+            !matches!(self, Self::Access(..)),
+            "Privilege changes require a separate administrator connection."
+        );
+        if let Self::Setup(s, op, settings) = self {
             let now = inspect(db).await?;
             ensure!(
                 s.owner == now.owner
@@ -319,6 +421,7 @@ impl Plan {
                 "Server settings changed. Reload status before applying."
             );
             if matches!(op, Op::Edit | Op::Create) {
+                settings.validate_calendar(db).await?;
                 ensure!(
                     !now.missing
                         .iter()
@@ -586,12 +689,14 @@ impl Manager {
             ui.label("Start");
             ui.add(theme::text_field(&mut v.start).desired_width(145.))
                 .on_hover_text("Session time zone · YYYY-MM-DD HH:MM");
-            ui.label("Every");
-            ui.add(egui::DragValue::new(&mut v.interval).range(1..=99));
+            if v.frequency < PERIODS.len() {
+                ui.label("Every");
+                ui.add(egui::DragValue::new(&mut v.interval).range(1..=99));
+            }
             egui::ComboBox::from_id_salt("sm-every")
-                .selected_text(PERIODS[v.frequency])
+                .selected_text(PERIODS.get(v.frequency).copied().unwrap_or("Custom"))
                 .show_ui(ui, |ui| {
-                    for (i, period) in PERIODS.iter().enumerate() {
+                    for (i, period) in PERIODS.iter().chain(["Custom"].iter()).enumerate() {
                         ui.selectable_value(&mut v.frequency, i, *period);
                     }
                 });
@@ -607,6 +712,14 @@ impl Manager {
                     }
                 });
         });
+        if self.settings.frequency == PERIODS.len() {
+            ui.add(
+                theme::text_field(&mut self.settings.custom)
+                    .desired_width(ui.available_width())
+                    .hint_text("FREQ=WEEKLY;BYDAY=MO,FR;BYHOUR=7;BYMINUTE=30"),
+            );
+            ui.weak("Oracle checks the calendar before replacing the job. Times use the session time zone.");
+        }
         if before != self.settings {
             self.plan = None;
             self.confirm.clear();
@@ -638,19 +751,28 @@ impl Manager {
                 self.plan = None;
             }
             if let Some(op) = op {
-                self.preview(Plan::Setup(Box::new(s), op, self.settings.clone()));
+                self.preview(Plan::Setup(Box::new(s.clone()), op, self.settings.clone()));
             }
         });
         ui.collapsing("Required privileges",|ui|{
- ui.label("Use your collection schema with CREATE JOB, CREATE TABLE, quota and direct SELECT grants on SYS.DBA_TABLESPACES, SYS.DBA_DATA_FILES, SYS.DBA_FREE_SPACE and SYS.V_$FILESTAT. Ask the DBA to grant missing privileges.");
- if missing.is_empty(){ui.label("Session CREATE privileges and direct SELECT grants found. Verify quota separately.");}
- else{
-    ui.label("Suggested grants for DBA review only");
-    ui.monospace(&missing);
-    if ui.button("Copy missing grants").clicked(){ui.ctx().copy_text(missing);}
- }
- ui.code(PROBE);
- });
+            ui.label("Direct grants only. Verify the tablespace quota separately.");
+            if self.target.is_none(){
+                ui.weak("To grant or revoke, connect as administrator and select a separate collection login.");
+            }else{
+                ui.weak("Grant and Revoke commit pending work on the administrator connection. Revoking can affect other jobs.");
+            }
+            for (i,g) in GRANTS.iter().enumerate(){
+                let grant=s.missing.iter().any(|v|v==g);
+                ui.horizontal_wrapped(|ui|{
+                    ui.monospace(*g);
+                    ui.label(if grant{"Missing"}else{"Granted"});
+                    if ui.add_enabled(writable&&self.target.is_some(),egui::Button::new(if grant{"Grant…"}else{"Revoke…"})).clicked(){
+                        self.preview(Plan::Access(Box::new(s.clone()),i,grant));
+                    }
+                });
+            }
+            if !missing.is_empty() && ui.button("Copy missing grants").clicked(){ui.ctx().copy_text(missing);}
+        });
     }
     fn file_list(&mut self, ui: &mut egui::Ui, writable: bool) {
         let Some(list) = &self.candidates else { return };
@@ -746,6 +868,7 @@ impl Manager {
                         Some(s.owner.as_str())
                     }
                     Plan::Shrink(_) => Some("SHRINK"),
+                    Plan::Access(s, _, _) => Some(s.owner.as_str()),
                     _ => None,
                 };
                 if matches!(p, Plan::Setup(_, Op::Collect, _)) {
@@ -1083,6 +1206,7 @@ impl VoadApp {
             return false;
         };
         let mut spool = self.tool_spool();
+        let admin_spool = spool.clone();
         let sessions = self.sessions.clone();
         let tab = &self.workspace.tablespaces_tab;
         let manager = tab == "space_manager";
@@ -1251,6 +1375,9 @@ impl VoadApp {
         }
         PrintPreview::show(ctx, egui::Id::unique("space-report"), &mut s.print);
         if let Some(p) = plan {
+            if matches!(p, Plan::Access(..)) {
+                spool = admin_spool;
+            }
             self.workspace.monitor.preview = None;
             s.note.clear();
             s.write.start(
@@ -1260,6 +1387,13 @@ impl VoadApp {
                     let live = collection_connection(&sessions, &id, target.as_ref(), true)
                         .await
                         .map_err(|e| format!("{e:#}"))?;
+                    if matches!(p, Plan::Access(..)) {
+                        let admin = sessions.get(&id).await.map_err(|e| e.to_string())?;
+                        return p
+                            .change_access(admin.backend.as_ref(), live.backend.as_ref())
+                            .await
+                            .map_err(|e| format!("{e:#}"));
+                    }
                     p.apply(live.backend.as_ref())
                         .await
                         .map_err(|e| format!("{e:#}"))
@@ -1616,6 +1750,94 @@ mod tests {
         run?;
         let last = inspect(db).await?;
         assert!(!last.table && last.job.is_none());
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod actions52 {
+    use super::*;
+    #[test]
+    fn calendar_and_access52() {
+        let s = Status {
+            owner: "TEST".into(),
+            interval: "FREQ=WEEKLY;BYDAY=MO,FR;BYHOUR=9".into(),
+            start: "2026-12-15 07:30".into(),
+            ..Default::default()
+        };
+        let mut cfg = Settings::load(&s);
+        assert_eq!(cfg.calendar().unwrap(), s.interval);
+        cfg.custom.push_str("'; END;");
+        assert!(cfg.job().is_err());
+        let mut st = Box::new(s);
+        assert!(Plan::Access(st.clone(), 10, true).statements().is_err());
+        assert!(Plan::Access(st.clone(), 0, true).statements().is_err());
+        st.enabled = true;
+        assert!(Plan::Access(st, 0, false).statements().is_err());
+    }
+    #[tokio::test]
+    #[ignore = "Temporary XE 52 only"]
+    async fn oracle_space52() -> Result<()> {
+        let (app, _) = crate::native_ui::tests::make_app();
+        let mut req = crate::native_ui::tests::oracle_request()?;
+        ensure!(
+            req.host == "127.0.0.1"
+                && req.port == 11548
+                && req.user == "VOAD_QA"
+                && req.service_name == "XEPDB1",
+            "Local fixture only"
+        );
+        req.read_only = false;
+        let id = app.sessions.connect(req.clone()).await?.session_id;
+        let live = app.sessions.get(&id).await?;
+        let db = live.backend.as_ref();
+        let before = inspect(db).await?;
+        ensure!(
+            before.job.is_none() && !before.table && before.missing.is_empty(),
+            "Fixture not ready"
+        );
+        let mut v = Settings::load(&before);
+        v.frequency = PERIODS.len();
+        v.custom = "FREQ=WEEKLY;BYDAY=MO,FR;BYHOUR=9".into();
+        Plan::Setup(Box::new(before), Op::Create, v.clone())
+            .apply(db)
+            .await?;
+        let after = inspect(db).await?;
+        assert_eq!(after.interval, v.custom);
+        v.custom = "FREQ=WEEKLY;BYDAY=WRONG".into();
+        assert!(
+            Plan::Setup(Box::new(after.clone()), Op::Edit, v.clone())
+                .apply(db)
+                .await
+                .is_err()
+        );
+        assert_eq!(inspect(db).await?.interval, after.interval);
+        Plan::Setup(Box::new(after), Op::Drop, v).apply(db).await?;
+        req.user = "SYSTEM".into();
+        req.password = std::env::var("VOAD_MENU_ORACLE_PASSWORD")?;
+        let admin = app.sessions.connect(req.clone()).await?.session_id;
+        req.user = "VOAD_LIMITED".into();
+        req.password = std::env::var("VOAD_TEST_LIMITED_PASSWORD")?;
+        let user = app.sessions.connect(req).await?;
+        let other = collection_connection(
+            &app.sessions,
+            &admin,
+            Some(&(user.session_id, user.user)),
+            true,
+        )
+        .await?;
+        let dst = other.backend.as_ref();
+        let admin = app.sessions.get(&admin).await?;
+        let plan = Plan::Access(Box::new(inspect(dst).await?), 0, true);
+        plan.change_access(admin.backend.as_ref(), dst).await?;
+        assert!(
+            plan.change_access(admin.backend.as_ref(), dst)
+                .await
+                .is_err()
+        );
+        Plan::Access(Box::new(inspect(dst).await?), 0, false)
+            .change_access(admin.backend.as_ref(), dst)
+            .await?;
         Ok(())
     }
 }

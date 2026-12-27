@@ -1,4 +1,4 @@
-# VOAD · progres v1.4.51 dan pekerjaan berikutnya
+# VOAD · progres v1.4.52 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
@@ -6,7 +6,7 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.51](docs/voad_1_4_51.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.52](docs/voad_1_4_52.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
 
 ## Selisih utama dengan Toad
 
@@ -21,6 +21,22 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 | 4 | E1–E3 | Grup hasil simultan, desktop SQL dan PL/SQL, F5, debugger, bind, sesi terpisah dan Query Viewer mandiri. |
 | 5 | Audit1–3 | Alur Query Builder, alat Database, enam asosiasi DFM, dialog dan kesetaraan formatter QPS 5.439. |
 
+## Implementasi v1.4.52 · Lima alat Database
+
+[Laporan penggunaan dan batas uji](docs/voad_1_4_52.md) · [1.206 node DFM dari 12 form](docs/toad_database_52.tsv). Bagian ini memperbarui sisa pekerjaan v1.4.50–51.
+
+- [x] **Query Builder** Susun fungsi, perhitungan, alias dan filter. Simpan dan pulihkan desain. Uji IN, NOT IN, EXISTS dan NOT EXISTS lintas dua skema XE.
+- [x] **ER Diagram** Atur nama tampilan, tipe kolom dan sorotan judul. Pindahkan catatan, simpan koordinat dan ubah empat margin. Verifikasi hasil PDF A4 dan ekstraksi teks Jepang, Latin, Kiril dan Yunani.
+- [x] **Space Manager** Tampilkan enam izin langsung. Uji Grant dan Revoke CREATE JOB dari login berbeda, penolakan status kedaluwarsa, jadwal BYDAY dan kegagalan kalender sebelum penggantian job di XE.
+- [x] **Database Browser** Uji Create PDB dari seed, pembacaan GV$PDBS satu instance dan katalog snapshot, penolakan Open tanpa hak memadai serta SQL Open, Save State, Close dan clone lokal di XE dengan SYSDBA.
+- [x] **Advanced SQL Optimization** Temukan kandidat SELECT, urutkan perkiraan biaya, pertahankan CTE, hentikan antrean dan bandingkan sampel. Uji 12 alternatif dan benchmark tiga alternatif di XE.
+- [ ] **Query Builder** Lengkapi fungsi bersarang, beberapa sumber dan filter internal pada subquery, serta impor balik dialek Oracle.
+- [ ] **ER Diagram** Cocokkan gaya font, warna dan bentuk lengkap, ukuran kertas bebas, font pengganti CJK dan printer Windows.
+- [ ] **Space Manager** Uji keenam izin satu per satu, kalender tingkat lanjut, hak yang diwariskan, kuota, simulasi dan pembandingan Quest.
+- [ ] **Database Browser** Uji snapshot yang berhasil, clone dari snapshot, drop, RAC multi-instance, XML, DB link dan opsi lanjutan wizard. XE melaporkan ORA-12754 untuk Snapshot Carousel.
+- [ ] **Advanced SQL Optimization** Perluas transformasi SQL selain hint dan bandingkan hasil dengan Quest berlisensi. Sampel 500 baris belum membuktikan kesetaraan penuh.
+- [ ] **Desktop** Bandingkan kontrol, ikon, fokus dan shortcut dengan Toad 14 di Windows interaktif. Pengukuran respons dan QPS 5.439 masih terbuka.
+
 ## Implementasi v1.4.51 · desktop Query Builder
 
 [Petunjuk dan bukti pengujian](docs/voad_1_4_51.md) melanjutkan prioritas sepuluh alat Database dari v1.4.50.
@@ -30,7 +46,7 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 - [x] **Desktop bernama** Simpan, pulihkan, timpa dan hapus preset lokal dengan validasi. Pisahkan pengaturan desktop dari isi desain dan hasil.
 - [x] **Eksekusi** Uji hasil, kesalahan kolom dan eksekusi ulang di sandbox dan XE. Pastikan panel yang disembunyikan tampil kembali dan isi Editor tidak berubah.
 - [x] **Rilis v1.4.51** [Verifikasi distribusi](docs/voad_1_4_51.md#distribusi) mencakup 491 tes aplikasi Linux, 248 Windows, 315 driver, 2 XE, checksum, tanda tangan, DLL dan pemindaian ClamAV.
-- [ ] **Query Builder berikutnya** Lengkapi rancangan grafis per ekspresi dan subquery lintas skema, perluas impor sintaks Oracle serta uji fokus, pintasan dan toolbar secara interaktif berdampingan dengan Toad 14 di Windows.
+- [ ] **Query Builder berikutnya** Lihat v1.4.52 untuk desain ekspresi dan subquery lintas skema. Perluas impor sintaks Oracle serta uji fokus, pintasan dan toolbar secara interaktif berdampingan dengan Toad 14 di Windows.
 
 ## Implementasi v1.4.50 · sepuluh alat Database
 
@@ -52,8 +68,8 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 
 ### Bukti dan fungsi yang masih diperlukan untuk kesetaraan penuh
 
-- [ ] **Space Manager** Bandingkan login skema langsung, pemberian izin oleh DBA, rumus jadwal khusus, inisialisasi simulasi, batas shrink per versi, cetak grafik dan integrasi Quest.
-- [ ] **ER Diagram** Cocokkan format workspace, tampilan kategori dan objek, posisi catatan, margin, ukuran kertas, pembagian halaman, Unicode PDF dan hasil cetak fisik Windows.
+- [ ] **Space Manager** Lihat v1.4.52 untuk izin dan kalender. Bandingkan login skema langsung, inisialisasi simulasi, batas shrink per versi, cetak grafik dan integrasi Quest.
+- [ ] **ER Diagram** Cocokkan format workspace, tampilan kategori, ukuran kertas, pembagian halaman, font CJK dan hasil cetak fisik Windows.
 - [ ] **Database Browser dan Health Check** Uji beberapa server fisik, RAC, operasi lengkap PDB termasuk create dan snapshot, serta perbandingan laporan lintas server.
 - [ ] **Code Analysis, Optimizer dan Explain Plan** Bandingkan mesin CodeXpert, pencarian alternatif Quest berlisensi, kompatibilitas XML Toad, grafik, semua opsi dan ikon.
 - [ ] **Spool dan desktop** Lengkapi tipe bind dan jalur SQL internal. Verifikasi retensi, penguncian jaringan, printer, installer dan seluruh kontrol di Windows berdampingan dengan Toad 14.
