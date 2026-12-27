@@ -57,6 +57,7 @@ impl Preferences {
                 self.split = [0.5; 2];
                 self.cursor_split = 0.5;
                 self.wait_split = 0.5;
+                self.internal_splits=initial_splits();
                 ui.close();
             }
         });
@@ -419,7 +420,7 @@ pub(super) fn detail_panes(
     let row = theme::CONTROL_HEIGHT + ui.spacing().item_spacing.y;
     let minimum = row * 3.;
     let compact = ui.available_height() < row + 2. * minimum + DETAIL_GRIP;
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if compact {
             for (index, label) in labels.iter().enumerate() {
                 if theme::modern_tab(ui, None, label, *second == (index == 1), None)
@@ -435,7 +436,7 @@ pub(super) fn detail_panes(
     let area = ui.available_rect_before_wrap();
     ui.allocate_rect(area, egui::Sense::hover());
     let mut bounds = [area; 2];
-    if !compact {
+    if !compact && area.height()>DETAIL_GRIP {
         let height = area.height() - DETAIL_GRIP;
         let min = minimum.min(height * 0.5);
         let extent = |h: f32| h.clamp(min, height - min);
@@ -507,6 +508,22 @@ mod tests {
         render(&mut state, Key::Escape, egui::Modifiers::NONE);
         assert!(state.detail_draft.is_none() && !state.show_details);
         assert_eq!(state.prefs.detail_order, original);
+    }
+
+    #[test]
+    fn internal_splits54_restore_and_migrate() {
+        let mut state = State::default();
+        state.prefs.internal_splits = [0.25, 0.7, 0.33];
+        let mut serialized = serde_json::to_value(state.save_layout()).unwrap();
+        let mut restored = State::default();
+        restored.restore_layout(serde_json::from_value(serialized.clone()).unwrap());
+        assert_eq!(restored.prefs.internal_splits, [0.25, 0.7, 0.33]);
+        serialized
+            .as_object_mut()
+            .unwrap()
+            .remove("internal_splits");
+        restored.restore_layout(serde_json::from_value(serialized).unwrap());
+        assert_eq!(restored.prefs.internal_splits, [0.5; 3]);
     }
 
     #[test]

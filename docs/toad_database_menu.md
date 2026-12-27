@@ -1,5 +1,7 @@
 # Menu Database Toad 14 dan VOAD
 
+[v1.4.54](voad_1_4_54.md) memperluas impor visual subquery, operasi PDB, pemeriksaan hak Scheduler, pengaturan halaman ER dan alternatif predikat. Lihat batas pengujian XE dan Windows sebelum menutup tugas induk.
+
 [v1.4.52](voad_1_4_52.md) menambah ekspresi lintas skema, format ER dan PDF Unicode, izin dan kalender Space Manager, wizard PDB serta pencarian alternatif SQL. [Pemetaan 12 form dan 1.206 node](toad_database_52.tsv) memisahkan padanan parsial dan kontrol yang masih perlu dicocokkan.
 
 Referensi Toad for Oracle 14.0.75.662 berasal dari ItemLinks TFRMMAIN dan action TDMCOMMONACTIONS. Hierarki mencakup 144 entri, dengan 130 aksi dan 14 menu/submenu. Urutan, caption dan separator dipertahankan.

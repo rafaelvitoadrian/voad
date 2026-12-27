@@ -21,6 +21,8 @@ struct Preferences {
     split: [f32;2],
     cursor_split: f32,
     wait_split: f32,
+    #[serde(default="initial_splits")]
+    internal_splits:[f32;3],
     detail_labels: BTreeMap<String,String>,
     group: String,
     hidden_columns: BTreeSet<String>,
@@ -44,15 +46,18 @@ pub(super) struct SavedLayout {
     split: [f32;2],
     cursor_split: f32,
     wait_split: f32,
+    #[serde(default="initial_splits")]
+    internal_splits:[f32;3],
     detail_labels: BTreeMap<String,String>,
     detail_order: Vec<String>,
     hidden_details: BTreeSet<String>,
 }
+fn initial_splits()->[f32;3]{[0.5;3]}
 impl State {
     pub(super) fn save_layout(&self) -> SavedLayout {
         let p=&self.prefs;
         SavedLayout {vertical:p.vertical,details_left:p.details_left,split:p.split,
-            cursor_split:p.cursor_split,wait_split:p.wait_split,detail_labels:p.detail_labels.clone(),
+            cursor_split:p.cursor_split,wait_split:p.wait_split,internal_splits:p.internal_splits,detail_labels:p.detail_labels.clone(),
             detail_order:p.detail_order.clone(),hidden_details:p.hidden_details.clone()}
     }
 
@@ -64,6 +69,7 @@ impl State {
         p.split=layout.split.map(clamp);
         p.cursor_split=clamp(layout.cursor_split);
         p.wait_split=clamp(layout.wait_split);
+        p.internal_splits=layout.internal_splits.map(clamp);
         let mut tabs=p.clone();
         tabs.detail_labels=layout.detail_labels;
         tabs.detail_order=layout.detail_order;
@@ -79,6 +85,7 @@ impl Default for Preferences {
             split: [0.5;2],
             cursor_split: 0.5,
             wait_split: 0.5,
+            internal_splits:initial_splits(),
             detail_labels: BTreeMap::new(),
             group: "PROGRAM".into(),
             hidden_columns: BTreeSet::new(),
@@ -246,7 +253,8 @@ pub(super) struct State {
     show_system: bool,
     show_detail_system: bool,
     lock_filter: LockFilter,
-    focused_lock: Option<SessionKey>,
+    focused_lock: [Option<SessionKey>;2],
+    lower_pane:[bool;3],
     blocked_view: bool,
     wait_mode: WaitSummary,
     wait_unit: TimeUnit,
@@ -328,7 +336,8 @@ impl Default for State {
             show_system: false,
             show_detail_system: false,
             lock_filter: LockFilter::default(),
-            focused_lock: None,
+            focused_lock: [None;2],
+            lower_pane:[false;3],
             blocked_view: true,
             wait_mode: WaitSummary::default(),
             wait_unit: TimeUnit::default(),
@@ -415,6 +424,7 @@ impl State {
     }
 
     fn select(&mut self, keys: impl IntoIterator<Item = SessionKey>, additive: bool) {
+        self.focused_lock[1]=None;
         if !additive {
             self.selection.clear();
         }
@@ -1602,44 +1612,74 @@ impl VoadApp {
             }
         });
         let grid = if *system { "system_locks" } else { "locks" };
-        if let Some((cols, mut rows)) = get_table(ui, &value[grid]) {
-            if !*system {
-                rows.retain(|row| {
-                    let block = db::cell(&cols, row, "BLOCK")
-                        .and_then(Value::as_i64)
-                        .unwrap_or(0);
-                    let request = db::cell(&cols, row, "MODE_REQUESTED")
-                        .and_then(Value::as_i64)
-                        .unwrap_or(0);
-                    state.lock_filter.matches(block, request)
-                });
-            }
-            translate_lock_modes(&cols, &mut rows);
-            let id = if detail { "detail_locks" } else { "top_locks" };
-            let selected = rows.iter().position(|row| {
-                SessionKey::read(&cols, row) == state.focused_lock && state.focused_lock.is_some()
-            });
-            if let Some(index) = standard_grid(
+        let pane = usize::from(detail);
+        let id = if detail {
+            "detail-locks-split"
+        } else {
+            "main-locks-split"
+        };
+        let (mut main, mut links) = if *system {
+            (None, None)
+        } else {
+            let [top, bottom] = layout::detail_panes(
                 ui,
                 id,
-                &cols,
-                &rows,
-                &mut self.workspace.grid_sorts,
-                selected,
-                155.0,
-            )
-            .row
-            {
-                state.focused_lock = SessionKey::read(&cols, &rows[index]);
-            }
-            if let Some(key) = state.focused_lock
-                && voad_icons::icon_btn(ui, voad_icons::SESSION_GO_TO, "Go to Session").clicked()
-            {
-                jump = Some(key);
+                &mut state.prefs.internal_splits[pane],
+                &mut state.lower_pane[pane],
+                ["Locks", "Relationships"],
+                |_| {},
+            );
+            (top, bottom)
+        };
+        if *system || main.is_some() {
+            let ui = main.as_mut().unwrap_or(ui);
+            if let Some((cols, mut rows)) = get_table(ui, &value[grid]) {
+                if !*system {
+                    rows.retain(|row| {
+                        let block = db::cell(&cols, row, "BLOCK")
+                            .and_then(Value::as_i64)
+                            .unwrap_or(0);
+                        let request = db::cell(&cols, row, "MODE_REQUESTED")
+                            .and_then(Value::as_i64)
+                            .unwrap_or(0);
+                        state.lock_filter.matches(block, request)
+                    });
+                }
+                translate_lock_modes(&cols, &mut rows);
+                let id = if detail { "detail_locks" } else { "top_locks" };
+                let selected = rows.iter().position(|row| {
+                    SessionKey::read(&cols, row) == state.focused_lock[pane]
+                        && state.focused_lock[pane].is_some()
+                });
+                if selected.is_none() {
+                    state.focused_lock[pane] = None;
+                }
+                let height =
+                    (ui.available_height() - theme::CONTROL_HEIGHT - ui.spacing().item_spacing.y)
+                        .max(1.);
+                if let Some(index) = standard_grid(
+                    ui,
+                    id,
+                    &cols,
+                    &rows,
+                    &mut self.workspace.grid_sorts,
+                    selected,
+                    height,
+                )
+                .row
+                {
+                    state.focused_lock[pane] = SessionKey::read(&cols, &rows[index]);
+                }
+                if let Some(key) = state.focused_lock[pane]
+                    && voad_icons::icon_btn(ui, voad_icons::SESSION_GO_TO, "Go to Session")
+                        .clicked()
+                {
+                    jump = Some(key);
+                }
             }
         }
-        if !*system {
-            ui.horizontal(|ui| {
+        if let Some(ui) = links.as_mut() {
+            ui.horizontal_wrapped(|ui| {
                 ui.selectable_value(&mut state.blocked_view, true, "Blocked locks");
                 ui.selectable_value(&mut state.blocked_view, false, "Blocking locks");
             });
@@ -1656,7 +1696,7 @@ impl VoadApp {
             if let Some((cols, mut rows)) = get_table(ui, &value["links"]) {
                 rows.retain(|row| {
                     let related = db::link_key(&cols, row, focus);
-                    state.focused_lock.map_or_else(
+                    state.focused_lock[pane].map_or_else(
                         || !detail || related.is_some_and(|key| state.selection.contains(&key)),
                         |focused| related == Some(focused),
                     )
@@ -1669,14 +1709,19 @@ impl VoadApp {
                         db::cell(&cols, row, "LOCK_TYPE").map(db::text),
                     ))
                 });
+                let height = ui.available_height().max(1.);
                 if let Some(i) = standard_grid(
                     ui,
-                    "lock_links",
+                    if detail {
+                        "detail-lock-links"
+                    } else {
+                        "lock_links"
+                    },
                     &cols,
                     &rows,
                     &mut self.workspace.grid_sorts,
                     None,
-                    200.0,
+                    height,
                 )
                 .row && let Some(key) = db::link_key(&cols, &rows[i], counterpart)
                 {
@@ -1716,6 +1761,7 @@ impl VoadApp {
     fn render_waits_view(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
         let state = &mut self.workspace.session_browser;
         let mut jump = None;
+        let prior_mode = state.wait_mode;
         ui.horizontal_wrapped(|ui| {
             ui.selectable_value(&mut state.wait_mode, WaitSummary::Recent, "Last 60 seconds");
             ui.selectable_value(&mut state.wait_mode, WaitSummary::BySession, "By Session");
@@ -1726,97 +1772,116 @@ impl VoadApp {
         let Some(data) = &state.snapshot else {
             return;
         };
-        let summary = if state.wait_mode == WaitSummary::Recent {
-            let summary = state.wait_window.summary(state.exclude_idle);
-            if let Some((elapsed, summary)) = summary {
-                ui.label(format!(
-                    "Measured over {:.0}s from Oracle wait counters",
-                    elapsed.as_secs_f32()
-                ));
-                summary
-            } else {
-                ui.label("Collecting the first two wait samples…");
-                Value::Null
-            }
-        } else {
-            wait_summary(&data["wait_events"], state.wait_mode, state.exclude_idle)
-        };
-        if let Some((cols, mut rows)) = db::read_table(&summary) {
-            let mut display = cols.clone();
-            apply_wait_unit(&mut display, &mut rows, state.wait_unit);
-            if let Some(index) = standard_grid(
-                ui,
-                "wait_summary",
-                &display,
-                &rows,
-                &mut self.workspace.grid_sorts,
-                None,
-                165.0,
-            )
-            .row
-            {
-                state.wait_filter = db::cell(&cols, &rows[index], "EVENT")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned);
-                state.wait_session = SessionKey::read(&cols, &rows[index]);
-            }
+        if prior_mode != state.wait_mode {
+            state.wait_filter = None;
+            state.wait_session = None;
         }
-        ui.horizontal(|ui| {
-            ui.strong(if state.wait_mode == WaitSummary::Recent {
-                "Current Waits"
-            } else {
-                "Wait Details"
-            });
-            if let Some(event) = &state.wait_filter {
-                ui.label(event);
-            }
-            if state.wait_filter.is_some() || state.wait_session.is_some() {
-                if ui.small_button("Clear").clicked() {
-                    state.wait_filter = None;
-                    state.wait_session = None;
+        let [mut summary_ui, mut details_ui] = layout::detail_panes(
+            ui,
+            "main-waits-split",
+            &mut state.prefs.internal_splits[2],
+            &mut state.lower_pane[2],
+            ["Summary", "Wait details"],
+            |_| {},
+        );
+        if let Some(ui) = summary_ui.as_mut() {
+            let summary = if state.wait_mode == WaitSummary::Recent {
+                let summary = state.wait_window.summary(state.exclude_idle);
+                if let Some((elapsed, summary)) = summary {
+                    ui.label(format!(
+                        "Measured over {:.0}s from Oracle wait counters",
+                        elapsed.as_secs_f32()
+                    ));
+                    summary
+                } else {
+                    ui.label("Collecting the first two wait samples…");
+                    Value::Null
                 }
-            }
-            if let Some(key) = state.wait_session
-                && voad_icons::icon_btn(ui, voad_icons::SESSION_GO_TO, "Go to Session").clicked()
-            {
-                jump = Some(key);
-            }
-        });
-        let table = if state.wait_mode == WaitSummary::Recent {
-            "waits"
-        } else {
-            "wait_events"
-        };
-        if let Some((cols, mut rows)) = get_table(ui, &data[table]) {
-            rows.retain(|row| {
-                !(state.exclude_idle
-                    && db::cell(&cols, row, "WAIT_CLASS").is_some_and(|v| v == "Idle"))
-                    && state.wait_filter.as_deref().is_none_or(|event| {
-                        db::cell(&cols, row, "EVENT").and_then(Value::as_str) == Some(event)
-                    })
-                    && state
-                        .wait_session
-                        .is_none_or(|key| SessionKey::read(&cols, row) == Some(key))
-            });
-            let mut display = cols.clone();
-            apply_wait_unit(&mut display, &mut rows, state.wait_unit);
-            egui::ScrollArea::horizontal().show(ui, |ui| {
-                let clicked = standard_grid(
+            } else {
+                wait_summary(&data["wait_events"], state.wait_mode, state.exclude_idle)
+            };
+            if let Some((cols, mut rows)) = db::read_table(&summary) {
+                let mut display = cols.clone();
+                apply_wait_unit(&mut display, &mut rows, state.wait_unit);
+                let height = ui.available_height().max(1.);
+                if let Some(index) = standard_grid(
                     ui,
-                    "wait_details_top",
+                    "wait_summary",
                     &display,
                     &rows,
                     &mut self.workspace.grid_sorts,
                     None,
-                    180.0,
-                );
-                if let Some(i) = clicked.row {
-                    state.wait_session = SessionKey::read(&cols, &rows[i]);
-                    if clicked.double_click {
-                        state.advice = db::cell(&cols, &rows[i], "EVENT").map(db::text);
+                    height,
+                )
+                .row
+                {
+                    state.wait_filter = db::cell(&cols, &rows[index], "EVENT")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned);
+                    state.wait_session = SessionKey::read(&cols, &rows[index]);
+                }
+            }
+        }
+        if let Some(ui) = details_ui.as_mut() {
+            ui.horizontal_wrapped(|ui| {
+                ui.strong(if state.wait_mode == WaitSummary::Recent {
+                    "Current Waits"
+                } else {
+                    "Wait Details"
+                });
+                if let Some(event) = &state.wait_filter {
+                    ui.label(event);
+                }
+                if state.wait_filter.is_some() || state.wait_session.is_some() {
+                    if ui.small_button("Clear").clicked() {
+                        state.wait_filter = None;
+                        state.wait_session = None;
                     }
                 }
+                if let Some(key) = state.wait_session
+                    && voad_icons::icon_btn(ui, voad_icons::SESSION_GO_TO, "Go to Session")
+                        .clicked()
+                {
+                    jump = Some(key);
+                }
             });
+            let table = if state.wait_mode == WaitSummary::Recent {
+                "waits"
+            } else {
+                "wait_events"
+            };
+            if let Some((cols, mut rows)) = get_table(ui, &data[table]) {
+                rows.retain(|row| {
+                    !(state.exclude_idle
+                        && db::cell(&cols, row, "WAIT_CLASS").is_some_and(|v| v == "Idle"))
+                        && state.wait_filter.as_deref().is_none_or(|event| {
+                            db::cell(&cols, row, "EVENT").and_then(Value::as_str) == Some(event)
+                        })
+                        && state
+                            .wait_session
+                            .is_none_or(|key| SessionKey::read(&cols, row) == Some(key))
+                });
+                let mut display = cols.clone();
+                apply_wait_unit(&mut display, &mut rows, state.wait_unit);
+                let height = ui.available_height().max(1.);
+                egui::ScrollArea::horizontal().show(ui, |ui| {
+                    let clicked = standard_grid(
+                        ui,
+                        "wait_details_top",
+                        &display,
+                        &rows,
+                        &mut self.workspace.grid_sorts,
+                        None,
+                        height,
+                    );
+                    if let Some(i) = clicked.row {
+                        state.wait_session = SessionKey::read(&cols, &rows[i]);
+                        if clicked.double_click {
+                            state.advice = db::cell(&cols, &rows[i], "EVENT").map(db::text);
+                        }
+                    }
+                });
+            }
         }
         if let Some(key) = jump {
             self.go_to_session(ctx, key);
@@ -3260,6 +3325,79 @@ mod tests {
         state.receive(Message::Sql(old, key, Ok(SqlInspection::default())), &mut status);
         assert!(state.cursor_session.is_none() && state.cursor.is_none());
         assert!(state.sql.is_none() && !state.cursor_sql);
+    }
+
+    #[tokio::test]
+    async fn locks_and_waits54_resize_between_refreshes() {
+        let (mut app, ctx) = super::super::tests::make_app();
+        app.show_login_modal = false;
+        let key = SessionKey {
+            instance: 1,
+            container: 3,
+            sid: 101,
+            serial: 42,
+        };
+        let sample = json!({
+            "locks":db::table(&["INST_ID","CON_ID","SID","SERIAL#","BLOCK"],vec![vec![1.into(),3.into(),101.into(),42.into(),1.into()]]),
+            "links":db::table(db::LINK_COLUMNS,vec![vec![1.into(),202.into(),71.into(),3.into(),1.into(),101.into(),42.into(),3.into(),"HR".into(),"EMP".into(),"TX".into()]]),
+            "wait_events":db::table(&["INST_ID","CON_ID","SID","SERIAL#","EVENT","WAIT_CLASS","TOTAL_WAITS","TIME_WAITED_MICRO"],vec![vec![1.into(),3.into(),101.into(),42.into(),"new_wait".into(),"Application".into(),5.into(),12.into()]])
+        });
+        for pane in 0..3 {
+            for ratio in [0.1, 0.5, 0.9] {
+                for (height, lower) in [(620., false), (182., false), (182., true), (620., true)] {
+                    let state = &mut app.workspace.session_browser;
+                    state.prefs.internal_splits[pane] = ratio;
+                    state.lower_pane[pane] = lower;
+                    state.select([key], false);
+                    state.wait_mode = WaitSummary::ByWait;
+                    let compact = height < 200.;
+                    let mut frame = |data: Value| {
+                        app.workspace.session_browser.snapshot = Some(data.clone());
+                        app.workspace.session_browser.details = vec![(key, Ok(data))];
+                        let raw = egui::RawInput {
+                            screen_rect: Some(egui::Rect::from_min_size(
+                                egui::Pos2::ZERO,
+                                egui::vec2(960., height),
+                            )),
+                            ..Default::default()
+                        };
+                        ctx.run_ui(raw, |ui| {
+                            if pane < 2 {
+                                app.render_lock_view(&ctx, ui, pane == 1)
+                            } else {
+                                app.render_waits_view(&ctx, ui)
+                            }
+                        })
+                    };
+                    frame(json!({})).textures_delta.clear();
+                    frame(sample.clone()).textures_delta.clear();
+                    let mut out = frame(sample.clone());
+                    out.textures_delta.clear();
+                    let visible = |needle: &str| {
+                        out.shapes.iter().any(|s|matches!(&s.shape,egui::Shape::Text(t) if t.galley.text().contains(needle)&&s.clip_rect.contains(t.visual_bounding_rect().center())))
+                    };
+                    let label = if pane < 2 {
+                        if lower { "Blocked locks" } else { "101" }
+                    } else if lower {
+                        "Wait Details"
+                    } else {
+                        "new_wait"
+                    };
+                    assert!(visible(label), "{pane} {height} {ratio} {label}");
+                    if !compact {
+                        assert!(visible(if pane < 2 {
+                            "Blocking locks"
+                        } else {
+                            "Wait Details"
+                        }));
+                    }
+                    assert_eq!(
+                        app.workspace.session_browser.prefs.internal_splits[pane],
+                        ratio
+                    );
+                }
+            }
+        }
     }
 
     #[tokio::test]

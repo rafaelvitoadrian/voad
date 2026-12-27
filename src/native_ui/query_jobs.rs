@@ -128,7 +128,7 @@ impl Viewer {
         let Some(job) = self
             .jobs
             .iter_mut()
-            .find(|job| job.editor == editor && job.status.active())
+            .find(|job| job.editor == editor && job.status.active() && job.status!=Status::CancelPending)
         else {
             return;
         };
@@ -604,7 +604,7 @@ impl VoadApp {
         let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
         let editor = tab.id;
         let viewer = &mut self.workspace.query_viewer;
-        if viewer.is_running(editor) || viewer.foreground().is_some() {
+        if viewer.is_running(editor) || viewer.blocking() {
             self.workspace.status_text = "Statement already running.".into();
             return;
         }
@@ -1060,6 +1060,54 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[tokio::test]
+    async fn verify54_never_overwrites_new_f9_or_another_document() {
+        let (mut app, ctx) = sandbox().await;
+        let sid = app.active_session_id.clone().unwrap();
+        let tab = &mut app.workspace.editor_tabs[0];
+        let owner = tab.id;
+        tab.sql = "SELECT 1 WHERE 1=0;".into();
+        tab.tools.verify_running = true;
+        let request = tab.tools.explain_request;
+        let original = tab.sql.clone();
+        frame(&mut app, &ctx, Some(egui::Key::F9));
+        finish_job(&mut app, &ctx, owner).await;
+        let tab = &app.workspace.editor_tabs[0];
+        assert_eq!(tab.bottom_tab, EditorBottomTab::DataGrid);
+        let grid = tab.last_query.as_ref().unwrap();
+        assert!(!grid.columns.is_empty() && grid.rows.is_empty());
+        app.receive_workspace_msg(
+            &ctx,
+            &sid,
+            WorkspaceMsg::VerifyDone(owner, request, original.clone(), Err("stale".into())),
+        );
+        let tab = &app.workspace.editor_tabs[0];
+        assert!(!tab.tools.verify_running && tab.tools.diagnostics.is_empty());
+        assert_eq!(tab.bottom_tab, EditorBottomTab::DataGrid);
+        let current = tab.tools.explain_request;
+        app.workspace.open_editor("Other", "SELECT 2".into());
+        app.workspace.status_text = "Other document".into();
+        app.receive_workspace_msg(
+            &ctx,
+            &sid,
+            WorkspaceMsg::VerifyDone(
+                owner,
+                current,
+                original,
+                Err("ORA-00903: invalid table name".into()),
+            ),
+        );
+        assert_eq!(app.workspace.status_text, "Other document");
+        assert_eq!(
+            app.workspace.editor_tabs[0].tools.diagnostics[0].operation,
+            "Verify"
+        );
+        assert_eq!(
+            app.workspace.editor_tabs[0].bottom_tab,
+            EditorBottomTab::Messages
+        );
     }
 
     #[tokio::test]

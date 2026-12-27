@@ -456,7 +456,7 @@ enum WorkspaceMsg {
     RmanDone(usize, Result<String, String>),
     DebuggerEvent(usize, crate::db::debugger::Event),
     DebuggerDone(usize, Result<(), String>),
-    VerifyDone(usize, Result<(), String>),
+    VerifyDone(usize, u64, String, Result<(), String>),
     ExplainDone(usize, u64, Result<ExplainPlanResult, String>),
     TxMessage(Option<WindowId>, String),
     EditorCompletion(
@@ -1253,37 +1253,37 @@ impl VoadApp {
                     tab.reveal(EditorBottomTab::Messages);
                     tab.tools.results_pane = ResultsPane::Docked;
                     tab.tools.fullscreen = false;
-                    workspace.status_text = caption.into();
+                    workspace.window_status(WindowId::Editor(id), caption.into());
                 }
             }
             WorkspaceMsg::DebuggerEvent(editor, event) => workspace.debugger.receive(editor, event),
             WorkspaceMsg::DebuggerDone(editor, result) => workspace.debugger.finish(editor, result),
-            WorkspaceMsg::VerifyDone(id, result) => {
+            WorkspaceMsg::VerifyDone(id, request, document, result) => {
                 if let Some(tab) = workspace.editor_tabs.iter_mut().find(|tab| tab.id == id) {
                     tab.tools.verify_running = false;
-                    let message = match result {
-                        Ok(()) => "Statement verified without execution.".into(),
-                        Err(error) => format!("Verify ERROR: {error}"),
+                    if tab.tools.explain_request != request { return; }
+                    let status = if tab.sql != document {
+                        "SQL changed. Verify the current statement again.".to_owned()
+                    } else {
+                        tab.tools.diagnostics.clear();
+                        match result {
+                            Ok(()) => "Statement verified without execution.".to_owned(),
+                            Err(error) => {
+                                tab.diagnostic("Verify", error.clone(), None);
+                                format!("Verify failed. {error}")
+                            }
+                        }
                     };
-                    tab.messages.push(message.clone());
-                    tab.reveal(EditorBottomTab::Messages);
-                    tab.tools.results_pane = ResultsPane::Docked;
-                    tab.tools.fullscreen = false;
-                    workspace.status_text = message;
+                    workspace.window_status(WindowId::Editor(id), status);
                 }
             }
             WorkspaceMsg::ExplainDone(idx, request, res) => {
                 if let Some(tab) = workspace.editor_tabs.iter_mut()
                     .find(|tab| tab.id == idx && tab.tools.explain_request == request)
                 {
-                    let ts = chrono::Local::now().format("%H:%M:%S");
+                    tab.tools.diagnostics.clear();
                     match res {
                         Ok(ep) => {
-                            tab.messages.push(format!(
-                                "[{ts}] Explain Plan generated ({} steps, {} ms)",
-                                ep.nodes.len(),
-                                ep.elapsed_ms
-                            ));
                             tab.review.previous=tab.last_plan.replace(ep);
                             tab.review.plan.imported=false;
                             tab.review.step=None;
@@ -1292,8 +1292,7 @@ impl VoadApp {
                         }
                         Err(e) => {
                             tab.last_plan=None;tab.review.step=None;
-                            tab.messages.push(format!("[{ts}] Explain Plan ERROR: {e}"));
-                            tab.reveal(EditorBottomTab::Messages);
+                            tab.diagnostic("Explain Plan",e.clone(),None);
                             workspace.window_status(WindowId::Editor(idx), format!("Explain plan failed. {e}"));
                         }
                     }
@@ -1616,7 +1615,19 @@ impl VoadApp {
         if !tab.kind.executable() || tab.tools.verify_running { return; }
         let sql = editor_tools::statement_at_cursor(&tab.sql, editor_tools::cursor_range(ctx, self.editor_id()));
         let id = tab.id;
-        self.workspace.editor_tabs[self.workspace.active_editor_idx].tools.verify_running = true;
+        if self.workspace.query_viewer.is_running(id) || self.workspace.query_viewer.blocking() {
+            self.workspace.status_text="Wait for the current statement to finish.".into();
+            return;
+        }
+        if sql_engine::strip_leading_comments(&sql).trim().is_empty() || sql_engine::statement_ranges(&sql).len()!=1 {
+            self.workspace.status_text="Choose one SQL statement to verify.".into();
+            return;
+        }
+        let document=tab.sql.clone();
+        let tools=&mut self.workspace.editor_tabs[self.workspace.active_editor_idx].tools;
+        tools.verify_running=true;
+        tools.explain_request+=1;
+        let request=tools.explain_request;
         self.workspace.status_text = "Verifying statement…".into();
         let (sessions, tx, ctx) = (self.sessions.clone(), self.tx.clone(), ctx.clone());
         self.rt.spawn(async move {
@@ -1624,7 +1635,7 @@ impl VoadApp {
                 Ok(live) => live.backend.verify_statement(&sql).await.map_err(|error| format!("{error:#}")),
                 Err(error) => Err(error.to_string()),
             };
-            let _ = tx.send(AsyncMsg::Workspace(sid, WorkspaceMsg::VerifyDone(id, result)));
+            let _ = tx.send(AsyncMsg::Workspace(sid, WorkspaceMsg::VerifyDone(id, request, document, result)));
             ctx.request_repaint();
         });
     }

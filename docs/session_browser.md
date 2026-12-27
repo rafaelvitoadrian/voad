@@ -1,5 +1,7 @@
 # Session Browser
 
+Drag the horizontal divider in Locks, the Locks detail tab or Waits. Each keeps its own position. Use the arrow keys with the divider focused, or press Home or double-click to reset it. When height is limited, choose a tab to switch sections. Enlarging the window restores both sections.
+
 [Long Ops progress, refresh intervals and Current Statement in v1.4.35](voad_1_4_35.md)
 
 Connect to Oracle and choose **Database → Monitor → Session Browser**. Open a second connection to see its independent set of window tabs and session selections. The title bar shows the selected connection and window name.

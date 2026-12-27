@@ -1250,29 +1250,45 @@ fn draw_diagram(
                     ));
                 }
             }
-            let border = egui::Stroke::new(1., palette.border_hairline);
+
             for (name, columns) in tables {
+                let fallback = diagram_model::Style::default();
+                let style = model
+                    .as_ref()
+                    .and_then(|m| m.styles.get(name))
+                    .unwrap_or(&fallback);
+                let border = style.accent.stroke(palette);
+                let radius = if style.square { 0u8 } else { 6 };
+                let font_size = f32::from(style.title_size);
                 let card = cards[name.as_str()];
                 let title = Rect::from_min_size(card.min, vec2(width, header));
-                painter.add(ui.visuals().popup_shadow.as_shape(card, 6));
-                painter.rect_filled(card, 6., palette.bg_sidebar);
+                painter.add(ui.visuals().popup_shadow.as_shape(card, radius));
+                painter.rect_filled(card, radius, palette.bg_sidebar);
                 painter.rect_filled(
                     title,
                     egui::CornerRadius {
-                        nw: 6,
-                        ne: 6,
+                        nw: radius,
+                        ne: radius,
                         sw: 0,
                         se: 0,
                     },
-                    if model.as_ref().and_then(|m|m.styles.get(name)).is_some_and(|s|s.highlight){palette.selection}else{palette.bg_chrome},
+                    if style.highlight {
+                        palette.selection
+                    } else {
+                        palette.bg_chrome
+                    },
                 );
                 painter.hline(title.x_range(), title.bottom(), border);
-                painter.rect_stroke(card, 6., border, egui::StrokeKind::Inside);
+                painter.rect_stroke(card, radius, border, egui::StrokeKind::Inside);
                 card_text(
                     &painter,
                     title.shrink2(vec2(10., 0.)),
-                    model.as_ref().map_or(name.as_str(),|m|m.caption(name)),
-                    theme::heading_font(13.),
+                    model.as_ref().map_or(name.as_str(), |m| m.caption(name)),
+                    if style.mono {
+                        egui::FontId::monospace(font_size)
+                    } else {
+                        theme::heading_font(font_size)
+                    },
                     palette.text_primary,
                 );
                 for (index, column) in columns.iter().enumerate() {
@@ -1333,7 +1349,7 @@ fn draw_diagram(
                     ui.ctx().request_repaint();
                 }
                 painter.rect_filled(rect,4.,palette.bg_popover);
-                painter.rect_stroke(rect,4.,border,egui::StrokeKind::Inside);
+                painter.rect_stroke(rect,4.,egui::Stroke::new(1.,palette.border_hairline),egui::StrokeKind::Inside);
                 card_text(&painter,rect.shrink2(vec2(6.,0.)),&m.note,egui::FontId::proportional(12.),palette.text_primary);
                 response.on_hover_text(&m.note);
             }

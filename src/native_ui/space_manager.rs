@@ -332,7 +332,22 @@ impl Plan {
             identity(admin).await?.3 != current.owner,
             "Select a different owner."
         );
-        crate::db::monitor::traced(&sql, admin.execute_statement(&sql, 1)).await?;
+        if let Err(error) = crate::db::monitor::traced(&sql, admin.execute_statement(&sql, 1)).await
+        {
+            if error.to_string().contains("ORA-01031") {
+                let hint = if GRANTS[*idx].starts_with("SELECT") {
+                    if *grant {
+                        "Check GRANT OPTION for this SYS view."
+                    } else {
+                        "Use the original grantor or an authorized administrator."
+                    }
+                } else {
+                    "Check ADMIN OPTION for this system privilege."
+                };
+                anyhow::bail!("{error} · {} · {hint}", GRANTS[*idx]);
+            }
+            return Err(error);
+        }
         let after = inspect(owner)
             .await
             .context("DDL executed. Reload owner privileges to verify.")?;
@@ -535,12 +550,71 @@ fn forecast(samples: &[Point], days: u32) -> Option<(f64, f64)> {
     let value = y + rate * (samples.last()?.day + days as f64 - x);
     (rate.is_finite() && value.is_finite()).then_some((rate, value.max(0.)))
 }
+// Role privileges can explain an interactive SELECT, but never satisfy
+// the direct grant check for the collection job.
+const ACCESS: &str = r#"SELECT 'Default tablespace: '||u.default_tablespace||' · '||
+ CASE WHEN EXISTS (SELECT 1 FROM session_privs WHERE privilege='UNLIMITED TABLESPACE') OR q.max_bytes=-1 THEN 'unlimited'
+ WHEN q.max_bytes IS NULL THEN 'no quota'
+ ELSE TO_CHAR(ROUND(q.bytes/1048576,2))||' of '||TO_CHAR(ROUND(q.max_bytes/1048576,2))||' MB used' END AS detail
+ FROM user_users u LEFT JOIN user_ts_quotas q ON q.tablespace_name=u.default_tablespace
+ UNION ALL SELECT DISTINCT 'Role '||r.role||' · '||r.privilege FROM role_sys_privs r
+ JOIN session_roles s ON r.role=s.role WHERE r.privilege IN ('CREATE TABLE','CREATE JOB','SELECT ANY DICTIONARY')
+ UNION ALL SELECT DISTINCT 'Role '||r.role||' · SELECT ON SYS.'||r.table_name FROM role_tab_privs r
+ JOIN session_roles s ON r.role=s.role WHERE r.owner='SYS' AND r.privilege='SELECT'
+ AND r.table_name IN ('DBA_TABLESPACES','DBA_DATA_FILES','DBA_FREE_SPACE','V_$FILESTAT')
+ UNION ALL SELECT 'Session · SELECT ANY DICTIONARY' FROM session_privs WHERE privilege='SELECT ANY DICTIONARY'
+ ORDER BY 1"#;
+async fn access(db: &dyn OracleBackend) -> Result<Vec<String>> {
+    let data = db.execute_statement(ACCESS, 501).await?;
+    ensure!(
+        data.rows.len() <= 500,
+        "More than 500 matching grants. Narrow the enabled roles."
+    );
+    data.rows
+        .iter()
+        .map(|r| field(r, 0).map(str::to_owned))
+        .collect()
+}
+impl Settings {
+    async fn next_runs(&self, db: &dyn OracleBackend) -> Result<Vec<String>> {
+        let sql = format!(
+            r#"WITH FUNCTION upcoming RETURN VARCHAR2 IS
+          d TIMESTAMP WITH TIME ZONE := FROM_TZ(TO_TIMESTAMP({},'YYYY-MM-DD HH24:MI'),SESSIONTIMEZONE);
+          prev TIMESTAMP WITH TIME ZONE := GREATEST(SYSTIMESTAMP,d-INTERVAL '1' SECOND);
+          n TIMESTAMP WITH TIME ZONE;
+          times VARCHAR2(512);
+        BEGIN
+          FOR i IN 1..5 LOOP
+            DBMS_SCHEDULER.EVALUATE_CALENDAR_STRING({},d,prev,n);
+            EXIT WHEN n IS NULL;
+            times:=times||TO_CHAR(n,'YYYY-MM-DD HH24:MI:SS TZH:TZM')||CHR(10);
+            prev:=n;
+          END LOOP;
+          RETURN times;
+        END;
+        SELECT upcoming() FROM dual"#,
+            literal(&self.start),
+            literal(&self.calendar()?)
+        );
+        let data = db
+            .execute_statement(&sql, 1)
+            .await
+            .context("Oracle calendar preview failed (requires Oracle 12c or later)")?;
+        let result =
+            field(data.rows.first().context("No calendar result")?, 0).context("No future run")?;
+        Ok(result.lines().map(str::to_owned).collect())
+    }
+}
 enum Read {
+    Access,
+    Calendar(Settings),
     Files,
     Status,
     History(Scope),
 }
 enum Data {
+    Access(Vec<String>),
+    Calendar(Vec<String>),
     Files(Vec<File>),
     Status(Status),
     History(Scope, Vec<Point>),
@@ -551,6 +625,9 @@ pub(super) struct Manager {
     read: Task<Data>,
     write: Task<String>,
     status: Option<Status>,
+    access: Vec<String>,
+    next_runs: Vec<String>,
+    request: Option<Read>,
     settings: Settings,
     candidates: Option<Vec<File>>,
     picked: BTreeSet<u64>,
@@ -634,6 +711,9 @@ impl Manager {
     }
     pub(super) fn invalidate(&mut self) {
         self.read = Task::default();
+        self.access.clear();
+        self.next_runs.clear();
+        self.request = None;
         self.last_page.clear();
         self.candidates = None;
         self.picked.clear();
@@ -712,8 +792,20 @@ impl Manager {
             ui.weak("Oracle checks the calendar before replacing the job. Times use the session time zone.");
         }
         if before != self.settings {
+            self.next_runs.clear();
             self.plan = None;
             self.confirm.clear();
+        }
+        if ui
+            .button("Preview next 5 runs")
+            .on_hover_text("Check dates with Oracle Scheduler without changing the job")
+            .clicked()
+        {
+            self.next_runs.clear();
+            self.request = Some(Read::Calendar(self.settings.clone()));
+        }
+        for date in &self.next_runs {
+            ui.monospace(date);
         }
         ui.horizontal_wrapped(|ui| {
             let mut op = None;
@@ -734,7 +826,12 @@ impl Manager {
             {
                 op = Some(Op::Collect);
             }
-            if sm_button!(ui, LOGIN_DELETE, "Drop…", writable && (s.job.is_some() || s.table)) {
+            if sm_button!(
+                ui,
+                LOGIN_DELETE,
+                "Drop…",
+                writable && (s.job.is_some() || s.table)
+            ) {
                 op = Some(Op::Drop);
             }
             if ui.button("Reset settings").clicked() {
@@ -746,7 +843,9 @@ impl Manager {
             }
         });
         ui.collapsing("Required privileges",|ui|{
-            ui.label("Direct grants only. Verify the tablespace quota separately.");
+            ui.label("The job uses direct grants. Access through a role is shown separately.");
+            if ui.button("Check roles and quota").clicked(){self.access.clear();self.request=Some(Read::Access);}
+            for entry in &self.access {ui.label(entry);}
             if self.target.is_none(){
                 ui.weak("To grant or revoke, connect as administrator and select a separate collection login.");
             }else{
@@ -1216,8 +1315,12 @@ impl VoadApp {
         }
         if let Some(data) = s.read.poll(ui) {
             match data {
+                Data::Access(v) => s.access = v,
+                Data::Calendar(v) => s.next_runs = v,
                 Data::Files(v) => s.candidates = Some(v),
                 Data::Status(v) => {
+                    s.access.clear();
+                    s.next_runs.clear();
                     s.settings = Settings::load(&v);
                     if history {
                         s.last_page.clear();
@@ -1323,6 +1426,7 @@ impl VoadApp {
  });
  if manager{
  s.settings(ui,writable);
+ if read.is_none(){read=s.request.take();}
  ui.collapsing("Launch Quest Space Manager",|ui|{
  ui.add(theme::text_field(&mut s.executable).hint_text("Full path to the installed Quest executable"));
  if sm_button!(ui,SPACE_LAUNCH,"Launch Quest Space Manager",!s.launcher.running()&&!s.executable.trim().is_empty()){
@@ -1405,6 +1509,8 @@ impl VoadApp {
                         .map_err(|e| format!("{e:#}"))?;
                     let db = live.backend.as_ref();
                     match request {
+                        Read::Access => access(db).await.map(Data::Access),
+                        Read::Calendar(cfg) => cfg.next_runs(db).await.map(Data::Calendar),
                         Read::Files => files(db, None).await.map(Data::Files),
                         Read::Status => inspect(db).await.map(Data::Status),
                         Read::History(scope) => load_history(db, &scope)
@@ -1790,6 +1896,16 @@ mod actions52 {
         let mut v = Settings::load(&before);
         v.frequency = PERIODS.len();
         v.custom = "FREQ=WEEKLY;BYDAY=MO,FR;BYHOUR=9".into();
+        let runs = v.next_runs(db).await?;
+        assert_eq!(runs.len(), 5);
+        assert!(runs.windows(2).all(|w| w[0] < w[1]));
+        assert!(
+            access(db)
+                .await?
+                .iter()
+                .any(|row| row.contains("Default tablespace"))
+        );
+        assert!(inspect(db).await?.job.is_none());
         Plan::Setup(Box::new(before), Op::Create, v.clone())
             .apply(db)
             .await?;
@@ -1819,16 +1935,45 @@ mod actions52 {
         .await?;
         let dst = other.backend.as_ref();
         let admin = app.sessions.get(&admin).await?;
-        let plan = Plan::Access(Box::new(inspect(dst).await?), 0, true);
-        plan.change_access(admin.backend.as_ref(), dst).await?;
-        assert!(
-            plan.change_access(admin.backend.as_ref(), dst)
+        if std::env::var_os("VOAD_TEST_ROLE54").is_some() {
+            let inherited = access(dst).await?;
+            ensure!(
+                inherited
+                    .iter()
+                    .any(|v| v.contains("Role VOAD_ROLE54 · SELECT ON SYS.DBA_DATA_FILES")),
+                "Missing inherited SELECT"
+            );
+            ensure!(
+                inherited.iter().any(|v| v.contains("of 10 MB used")),
+                "Missing quota"
+            );
+            let refused = Plan::Access(Box::new(inspect(dst).await?), 3, true)
+                .change_access(db, dst)
                 .await
-                .is_err()
-        );
-        Plan::Access(Box::new(inspect(dst).await?), 0, false)
-            .change_access(admin.backend.as_ref(), dst)
-            .await?;
+                .unwrap_err()
+                .to_string();
+            ensure!(
+                refused.contains("ORA-01031") && refused.contains("GRANT OPTION"),
+                "{refused}"
+            );
+        }
+        for (idx, privilege) in GRANTS.iter().enumerate() {
+            let state = inspect(dst).await?;
+            ensure!(
+                state.missing.iter().any(|g| g == privilege),
+                "Fixture already has {privilege}"
+            );
+            let plan = Plan::Access(Box::new(state), idx, true);
+            plan.change_access(admin.backend.as_ref(), dst).await?;
+            assert!(
+                plan.change_access(admin.backend.as_ref(), dst)
+                    .await
+                    .is_err()
+            );
+            Plan::Access(Box::new(inspect(dst).await?), idx, false)
+                .change_access(admin.backend.as_ref(), dst)
+                .await?;
+        }
         Ok(())
     }
 }

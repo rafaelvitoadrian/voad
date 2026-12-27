@@ -2,6 +2,8 @@
 //! so moving a self-join changes the alias without changing the binding.
 use super::*;
 use serde::{Deserialize, Serialize};
+#[path = "query_subquery_import.rs"]
+mod subquery_import;
 const FN: &[&str] = &[
     "", "UPPER", "LOWER", "INITCAP", "TRIM", "LENGTH", "ABS", "ROUND", "TRUNC", "CEIL", "FLOOR",
     "COUNT", "SUM", "AVG", "MIN", "MAX",
@@ -38,6 +40,45 @@ pub(super) struct Term {
     owner: String,
     source: String,
     field: String,
+    #[serde(default)]
+    wrappers: Vec<String>,
+    #[serde(default)]
+    joins: Vec<InnerJoin>,
+    #[serde(default)]
+    predicates: Vec<Predicate>,
+}
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct InnerJoin {
+    table: String,
+    left: String,
+    right: String,
+}
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct Predicate {
+    source: usize,
+    col: String,
+    op: String,
+    numeric: bool,
+    value: String,
+}
+fn comparison(op: &str, numeric: bool, value: &str) -> Result<String> {
+    ensure!(
+        OPS.contains(&op) && !matches!(op, "IN" | "NOT IN" | "EXISTS" | "NOT EXISTS"),
+        "Choose a comparison."
+    );
+    if op.ends_with("NULL") {
+        return Ok(op.into());
+    }
+    let rhs = if numeric {
+        number(value)?.to_string()
+    } else {
+        ensure!(
+            !value.is_empty() && !value.contains('\0'),
+            "Enter a value or use IS NULL."
+        );
+        crate::db::sql_literal(&value.into())
+    };
+    Ok(format!("{op} {rhs}"))
 }
 fn valid(s: &str) -> bool {
     !s.is_empty() && s.len() <= 128 && !s.chars().any(char::is_control)
@@ -57,7 +98,58 @@ impl Term {
             && matches!(self.op.as_str(), "IN" | "NOT IN" | "EXISTS" | "NOT EXISTS")
     }
     fn aggregate(&self) -> bool {
-        !self.func.is_empty() && AGG.contains(&self.func.as_str())
+        self.functions().any(|f| AGG.contains(&f))
+    }
+    fn functions(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.func.as_str())
+            .chain(self.wrappers.iter().map(String::as_str))
+            .filter(|s| !s.is_empty())
+    }
+    pub(super) fn projection(
+        table: String,
+        col: String,
+        alias: String,
+        mut chain: Vec<String>,
+        math: Option<(String, String)>,
+    ) -> Self {
+        let func = chain.pop().unwrap_or_default();
+        chain.reverse();
+        let (math, num) = math.unwrap_or_default();
+        Self {
+            table,
+            col,
+            alias,
+            math,
+            num,
+            func,
+            wrappers: chain,
+            clause: "SELECT".into(),
+            ..Default::default()
+        }
+    }
+    fn inner_table(&self, index: usize) -> Option<&str> {
+        if index == 0 {
+            Some(&self.source)
+        } else {
+            self.joins.get(index - 1).map(|j| j.table.as_str())
+        }
+    }
+    fn available(&self, cat: &Catalog) -> bool {
+        let has = |table: &str, field: &str| {
+            cat.tables
+                .get(table)
+                .is_some_and(|cols| cols.iter().any(|v| v.name == field))
+        };
+        cat.owner == self.owner
+            && has(&self.source, &self.field)
+            && self
+                .joins
+                .iter()
+                .all(|j| has(&self.source, &j.left) && has(&j.table, &j.right))
+            && self
+                .predicates
+                .iter()
+                .all(|f| self.inner_table(f.source).is_some_and(|t| has(t, &f.col)))
     }
     pub(super) fn sql(&self, tables: &[QueryTable], c: &Catalog) -> Result<String> {
         let Some(i) = tables.iter().position(|t| t.key() == self.table) else {
@@ -74,8 +166,17 @@ impl Term {
             "Unknown function or operator."
         );
         let mut expr = reference(i, &self.col);
-        if !self.func.is_empty() {
-            expr = format!("{}({expr})", self.func);
+        ensure!(
+            !self.wrappers.iter().any(String::is_empty),
+            "Choose an outer function."
+        );
+        ensure!(
+            self.wrappers.len() <= 7 && self.functions().filter(|f| AGG.contains(f)).count() <= 1,
+            "Use at most eight functions and one aggregate."
+        );
+        for f in self.functions() {
+            ensure!(FN.contains(&f), "Unsupported function.");
+            expr = format!("{f}({expr})");
         }
         if !self.math.is_empty() {
             let n = number(&self.num)?;
@@ -114,26 +215,52 @@ impl Term {
                 sql_identifier(&self.source)
             );
             let field = format!("q2.{}", sql_identifier(&self.field));
-            if op.ends_with("EXISTS") {
-                return Ok(format!(
-                    "{op} (SELECT 1 FROM {table} WHERE {field} = {expr})"
+            let mut from = table;
+            for (k, j) in self.joins.iter().enumerate() {
+                ensure!(
+                    valid(&j.table) && valid(&j.left) && valid(&j.right),
+                    "Choose both join columns."
+                );
+                let id = k + 3;
+                write!(
+                    from,
+                    " JOIN {}.{} q{id} ON q2.{} = q{id}.{}",
+                    sql_identifier(&self.owner),
+                    sql_identifier(&j.table),
+                    sql_identifier(&j.left),
+                    sql_identifier(&j.right)
+                )?;
+            }
+            let mut filters = vec![];
+            let select = if op.ends_with("EXISTS") {
+                filters.push(format!("{field} = {expr}"));
+                format!("{op} (SELECT 1")
+            } else {
+                format!("{expr} {op} (SELECT {field}")
+            };
+            for f in &self.predicates {
+                ensure!(
+                    self.inner_table(f.source).is_some() && valid(&f.col),
+                    "Choose the filter source and column."
+                );
+                filters.push(format!(
+                    "q{}.{} {}",
+                    f.source + 2,
+                    sql_identifier(&f.col),
+                    comparison(&f.op, f.numeric, &f.value)?
                 ));
             }
-            return Ok(format!("{expr} {op} (SELECT {field} FROM {table})"));
+            let tail = if filters.is_empty() {
+                String::new()
+            } else {
+                format!(" WHERE {}", filters.join(" AND "))
+            };
+            return Ok(format!("{select} FROM {from}{tail})"));
         }
-        if op.ends_with("NULL") {
-            return Ok(format!("{expr} {op}"));
-        }
-        let rhs = if self.numeric {
-            number(&self.value)?.to_string()
-        } else {
-            ensure!(
-                !self.value.is_empty() && !self.value.contains('\0'),
-                "Enter a value or use IS NULL."
-            );
-            crate::db::sql_literal(&self.value.clone().into())
-        };
-        Ok(format!("{expr} {op} {rhs}"))
+        Ok(format!(
+            "{expr} {}",
+            comparison(op, self.numeric, &self.value)?
+        ))
     }
 }
 pub(super) fn combine(current: &mut String, or: bool, new: String) {
@@ -178,6 +305,112 @@ fn pick<'a>(
             }
         });
     changed
+}
+fn inner_editor(ui: &mut egui::Ui, t: &mut Term, c: &Catalog) {
+    let columns = |name: &str| {
+        c.tables
+            .get(name)
+            .into_iter()
+            .flatten()
+            .map(|col| col.name.as_str())
+    };
+    let mut remove = None;
+    for (i, j) in t.joins.iter_mut().enumerate() {
+        ui.push_id(("join", i), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(format!("Join q{}", i + 3));
+                if pick(
+                    ui,
+                    "Table",
+                    &mut j.table,
+                    c.tables.keys().map(String::as_str),
+                ) {
+                    j.right.clear();
+                    for f in &mut t.predicates {
+                        if f.source == i + 1 {
+                            f.col.clear();
+                        }
+                    }
+                }
+                ui.label("on q2");
+                pick(ui, "Left column", &mut j.left, columns(&t.source));
+                ui.label("=");
+                pick(ui, "Right column", &mut j.right, columns(&j.table));
+                if ui.small_button("Remove join").clicked() {
+                    remove = Some(i);
+                }
+            })
+        });
+    }
+    if let Some(i) = remove {
+        t.joins.remove(i);
+        for f in &mut t.predicates {
+            if f.source == i + 1 {
+                f.source = 0;
+                f.col.clear();
+            } else if f.source > i + 1 {
+                f.source -= 1;
+            }
+        }
+    }
+    let sources = std::iter::once(&t.source)
+        .chain(t.joins.iter().map(|j| &j.table))
+        .collect::<Vec<_>>();
+    remove = None;
+    for (i, f) in t.predicates.iter_mut().enumerate() {
+        ui.push_id(("filter", i), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(if i == 0 { "Filter" } else { "And" });
+                egui::ComboBox::from_id_salt("source")
+                    .selected_text(format!("q{}", f.source.saturating_add(2)))
+                    .show_ui(ui, |ui| {
+                        for (n, tab) in sources.iter().enumerate() {
+                            if ui
+                                .selectable_value(&mut f.source, n, format!("q{} · {tab}", n + 2))
+                                .changed()
+                            {
+                                f.col.clear();
+                            }
+                        }
+                    });
+                if let Some(tab) = sources.get(f.source) {
+                    pick(ui, "Column", &mut f.col, columns(tab));
+                }
+                pick(
+                    ui,
+                    "Operator",
+                    &mut f.op,
+                    OPS.iter().copied().take_while(|s| *s != "IN"),
+                );
+                if !f.op.ends_with("NULL") {
+                    ui.checkbox(&mut f.numeric, "Number");
+                    ui.add(
+                        theme::text_field(&mut f.value)
+                            .desired_width(115.)
+                            .hint_text("Value"),
+                    );
+                }
+                if ui.small_button("Remove filter").clicked() {
+                    remove = Some(i);
+                }
+            })
+        });
+    }
+    if let Some(i) = remove {
+        t.predicates.remove(i);
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.weak(format!("q2 · {}", t.source));
+        if ui.button("+ Join").clicked() {
+            t.joins.push(InnerJoin::default());
+        }
+        if ui.button("+ Filter").clicked() {
+            t.predicates.push(Predicate {
+                op: "=".into(),
+                ..Default::default()
+            });
+        }
+    });
 }
 impl Editor {
     pub(super) fn pending(&self) -> bool {
@@ -292,6 +525,29 @@ impl Editor {
                     );
                 }
                 pick(ui, "Function", &mut t.func, FN.iter().copied());
+                let mut remove = None;
+                for (i, f) in t.wrappers.iter_mut().enumerate() {
+                    ui.push_id(("wrap", i), |ui| {
+                        ui.label("then");
+                        pick(ui, "Function", f, FN.iter().skip(1).copied());
+                        if ui
+                            .small_button("×")
+                            .on_hover_text("Remove outer function")
+                            .clicked()
+                        {
+                            remove = Some(i);
+                        }
+                    });
+                }
+                if let Some(i) = remove {
+                    t.wrappers.remove(i);
+                }
+                if !t.func.is_empty()
+                    && t.wrappers.len() < 7
+                    && ui.small_button("+ Function").clicked()
+                {
+                    t.wrappers.push(String::new());
+                }
                 pick(ui, "Calculate", &mut t.math, MATH.iter().copied());
                 if !t.math.is_empty() {
                     ui.add(theme::text_field(&mut t.num).hint_text("Number"));
@@ -309,6 +565,8 @@ impl Editor {
                         ) {
                             t.source.clear();
                             t.field.clear();
+                            t.joins.clear();
+                            t.predicates.clear();
                             self.catalog = None;
                             self.load = Default::default();
                             self.request = (t.owner != c.owner).then(|| t.owner.clone());
@@ -342,6 +600,8 @@ impl Editor {
                                 cat.tables.keys().map(String::as_str),
                             ) {
                                 t.field.clear();
+                                t.joins.clear();
+                                t.predicates.clear();
                             }
                             if let Some(cols) = cat.tables.get(&t.source) {
                                 pick(
@@ -358,6 +618,16 @@ impl Editor {
                     }
                 }
             });
+            if t.sub()
+                && let Some(cat) = if t.owner == c.owner {
+                    Some(c)
+                } else {
+                    self.catalog.as_ref().filter(|v| v.owner == t.owner)
+                }
+                && cat.tables.contains_key(&t.source)
+            {
+                inner_editor(ui, t, cat);
+            }
             let sql = t.sql(tables, c);
             match &sql {
                 Ok(text) => {
@@ -373,8 +643,7 @@ impl Editor {
                 } else {
                     self.catalog.as_ref().filter(|v| v.owner == t.owner)
                 }
-                .and_then(|v| v.tables.get(&t.source))
-                .is_some_and(|cols| cols.iter().any(|k| k.name == t.field));
+                .is_some_and(|cat| t.available(cat));
             ui.horizontal(|ui| {
                 if ui
                     .add_enabled(sql.is_ok() && loaded, egui::Button::new("Apply"))
@@ -501,6 +770,63 @@ mod tests {
         }
     }
     #[test]
+    fn joins_and_filters54() -> Result<()> {
+        let mut d = design();
+        let c = |owner: &str, names: &[&str]| {
+            let mut cat = Catalog {
+                owner: owner.into(),
+                ..Default::default()
+            };
+            for name in names {
+                cat.tables.insert(
+                    (*name).into(),
+                    vec![crate::db::catalog::Column {
+                        name: "ID".into(),
+                        data_type: "NUMBER".into(),
+                        primary: true,
+                    }],
+                );
+            }
+            cat
+        };
+        let outer = c("HR", &["VOAD_RELEASE_TEST"]);
+        let inner = c("VOAD_LIMITED", &["QB_PARENT", "Other"]);
+        let t = &mut d.expr.terms[1];
+        t.joins.push(InnerJoin {
+            table: "Other".into(),
+            left: "ID".into(),
+            right: "ID".into(),
+        });
+        t.predicates.push(Predicate {
+            source: 1,
+            col: "ID".into(),
+            op: "=".into(),
+            value: "O'Neil".into(),
+            numeric: false,
+        });
+        assert!(t.available(&inner));
+        assert!(!t.available(&outer));
+        let sql = d.query(&outer)?;
+        assert!(sql.contains(r#"JOIN "VOAD_LIMITED"."Other" q3 ON q2."ID" = q3."ID" WHERE q2."ID" = t1."ID" AND q3."ID" = 'O''Neil'"#),"{sql}");
+        for op in ["IN", "NOT IN", "EXISTS", "NOT EXISTS"] {
+            d.expr.terms[1].op = op.into();
+            let generated = d.query(&outer)?;
+            let mut restored = Design::default();
+            restored.restore_design(super::super::import::parse(&generated, &outer)?, &outer)?;
+            assert_eq!(restored.query(&outer)?, generated);
+        }
+        d.expr.terms[1].op = "EXISTS".into();
+        let data = serde_json::to_string(&d.saved())?;
+        d.restore_design(serde_json::from_str(&data)?, &outer)?;
+        assert_eq!(sql, d.query(&outer)?);
+        d.expr.terms[1].predicates[0].op = "= 1 OR 1=".into();
+        assert!(d.query(&outer).is_err());
+        d.expr.terms[1].predicates[0].op = "IS NULL".into();
+        d.expr.terms[1].joins.clear();
+        assert!(d.query(&outer).is_err());
+        Ok(())
+    }
+    #[test]
     fn expression52_roundtrip() -> Result<()> {
         let mut d = design();
         let mut c = Catalog {
@@ -551,9 +877,27 @@ mod tests {
         let inner = db.schema_catalog("VOAD_LIMITED").await?;
         assert_eq!(inner.tables["QB_PARENT"][0].name, "ID");
         let mut d = design();
+        d.expr.terms[0].func = "ABS".into();
+        d.expr.terms[0].wrappers = vec!["ROUND".into(), "TRUNC".into()];
+        d.expr.terms[1].joins.push(InnerJoin {
+            table: "QB_PARENT".into(),
+            left: "ID".into(),
+            right: "ID".into(),
+        });
+        d.expr.terms[1].predicates.push(Predicate {
+            source: 1,
+            col: "ID".into(),
+            op: "=".into(),
+            numeric: true,
+            value: "1".into(),
+        });
+        ensure!(d.expr.terms[1].available(&inner), "Missing inner columns");
         for (op, count) in [("IN", 1), ("NOT IN", 0), ("EXISTS", 1), ("NOT EXISTS", 0)] {
             d.expr.terms[1].op = op.into();
             let sql = d.query(&c)?;
+            let mut restored = Design::default();
+            restored.restore_design(super::super::import::parse(&sql, &c)?, &c)?;
+            assert_eq!(restored.query(&c)?, sql);
             let result = db
                 .execute_statement(select_sql(&sql).map_err(anyhow::Error::msg)?, 500)
                 .await?;

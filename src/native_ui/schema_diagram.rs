@@ -2,11 +2,59 @@
 use super::*;
 #[path = "diagram_unicode.rs"]
 mod unicode;
-#[derive(Default, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Style {
     pub(super) caption: String,
     pub(super) hide_types: bool,
     pub(super) highlight: bool,
+    #[serde(default)]
+    pub(super) square: bool,
+    #[serde(default)]
+    pub(super) mono: bool,
+    #[serde(default = "default_title")]
+    pub(super) title_size: u8,
+    #[serde(default)]
+    pub(super) accent: Accent,
+}
+fn default_title() -> u8 {
+    13
+}
+impl Default for Style {
+    fn default() -> Self {
+        Self {
+            title_size: default_title(),
+            caption: String::new(),
+            hide_types: false,
+            highlight: false,
+            square: false,
+            mono: false,
+            accent: Accent::None,
+        }
+    }
+}
+#[derive(Default, Clone, Copy, PartialEq, Serialize, Deserialize, Debug)]
+pub(super) enum Accent {
+    #[default]
+    None,
+    Blue,
+    Green,
+    Amber,
+    Red,
+}
+impl Accent {
+    pub(super) fn stroke(self, t: theme::ThemeTokens) -> egui::Stroke {
+        let color = match self {
+            Self::None => return egui::Stroke::new(1., t.border_hairline),
+            Self::Blue => t.info,
+            Self::Green => t.success,
+            Self::Amber => t.warning,
+            Self::Red => t.destructive,
+        };
+        egui::Stroke::new(2., color)
+    }
+}
+fn a4() -> [f32; 2] {
+    [210., 297.]
 }
 fn margins() -> [f32; 4] {
     [11., 11., 7., 7.]
@@ -32,6 +80,8 @@ pub(super) struct Model {
     groups: BTreeMap<String, Category>,
     selected: String,
     layout: BTreeMap<String, [f32; 2]>,
+    #[serde(default = "a4")]
+    paper: [f32; 2],
     landscape: bool,
     fit: bool,
 }
@@ -46,6 +96,7 @@ impl Default for Model {
             groups: Default::default(),
             selected: String::new(),
             layout: Default::default(),
+            paper: a4(),
             landscape: false,
             fit: false,
         }
@@ -80,7 +131,30 @@ impl Model {
     pub(super) fn show_type(&self, name: &str) -> bool {
         self.styles.get(name).is_none_or(|s| !s.hide_types)
     }
+    fn paper_points(&self) -> [f32; 2] {
+        let mut size = self.paper.map(|mm| (mm * 72. / 25.4).round());
+        if self.landscape {
+            size.swap(0, 1);
+        }
+        size
+    }
     fn validate(&self) -> Result<()> {
+        ensure!(
+            self.paper.iter().all(|n| (70.0..=1200.).contains(n)),
+            "Paper dimensions must be 70–1200 mm."
+        );
+        let [w, h] = self.paper_points();
+        let [l, r, t, b] = self.margins.map(|v| v * 72. / 25.4);
+        ensure!(
+            w - l - r >= 100. && h - t - b >= 148.,
+            "Reduce margins or choose larger paper."
+        );
+        ensure!(
+            self.styles
+                .values()
+                .all(|s| (10..=18).contains(&s.title_size)),
+            "Invalid title size."
+        );
         ensure!(
             self.margins.iter().all(|v| (0.0..=65.).contains(v)),
             "Margins must be between 0 and 65 mm."
@@ -273,6 +347,28 @@ impl Workspace {
                 ui.add(theme::text_field(&mut style.caption).hint_text("Display name"));
                 ui.checkbox(&mut style.hide_types, "Hide types");
                 ui.checkbox(&mut style.highlight, "Highlight header");
+                ui.checkbox(&mut style.square, "Square corners");
+                ui.checkbox(&mut style.mono, "Monospace title");
+                ui.add(
+                    egui::DragValue::new(&mut style.title_size)
+                        .range(10..=18)
+                        .prefix("Title ")
+                        .suffix(" pt"),
+                );
+                ui.label("Border");
+                egui::ComboBox::from_id_salt("diagram-accent")
+                    .selected_text(format!("{:?}", style.accent))
+                    .show_ui(ui, |ui| {
+                        for accent in [
+                            Accent::None,
+                            Accent::Blue,
+                            Accent::Green,
+                            Accent::Amber,
+                            Accent::Red,
+                        ] {
+                            ui.selectable_value(&mut style.accent, accent, format!("{accent:?}"));
+                        }
+                    });
                 if ui.button("Apply format").clicked() {
                     m.styles.insert(name.clone(), style.clone());
                     done = true;
@@ -421,11 +517,7 @@ impl Page {
 impl Document {
     fn new(c: &Catalog, layout: &BTreeMap<String, Vec2>, m: &Model) -> Result<Self> {
         ensure!(!c.tables.is_empty(), "Choose tables to print.");
-        let (w, h) = if m.landscape {
-            (842., 595.)
-        } else {
-            (595., 842.)
-        };
+        let [w, h] = m.paper_points();
         m.validate()?;
         let [left, right, top, bottom] = m.margins.map(|v| v * 72. / 25.4);
         let area = vec2(w - left - right, h - top - bottom - 68.);
@@ -539,7 +631,11 @@ impl Document {
                     if bounds.contains(p) {
                         page.label(
                             p,
-                            12. * scale,
+                            if y == 8. {
+                                m.styles.get(*name).map_or(12., |s| f32::from(s.title_size)) * scale
+                            } else {
+                                12. * scale
+                            },
                             text,
                             (212. * scale).min(bounds.right() - p.x),
                         );
@@ -688,7 +784,23 @@ impl Workspace {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("A4");
+            ui.label("Paper");
+            for (label, size) in [
+                ("A4", a4()),
+                ("A3", [297., 420.]),
+                ("Letter", [215.9, 279.4]),
+                ("Legal", [215.9, 355.6]),
+            ] {
+                ui.selectable_value(&mut self.model.paper, size, label);
+            }
+            for (v, label) in self.model.paper.iter_mut().zip(["Width ", "Height "]) {
+                ui.add(
+                    egui::DragValue::new(v)
+                        .range(70.0..=1200.)
+                        .prefix(label)
+                        .suffix(" mm"),
+                );
+            }
             ui.checkbox(&mut self.model.landscape, "Landscape");
             ui.checkbox(&mut self.model.fit, "Fit to one page");
             if ui.button("Preview diagram…").clicked() {
@@ -978,6 +1090,7 @@ mod tests {
                 caption: "Pesanan".into(),
                 hide_types: true,
                 highlight: true,
+                ..Style::default()
             },
         );
         m.margins = [16., 10., 12., 12.];
@@ -993,6 +1106,19 @@ mod tests {
         if let Ok(path) = std::env::var("VOAD_QA_UNICODE_PDF") {
             std::fs::write(path, pdf)?;
         }
+        m.paper = [300., 440.];
+        let custom = Document::new(&c, &layout, &m)?;
+        assert!(custom.pdf()?.contains("/MediaBox [0 0 1247 850]"));
+        m.paper = [75., 80.];
+        m.margins = [55.; 4];
+        assert!(Document::new(&c, &layout, &m).is_err());
+        let mut legacy = serde_json::to_value(Model::default())?;
+        legacy.as_object_mut().unwrap().remove("paper");
+        assert_eq!(
+            serde_json::from_value::<Model>(legacy)?.paper_points(),
+            [595., 842.]
+        );
+        m.paper = a4();
         m.margins[3] = 99.;
         assert!(Document::new(&c, &layout, &m).is_err());
         Ok(())

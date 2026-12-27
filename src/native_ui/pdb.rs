@@ -34,6 +34,8 @@ impl Target {
         let open = matches!(self.mode.as_str(), "READ WRITE" | "READ ONLY");
         let suffix = match operation {
             "Open" if self.mode == "MOUNTED" => "OPEN".into(),
+            "Open read only" if self.mode == "MOUNTED" => "OPEN READ ONLY".into(),
+            "Discard State" if open || self.mode == "MOUNTED" => "DISCARD STATE".into(),
             "Close" if open => "CLOSE IMMEDIATE".into(),
             "Save State" if open || self.mode == "MOUNTED" => "SAVE STATE".into(),
             "Unplug"
@@ -180,7 +182,15 @@ impl VoadApp {
                     p.preview = None;
                     p.confirm.clear();
                 }
-                for op in ["Open", "Close", "Save State", "Unplug", "Drop"] {
+                for op in [
+                    "Open",
+                    "Open read only",
+                    "Close",
+                    "Save State",
+                    "Discard State",
+                    "Unplug",
+                    "Drop",
+                ] {
                     let cmd = t.command(op, p.file.trim());
                     if ui
                         .add_enabled(cmd.is_some(), egui::Button::new(op))

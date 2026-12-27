@@ -86,6 +86,93 @@ fn aliases(sql: &str) -> Vec<String> {
     }
     names
 }
+// Only replace an entire, single outer predicate. Never scan inside literals,
+// hints, joins, subqueries or PL/SQL, and never duplicate a function or bind.
+fn predicate_alternative(sql: &str) -> Option<(String, String)> {
+    let mut depth = 0usize;
+    let mut start = None;
+    let mut end = None;
+    for tok in crate::sql_engine::code_tokens(sql) {
+        let t = tok.as_str();
+        if t == "(" {
+            depth += 1;
+        }
+        if t == ")" {
+            depth = depth.checked_sub(1)?;
+        }
+        if depth != 0 {
+            continue;
+        }
+        match t.to_ascii_uppercase().as_str() {
+            "WHERE" => {
+                if start.is_some() {
+                    return None;
+                }
+                start = Some(tok.end());
+            }
+            "GROUP" | "ORDER" | "FETCH" | "OFFSET" | "HAVING" | ";" if start.is_some() => {
+                end = Some(tok.start());
+                break;
+            }
+            "UNION" | "MINUS" | "INTERSECT" | "CONNECT" | "MODEL" => return None,
+            _ => {}
+        }
+    }
+    let start = start?;
+    let end = end.unwrap_or(sql.len());
+    let raw = sql[start..end].trim();
+    static RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(
+        r"(?ix)\A([a-z][a-z0-9_$]*(?:\.[a-z][a-z0-9_$]*)?)\s*(?:=\s*(-?[0-9]+)\s+or\s+([a-z][a-z0-9_$.]*)\s*=\s*(-?[0-9]+)|\s+in\s*\(\s*(-?[0-9]+(?:\s*,\s*-?[0-9]+){1,7})\s*\)|\s+between\s+(-?[0-9]+)\s+and\s+(-?[0-9]+)|>=\s*(-?[0-9]+)\s+and\s+([a-z][a-z0-9_$.]*)\s*<=\s*(-?[0-9]+))\z"
+    ).expect("predicate grammar")
+    });
+    let m = RE.captures(raw)?;
+    let col = &m[1];
+    if [
+        "ROWNUM",
+        "SYSDATE",
+        "SYSTIMESTAMP",
+        "CURRENT_DATE",
+        "LEVEL",
+        "USER",
+        "NEXTVAL",
+        "CURRVAL",
+    ]
+    .contains(&col.rsplit('.').next()?.to_ascii_uppercase().as_str())
+    {
+        return None;
+    }
+    let (label, alt) = if let Some(other) = m.get(3) {
+        if !other.as_str().eq_ignore_ascii_case(col) {
+            return None;
+        }
+        ("OR to IN", format!("{col} IN ({}, {})", &m[2], &m[4]))
+    } else if let Some(values) = m.get(5) {
+        let list = values
+            .as_str()
+            .split(',')
+            .map(|v| format!("{col} = {}", v.trim()))
+            .collect::<Vec<_>>();
+        ("IN to OR", format!("({})", list.join(" OR ")))
+    } else if let Some(lo) = m.get(6) {
+        (
+            "BETWEEN to range",
+            format!("({col} >= {} AND {col} <= {})", lo.as_str(), &m[7]),
+        )
+    } else {
+        if !m[9].eq_ignore_ascii_case(col) {
+            return None;
+        }
+        (
+            "Range to BETWEEN",
+            format!("{col} BETWEEN {} AND {}", &m[8], &m[10]),
+        )
+    };
+    let mut candidate = sql.to_string();
+    let at = start + sql[start..end].find(raw)?;
+    candidate.replace_range(at..at + raw.len(), &alt);
+    Some((label.into(), candidate))
+}
 pub(super) fn candidates(sql: &str, limit: usize) -> Vec<(String, String)> {
     let Some(template) = hinted(sql, "ALL_ROWS") else {
         return vec![];
@@ -138,14 +225,14 @@ pub(super) fn candidates(sql: &str, limit: usize) -> Vec<(String, String)> {
             hints.push(format!("{goal} {rule}"));
         }
     }
-    hints
+    predicate_alternative(sql)
         .into_iter()
-        .take(limit.min(48))
-        .map(|hint| {
+        .chain(hints.into_iter().map(|hint| {
             let mut query = template.clone();
             query.replace_range(idx + 4..idx + 12, &hint);
             (hint, query)
-        })
+        }))
+        .take(limit.min(48))
         .collect()
 }
 pub(super) struct Estimate {
@@ -243,7 +330,7 @@ impl Search {
                     ),
                 )
                 .on_hover_text(
-                    "Explain the original and candidate hints. Does not fetch query results.",
+                    "Explain the original, predicate rewrites and candidate hints. Does not fetch query results.",
                 )
                 .clicked()
             {
@@ -297,6 +384,39 @@ impl Search {
 mod tests {
     use super::*;
     #[test]
+    fn predicate54_only_rewrites_complete_outer_ranges() {
+        for (a, b) in [
+            ("t.id=1 OR T.ID=-2", "t.id IN (1, -2)"),
+            ("id in (1,2, 3)", "(id = 1 OR id = 2 OR id = 3)"),
+            ("id between 1 and 8", "(id >= 1 AND id <= 8)"),
+            ("id>=-7 and id<=0", "id BETWEEN -7 AND 0"),
+        ] {
+            let sql = format!("select 'where' from emp t where {a} order by id;");
+            let v = candidates(&sql, 1);
+            assert_eq!(
+                v[0].1,
+                format!("select 'where' from emp t where {b} order by id;")
+            );
+        }
+        for bad in [
+            "x=1 or y=2",
+            "id in (select x from t)",
+            "x between 1 and 4 or z=1",
+            "x in (:a,:b)",
+            "seq.nextval in (1,2)",
+            "login(1,2)",
+            "idbetween 1 and 2",
+            "f(x) in (1,2)",
+            "x in (1,2) /*tail*/",
+            "rownum in (1,2)",
+        ] {
+            assert!(
+                predicate_alternative(&format!("select x from t where {bad}")).is_none(),
+                "{bad}"
+            );
+        }
+    }
+    #[test]
     fn search52_preserves_ctes_and_uses_outer_aliases() {
         let sql = "WITH x AS (SELECT id FROM hr.secret z) SELECT x.id FROM x JOIN hr.emp e ON e.id=x.id WHERE x.id=5";
         let v = candidates(sql, 12);
@@ -327,6 +447,17 @@ async fn oracle_search52() -> Result<()> {
     let live = app.sessions.get(&id).await?;
     let db = live.backend.as_ref();
     let sql = "SELECT x.id FROM voad_release_test x JOIN voad_limited.qb_parent y ON x.id=y.id";
+    for predicate in [
+        "x.id=1 OR x.id=2",
+        "x.id IN (1,2)",
+        "x.id BETWEEN 1 AND 4",
+        "x.id>=1 AND x.id<=4",
+    ] {
+        let original = format!("{sql} WHERE {predicate}");
+        let candidate = predicate_alternative(&original).unwrap().1;
+        let values = trials(db, original, vec![candidate]).await.unwrap();
+        ensure!(values.len() == 2 && values[1].matched, "Sample mismatch");
+    }
     let items = candidates(sql, 12);
     let stop = Arc::new(AtomicBool::new(true));
     assert!(estimate(db, items.clone(), stop).await.unwrap().is_empty());

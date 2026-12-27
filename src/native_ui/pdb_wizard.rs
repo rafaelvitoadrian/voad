@@ -39,6 +39,11 @@ pub(super) struct Wizard {
     admin: String,
     password: String,
     xml: String,
+    as_clone: bool,
+    no_copy: bool,
+    convert: bool,
+    path_from: String,
+    path_to: String,
     link: String,
     remote: String,
     dest: String,
@@ -108,7 +113,10 @@ impl Wizard {
                 };
                 ensure!(
                     target.is_some_and(|s| s.dbid == t.dbid && s.name == t.name)
-                        && matches!(self.op.as_str(), "Open" | "Close" | "Save State"),
+                        && matches!(
+                            self.op.as_str(),
+                            "Open" | "Open read only" | "Close" | "Save State" | "Discard State"
+                        ),
                     "Invalid instance selection."
                 );
                 let base = t
@@ -154,13 +162,47 @@ impl Wizard {
                     self.xml.to_ascii_lowercase().ends_with(".xml"),
                     "Select a server XML descriptor."
                 );
-                format!("USING {} COPY", path(&self.xml)?)
+                let mode = if self.no_copy { "NOCOPY" } else { "COPY" };
+                ensure!(
+                    !self.no_copy || (!self.convert && self.dest.is_empty() && !self.as_clone),
+                    "NOCOPY must use the original files."
+                );
+                let prefix = if self.as_clone { "AS CLONE " } else { "" };
+                format!("{prefix}USING {} {mode}", path(&self.xml)?)
             }
-            Link => format!("FROM {}@{}", name(&self.remote)?, name(&self.link)?),
+            Link => {
+                let link = self.link.trim();
+                ensure!(
+                    link.len() <= 128
+                        && link.split('.').all(|p| !p.is_empty()
+                            && p.bytes()
+                                .all(|b| b.is_ascii_alphanumeric() || b"_$#".contains(&b)))
+                        && link.as_bytes()[0].is_ascii_alphabetic(),
+                    "Enter a database link name with an optional domain."
+                );
+                format!(
+                    "FROM {}@{}",
+                    name(&self.remote)?,
+                    ident(&link.to_ascii_uppercase())
+                )
+            }
             _ => unreachable!(),
         };
         sql.push_str(&clause);
-        if !self.dest.is_empty() {
+        if self.convert {
+            ensure!(
+                self.dest.is_empty()
+                    && self.path_from.trim() != self.path_to.trim()
+                    && !self.path_from.trim().is_empty()
+                    && !self.path_to.trim().is_empty(),
+                "Choose different source and destination paths."
+            );
+            sql.push_str(&format!(
+                " FILE_NAME_CONVERT = ({}, {})",
+                path(&self.path_from)?,
+                path(&self.path_to)?
+            ));
+        } else if !self.dest.is_empty() {
             sql.push_str(&format!(" CREATE_FILE_DEST = {}", path(&self.dest)?));
         }
         Ok(sql)
@@ -235,6 +277,12 @@ impl Wizard {
                         ui.add_enabled_ui(src != Local || t.is_some(), |ui| {
                             if ui.radio_value(&mut self.source, src, label).changed() {
                                 self.password.clear();
+                                self.no_copy = false;
+                                self.as_clone = false;
+                                self.convert = false;
+                                self.path_from.clear();
+                                self.path_to.clear();
+                                self.dest.clear();
                             }
                         });
                     }
@@ -265,6 +313,19 @@ impl Wizard {
                         }
                         Xml => {
                             ui.add(theme::text_field(&mut self.xml).hint_text("Server XML path"));
+                            if ui
+                                .checkbox(&mut self.no_copy, "Use existing files (NOCOPY)")
+                                .changed()
+                            {
+                                self.convert = false;
+                                self.dest.clear();
+                                self.as_clone = false;
+                            }
+                            if self.no_copy {
+                                ui.strong("Oracle will use the original files in place.");
+                            } else {
+                                ui.checkbox(&mut self.as_clone, "Create as clone");
+                            }
                         }
                         Link => {
                             ui.add(theme::text_field(&mut self.remote).hint_text("Source PDB"));
@@ -275,11 +336,28 @@ impl Wizard {
                         }
                         _ => {}
                     }
-                    if self.source != Take {
-                        ui.add(
-                            theme::text_field(&mut self.dest)
-                                .hint_text("File destination (blank for OMF)"),
-                        );
+                    if self.source != Take && !self.no_copy {
+                        if ui
+                            .checkbox(&mut self.convert, "Convert file names")
+                            .changed()
+                        {
+                            self.dest.clear();
+                        }
+                        if self.convert {
+                            ui.add(
+                                theme::text_field(&mut self.path_from)
+                                    .hint_text("Source path prefix"),
+                            );
+                            ui.add(
+                                theme::text_field(&mut self.path_to)
+                                    .hint_text("Destination path prefix"),
+                            );
+                        } else {
+                            ui.add(
+                                theme::text_field(&mut self.dest)
+                                    .hint_text("File destination (blank for OMF)"),
+                            );
+                        }
                     }
                 }
                 _ => match self.sql(t, true) {
@@ -343,13 +421,7 @@ pub(super) struct Panel {
     instances: bool,
 }
 fn btn(ui: &mut egui::Ui, model: voad_icons::Icon, label: &str) -> bool {
-    voad_icons::icon_text_btn(
-        ui,
-        model,
-        label,
-        false,
-    )
-    .clicked()
+    voad_icons::icon_text_btn(ui, model, label, false).clicked()
 }
 pub(super) enum Action {
     Read(bool),
@@ -427,7 +499,13 @@ impl Panel {
                             }
                             if writable {
                                 if self.instances {
-                                    for op in ["Open", "Close", "Save State"] {
+                                    for op in [
+                                        "Open",
+                                        "Open read only",
+                                        "Close",
+                                        "Save State",
+                                        "Discard State",
+                                    ] {
                                         let w = Wizard::open(Instance, row.clone(), op);
                                         if ui
                                             .add_enabled(
@@ -536,6 +614,57 @@ mod tests {
         }
     }
 
+    #[test]
+    fn file_modes_and_rac54() {
+        let mut w = Wizard::open(Xml, vec![], "");
+        w.new_name = "QA54".into();
+        w.xml = "/db/base.xml".into();
+        w.as_clone = true;
+        w.convert = true;
+        assert!(w.sql(None, true).is_err());
+        w.path_from = "/src/".into();
+        w.path_to = "/o'neil/".into();
+        assert!(w.sql(None, true).unwrap().ends_with(
+            "AS CLONE USING '/db/base.xml' COPY FILE_NAME_CONVERT = ('/src/', '/o''neil/')"
+        ));
+        w.no_copy = true;
+        assert!(w.sql(None, true).is_err());
+        w.as_clone = false;
+        w.convert = false;
+        assert!(w.sql(None, true).unwrap().ends_with(" NOCOPY"));
+        let mut link = Wizard::open(Link, vec![], "");
+        link.new_name = "QA54".into();
+        link.remote = "PDB1".into();
+        link.link = "read.example.org".into();
+        assert!(
+            link.sql(None, true)
+                .unwrap()
+                .ends_with(r#"@"READ.EXAMPLE.ORG""#)
+        );
+        for bad in ["", ".bad", "a..b", "x'", "a;drop"] {
+            link.link = bad.into();
+            assert!(link.sql(None, true).is_err());
+        }
+        let t = Target {
+            name: "QA54".into(),
+            dbid: 5,
+            mode: "READ WRITE".into(),
+        };
+        let row = vec![
+            2.into(),
+            "ORCL2".into(),
+            "MOUNTED".into(),
+            5.into(),
+            "QA54".into(),
+        ];
+        let inst = Wizard::open(Instance, row, "Open read only");
+        assert!(
+            inst.sql(Some(&t), true)
+                .unwrap()
+                .ends_with("OPEN READ ONLY INSTANCES = ('ORCL2')")
+        );
+        assert!(inst.sql(Some(&Target { dbid: 7, ..t }), true).is_err());
+    }
     #[test]
     fn wizard52_source_and_password() {
         let mut w = Wizard {

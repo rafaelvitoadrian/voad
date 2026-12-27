@@ -1,4 +1,4 @@
-# VOAD · progres v1.4.53 dan pekerjaan berikutnya
+# VOAD · progres v1.4.54 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
@@ -6,7 +6,7 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.53](docs/voad_1_4_53.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.54](docs/voad_1_4_54.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
 
 ## Selisih utama dengan Toad
 
@@ -15,11 +15,24 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 | Urutan | Area | Sisa pekerjaan |
 |---|---|---|
 | 0 | Audit1–3 | Tuntaskan [sepuluh aksi Database](docs/voad_1_4_50.md) beserta pembandingan runtime Toad dan Quest. |
-| 1 | S1–S4 dan L1–L3 | Tiga pemisah internal, identitas child cursor, RAC lintas instance, tab panjang, fokus, DPI dan navigasi keyboard. |
+| 1 | S1–S4 dan L1–L3 | Verifikasi pemisah di Windows, identitas child cursor, RAC lintas instance, tab panjang, fokus, DPI dan navigasi keyboard. |
 | 2 | Q1–Q6 | Bandingkan F9, pemilihan Data Grid, Messages, Stop dan status per dokumen di Windows interaktif. Uji kapan operasi foreground mengunci input dan bagaimana jalur independen bekerja di koneksi lain. |
 | 3 | SB1 dan Perf1 | Pencocokan form tersisa, contoh berisi data, privilege dan waktu pemuatan detail. Ukur respons visual selama fetch dan resize di Windows. |
 | 4 | E1–E3 | Grup hasil simultan, desktop SQL dan PL/SQL, F5, debugger, bind, sesi terpisah dan Query Viewer mandiri. |
 | 5 | Audit1–3 | Alur Query Builder, alat Database, enam asosiasi DFM, dialog dan kesetaraan formatter QPS 5.439. |
+
+## Implementasi v1.4.54 · Desain SQL, administrasi dan panel
+
+[Catatan implementasi dan pengujian](docs/voad_1_4_54.md)
+
+- [x] **Query Builder** Susun fungsi bersarang, JOIN dan filter internal. Impor alias implisit, UNIQUE, batas FETCH dan subquery IN atau EXISTS yang didukung. Uji buka ulang desain hasil generasi.
+- [x] **Database Browser** Tambah Open Read Only dan Discard State, opsi XML AS CLONE, COPY atau NOCOPY, konversi jalur dan validasi nama DB link. Uji baca saja, hapus status dan kloning XML COPY pada XE dengan SYSDBA.
+- [x] **Space Manager** Periksa role aktif dan kuota, tampilkan lima waktu eksekusi tanpa membuat job, uji Grant dan Revoke keenam izin langsung serta penolakan untuk akun tanpa GRANT OPTION.
+- [x] **ER Diagram** Simpan gaya panel tabel dan ukuran kertas. Uji ukuran PDF khusus, orientasi, batas margin dan pemulihan desain lama.
+- [x] **Advanced SQL Optimization** Tambah empat konversi predikat angka. Uji pembatasan bentuk dan bandingkan sampel hasil pada XE.
+- [x] **Editor Q1–Q6** Uji regresi eksekusi, grid, pesan, blocking, pembatalan dan pemilik hasil. Cegah Verify lama mengambil alih hasil F9 dan status dokumen lain.
+- [x] **Session Browser S2** Pisahkan rasio Locks utama, detail Locks dan Waits. Uji data kosong, pemblokir, refresh, tab ringkas dan pemulihan preferensi lama.
+- [ ] **Verifikasi lanjutan** Uji interaksi berdampingan dengan Toad di Windows, RAC, snapshot, koneksi lintas server, printer dan alat Quest berlisensi. Rincian per alat di bawah.
 
 ## Implementasi v1.4.53 · Identitas visual VOAD
 
@@ -41,11 +54,11 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 - [x] **Database Browser** Uji Create PDB dari seed, pembacaan GV$PDBS satu instance dan katalog snapshot, penolakan Open tanpa hak memadai serta SQL Open, Save State, Close dan clone lokal di XE dengan SYSDBA.
 - [x] **Advanced SQL Optimization** Temukan kandidat SELECT, urutkan perkiraan biaya, pertahankan CTE, hentikan antrean dan bandingkan sampel. Uji 12 alternatif dan benchmark tiga alternatif di XE.
 - [x] **Rilis v1.4.52** [Distribusi terverifikasi](docs/voad_1_4_52.md#distribusi) dengan 498 tes Linux, 255 Windows, 315 driver, 6 XE, checksum, tanda tangan dan ClamAV.
-- [ ] **Query Builder** Lengkapi fungsi bersarang, beberapa sumber dan filter internal pada subquery, serta impor balik dialek Oracle.
-- [ ] **ER Diagram** Cocokkan gaya font, warna dan bentuk lengkap, ukuran kertas bebas, font pengganti CJK dan printer Windows.
-- [ ] **Space Manager** Uji keenam izin satu per satu, kalender tingkat lanjut, hak yang diwariskan, kuota, simulasi dan pembandingan Quest.
-- [ ] **Database Browser** Uji snapshot yang berhasil, clone dari snapshot, drop, RAC multi-instance, XML, DB link dan opsi lanjutan wizard. XE melaporkan ORA-12754 untuk Snapshot Carousel.
-- [ ] **Advanced SQL Optimization** Perluas transformasi SQL selain hint dan bandingkan hasil dengan Quest berlisensi. Sampel 500 baris belum membuktikan kesetaraan penuh.
+- [ ] **Query Builder** Perluas impor dari satu subquery menjadi kombinasi beberapa blok, CTE dan ekspresi Oracle lain. Uji pembandingan interaktif di Windows.
+- [ ] **ER Diagram** Samakan gaya kanvas dengan hasil cetak, lengkapi font pengganti CJK dan uji ukuran kertas khusus di printer Windows.
+- [ ] **Space Manager** Uji kalender gabungan dan zona waktu lintas DST, simulasi serta pembandingan Quest.
+- [ ] **Database Browser** Uji snapshot yang berhasil, clone dari snapshot, drop, RAC multi-instance, XML NOCOPY, DB link dan opsi lanjutan wizard. XE melaporkan ORA-12754 untuk Snapshot Carousel.
+- [ ] **Advanced SQL Optimization** Perluas transformasi di luar empat predikat angka dan bandingkan hasil dengan Quest berlisensi. Sampel 500 baris belum membuktikan kesetaraan penuh.
 - [ ] **Desktop** Periksa ikon VOAD. Bandingkan kontrol, fokus dan shortcut dengan Toad 14 di Windows interaktif. Pengukuran respons dan QPS 5.439 masih terbuka.
 
 ## Implementasi v1.4.51 · desktop Query Builder
@@ -453,7 +466,7 @@ Prioritas pengguna saat ini SB1. Lanjutkan Windows Q1–Q6, S1–S4, L1–L3, E1
   - [x] Uji posisi detail kiri, kanan dan bawah serta posisi kanan pada profil baru.
 - [ ] **S2** Perbaiki splitter dua arah dengan area tarik terlihat, kursor resize, batas minimum kedua panel, reset dan simpan rasio per orientasi. Uji drag sampai batas dan resize saat refresh. Current Statement tetap memperlihatkan SQL, subtab dan aksi lewat overflow.
   - [x] Pisahkan rasio Open Cursors dan detail Waits. Uji batas drag, klik ganda untuk reset, migrasi preferensi, tampilan pendek dan pergantian panel.
-  - [ ] Sesuaikan pemisah internal Locks utama (dfsSplitter5), detail Locks (dfsSplitter6) dan Waits utama (dfsSplitter3). Uji saat hasil kosong, ada pemblokir, dan sampel baru tiba.
+  - [x] Sesuaikan pemisah internal Locks utama (dfsSplitter5), detail Locks (dfsSplitter6) dan Waits utama (dfsSplitter3). Uji saat hasil kosong, ada pemblokir, dan sampel baru tiba.
   - [x] Tekan F5/F6 berulang saat koneksi monitor XE sibuk. Ubah ukuran sambil menyeret pemisah bawah. Pertahankan SQL yang sedang ditinjau dan periksa SQL baru pada SID serta serial yang sama. Uji input egui pada skala 100, 125, 150 dan 200 persen.
   - [x] Periksa Current Statement dan SQL actions dengan detail kiri, kanan dan bawah di 680 × 480. Uji F5, resize sesudah refresh dan F6 di sandbox.
   - [x] Uji tarik dua arah, reset dan penyimpanan rasio di Linux. Pastikan baris sesi dan SQL terlihat di kedua batas pada 680 × 480.
