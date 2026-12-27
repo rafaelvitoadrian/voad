@@ -1,4 +1,4 @@
-# VOAD · progres v1.4.50 dan pekerjaan berikutnya
+# VOAD · progres v1.4.51 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
@@ -6,7 +6,7 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.50](docs/voad_1_4_50.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.51](docs/voad_1_4_51.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
 
 ## Selisih utama dengan Toad
 
@@ -20,6 +20,16 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 | 3 | SB1 dan Perf1 | Pencocokan form tersisa, contoh berisi data, privilege dan waktu pemuatan detail. Ukur respons visual selama fetch dan resize di Windows. |
 | 4 | E1–E3 | Grup hasil simultan, desktop SQL dan PL/SQL, F5, debugger, bind, sesi terpisah dan Query Viewer mandiri. |
 | 5 | Audit1–3 | Alur Query Builder, alat Database, enam asosiasi DFM, dialog dan kesetaraan formatter QPS 5.439. |
+
+## Implementasi v1.4.51 · desktop Query Builder
+
+[Petunjuk dan bukti pengujian](docs/voad_1_4_51.md) melanjutkan prioritas sepuluh alat Database dari v1.4.50.
+
+- [x] **Penempatan panel** Pindahkan Query Browser, Generated Query, Query Results dan Messages ke kiri, kanan, atas atau bawah. Gabungkan panel pada sisi yang sama dan pertahankan pilihan pengguna ketika jendela mengecil.
+- [x] **Ukuran dan visibilitas** Geser pemisah, sembunyikan panel, tampilkan ulang atau perbesar satu panel. Uji 625 susunan pada empat ukuran serta seret dengan mouse di egui.
+- [x] **Desktop bernama** Simpan, pulihkan, timpa dan hapus preset lokal dengan validasi. Pisahkan pengaturan desktop dari isi desain dan hasil.
+- [x] **Eksekusi** Uji hasil, kesalahan kolom dan eksekusi ulang di sandbox dan XE. Pastikan panel yang disembunyikan tampil kembali dan isi Editor tidak berubah.
+- [ ] **Query Builder berikutnya** Lengkapi rancangan grafis per ekspresi dan subquery lintas skema, perluas impor sintaks Oracle serta uji fokus, pintasan dan toolbar secara interaktif berdampingan dengan Toad 14 di Windows.
 
 ## Implementasi v1.4.50 · sepuluh alat Database
 
@@ -43,7 +53,6 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 
 - [ ] **Space Manager** Bandingkan login skema langsung, pemberian izin oleh DBA, rumus jadwal khusus, inisialisasi simulasi, batas shrink per versi, cetak grafik dan integrasi Quest.
 - [ ] **ER Diagram** Cocokkan format workspace, tampilan kategori dan objek, posisi catatan, margin, ukuran kertas, pembagian halaman, Unicode PDF dan hasil cetak fisik Windows.
-- [ ] **Query Builder** Lengkapi desain grafis per ekspresi dan subquery lintas skema, perubahan posisi seluruh panel dan impor tata bahasa Oracle di luar bentuk yang diuji.
 - [ ] **Database Browser dan Health Check** Uji beberapa server fisik, RAC, operasi lengkap PDB termasuk create dan snapshot, serta perbandingan laporan lintas server.
 - [ ] **Code Analysis, Optimizer dan Explain Plan** Bandingkan mesin CodeXpert, pencarian alternatif Quest berlisensi, kompatibilitas XML Toad, grafik, semua opsi dan ikon.
 - [ ] **Spool dan desktop** Lengkapi tipe bind dan jalur SQL internal. Verifikasi retensi, penguncian jaringan, printer, installer dan seluruh kontrol di Windows berdampingan dengan Toad 14.

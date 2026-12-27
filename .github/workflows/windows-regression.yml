@@ -37,6 +37,7 @@ jobs:
           native_ui::schema_design::tests::
           native_ui::schema_design::import::tests::
           native_ui::schema_design::blocks::tests::
+          native_ui::schema_design::desktop::tests::
           native_ui::schema_design::diagram_model::tests::
           native_ui::database_menu::archives::tests::
           native_ui::menu_tools::presets::tests::

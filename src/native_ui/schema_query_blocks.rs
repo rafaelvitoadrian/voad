@@ -11,7 +11,6 @@ pub(super) struct Browser {
     selected: (usize, usize),
     draft: String,
     message: String,
-    right: bool,
     undo: Vec<String>,
     redo: Vec<String>,
 }
@@ -189,7 +188,17 @@ impl Browser {
         self.redo.clear();
         Ok(())
     }
-    fn navigator(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn tree_view(&mut self, ui: &mut egui::Ui, sql: &str) -> bool {
+        if (self.source != sql || self.tree.is_empty())
+            && let Err(e) = self.map(sql)
+        {
+            ui.weak(e.to_string());
+            return false;
+        }
+        ui.add_enabled_ui(!self.pending(sql), |ui| self.navigator(ui))
+            .inner
+    }
+    fn navigator(&mut self, ui: &mut egui::Ui) -> bool {
         let mut clicked = None;
         egui::ScrollArea::vertical()
             .id_salt("block-tree")
@@ -227,6 +236,7 @@ impl Browser {
         if let Some((i, j)) = clicked {
             self.select(i, j);
         }
+        clicked.is_some()
     }
     pub(super) fn show(&mut self, ui: &mut egui::Ui, sql: &mut String) -> bool {
         if (self.source != *sql || self.tree.is_empty())
@@ -238,7 +248,11 @@ impl Browser {
         let mut changed = false;
         let pending = self.pending(sql);
         ui.horizontal_wrapped(|ui| {
-            ui.strong(format!("Query Browser · {} blocks", self.tree.len()));
+            let (i, j) = self.selected;
+            ui.strong(format!(
+                "{} · {}",
+                self.tree[i].label, self.tree[i].clauses[j].0
+            ));
             if ui
                 .add_enabled(!pending && !self.undo.is_empty(), egui::Button::new("Undo"))
                 .clicked()
@@ -253,80 +267,38 @@ impl Browser {
                 self.history(sql, false);
                 changed = true;
             }
-            ui.checkbox(&mut self.right, "Dock right");
         });
-        let height = ui.available_height().max(110.);
-        let narrow = ui.available_width() < 470.;
-        let mut edit = |ui: &mut egui::Ui, me: &mut Self| {
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .add_enabled(pending, egui::Button::new("Apply clause"))
-                    .clicked()
-                {
-                    match me.apply(sql) {
-                        Ok(()) => changed = true,
-                        Err(err) => me.message = err.to_string(),
-                    }
+        let me = self;
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(pending, egui::Button::new("Apply clause"))
+                .clicked()
+            {
+                match me.apply(sql) {
+                    Ok(()) => changed = true,
+                    Err(err) => me.message = err.to_string(),
                 }
-                if ui
-                    .add_enabled(pending, egui::Button::new("Cancel"))
-                    .clicked()
-                {
-                    me.select(me.selected.0, me.selected.1);
-                }
-            });
-            if !me.message.is_empty() {
-                theme::error_banner(ui, &me.message);
             }
-            egui::ScrollArea::vertical()
-                .id_salt("clause-text")
-                .show(ui, |ui| {
-                    ui.add(
-                        egui::TextEdit::multiline(&mut me.draft)
-                            .desired_width(f32::INFINITY)
-                            .desired_rows(5)
-                            .code_editor(),
-                    );
-                });
-        };
-        let nav = |ui: &mut egui::Ui, me: &mut Self| {
-            ui.add_enabled_ui(!pending, |ui| me.navigator(ui));
-        };
-        if narrow {
-            ui.allocate_ui(vec2(ui.available_width(), height * 0.4), |ui| nav(ui, self));
-            edit(ui, self);
-        } else {
-            ui.horizontal_top(|ui| {
-                let side = vec2(180., height);
-                let main = vec2(
-                    ui.available_width() - side.x - ui.spacing().item_spacing.x,
-                    height,
-                );
-                if self.right {
-                    ui.allocate_ui_with_layout(
-                        main,
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| edit(ui, self),
-                    );
-                    ui.allocate_ui_with_layout(
-                        side,
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| nav(ui, self),
-                    );
-                } else {
-                    ui.allocate_ui_with_layout(
-                        side,
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| nav(ui, self),
-                    );
-                    ui.allocate_ui_with_layout(
-                        main,
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| edit(ui, self),
-                    );
-                }
-            });
+            if ui
+                .add_enabled(pending, egui::Button::new("Cancel"))
+                .clicked()
+            {
+                me.select(me.selected.0, me.selected.1);
+            }
+        });
+        if !me.message.is_empty() {
+            theme::error_banner(ui, &me.message);
         }
+        egui::ScrollArea::vertical()
+            .id_salt("clause-text")
+            .show(ui, |ui| {
+                ui.add(
+                    egui::TextEdit::multiline(&mut me.draft)
+                        .desired_width(f32::INFINITY)
+                        .desired_rows(5)
+                        .code_editor(),
+                );
+            });
         changed
     }
 }
@@ -346,13 +318,13 @@ mod tests {
             let ctx = egui::Context::default();
             theme::apply_theme(&ctx, dark);
             for width in [340., 680., 1140.] {
-                b.right = dark;
                 let mut out = ctx.run_ui(
                     egui::RawInput {
                         screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 320.))),
                         ..Default::default()
                     },
                     |ui| {
+                        assert!(!b.tree_view(ui, &sql));
                         assert!(!b.show(ui, &mut sql));
                     },
                 );

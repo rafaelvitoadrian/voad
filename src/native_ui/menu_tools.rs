@@ -37,6 +37,11 @@ impl<T: Send + 'static> Task<T> {
         self.rx.is_some()
     }
     pub fn poll(&mut self, ui: &mut egui::Ui) -> Option<T> {
+        let value=self.poll_task(ui);
+        if let Some(err) = &self.error { theme::error_banner(ui,err); }
+        value
+    }
+    pub(super) fn poll_task(&mut self, ui: &mut egui::Ui) -> Option<T> {
         use oneshot::error::TryRecvError;
         if let Some(rx) = &mut self.rx {
             let result = match rx.try_recv() {
@@ -54,9 +59,6 @@ impl<T: Send + 'static> Task<T> {
                 Ok(data) => return Some(data),
                 Err(err) => self.error = Some(err),
             }
-        }
-        if let Some(err) = &self.error {
-            theme::error_banner(ui, err);
         }
         None
     }

@@ -1,3 +1,6 @@
+#[path="query_desktop.rs"]
+mod desktop;
+use desktop::Pane;
 #[path="schema_diagram.rs"]
 mod diagram_model;
 #[path="schema_query_blocks.rs"]
@@ -50,7 +53,7 @@ pub(super) struct Design {
     having: String,
     limit: String,
     order_by: String,
-    sql: String,
+    desktop: desktop::Desktop,
     positions: BTreeMap<String, Vec2>,
     builder_positions: BTreeMap<String, Vec2>,
 }
@@ -220,7 +223,7 @@ impl Design {
             .into_iter()
             .map(|(k, [x, y])| (k, vec2(x, y)))
             .collect();
-        self.sql.clear();
+        self.desktop.reveal(Pane::Designer);
         Ok(())
     }
 }
@@ -435,6 +438,7 @@ impl VoadApp {
         if prior != state.owner {
             *state = Design {
                 owner: state.owner.clone(),
+                desktop: std::mem::take(&mut state.desktop),
                 ..Default::default()
             };
         }
@@ -573,100 +577,75 @@ impl VoadApp {
             }
             None
         } else {
-            theme::choice_tabs(
-                ui,
-                &[
-                    (0, "Designer"),
-                    (1, "Generated Query"),
-                    (2, "Query Results"),
-                    (3, "Messages"),
-                ],
-                &mut state.page,
-                "Query Builder",
-            );
-            if let Some(data) = state.query_task.poll(ui) {
+            let was_running = state.query_task.running();
+            if let Some(data) = state.query_task.poll_task(ui) {
                 state.result = Some(data);
+                state.desktop.reveal(Pane::Results);
+            } else if was_running && state.query_task.error.is_some() {
+                state.desktop.reveal(Pane::Messages);
             }
             if state.query_task.running() && ui.button("Dismiss pending result").clicked() {
                 state.close_result();
             }
             let key = format!("query-design:{alias:?}:{:?}", catalog.owner);
-            let pending=state.compound.raw && state.blocks.pending(&state.compound.text);
-            if pending{
-                ui.horizontal_wrapped(|ui|{
-                    ui.label("Apply or cancel the pending clause before running or saving.");
-                    if ui.button("Return to clause").clicked(){state.page=0;}
-                });
-            }
-            ui.add_enabled_ui(!pending,|ui|{
-            ui.horizontal_wrapped(|ui|{
-                if ui.add_enabled(!state.tables.is_empty()||state.compound.raw,egui::Button::new("Save design")).on_hover_text("Save tables, joins and expressions locally for this schema. Result rows are excluded.").clicked(){
-                    self.workspace.status_text=match self.store.save_tool_setting(&key,&state.saved()){Ok(())=>"Query design saved locally.".into(),Err(e)=>e.to_string()};
-                }
-                if ui.add_enabled(!state.query_task.running(),egui::Button::new("Restore saved design")).clicked(){
-                    self.workspace.status_text=match state.restore_design(self.store.load_tool_setting(&key),&catalog){Ok(())=>"Saved design restored without running SQL.".into(),Err(e)=>e.to_string()};
-                }
-            });
-            if matches!(state.page, 0 | 1) {
+            let pending = state.query_pending();
+            if pending {
                 ui.horizontal_wrapped(|ui| {
-                    ui.selectable_value(&mut state.compound.raw, false, "Use designer");
-                    ui.selectable_value(&mut state.compound.raw, true, "Use SQL source");
-                    if ui.button("Import from Editor").clicked() {
-                        state.compound.text.clone_from(
-                            &self.workspace.editor_tabs[self.workspace.active_editor_idx].sql,
-                        );
-                        state.compound.raw = true;
-                        state.page = 1;
+                    ui.label("Apply or cancel the pending clause before running or saving.");
+                    if ui.button("Return to clause").clicked() {
+                        state.desktop.reveal(Pane::Designer);
                     }
-                });
-                if state.compound.raw {
-                    if ui.add_enabled(!state.query_task.running() && state.compound.parts.is_empty(),egui::Button::new("Map SQL to designer")).on_hover_text("Replace the current design with the SELECT source. The original text stays in SQL source.").clicked(){
-                        match import::parse(&state.compound.text,&catalog).and_then(|d|state.restore_design(d,&catalog)){
-                            Ok(())=>{state.page=0;state.import_error.clear();},
-                            Err(e)=>match state.blocks.map(&state.compound.text){
-                                Ok(())=>{state.close_result();state.import_error.clear();},
-                                Err(detail)=>state.import_error=format!("{e} {detail}"),
-                            },
-                        }
-                    }
-                    if ui.add_enabled(!state.query_task.running(),egui::Button::new("Edit query blocks")).clicked(){
-                        match state.blocks.map(&state.compound.text){
-                            Ok(())=>{state.close_result();state.import_error.clear();},
-                            Err(e)=>state.import_error=e.to_string(),
-                        }
-                    }
-                    if !state.import_error.is_empty(){theme::error_banner(ui,&state.import_error);}
-                }
-                ui.collapsing("Set operations and subqueries", |ui| {
-                    state.compound.edit(ui)
                 });
             }
-            });
-            let validation = state.query(&catalog);
             ui.horizontal_wrapped(|ui| {
+                state.desktop.controls(ui, &self.store);
+                ui.add_enabled_ui(!pending, |ui| {
+                    ui.menu_button("Design", |ui| {
+                        let editor = self
+                            .workspace
+                            .editor_tabs
+                            .get(self.workspace.active_editor_idx)
+                            .map(|tab| tab.sql.as_str());
+                        state.design_menu(
+                            ui,
+                            &catalog,
+                            &self.store,
+                            &key,
+                            editor,
+                            &mut self.workspace.status_text,
+                        );
+                    });
+                });
+                let validation = state.query(&catalog);
                 if ui
                     .add_enabled(
-                        !state.query_task.running() && !state.loading && !pending && validation.is_ok(),
+                        !state.query_task.running()
+                            && !state.loading
+                            && !pending
+                            && validation.is_ok(),
                         egui::Button::new("Run query"),
                     )
                     .clicked()
                 {
                     state.run = true;
                 }
-                ui.weak("Preview up to 500 rows");
+                if ui.available_width() > 176. {
+                    ui.weak("Preview up to 500 rows");
+                }
                 if !state.submitted.is_empty() && validation.as_ref().ok() != Some(&state.submitted)
                 {
                     ui.label("Design changed since last run.");
                 }
             });
-            if state.run
-                && let Ok(sql) = &validation
+            if std::mem::take(&mut state.run)
+                && !pending
+                && !state.loading
+                && !state.query_task.running()
+                && let Ok(sql) = state.query(&catalog)
             {
-                state.run = false;
                 state.submitted = sql.clone();
                 state.result = None;
-                state.page = 2;
-                let sql = sql.clone();
+                state.desktop.reveal(Pane::Results);
                 let sessions = self.sessions.clone();
                 state.query_task.start(
                     &self.rt,
@@ -681,103 +660,7 @@ impl VoadApp {
                     }),
                 );
             }
-            match state.page {
-                0 if state.compound.raw => {
-                    ui.add_enabled_ui(!state.query_task.running(),|ui|{
-                        if state.blocks.show(ui,&mut state.compound.text){state.close_result();}
-                    });
-                    None
-                }
-                0 => render_builder(ui, state, &catalog, &filter),
-                1 if pending => None,
-                1 => {
-                    let mut refresh = false;
-                    if let Some(text) = state.sql_file.controls(ui, "sql", true, || {
-                        validation
-                            .as_ref()
-                            .cloned()
-                            .map_err(|e| anyhow::anyhow!("{e}"))
-                    }) {
-                        state.compound = Compound {
-                            raw: true,
-                            text,
-                            ..Default::default()
-                        };
-                        refresh = true;
-                    }
-                    if !state.compound.raw
-                        && ui.button("Edit generated SQL as source").clicked()
-                        && let Ok(text) = state.visual_query(&catalog)
-                    {
-                        state.compound.raw = true;
-                        state.compound.text = text;
-                        refresh = true;
-                    }
-                    if state.compound.raw {
-                        refresh |= ui
-                            .add(
-                                egui::TextEdit::multiline(&mut state.compound.text)
-                                    .code_editor()
-                                    .desired_width(f32::INFINITY)
-                                    .desired_rows(6),
-                            )
-                            .changed();
-                    }
-                    let final_query = if refresh {
-                        state.query(&catalog)
-                    } else {
-                        validation
-                    };
-                    match final_query {
-                        Ok(sql) => {
-                            if ui.button("Copy SQL").clicked() {
-                                ctx.copy_text(sql.clone());
-                            }
-                            egui::ScrollArea::both().show(ui, |ui| {
-                                ui.code(sql);
-                            });
-                        }
-                        Err(e) => {
-                            ui.label(e.to_string());
-                        }
-                    }
-                    None
-                }
-                _ => {
-                    if let Some(data) = &state.result {
-                        ui.label(format!("{} rows · {} ms", data.rows.len(), data.elapsed_ms));
-                        if state.page == 2 {
-                            let cols = data
-                                .columns
-                                .iter()
-                                .map(|c| c.name.clone())
-                                .collect::<Vec<_>>();
-                            if ui.button("Copy CSV").clicked() {
-                                ctx.copy_text(rows_to_csv(&cols, &data.rows));
-                            }
-                            render_toad_grid(
-                                ui,
-                                "builder_result",
-                                &cols,
-                                &data.rows,
-                                &mut self.workspace.grid_sorts,
-                                None,
-                            );
-                        } else {
-                            ui.label(&data.message);
-                            for msg in &data.warnings {
-                                ui.label(msg);
-                            }
-                        }
-                    } else if state.submitted.is_empty() {
-                        ui.weak("Run the design to preview its rows.");
-                    }
-                    if state.page == 3 {
-                        ui.code(&state.submitted);
-                    }
-                    None
-                }
-            }
+            state.panels(ui, &catalog, &filter, &mut self.workspace.grid_sorts)
         };
         state.catalog = Some(catalog);
         if let Some(sql) = result {
@@ -1041,7 +924,8 @@ fn render_builder(
                 let table = &mut state.tables[index];
                 ui.push_id((&name, "query-table"), |ui| {
                     ui.horizontal_wrapped(|ui| {
-                        ui.strong(format!("{name} · t{}", index + 1));
+                        let label=ui.strong(format!("{name} · t{}", index + 1));
+                        state.desktop.jump_to(&format!("table-{index}"),&label);
                         if index > 0 {
                             egui::ComboBox::from_id_salt("type")
                                 .selected_text(table.join_kind.label())
@@ -1193,19 +1077,13 @@ fn render_builder(
                 ("Row limit", &mut state.limit),
             ] {
                 ui.label(label);
-                ui.add(theme::text_field(value).desired_width(ui.available_width()));
+                let field=ui.add(theme::text_field(value).desired_width(ui.available_width()));
+                state.desktop.jump_to(if label.starts_with("GROUP BY"){"GROUP BY"}else{label},&field);
             }
             let validation = state.query(catalog);
-            if validation.as_ref().ok() != Some(&state.sql) {
-                state.sql.clear();
-            }
             ui.horizontal_wrapped(|ui| {
-                if ui
-                    .add_enabled(validation.is_ok(), egui::Button::new("Generate SQL"))
-                    .clicked()
-                    && let Ok(sql) = &validation
-                {
-                    state.sql.clone_from(sql);
+                if ui.add_enabled(validation.is_ok(),egui::Button::new("Generate SQL")).clicked(){
+                    state.desktop.reveal(Pane::Sql);
                 }
                 send_to_editor = ui
                     .add_enabled(validation.is_ok(), egui::Button::new("Open in Editor"))
@@ -1214,12 +1092,6 @@ fn render_builder(
                     ui.label(error.to_string());
                 }
             });
-            ui.add(
-                egui::TextEdit::multiline(&mut state.sql.as_str())
-                    .code_editor()
-                    .desired_rows(8)
-                    .desired_width(f32::INFINITY),
-            );
         });
     send_to_editor.then(|| state.query(catalog).ok()).flatten()
 }
