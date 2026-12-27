@@ -93,6 +93,9 @@ fn number(s: &str) -> Result<&str> {
     Ok(s)
 }
 impl Term {
+    pub(super) fn join_or(&mut self, or: bool) {
+        self.or = or;
+    }
     fn sub(&self) -> bool {
         self.clause != "SELECT"
             && matches!(self.op.as_str(), "IN" | "NOT IN" | "EXISTS" | "NOT EXISTS")

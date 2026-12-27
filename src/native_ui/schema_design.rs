@@ -413,21 +413,23 @@ impl VoadApp {
         let palette = theme::ThemeTokens::of(ui);
         ui.horizontal_wrapped(|ui| {
             ui.label("Schema");
-            egui::ComboBox::from_id_salt("design-schema")
-                .selected_text(&state.owner)
-                .show_ui(ui, |ui| {
-                    for schema in &self.workspace.schemas {
-                        if ui
-                            .selectable_value(&mut state.owner, schema.clone(), schema)
-                            .clicked()
-                        {
-                            refresh = true;
+            ui.add_enabled_ui(diagram || !state.query_pending() && !state.query_task.running(), |ui| {
+                egui::ComboBox::from_id_salt("design-schema")
+                    .selected_text(&state.owner)
+                    .show_ui(ui, |ui| {
+                        for schema in &self.workspace.schemas {
+                            if ui
+                                .selectable_value(&mut state.owner, schema.clone(), schema)
+                                .clicked()
+                            {
+                                refresh = true;
+                            }
                         }
-                    }
-                });
-            refresh |= ui
-                .add_enabled(!state.loading, egui::Button::new("Refresh catalog"))
-                .clicked();
+                    });
+                refresh |= ui
+                    .add_enabled(!state.loading, egui::Button::new("Refresh catalog"))
+                    .clicked();
+            });
             if state.loading {
                 ui.spinner();
             }

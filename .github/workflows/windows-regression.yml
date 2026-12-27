@@ -39,7 +39,7 @@ jobs:
           native_ui::schema_manage::
           native_ui::schema_design::tests::
           native_ui::schema_design::import::tests::
-          native_ui::schema_design::blocks::tests::
+          native_ui::schema_design::blocks::
           native_ui::schema_design::desktop::tests::
           native_ui::schema_design::expressions::tests::
           native_ui::schema_design::diagram_model::tests::

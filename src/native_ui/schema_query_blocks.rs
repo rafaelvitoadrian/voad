@@ -1,11 +1,18 @@
 //! Source spans are byte offsets in the original SQL. Never reconstruct hints,
 //! aliases or text outside the selected clause from normalized tokens.
 use super::*;
+#[path = "query_palette.rs"]
+mod palette;
+#[path = "query_structure.rs"]
+mod structure;
+#[path = "query_block_tools.rs"]
+mod tools;
 use anyhow::Context;
 use std::ops::Range;
 
 #[derive(Default)]
 pub(super) struct Browser {
+    edit: Option<tools::Edit>,
     source: String,
     tree: Vec<Block>,
     selected: (usize, usize),
@@ -62,7 +69,13 @@ fn parse(sql: &str) -> Result<Vec<Block>> {
             "ALL" if prev(2) == "UNION" => "UNION ALL".into(),
             "UNION" | "MINUS" | "INTERSECT" => prev(1).to_owned(),
             "(" if prev(2) == "AS" => format!("CTE {}", prev(3)),
-            "(" if prev(2) == "EXISTS" => "EXISTS".into(),
+            "(" if matches!(prev(2), "IN" | "EXISTS") => {
+                if prev(3) == "NOT" {
+                    format!("NOT {}", prev(2))
+                } else {
+                    prev(2).into()
+                }
+            }
             "(" if matches!(prev(2), "FROM" | "JOIN") => "Inline view".into(),
             _ if *level > 0 => "Subquery".into(),
             _ => "SELECT".into(),
@@ -127,6 +140,16 @@ fn parse(sql: &str) -> Result<Vec<Block>> {
         });
     }
     ensure!(tree.iter().any(|b| b.depth == 0), "Missing main SELECT");
+    if let Ok(with) = structure::With::read(sql) {
+        for c in with.entries {
+            if let Some(b) = tree
+                .iter_mut()
+                .find(|b| c.body.contains(&b.clauses[0].1.start))
+            {
+                b.label = format!("CTE {}", c.name);
+            }
+        }
+    }
     Ok(tree)
 }
 
@@ -138,6 +161,7 @@ impl Browser {
         Ok(())
     }
     fn select(&mut self, i: usize, j: usize) {
+        self.edit = None;
         self.selected = (i, j);
         self.draft = self.source[self.tree[i].clauses[j].1.clone()].into();
         self.message.clear();
@@ -158,14 +182,7 @@ impl Browser {
                 .is_some_and(|c| c.0 == self.tree[i].clauses[j].0),
             "Keep the clause keyword. Use SQL source to remove a clause."
         );
-        self.tree = tree;
-        self.source = next.clone();
-        self.undo.push(std::mem::replace(sql, next));
-        if self.undo.len() > 32 {
-            self.undo.remove(0);
-        }
-        self.redo.clear();
-        self.select(i, j);
+        self.commit(sql, next, tree, (i, j));
         Ok(())
     }
     fn history(&mut self, sql: &mut String, back: bool) {
@@ -180,7 +197,9 @@ impl Browser {
         }
     }
     pub(super) fn pending(&self, sql: &str) -> bool {
-        !self.tree.is_empty() && self.source == sql && self.draft != self.original()
+        !self.tree.is_empty()
+            && self.source == sql
+            && (self.edit.is_some() || self.draft != self.original())
     }
     pub(super) fn map(&mut self, sql: &str) -> Result<()> {
         self.reset(sql)?;
@@ -238,68 +257,82 @@ impl Browser {
         }
         clicked.is_some()
     }
-    pub(super) fn show(&mut self, ui: &mut egui::Ui, sql: &mut String) -> bool {
+    pub(super) fn show(&mut self, ui: &mut egui::Ui, sql: &mut String, catalog: &Catalog) -> bool {
         if (self.source != *sql || self.tree.is_empty())
             && let Err(err) = self.map(sql)
         {
             theme::error_banner(ui, err.to_string());
             return false;
         }
-        let mut changed = false;
-        let pending = self.pending(sql);
-        ui.horizontal_wrapped(|ui| {
-            let (i, j) = self.selected;
-            ui.strong(format!(
-                "{} · {}",
-                self.tree[i].label, self.tree[i].clauses[j].0
-            ));
-            if ui
-                .add_enabled(!pending && !self.undo.is_empty(), egui::Button::new("Undo"))
-                .clicked()
-            {
-                self.history(sql, true);
-                changed = true;
-            }
-            if ui
-                .add_enabled(!pending && !self.redo.is_empty(), egui::Button::new("Redo"))
-                .clicked()
-            {
-                self.history(sql, false);
-                changed = true;
-            }
-        });
-        let me = self;
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .add_enabled(pending, egui::Button::new("Apply clause"))
-                .clicked()
-            {
-                match me.apply(sql) {
-                    Ok(()) => changed = true,
-                    Err(err) => me.message = err.to_string(),
-                }
-            }
-            if ui
-                .add_enabled(pending, egui::Button::new("Cancel"))
-                .clicked()
-            {
-                me.select(me.selected.0, me.selected.1);
-            }
-        });
-        if !me.message.is_empty() {
-            theme::error_banner(ui, &me.message);
+        if self.edit.is_some() {
+            return egui::ScrollArea::vertical()
+                .id_salt("builder-item")
+                .show(ui, |ui| self.form(ui, sql, catalog))
+                .inner;
         }
         egui::ScrollArea::vertical()
-            .id_salt("clause-text")
+            .id_salt("builder-clause")
             .show(ui, |ui| {
+                let mut changed = false;
+                let pending = self.pending(sql);
+                ui.horizontal_wrapped(|ui| {
+                    let (i, j) = self.selected;
+                    ui.strong(format!(
+                        "{} · {}",
+                        self.tree[i].label, self.tree[i].clauses[j].0
+                    ));
+                    if ui
+                        .add_enabled(!pending && !self.undo.is_empty(), egui::Button::new("Undo"))
+                        .clicked()
+                    {
+                        self.history(sql, true);
+                        changed = true;
+                    }
+                    if ui
+                        .add_enabled(!pending && !self.redo.is_empty(), egui::Button::new("Redo"))
+                        .clicked()
+                    {
+                        self.history(sql, false);
+                        changed = true;
+                    }
+                });
+                if !pending {
+                    self.tools(ui, sql, catalog);
+                }
+                if self.edit.is_some() {
+                    return changed;
+                }
+                let me = self;
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .add_enabled(pending, egui::Button::new("Apply clause"))
+                        .clicked()
+                    {
+                        match me.apply(sql) {
+                            Ok(()) => changed = true,
+                            Err(err) => me.message = err.to_string(),
+                        }
+                    }
+                    if ui
+                        .add_enabled(pending, egui::Button::new("Cancel"))
+                        .clicked()
+                    {
+                        me.select(me.selected.0, me.selected.1);
+                    }
+                });
+                if !me.message.is_empty() {
+                    theme::error_banner(ui, &me.message);
+                }
                 ui.add(
                     egui::TextEdit::multiline(&mut me.draft)
+                        .id_salt(("clause", me.selected))
                         .desired_width(f32::INFINITY)
-                        .desired_rows(5)
+                        .desired_rows(4)
                         .code_editor(),
                 );
-            });
-        changed
+                changed
+            })
+            .inner
     }
 }
 
@@ -325,7 +358,7 @@ mod tests {
                     },
                     |ui| {
                         assert!(!b.tree_view(ui, &sql));
-                        assert!(!b.show(ui, &mut sql));
+                        assert!(!b.show(ui, &mut sql, &Catalog::default()));
                     },
                 );
                 out.textures_delta.clear();

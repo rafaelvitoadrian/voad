@@ -365,7 +365,10 @@ impl Desktop {
                     if ui
                         .add_enabled(
                             !name.is_empty(),
-                            egui::Button::image_and_text(voad_icons::img(ui, voad_icons::WORKSPACE_SAVE, 16.), "Save Desktop"),
+                            egui::Button::image_and_text(
+                                voad_icons::img(ui, voad_icons::WORKSPACE_SAVE, 16.),
+                                "Save Desktop",
+                            ),
                         )
                         .clicked()
                     {
@@ -378,7 +381,10 @@ impl Desktop {
                     if ui
                         .add_enabled(
                             exists,
-                            egui::Button::image_and_text(voad_icons::img(ui, voad_icons::DESKTOP_DELETE, 16.), "Delete Desktop…"),
+                            egui::Button::image_and_text(
+                                voad_icons::img(ui, voad_icons::DESKTOP_DELETE, 16.),
+                                "Delete Desktop…",
+                            ),
                         )
                         .clicked()
                     {
@@ -757,15 +763,43 @@ impl Design {
             ui.close();
         }
         if ui
-            .add_enabled(editor.is_some(), egui::Button::new("Import from Editor"))
+            .add_enabled(
+                !running && editor.is_some(),
+                egui::Button::new("Import from Editor"),
+            )
             .clicked()
             && let Some(text) = editor
         {
             self.import_error.clear();
+            self.close_result();
+            self.blocks = Default::default();
             text.clone_into(&mut self.compound.text);
             self.compound.raw = true;
             self.desktop.reveal(Sql);
             ui.close();
+        }
+        if !self.compound.raw
+            && ui
+                .add_enabled(!running, egui::Button::new("Design query blocks…"))
+                .on_hover_text("Edit CTEs, expressions and subqueries in this design.")
+                .clicked()
+        {
+            let base = if self.tables.is_empty() {
+                Ok("SELECT * FROM dual".to_string())
+            } else {
+                self.visual_query(catalog)
+            };
+            match base.and_then(|text| self.blocks.map(&text).map(|_| text)) {
+                Ok(sql) => {
+                    self.compound.text = sql;
+                    self.compound.raw = true;
+                    self.desktop.reveal(Designer);
+                    self.close_result();
+                    self.import_error.clear();
+                    ui.close();
+                }
+                Err(e) => *status = e.to_string(),
+            }
         }
         if self.compound.raw {
             let map=ui.add_enabled(!running&&self.compound.parts.is_empty(),egui::Button::new("Map SQL to designer")).on_hover_text("Replace the current design with the SELECT source. The original text stays in SQL source.").clicked();
@@ -863,8 +897,8 @@ impl Design {
             });
     }
     fn source(&mut self, ui: &mut egui::Ui, c: &Catalog) {
-        let locked = self.query_pending();
-        if locked {
+        let locked = self.query_pending() || self.query_task.running();
+        if self.query_pending() {
             ui.label("Apply or cancel the clause in Designer to edit the source.");
         }
         egui::ScrollArea::vertical()
@@ -877,7 +911,8 @@ impl Design {
                         if ui.button("Copy SQL").clicked() {
                             ui.ctx().copy_text(sql.clone());
                         }
-                        if !self.compound.raw && !locked
+                        if !self.compound.raw
+                            && !locked
                             && ui.button("Edit as source").clicked()
                             && let Ok(text) = self.visual_query(c)
                         {
@@ -898,6 +933,7 @@ impl Design {
                         .changed()
                 {
                     self.import_error.clear();
+                    self.close_result();
                     validation = self.query(c);
                 }
                 match &validation {
@@ -944,7 +980,9 @@ impl Design {
                 }
             } else if let Some(data) = &self.result {
                 ui.horizontal(|ui| {
-                    ui.label(format!("{} rows · {} ms", data.rows.len(), data.elapsed_ms));
+                    let count = data.rows.len();
+                    let unit = if count == 1 { "row" } else { "rows" };
+                    ui.label(format!("{count} {unit} · {} ms", data.elapsed_ms));
                     if p == Results && ui.button("Copy CSV").clicked() {
                         let cols = data
                             .columns
@@ -1023,7 +1061,7 @@ impl Design {
             match pane {
                 Designer if self.compound.raw => {
                     body.add_enabled_ui(!self.query_task.running(), |ui| {
-                        if self.blocks.show(ui, &mut self.compound.text) {
+                        if self.blocks.show(ui, &mut self.compound.text, c) {
                             self.close_result();
                         }
                     });

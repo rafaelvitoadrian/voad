@@ -34,6 +34,59 @@ fn rewrite(src: &str, t: &[Match<'_>], aliases: &BTreeMap<String, usize>) -> Res
     out.push_str(&src[start..t.last().unwrap().end()]);
     Ok(out)
 }
+// Term::combine is left-associative. Split the lowest-precedence operator
+// last. A right subtree cannot be flattened without changing its meaning.
+fn subqueries<'a>(tokens: &'a [&'a str]) -> Result<Vec<(bool, &'a [&'a str])>> {
+    let mut rest = tokens;
+    let mut result = vec![];
+    loop {
+        ensure!(
+            !rest.is_empty() && result.len() < 128,
+            "Incomplete or overlong subquery chain."
+        );
+        let mut depth = 0;
+        let mut op = None;
+        let mut wraps = rest.first() == Some(&"(");
+        for (i, token) in rest.iter().enumerate() {
+            match *token {
+                "(" => depth += 1,
+                ")" => {
+                    depth -= 1;
+                    if depth == 0 && i + 1 != rest.len() {
+                        wraps = false
+                    }
+                }
+                _ if depth == 0 && token.eq_ignore_ascii_case("or") => op = Some((i, true)),
+                _ if depth == 0
+                    && token.eq_ignore_ascii_case("and")
+                    && !matches!(op, Some((_, true))) =>
+                {
+                    op = Some((i, false))
+                }
+                _ => {}
+            }
+            ensure!(depth >= 0, "Invalid predicate nesting.");
+        }
+        ensure!(depth == 0, "Invalid predicate nesting.");
+        if wraps {
+            rest = &rest[1..rest.len() - 1];
+            continue;
+        }
+        if let Some((i, or)) = op {
+            let mut right = &rest[i + 1..];
+            while matches!(right, ["(", .., ")"]) {
+                right = &right[1..right.len() - 1];
+            }
+            result.push((or, right));
+            rest = &rest[..i];
+        } else {
+            result.push((false, rest));
+            break;
+        }
+    }
+    result.reverse();
+    Ok(result)
+}
 pub(super) fn parse(raw: &str, c: &Catalog) -> Result<SavedDesign> {
     let src = select_sql(raw).map_err(anyhow::Error::msg)?;
     let mut tokens = crate::sql_engine::code_tokens(src).collect::<Vec<_>>();
@@ -103,7 +156,7 @@ pub(super) fn parse(raw: &str, c: &Catalog) -> Result<SavedDesign> {
         ensure!(
             !s.starts_with("--")
                 && !s.starts_with("/*")
-                && (i == 0 || s != "SELECT" || (in_filter && depth == 1))
+                && (i == 0 || s != "SELECT" || (in_filter && depth > 0))
                 && !matches!(
                     s.as_str(),
                     "UNION"
@@ -117,12 +170,15 @@ pub(super) fn parse(raw: &str, c: &Catalog) -> Result<SavedDesign> {
                         | "PIVOT"
                         | "MATCH_RECOGNIZE"
                 ),
-            "Keep comments, subqueries and advanced SQL in source mode."
+            "Use query blocks to preserve comments and nested SQL."
         );
         if s == ")" {
             depth -= 1;
         }
-        ensure!(depth >= 0, "Unbalanced parentheses");
+        ensure!(
+            (0..=128).contains(&depth),
+            "Unbalanced parentheses or excessive nesting"
+        );
         top.push(depth == 0);
         if s == "(" {
             depth += 1;
@@ -170,9 +226,12 @@ pub(super) fn parse(raw: &str, c: &Catalog) -> Result<SavedDesign> {
             }
             let end = (pos..t.len()).find(|&i| boundary(i)).unwrap_or(t.len());
             if slot == 0 && k[pos..end].iter().any(|kw| kw == "SELECT") {
-                let term =
-                    expressions::Term::import_subquery(&t[pos..end], &aliases, &d.tables, c)?;
-                d.expr.terms.push(term);
+                for (or, part) in subqueries(&t[pos..end])? {
+                    let mut term =
+                        expressions::Term::import_subquery(part, &aliases, &d.tables, c)?;
+                    term.join_or(or);
+                    d.expr.terms.push(term);
+                }
                 pos = end;
                 continue;
             }
@@ -377,6 +436,14 @@ mod tests {
             design.restore_design(parse(&generated, &c)?, &c)?;
             assert_eq!(design.query(&c)?, generated);
         }
+        let multi = "select e.id from emp e where (e.id in (select id from dept) or not exists (select 1 from dept d where d.id=e.id)) and e.id not in (select id from dept where id=0)";
+        design.restore_design(parse(multi, &c)?, &c)?;
+        let generated = design.query(&c)?;
+        assert!(generated.contains(") OR (NOT EXISTS") && generated.contains(") AND (t1."));
+        design.restore_design(parse(&generated, &c)?, &c)?;
+        assert_eq!(generated, design.query(&c)?);
+        // A OR (B AND C) needs a different tree. Never convert to (A OR B) AND C.
+        assert!(parse("select id from emp where id in (select id from dept) or id in (select id from dept) and id in (select id from dept)",&c).is_err());
         let nested = parse(
             "select unique round(avg(abs(e.id))) total, e.id, max(e.id) as highest from emp e group by e.id order by e.id fetch first 420 rows only",
             &c,

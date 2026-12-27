@@ -1,5 +1,7 @@
 # Menu Database Toad 14 dan VOAD
 
+[Query Builder v1.4.55](voad_1_4_55.md) menambah pengelolaan CTE, beberapa subquery dan daftar fungsi, operator serta kolom. Lihat pemetaan kontrol dan hasil pengujian desktop serta XE pada laporan tersebut.
+
 [v1.4.54](voad_1_4_54.md) memperluas impor visual subquery, operasi PDB, pemeriksaan hak Scheduler, pengaturan halaman ER dan alternatif predikat. Lihat batas pengujian XE dan Windows sebelum menutup tugas induk.
 
 [v1.4.52](voad_1_4_52.md) menambah ekspresi lintas skema, format ER dan PDF Unicode, izin dan kalender Space Manager, wizard PDB serta pencarian alternatif SQL. [Pemetaan 12 form dan 1.206 node](toad_database_52.tsv) memisahkan padanan parsial dan kontrol yang masih perlu dicocokkan.
