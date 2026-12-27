@@ -1,6 +1,6 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
-> **v1.4.54** — [Perubahan dan batas pengujian](docs/voad_1_4_54.md). Query Builder memakai impor terbatas per blok. Pertahankan SQL sumber jika konversi tidak aman. Periksa hak langsung dan role secara terpisah di Space Manager. Tiga rasio internal Locks dan Waits tersimpan. Hasil Verify tunduk pada ID dokumen, revisi permintaan dan teks awal. Lanjutkan dari [checklist](todo.md).
+> **v1.4.54** — Tag f35302e dan [paket rilis](docs/voad_1_4_54.md#distribusi) terverifikasi. Jangan ulangi rilis. [Perubahan dan batas pengujian](docs/voad_1_4_54.md). Query Builder memakai impor terbatas per blok. Pertahankan SQL sumber jika konversi tidak aman. Periksa hak langsung dan role secara terpisah di Space Manager. Tiga rasio internal Locks dan Waits tersimpan. Hasil Verify tunduk pada ID dokumen, revisi permintaan dan teks awal. Lanjutkan dari [checklist](todo.md).
 
 > **v1.4.53** — Tag de0c84b dan [paket rilis](docs/voad_1_4_53.md#distribusi) terverifikasi. Jangan ulangi rilis. Semua ikon harus berasal dari [model Blender VOAD](docs/voad_1_4_53.md), termasuk desktop. Instruksi lama terkait pemakaian gambar Toad telah diganti. Gunakan DFM untuk pemetaan fungsi saja. [Katalog](src/voad_icons.rs), [aksi Database](docs/voad_icon_routes.tsv) dan [checklist](todo.md). Pertahankan tema polos terang dan gelap. Uji tampilan shell Windows secara terpisah.
 

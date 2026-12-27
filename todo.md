@@ -32,6 +32,7 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 - [x] **Advanced SQL Optimization** Tambah empat konversi predikat angka. Uji pembatasan bentuk dan bandingkan sampel hasil pada XE.
 - [x] **Editor Q1–Q6** Uji regresi eksekusi, grid, pesan, blocking, pembatalan dan pemilik hasil. Cegah Verify lama mengambil alih hasil F9 dan status dokumen lain.
 - [x] **Session Browser S2** Pisahkan rasio Locks utama, detail Locks dan Waits. Uji data kosong, pemblokir, refresh, tab ringkas dan pemulihan preferensi lama.
+- [x] **Rilis v1.4.54** Verifikasi [paket dan CI](docs/voad_1_4_54.md#distribusi), 505 tes aplikasi, 315 tes driver, 265 tes Windows, checksum, tanda tangan dan ClamAV.
 - [ ] **Verifikasi lanjutan** Uji interaksi berdampingan dengan Toad di Windows, RAC, snapshot, koneksi lintas server, printer dan alat Quest berlisensi. Rincian per alat di bawah.
 
 ## Implementasi v1.4.53 · Identitas visual VOAD
