@@ -29,6 +29,7 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 - [x] **Ukuran dan visibilitas** Geser pemisah, sembunyikan panel, tampilkan ulang atau perbesar satu panel. Uji 625 susunan pada empat ukuran serta seret dengan mouse di egui.
 - [x] **Desktop bernama** Simpan, pulihkan, timpa dan hapus preset lokal dengan validasi. Pisahkan pengaturan desktop dari isi desain dan hasil.
 - [x] **Eksekusi** Uji hasil, kesalahan kolom dan eksekusi ulang di sandbox dan XE. Pastikan panel yang disembunyikan tampil kembali dan isi Editor tidak berubah.
+- [x] **Rilis v1.4.51** [Verifikasi distribusi](docs/voad_1_4_51.md#distribusi) mencakup 491 tes aplikasi Linux, 248 Windows, 315 driver, 2 XE, checksum, tanda tangan, DLL dan pemindaian ClamAV.
 - [ ] **Query Builder berikutnya** Lengkapi rancangan grafis per ekspresi dan subquery lintas skema, perluas impor sintaks Oracle serta uji fokus, pintasan dan toolbar secara interaktif berdampingan dengan Toad 14 di Windows.
 
 ## Implementasi v1.4.50 · sepuluh alat Database
