@@ -31,6 +31,8 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 - [x] Edit item SELECT, WHERE, HAVING, ON, GROUP BY dan ORDER BY. Pisahkan argumen fungsi dari batas ekspresi. Uji CASE, BETWEEN, DECODE, NVL dan SUM OVER.
 - [x] Verifikasi klik ganda untuk fungsi, seret-lepas kolom, Apply, Cancel, Undo, simpan dan pulihkan desain tanpa menjalankan SQL. Uji hasil 17 → 5 → 17 → 5 baris pada sandbox.
 - [x] Jalankan empat skenario Oracle XE untuk Query Builder, meliputi alur error dan percobaan ulang, subquery lintas skema, CTE serta hasil sesudah edit dan Undo.
+- [x] Verifikasi [distribusi v1.4.55](docs/voad_1_4_55.md#distribusi), CI Linux, regresi Windows, tanda tangan, checksum dan hasil contoh dua CTE pada paket Linux.
+- [ ] Ulangi [pengukuran Run query](docs/voad_1_4_55.md#respons-desktop-linux) pada Windows dan telusuri waktu frame saat berbeban. Satu dari 16 percobaan pada paket Linux v1.4.55 mencapai 250,70 ms.
 - [ ] Bandingkan seluruh kontrol dinamis, fungsi dan pintasan dengan Toad 14 pada Windows interaktif. Perluas model visual untuk referensi ambigu dan grup boolean bercabang. Pertahankan SQL sumber untuk pola di luar model.
 
 ## Implementasi v1.4.54 · Desain SQL, administrasi dan panel
