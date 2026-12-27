@@ -1,0 +1,181 @@
+# Name, silhouette, accent, secondary mark. Shared actions intentionally share one model.
+editor	page	blue	pen
+schema_browser	tree	blue
+session_browser	people	teal
+db_browser	db	blue	search
+tablespaces	disks	blue
+health_check	heart	red
+query_builder	grid	blue	plus
+er_diagram	graph	blue
+create_obj	cube	blue	plus
+compare	compare	blue
+import_gen	db	blue	in
+export_ddl	code	blue	out
+diagnose	pulse	teal
+team_coding	branch	purple
+utplsql	flask	teal	check
+automation	gear	purple	play
+options	gear	slate
+object_search	search	blue
+new_conn	plug	blue	plus
+commit	db	teal	check
+rollback	db	orange	undo
+refresh	rotate	teal
+run_stmt	play	teal
+run_script	page	teal	play
+explain_plan	plan	blue
+analyze	code	blue	search
+format	align	blue
+recall	clock	purple	undo
+ed_stop	stop	red
+ed_messages	speech	blue
+ed_grid	grid	blue
+grid_copy	copy	blue
+grid_export	grid	teal	out
+ed_trace	pulse	purple
+ed_dbms	terminal	slate
+ed_query_viewer	code	blue	eye
+ed_sql	code	blue
+ed_open	folder	orange
+ed_save	disk	blue
+ed_nav	compass	blue
+ed_connection	plug	blue
+ed_close_tab	window	slate	cross
+ed_new_plsql	code	purple	plus
+ed_reload_file	page	blue	refresh
+ed_save_as	disk	blue	pen
+ed_save_all	stack	blue
+ed_make_code	code	blue	plus
+ed_strip_code	code	blue	minus
+main_disconnect	plug	slate	cross
+workspace_save	window	blue	save
+schema_create	plus	teal
+schema_alter	pencil	blue
+schema_collapse	collapse	slate
+schema_expand	expand	blue
+schema_open_window	window	blue	out
+session_cancel	cancel	red
+session_kill	user	red	cross
+session_cancel_sql	code	red	stop
+session_trace_on	pulse	blue	play
+session_trace_off	pulse	slate	stop
+session_filter	filter	blue
+session_group	group	purple
+session_columns	columns	blue
+session_layout	window	blue
+session_detail	list	blue
+session_copy_sql	copy	purple
+session_editor	page	purple	pen
+session_sga	chip	teal
+session_go_to	arrow	blue
+session_user	user	blue
+login_add	user	blue	plus
+login_edit	user	blue	pen
+login_fields	columns	blue	pen
+login_delete	trash	red
+login_test	plug	blue	check
+login_view	group	blue
+login_order	sort	blue
+login_export	user	blue	out
+login_import	user	blue	in
+login_ping	radio	teal
+asm	disks	purple	gear
+audit_objects	shield	blue	cube
+audit_sql	shield	teal	search
+privileges	key	orange
+nls	globe	blue	gear
+parameters	db	blue	gear
+redo	page	orange	refresh
+data_compare	compare	teal
+table_compare	grid	blue	compare
+database_compare	db	blue	compare
+duplicates	copy	blue	search
+schema_compare	tree	blue	compare
+object_compare	cube	blue	compare
+alert	bell	orange
+log_miner	page	orange	search
+log_map	bars	orange
+cloud	cloud	blue
+space_map	tiles	teal
+tkprof	flask	purple
+trace_files	folder	blue	pulse
+undo_advisor	clock	orange
+pump_export	db	teal	out
+export_files	folder	orange	out
+export_wizard	page	blue	out
+db_script	db	blue	code
+schema_script	tree	purple	code
+flat_file	grid	orange	out
+pump_import	db	teal	in
+generate_data	grid	purple	plus
+import_table	grid	blue	in
+import_wizard	page	blue	in
+instance_monitor	monitor	blue	pulse
+probe	search	teal	pulse
+index_monitor	index	purple	pulse
+database_monitor	db	blue	pulse
+trace_opt	pulse	teal	bolt
+sql_tracker	code	purple	pulse
+top_sessions	people	blue	up
+optimization	rocket	purple
+analyze_objects	cube	blue	search
+tuner	code	blue	bolt
+auto_index	index	teal	gear
+redefine	grid	purple	refresh
+estimate	ruler	blue
+advisor	bulb	orange
+pinned	pin	purple
+profiler	bars	purple	search
+rebuild_indexes	index	blue	refresh
+rebuild_table	grid	blue	refresh
+chained_rows	link	blue	search
+resource_schedule	calendar	purple
+code_roadmap	branch	blue	code
+metrics_history	bars	teal	clock
+schema_doc	page	blue	tree
+database_doc	page	blue	db
+master_detail	window	purple	grid
+reports	page	blue	bars
+sensitive	shield	blue	search
+find_plans	rocket	blue	search
+retest	rocket	teal	play
+calculate	ruler	teal
+shrink	shrink	blue
+indent	indent	blue
+unindent	unindent	blue
+back	back	blue
+up	up	blue
+add_pdb	db	blue	plus
+new_snapshot	camera	blue	plus
+drop_snapshot	camera	blue	cross
+clear_filters	filter	slate	cross
+refresh_detail	list	teal	refresh
+refresh_all	rotate	blue	plus
+legend	list	purple	info
+refresh_current	grid	teal	refresh
+desktop_delete	window	blue	cross
+forecast	bars	teal	up
+space_launch	disks	teal	out
+awr	disks	blue	search
+dropdown	down	slate
+settings	sliders	slate
+eye	eye	slate
+hidden	eyeOff	slate
+sun	sun	orange
+moon	moon	blue
+monitor	monitor	slate
+check	check	teal
+close	close	slate
+star	star	orange
+database	db	blue
+view	grid	blue	eye
+directory	folder	blue
+role	people	purple	key
+link	link	teal
+index	index	blue
+package	cube	blue
+function	function	purple
+trigger	bolt	orange
+job	calendar	blue	play
+schedule	calendar	blue
+procedure	code	purple

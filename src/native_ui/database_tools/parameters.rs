@@ -44,10 +44,10 @@ impl State {
     }
 }
 
-fn icon_button(ui: &mut egui::Ui, index: u16, label: &str, enabled: bool) -> egui::Response {
-    toad_icons::toolbar_button(
+fn icon_button(ui: &mut egui::Ui, model: voad_icons::Icon, label: &str, enabled: bool) -> egui::Response {
+    voad_icons::toolbar_button(
         ui,
-        toad_icons::database::indexed(index).expect("DFM toolbar image is embedded"),
+        model,
         label,
         enabled,
     )
@@ -78,7 +78,7 @@ impl VoadApp {
                 .as_ref()
                 .is_some_and(Parameter::can_edit);
         ui.horizontal_wrapped(|ui| {
-            let response = icon_button(ui, 17, "Change Session", !blocked);
+            let response = icon_button(ui, voad_icons::ED_CONNECTION, "Change Session", !blocked);
             egui::Popup::menu(&response).show(|ui| {
                 for session in &self.active_sessions {
                     if ui
@@ -104,7 +104,7 @@ impl VoadApp {
                 }
             });
             theme::toolbar_separator(ui);
-            if icon_button(ui, 88, "Refresh", !blocked && connected.is_some()).clicked()
+            if icon_button(ui, voad_icons::REFRESH, "Refresh", !blocked && connected.is_some()).clicked()
                 || !blocked
                     && ctx
                         .input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::F5))
@@ -112,7 +112,7 @@ impl VoadApp {
                 form.refresh = connected.is_some();
             }
             theme::toolbar_separator(ui);
-            if icon_button(ui, 93, "Edit", !blocked && can_edit).clicked() {
+            if icon_button(ui, voad_icons::SCHEMA_ALTER, "Edit", !blocked && can_edit).clicked() {
                 form.parameters.edit = form.parameters.selected.clone().map(Change::new);
             }
             ui.strong(if nls {

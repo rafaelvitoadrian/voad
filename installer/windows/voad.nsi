@@ -28,6 +28,8 @@ VIAddVersionKey "FileVersion" "${VERSION}.0"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 Rafael Vito Adrian. MIT License."
 
+!define MUI_ICON "${ROOT}\assets\windows\voad.ico"
+!define MUI_UNICON "${ROOT}\assets\windows\voad.ico"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "${ROOT}\LICENSE"
 !insertmacro MUI_PAGE_DIRECTORY
@@ -51,9 +53,9 @@ Section "Voad" SecMain
   SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateDirectory "$SMPROGRAMS\Voad"
-  CreateShortcut "$SMPROGRAMS\Voad\Voad.lnk" "$INSTDIR\voad.exe"
-  CreateShortcut "$SMPROGRAMS\Voad\Uninstall Voad.lnk" "$INSTDIR\Uninstall.exe"
-  CreateShortcut "$DESKTOP\Voad.lnk" "$INSTDIR\voad.exe"
+  CreateShortcut "$SMPROGRAMS\Voad\Voad.lnk" "$INSTDIR\voad.exe" "" "$INSTDIR\voad.exe" 0
+  CreateShortcut "$SMPROGRAMS\Voad\Uninstall Voad.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\Uninstall.exe" 0
+  CreateShortcut "$DESKTOP\Voad.lnk" "$INSTDIR\voad.exe" "" "$INSTDIR\voad.exe" 0
   WriteRegStr HKLM "Software\Voad" "InstallDir" "$INSTDIR"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Voad" "DisplayName" "Voad Oracle Database IDE"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Voad" "DisplayVersion" "${VERSION}"

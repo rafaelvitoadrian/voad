@@ -307,12 +307,12 @@ impl VoadApp {
             if ui.selectable_label(!m.overview&&!m.graphs,"Grids").clicked(){m.graphs=false;m.overview=false;}
             if ui.selectable_label(!m.overview&&m.graphs,"Graphs").clicked(){m.graphs=true;m.overview=false;}
             ui.selectable_value(&mut m.overview,true,"Multiple databases");
-            if toad_icons::icon_text_btn(ui, toad_icons::SESSION_BROWSER, "Session Browser", false)
+            if voad_icons::icon_text_btn(ui, voad_icons::SESSION_BROWSER, "Session Browser", false)
                 .clicked()
             {
                 self.switch_view(ctx, ActiveView::SessionBrowser);
             }
-            if toad_icons::icon_text_btn(ui, toad_icons::TABLESPACES, "Tablespaces", false)
+            if voad_icons::icon_text_btn(ui, voad_icons::TABLESPACES, "Tablespaces", false)
                 .clicked()
             {
                 self.switch_view(ctx, ActiveView::Tablespaces);
@@ -334,9 +334,9 @@ impl VoadApp {
                 {
                     self.workspace.monitor.browser = Task::default();
                 }
-            } else if toad_icons::icon_text_btn(
+            } else if voad_icons::icon_text_btn(
                 ui,
-                toad_icons::REFRESH,
+                voad_icons::REFRESH,
                 "Refresh Database Browser",
                 false,
             )
@@ -611,7 +611,7 @@ impl VoadApp {
                 .add_enabled(
                     !ids.is_empty(),
                     egui::Button::image_and_text(
-                        toad_icons::img(toad_icons::HEALTH_CHECK, 16.),
+                        voad_icons::img(ui, voad_icons::HEALTH_CHECK, 16.),
                         format!("Run {} checks", ids.len()),
                     ),
                 )
@@ -963,7 +963,7 @@ pub(super) fn analysis_view(
             });
     });
     ui.horizontal_wrapped(|ui| {
-        if toad_icons::icon_text_btn(ui, toad_icons::REFRESH, "Analyze again", false).clicked() {
+        if voad_icons::icon_text_btn(ui, voad_icons::REFRESH, "Analyze again", false).clicked() {
             tab.analyze();
         }
         egui::ComboBox::from_id_salt("analysis-severity")

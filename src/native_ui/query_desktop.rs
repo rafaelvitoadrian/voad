@@ -1,24 +1,9 @@
 //! TFMQUERYBUILDER: four nonfloating panels, grouped by dock site.
 //! Persist geometry and tab selection only, never a query, task or result.
 use super::*;
-use crate::{store::UserStore, toad_icons};
+use crate::{store::UserStore, voad_icons};
 use serde::{Deserialize, Serialize};
 
-macro_rules! icon {
-    ($id:literal) => {
-        toad_icons::img(
-            (
-                concat!("bytes://qb-", $id, ".png"),
-                include_bytes!(concat!(
-                    "../../assets/toad/icons/indexed/icon_",
-                    $id,
-                    ".png"
-                )),
-            ),
-            16.,
-        )
-    };
-}
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash, Serialize, Deserialize)]
 pub(super) enum Pane {
     Browser,
@@ -40,14 +25,15 @@ impl Pane {
             Designer => "Designer",
         }
     }
-    fn button(self) -> egui::Button<'static> {
+    fn button(self, ui: &egui::Ui) -> egui::Button<'static> {
         match self {
             Designer => egui::Button::new(self.label()),
             _ => egui::Button::image_and_text(
                 match self {
-                    Results => icon!("149"),
-                    Messages => icon!("677"),
-                    _ => icon!("182"),
+                    Results => voad_icons::img(ui, voad_icons::ED_GRID, 16.),
+                    Messages => voad_icons::img(ui, voad_icons::ED_MESSAGES, 16.),
+                    Sql => voad_icons::img(ui, voad_icons::ED_SQL, 16.),
+                    _ => voad_icons::img(ui, voad_icons::QUERY_BUILDER, 16.),
                 },
                 self.label(),
             ),
@@ -260,7 +246,7 @@ impl Desktop {
             ui.separator();
             for p in [Designer, Browser, Sql, Results, Messages] {
                 if ui
-                    .add(p.button().selected(self.selected == p).frame(false))
+                    .add(p.button(ui).selected(self.selected == p).frame(false))
                     .clicked()
                 {
                     self.full = None;
@@ -379,7 +365,7 @@ impl Desktop {
                     if ui
                         .add_enabled(
                             !name.is_empty(),
-                            egui::Button::image_and_text(icon!("251"), "Save Desktop"),
+                            egui::Button::image_and_text(voad_icons::img(ui, voad_icons::WORKSPACE_SAVE, 16.), "Save Desktop"),
                         )
                         .clicked()
                     {
@@ -392,7 +378,7 @@ impl Desktop {
                     if ui
                         .add_enabled(
                             exists,
-                            egui::Button::image_and_text(icon!("260"), "Delete Desktop…"),
+                            egui::Button::image_and_text(voad_icons::img(ui, voad_icons::DESKTOP_DELETE, 16.), "Delete Desktop…"),
                         )
                         .clicked()
                     {
@@ -616,7 +602,7 @@ impl Desktop {
                     });
                     for &p in &g.tabs {
                         let r = ui.add(
-                            p.button()
+                            p.button(ui)
                                 .selected(active == p)
                                 .frame(false)
                                 .sense(egui::Sense::click_and_drag()),

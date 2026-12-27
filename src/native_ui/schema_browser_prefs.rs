@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::models::SchemaObjectSummary;
-use crate::toad_icons;
+use crate::voad_icons;
 
 const PREFS_FORMAT: &str = "voad-schema-browser-prefs";
 const PREFS_VERSION: u32 = 1;
@@ -282,36 +282,36 @@ impl SchemaNavHistory {
     }
 }
 
-// Exact TFRMOBJECTS.dfm toolbar icons from TFRMBITMAPS
-pub fn icon_change_session() -> toad_icons::Icon {
-    toad_icons::database::indexed(17).unwrap_or(toad_icons::SB_CONNECTION)
+// Semantic VOAD glyphs for the schema toolbar.
+pub fn icon_change_session() -> voad_icons::Icon {
+    voad_icons::ED_CONNECTION
 }
-pub fn icon_back() -> toad_icons::Icon {
-    toad_icons::database::indexed(130).unwrap_or(toad_icons::REFRESH)
+pub fn icon_back() -> voad_icons::Icon {
+    voad_icons::BACK
 }
-pub fn icon_forward() -> toad_icons::Icon {
-    toad_icons::database::indexed(131).unwrap_or(toad_icons::REFRESH)
+pub fn icon_forward() -> voad_icons::Icon {
+    voad_icons::SESSION_GO_TO
 }
-pub fn icon_browse_up() -> toad_icons::Icon {
-    toad_icons::database::indexed(253).unwrap_or(toad_icons::SCHEMA_BROWSER)
+pub fn icon_browse_up() -> voad_icons::Icon {
+    voad_icons::UP
 }
-pub fn icon_refresh_all() -> toad_icons::Icon {
-    toad_icons::database::indexed(241).unwrap_or(toad_icons::REFRESH)
+pub fn icon_refresh_all() -> voad_icons::Icon {
+    voad_icons::REFRESH_ALL
 }
-pub fn icon_refresh_current() -> toad_icons::Icon {
-    toad_icons::database::indexed(245).unwrap_or(toad_icons::REFRESH)
+pub fn icon_refresh_current() -> voad_icons::Icon {
+    voad_icons::REFRESH_CURRENT
 }
-pub fn icon_clear_filters() -> toad_icons::Icon {
-    toad_icons::database::indexed(68).unwrap_or(toad_icons::SB_FILTER)
+pub fn icon_clear_filters() -> voad_icons::Icon {
+    voad_icons::CLEAR_FILTERS
 }
-pub fn icon_refresh_rhs() -> toad_icons::Icon {
-    toad_icons::database::indexed(67).unwrap_or(toad_icons::REFRESH)
+pub fn icon_refresh_rhs() -> voad_icons::Icon {
+    voad_icons::REFRESH_DETAIL
 }
-pub fn icon_legend() -> toad_icons::Icon {
-    toad_icons::database::indexed(242).unwrap_or(toad_icons::SCHEMA_BROWSER)
+pub fn icon_legend() -> voad_icons::Icon {
+    voad_icons::LEGEND
 }
-pub fn icon_options() -> toad_icons::Icon {
-    toad_icons::database::indexed(135).unwrap_or(toad_icons::OPTIONS)
+pub fn icon_options() -> voad_icons::Icon {
+    voad_icons::OPTIONS
 }
 
 #[cfg(test)]

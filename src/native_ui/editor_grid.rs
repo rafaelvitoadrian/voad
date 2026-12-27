@@ -522,7 +522,7 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
     }
 
     ui.horizontal_wrapped(|ui| {
-        ui.menu_button(toad_icons::img(toad_icons::SB_FILTER, 16.), |ui| {
+        ui.menu_button(voad_icons::img(ui, voad_icons::SESSION_FILTER, 16.), |ui| {
             if ui
                 .add(theme::text_field(&mut tools.grid_filter).hint_text("Filter rows…"))
                 .changed()
@@ -537,7 +537,7 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
         })
         .response
         .on_hover_text("Filter dataset");
-        if toad_icons::icon_btn(ui, toad_icons::GRID_COPY, "Copy cell").clicked()
+        if voad_icons::icon_btn(ui, voad_icons::GRID_COPY, "Copy cell").clicked()
             && tools.grid_view.rows.position(tools.grid_row).is_some()
             && let Some(value) = result
                 .rows
@@ -546,7 +546,7 @@ pub(super) fn render(ui: &mut egui::Ui, tab: &mut EditorTab, height: f32, editab
         {
             ui.ctx().copy_text(json_cell_to_string(value));
         }
-        ui.menu_button(toad_icons::img(toad_icons::GRID_EXPORT, 16.), |ui| {
+        ui.menu_button(voad_icons::img(ui, voad_icons::GRID_EXPORT, 16.), |ui| {
             let columns: Vec<_> = result
                 .columns
                 .iter()

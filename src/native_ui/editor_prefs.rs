@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::editor_tools;
-use crate::toad_icons;
+use crate::voad_icons;
 
 const PREFS_FORMAT: &str = "voad-editor-prefs";
 const PREFS_VERSION: u32 = 1;
@@ -956,15 +956,15 @@ pub fn splice_folded_edit(
 }
 
 // ============================================================================
-// Exact Toad TFORMTOADEDITOR Icons (actIndent = 119, actUnindent = 120)
+// VOAD editor commands (actIndent = 119, actUnindent = 120)
 // ============================================================================
 
-pub fn icon_indent() -> toad_icons::Icon {
-    toad_icons::database::indexed(119).unwrap_or(toad_icons::FORMAT)
+pub fn icon_indent() -> voad_icons::Icon {
+    voad_icons::INDENT
 }
 
-pub fn icon_unindent() -> toad_icons::Icon {
-    toad_icons::database::indexed(120).unwrap_or(toad_icons::FORMAT)
+pub fn icon_unindent() -> voad_icons::Icon {
+    voad_icons::UNINDENT
 }
 
 #[cfg(test)]

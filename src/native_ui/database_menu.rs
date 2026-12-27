@@ -135,8 +135,8 @@ fn leaf_button(
         _ => false,
     };
     let label = egui::RichText::new(entry.label);
-    let button = match toad_icons::database::menu_icon(entry.id) {
-        Some(icon) => egui::Button::image_and_text(toad_icons::img(icon, 16.), label),
+    let button = match voad_icons::database::menu_icon(entry.id) {
+        Some(icon) => egui::Button::image_and_text(voad_icons::img(ui, icon, 16.), label),
         None => egui::Button::new((menu_gutter(), label)),
     }
     .wrap_mode(egui::TextWrapMode::Truncate)

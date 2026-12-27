@@ -6,7 +6,7 @@ use regex::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
 
 use super::{editor_tools, theme};
-use crate::toad_icons;
+use crate::voad_icons;
 
 const MACRO_FORMAT: &str = "voad-find-replace-macros";
 const MACRO_VERSION: u32 = 1;
@@ -380,16 +380,16 @@ pub fn replace_all_in_scope(
     (count, out)
 }
 
-pub fn macro_icon_save() -> toad_icons::Icon {
-    toad_icons::database::indexed(16).unwrap_or(toad_icons::ED_SAVE)
+pub fn macro_icon_save() -> voad_icons::Icon {
+    voad_icons::ED_SAVE
 }
 
-pub fn macro_icon_load() -> toad_icons::Icon {
-    toad_icons::database::indexed(15).unwrap_or(toad_icons::ED_OPEN)
+pub fn macro_icon_load() -> voad_icons::Icon {
+    voad_icons::ED_OPEN
 }
 
-pub fn macro_icon_edit() -> toad_icons::Icon {
-    toad_icons::database::indexed(724).unwrap_or(toad_icons::OPTIONS)
+pub fn macro_icon_edit() -> voad_icons::Icon {
+    voad_icons::SCHEMA_ALTER
 }
 
 pub fn render_macro_dialog(

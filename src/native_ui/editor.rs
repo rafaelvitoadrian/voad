@@ -179,13 +179,13 @@ fn desktop_menu(ui: &mut egui::Ui, tab: &mut EditorTab) {
     });
 }
 
-fn pane_rail(ui: &mut egui::Ui, icon: (&'static str, &'static [u8]), label: &str, tooltip: &str) -> bool {
+fn pane_rail(ui: &mut egui::Ui, icon: crate::voad_icons::Icon, label: &str, tooltip: &str) -> bool {
     let color = ui.visuals().text_color();
     let text = ui.painter().layout_no_wrap(label.to_owned(), egui::FontId::proportional(12.), color);
     let response = ui.add_sized([22., text.size().x + 30.], egui::Button::new(""));
     let center = response.rect.center();
     ui.put(egui::Rect::from_center_size(egui::pos2(center.x, response.rect.top() + 11.),
-        egui::vec2(16., 16.)), toad_icons::img(icon, 16.));
+        egui::vec2(16., 16.)), voad_icons::img(ui, icon, 16.));
     let pos = egui::pos2(center.x + text.size().y * 0.5, response.rect.top() + 24.);
     ui.painter().add(egui::epaint::TextShape::new(pos, text, color)
         .with_angle(std::f32::consts::FRAC_PI_2));
@@ -1177,15 +1177,15 @@ impl VoadApp {
                 egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| {
                     // Toad TFORMFINDDIALOG BarManager: Save / Load / Edit Macros + Find/Replace mode switch
                     ui.horizontal_wrapped(|ui| {
-                        if toad_icons::toolbar_button(ui, find_replace::macro_icon_save(), "Save Find/Replace macro (Toad Save...)", true).clicked() {
+                        if voad_icons::toolbar_button(ui, find_replace::macro_icon_save(), "Save Find/Replace macro (Toad Save...)", true).clicked() {
                             tab.tools.find_state.macro_dialog = Some(find_replace::MacroDialogMode::Save);
                             tab.tools.find_state.macro_error = None;
                         }
-                        if toad_icons::toolbar_button(ui, find_replace::macro_icon_load(), "Load Find/Replace macro (Toad Load...)", true).clicked() {
+                        if voad_icons::toolbar_button(ui, find_replace::macro_icon_load(), "Load Find/Replace macro (Toad Load...)", true).clicked() {
                             tab.tools.find_state.macro_dialog = Some(find_replace::MacroDialogMode::Load);
                             tab.tools.find_state.macro_error = None;
                         }
-                        if toad_icons::toolbar_button(ui, find_replace::macro_icon_edit(), "Edit saved Find/Replace macros", true).clicked() {
+                        if voad_icons::toolbar_button(ui, find_replace::macro_icon_edit(), "Edit saved Find/Replace macros", true).clicked() {
                             tab.tools.find_state.macro_dialog = Some(find_replace::MacroDialogMode::Edit);
                             tab.tools.find_state.macro_error = None;
                         }
@@ -1756,7 +1756,7 @@ impl VoadApp {
                 egui::ScrollArea::horizontal().id_salt("sql-execution-toolbar").show(ui, |ui| ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.;
             let ready = !running && has_sql;
-            if toad_icons::split_button_with_label(ui, toad_icons::RUN_STMT, "Run", ready, |ui| {
+            if voad_icons::split_button_with_label(ui, voad_icons::RUN_STMT, "Run", ready, |ui| {
                 if ui.button("Execute Statement (F9)").clicked() { self.run_statement(ctx); ui.close(); }
                 if ui.button("Verify Without Execution (Ctrl+F9)").clicked() {
                     self.verify_editor_statement(ctx);
@@ -1770,7 +1770,7 @@ impl VoadApp {
                 if ui.button("Quest SQL Optimizer…").clicked() { self.open_quest_for_editor(ctx); ui.close(); }
                 ui.checkbox(&mut self.workspace.query_viewer.threaded, "Execute read queries in threads");
             }).clicked() { self.run_statement(ctx); }
-            if toad_icons::split_button_with_label(ui, toad_icons::ED_STOP, "Stop", running, |ui| {
+            if voad_icons::split_button_with_label(ui, voad_icons::ED_STOP, "Stop", running, |ui| {
                 if ui.button("Cancel Query").clicked() { self.cancel_active_editor(); ui.close(); }
                 if ui.button("Query Viewer").clicked() {
                     self.workspace.editor_tabs[self.workspace.active_editor_idx].reveal(EditorBottomTab::QueryViewer);
@@ -1779,7 +1779,7 @@ impl VoadApp {
                 }
             }).clicked() { self.cancel_active_editor(); }
             theme::toolbar_separator(ui);
-            if toad_icons::split_button_with_label(ui, toad_icons::RUN_SCRIPT, "Run Script", ready, |ui| {
+            if voad_icons::split_button_with_label(ui, voad_icons::RUN_SCRIPT, "Run Script", ready, |ui| {
                 if ui.button("Execute Script (F5)").clicked() { self.run_script(ctx); ui.close(); }
                 if ui.button("Script Output").clicked() {
                     self.workspace.editor_tabs[self.workspace.active_editor_idx].reveal(EditorBottomTab::ScriptOutput);
@@ -1789,12 +1789,12 @@ impl VoadApp {
             }).clicked() { self.run_script(ctx); }
             theme::toolbar_separator(ui);
             if ui.add_enabled(ready, egui::Button::image_and_text(
-                        toad_icons::img(toad_icons::EXPLAIN_PLAN, 16.), "Explain Ctrl+E",
+                        voad_icons::img(ui, voad_icons::EXPLAIN_PLAN, 16.), "Explain Ctrl+E",
                     ).frame_when_inactive(false)).clicked() {
                 self.run_explain(ctx);
             }
             theme::toolbar_separator(ui);
-            if toad_icons::icon_btn(ui, toad_icons::ED_QUERY_VIEWER, "Query Viewer").clicked() {
+            if voad_icons::icon_btn(ui, voad_icons::ED_QUERY_VIEWER, "Query Viewer").clicked() {
                 let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
                 tab.reveal(EditorBottomTab::QueryViewer);
                 tab.tools.results_pane = ResultsPane::Docked;
@@ -1803,21 +1803,21 @@ impl VoadApp {
 
                     theme::toolbar_separator(ui);
                     if ui.add_enabled(ready, egui::Button::image_and_text(
-                        toad_icons::img(toad_icons::FORMAT, 16.), "Format",
+                        voad_icons::img(ui, voad_icons::FORMAT, 16.), "Format",
                     ).frame_when_inactive(false)).on_hover_text("Format SQL (Ctrl+Shift+F)").clicked() {
                         self.format_active_document(ctx, false);
                     }
                     let writable = !running && self.active_session().is_some_and(|session| !session.read_only);
                     for (icon, label, command) in [
-                        (toad_icons::COMMIT, "Commit", "commit"),
-                        (toad_icons::ROLLBACK, "Rollback", "rollback"),
+                        (voad_icons::COMMIT, "Commit", "commit"),
+                        (voad_icons::ROLLBACK, "Rollback", "rollback"),
                     ] {
-                        if toad_icons::toolbar_button(ui, icon, label, writable).clicked() {
+                        if voad_icons::toolbar_button(ui, icon, label, writable).clicked() {
                             self.run_tx_op(ctx, command);
                         }
                     }
                     theme::toolbar_separator(ui);
-                    if toad_icons::toolbar_button(
+                    if voad_icons::toolbar_button(
                         ui,
                         editor_prefs::icon_indent(),
                         "Increase Indent (Tab)",
@@ -1827,7 +1827,7 @@ impl VoadApp {
                     {
                         self.indent_active_editor(ctx, false);
                     }
-                    if toad_icons::toolbar_button(
+                    if voad_icons::toolbar_button(
                         ui,
                         editor_prefs::icon_unindent(),
                         "Decrease Indent (Shift+Tab)",
@@ -2034,7 +2034,7 @@ impl VoadApp {
         if self.editor_prefs.file_toolbar {
         egui::ScrollArea::horizontal().id_salt("editor-file-actions").show(ui, |ui| ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.;
-            if toad_icons::split_button(ui, toad_icons::ED_CONNECTION, "Connection", true, |ui| {
+            if voad_icons::split_button(ui, voad_icons::ED_CONNECTION, "Connection", true, |ui| {
                 let picked = self.active_sessions.iter().find_map(|session| {
                     ui.selectable_label(self.active_session_id.as_deref() == Some(&session.session_id),
                         format!("{}@{}", session.user, session.database)).clicked()
@@ -2048,21 +2048,21 @@ impl VoadApp {
                 self.show_login_modal = true;
             }
             ui.separator();
-            if toad_icons::split_button(ui, toad_icons::ED_SQL, "New SQL Tab (Ctrl+N)", true, |ui| {
+            if voad_icons::split_button(ui, voad_icons::ED_SQL, "New SQL Tab (Ctrl+N)", true, |ui| {
                 self.editor_new_tab_menu(ui);
             }).clicked() {
                 self.workspace.open_editor("Editor", String::new());
             }
-            if toad_icons::icon_btn(ui, toad_icons::ED_NEW_PLSQL, "New PL/SQL Tab").clicked() {
+            if voad_icons::icon_btn(ui, voad_icons::ED_NEW_PLSQL, "New PL/SQL Tab").clicked() {
                 self.workspace.open_worksheet(DocumentKind::PlSql, String::new());
             }
             let tab = &self.workspace.editor_tabs[self.workspace.active_editor_idx];
             let tab_idle = !self.workspace.query_viewer.is_running(tab.id);
-            if toad_icons::toolbar_button(ui, toad_icons::ED_CLOSE_TAB, "Close Tab", tab_idle).clicked() {
+            if voad_icons::toolbar_button(ui, voad_icons::ED_CLOSE_TAB, "Close Tab", tab_idle).clicked() {
                 close_tab = Some(tab.id);
             }
             ui.separator();
-            if toad_icons::split_button(ui, toad_icons::ED_OPEN, "Open File", true, |ui| {
+            if voad_icons::split_button(ui, voad_icons::ED_OPEN, "Open File", true, |ui| {
                 if ui.button("Open File…").clicked() {
                     self.workspace.editor_tabs[self.workspace.active_editor_idx].tools.file_dialog = Some((false, String::new()));
                     ui.close();
@@ -2080,27 +2080,27 @@ impl VoadApp {
                     .tools
                     .file_dialog = Some((false, String::new()));
             }
-            if toad_icons::icon_btn(ui, toad_icons::ED_SAVE, "Save SQL file (Ctrl+S)").clicked() {
+            if voad_icons::icon_btn(ui, voad_icons::ED_SAVE, "Save SQL file (Ctrl+S)").clicked() {
                 self.editor_save_file();
             }
-            if toad_icons::icon_btn(ui, toad_icons::ED_SAVE_AS, "Save As").clicked() {
+            if voad_icons::icon_btn(ui, voad_icons::ED_SAVE_AS, "Save As").clicked() {
                 let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
                 tab.tools.file_dialog = Some((true, tab.tools.file_path.clone().unwrap_or_default()));
             }
             let dirty = self.workspace.editor_tabs.iter().any(|tab| tab.sql != tab.tools.saved_sql);
-            if toad_icons::toolbar_button(ui, toad_icons::ED_SAVE_ALL, "Save All", dirty).clicked() {
+            if voad_icons::toolbar_button(ui, voad_icons::ED_SAVE_ALL, "Save All", dirty).clicked() {
                 self.editor_save_all();
             }
             ui.separator();
             let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
             let can_reload = tab.tools.file_path.is_some() && tab.sql == tab.tools.saved_sql;
-            if toad_icons::toolbar_button(ui, toad_icons::ED_RELOAD_FILE, "Reload File", can_reload).clicked()
+            if voad_icons::toolbar_button(ui, voad_icons::ED_RELOAD_FILE, "Reload File", can_reload).clicked()
                 && let Some(path) = &tab.tools.file_path
             {
                 self.workspace.status_text = self.files.start(tab,path.clone(),false,false);
             }
             ui.separator();
-            if toad_icons::split_button(ui, toad_icons::FORMAT, "Format SQL (Ctrl+Shift+F)", has_sql, |ui| {
+            if voad_icons::split_button(ui, voad_icons::FORMAT, "Format SQL (Ctrl+Shift+F)", has_sql, |ui| {
                 if ui.button("Format Case Only").clicked() {
                     self.format_active_document(ctx, true);
                     ui.close();
@@ -2113,7 +2113,7 @@ impl VoadApp {
             }).clicked() {
                 self.format_active_document(ctx, false);
             }
-            if toad_icons::split_button(ui, toad_icons::ED_MAKE_CODE, "Make Code Statement", has_sql, |ui| {
+            if voad_icons::split_button(ui, voad_icons::ED_MAKE_CODE, "Make Code Statement", has_sql, |ui| {
                 for language in ["PLSQL", "Python", "Rust", "Java"] {
                     if ui.button(language).clicked() {
                         let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
@@ -2125,15 +2125,15 @@ impl VoadApp {
                 let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
                 tab.sql = sql_engine::make_code(&tab.sql, "plsql");
             }
-            if toad_icons::toolbar_button(ui, toad_icons::ED_STRIP_CODE, "Strip Code Statement", has_sql).clicked() {
+            if voad_icons::toolbar_button(ui, voad_icons::ED_STRIP_CODE, "Strip Code Statement", has_sql).clicked() {
                 let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
                 tab.sql = sql_engine::strip_code(&tab.sql);
             }
-            if toad_icons::icon_btn(ui, toad_icons::RECALL, "SQL Recall (F8)").clicked() {
+            if voad_icons::icon_btn(ui, voad_icons::RECALL, "SQL Recall (F8)").clicked() {
                 self.recall_items = self.store.list_sql_recall(false, None).unwrap_or_default();
                 self.workspace.show_recall_modal = true;
             }
-            if toad_icons::icon_btn(ui, toad_icons::ANALYZE, "Analyze Code").clicked() {
+            if voad_icons::icon_btn(ui, voad_icons::ANALYZE, "Analyze Code").clicked() {
                 let tab = &mut self.workspace.editor_tabs[self.workspace.active_editor_idx];
                 tab.analyze();
                 tab.reveal(EditorBottomTab::CodeAnalysis);
@@ -2298,7 +2298,7 @@ impl VoadApp {
         }
         if !fullscreen && !full_grid && !tab.tools.navigator_open {
             egui::Panel::left("editor_navigator_rail").exact_size(28.).show(ui, |ui| {
-                if pane_rail(ui, toad_icons::ED_NAV, "Navigator", "Show Navigator") {
+                if pane_rail(ui, voad_icons::ED_NAV, "Navigator", "Show Navigator") {
                     tab.tools.navigator_open = true;
                 }
             });
@@ -3408,9 +3408,9 @@ impl VoadApp {
                         .show(ui, |ui| {
                             ui.set_min_width(290.);
                             ui.horizontal(|ui| {
-                                if toad_icons::icon_btn(
+                                if voad_icons::icon_btn(
                                     ui,
-                                    toad_icons::SB_CANCEL,
+                                    voad_icons::SESSION_CANCEL,
                                     "Close Code Insight",
                                 )
                                 .clicked()
@@ -3444,16 +3444,16 @@ impl VoadApp {
                                     for i in visible {
                                         let item = &popup.entries[i];
                                         let icon = match item.kind {
-                                            SuggestionKind::Schema => toad_icons::SB_USER,
+                                            SuggestionKind::Schema => voad_icons::SESSION_USER,
                                             SuggestionKind::Table | SuggestionKind::View => {
-                                                toad_icons::ED_GRID
+                                                voad_icons::ED_GRID
                                             }
-                                            SuggestionKind::Package => toad_icons::EDITOR,
-                                            SuggestionKind::Column => toad_icons::SB_COLUMNS,
-                                            _ => toad_icons::ED_SQL,
+                                            SuggestionKind::Package => voad_icons::EDITOR,
+                                            SuggestionKind::Column => voad_icons::SESSION_COLUMNS,
+                                            _ => voad_icons::ED_SQL,
                                         };
                                         let selected = i == popup.selected;
-                                        let mut row = egui::Button::image_and_text(toad_icons::img(icon, 16.), &item.name)
+                                        let mut row = egui::Button::image_and_text(voad_icons::img(ui, icon, 16.), &item.name)
                                             .frame_when_inactive(selected)
                                             .truncate();
                                         if selected {

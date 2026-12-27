@@ -1,5 +1,5 @@
 use super::*;
-use crate::toad_icons;
+use crate::voad_icons;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -238,7 +238,7 @@ impl Search {
                 .add_enabled(
                     enabled,
                     egui::Button::image_and_text(
-                        toad_icons::img(toad_icons::database::indexed(26).unwrap(), 16.),
+                        voad_icons::img(ui, voad_icons::FIND_PLANS, 16.),
                         "Find plans",
                     ),
                 )

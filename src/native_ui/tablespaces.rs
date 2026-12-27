@@ -115,7 +115,7 @@ impl VoadApp {
             && self.workspace.monitor.space.error.is_none();
         let mut copy = false;
         ui.horizontal_wrapped(|ui| {
-            if toad_icons::icon_text_btn(ui, toad_icons::REFRESH, "Refresh", false).clicked() && !self.workspace.monitor.manager.busy() {
+            if voad_icons::icon_text_btn(ui, voad_icons::REFRESH, "Refresh", false).clicked() && !self.workspace.monitor.manager.busy() {
                 self.workspace.monitor.manager.invalidate();
                 self.load_tablespaces(ctx);
             }
@@ -123,8 +123,8 @@ impl VoadApp {
                 ("mTablespace", "Create Tablespace"),
                 ("TablespaceMap1", "Tablespace Map"),
             ] {
-                let button = match toad_icons::database::menu_icon(id) {
-                    Some(icon) => egui::Button::image_and_text(toad_icons::img(icon, 16.), title),
+                let button = match voad_icons::database::menu_icon(id) {
+                    Some(icon) => egui::Button::image_and_text(voad_icons::img(ui, icon, 16.), title),
                     None => egui::Button::new(title),
                 };
                 if ui

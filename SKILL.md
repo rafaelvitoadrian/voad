@@ -1,6 +1,6 @@
 ---
 name: voad-toad-dfm
-description: "Wajib dibaca pada setiap permintaan VOAD: pelajari DFM dan alur Toad 14, cocokkan ikon dan tampilan kontrol secara persis, serta implementasikan seluruh alur penggunaan yang tersedia termasuk tambah, edit, simpan, hapus dan batal."
+description: "Wajib dibaca pada setiap permintaan VOAD: pelajari DFM dan alur Toad 14, gunakan ikon asli VOAD dari Blender dan cocokkan tampilan kontrol, serta implementasikan seluruh alur penggunaan yang tersedia termasuk tambah, edit, simpan, hapus dan batal."
 ---
 
 # Implementasi VOAD berdasarkan DFM dan alur Toad
@@ -47,9 +47,9 @@ Tentukan keadaan awal, kontrol yang aktif, validasi, perpindahan fokus, hasil ya
 
 ### Target kesetaraan penuh
 
-Implementasikan fitur secara penuh sesuai referensi Toad: ikon yang sama, tampilan dan susunan kontrol yang sama, serta seluruh alur penggunaannya. Kesamaan nama menu, tab, endpoint atau satu query bukan pemenuhan target ini. Setiap kontrol atau aksi yang tersedia pada fitur Toad dalam scope tugas harus memiliki padanan yang berfungsi, termasuk opsi lanjutan, submenu dan keadaan bersyaratnya.
+Implementasikan fitur secara penuh sesuai referensi Toad: ikon Blender VOAD sesuai fungsi, tampilan dan susunan kontrol yang sama, serta seluruh alur penggunaannya. Kesamaan nama menu, tab, endpoint atau satu query bukan pemenuhan target ini. Setiap kontrol atau aksi yang tersedia pada fitur Toad dalam scope tugas harus memiliki padanan yang berfungsi, termasuk opsi lanjutan, submenu dan keadaan bersyaratnya.
 
-Sebelum mengedit, buat pemetaan per fitur: `kontrol/ikon Toad → resource DFM/action → aksi dan kondisi → padanan VOAD → skenario uji → bukti hasil`. Inventaris ini harus mencakup semua aksi yang relevan, bukan hanya operasi baca atau tombol utama.
+Sebelum mengedit, buat pemetaan per fitur: `kontrol Toad → resource DFM/action → aksi dan kondisi → padanan VOAD → skenario uji → bukti hasil`. Inventaris ini harus mencakup semua aksi yang relevan, bukan hanya operasi baca atau tombol utama.
 
 Jika tersedia di Toad, implementasikan alur Add/New/Create, View/Details/Properties, Edit/Alter/Rename, Apply/Save/OK, Delete/Drop, Copy/Duplicate, Refresh, Cancel/Close, serta Import/Export/Print dan aksi lain pada alat tersebut. Jangan menambah aksi dengan menebak bila referensinya tidak menunjukkan aksi itu. Fitur dengan Edit tidak selesai hanya karena datanya sudah tampil atau karena SQL ALTER dapat dibuat.
 
@@ -86,9 +86,9 @@ Contoh rujukan yang sudah ditetapkan: ASM Manager memiliki Disk Groups dengan pa
 
 Tetap native Rust, eframe/egui 0.38 dan glow. Pertahankan target Windows GNU x64 dengan satu EXE portable dan hanya DLL sistem Windows. Jangan memindahkan UI ke WebView/HTML/Tauri atau membuat server UI.
 
-DFM/Toad adalah acuan struktur, ikon, tampilan kontrol dan alur. Targetnya persis sama pada aspek yang diminta pengguna; jangan menurunkannya menjadi tampilan yang sekadar mirip. Terapkan pengecualian visual hanya bila dinyatakan pengguna, misalnya tema Light/Graphite Dark dan pendekatan DBX yang sebelumnya diminta. Referensi DBX tidak memberi izin untuk mengganti ikon, menghilangkan kontrol atau menyederhanakan alur Toad. Arahan pengguna terbaru mengalahkan interpretasi desain sebelumnya.
+DFM/Toad adalah acuan struktur, tampilan kontrol dan alur. Targetnya persis sama pada aspek yang diminta pengguna; jangan menurunkannya menjadi tampilan yang sekadar mirip. Terapkan pengecualian visual hanya bila dinyatakan pengguna, misalnya tema Light/Graphite Dark dan pendekatan DBX yang sebelumnya diminta. Referensi DBX tidak memberi izin untuk menghilangkan kontrol atau menyederhanakan alur Toad. Arahan pengguna terbaru mengalahkan interpretasi desain sebelumnya.
 
-Jika Toad menyediakan ikon untuk suatu aksi, gunakan aset asli yang sesuai dan pemetaan resource yang benar. Cari pada paket 945 ikon dan image list referensi sebelum memilih aset. Cocokkan gambar, makna aksi, ukuran, posisi, urutan, alignment, transparansi serta keadaan normal, hover, selected dan disabled yang tersedia. Jangan menggantinya dengan emoji, ikon generik yang berbeda atau ikon aksi lain demi mengisi tempat. Ketidaktersediaan aset harus dicatat sebagai gap; jangan mengklaim ikonnya sudah sama.
+Semua ikon aplikasi, jendela, desktop, installer dan uninstaller harus berasal dari model orisinal VOAD di Blender. Gunakan skrip di `scripts/icons/` dan katalog `src/voad_icons.rs`. Jangan menyalin atau memakai kembali gambar, glyph, bitmap atau ikon Toad. Gunakan ImageIndex dan metadata DFM hanya untuk memahami fungsi dan posisi aksi. Periksa tema terang dan gelap, kontras, ukuran, urutan, status aktif dan nonaktif, serta varian DPI Windows. Tambahkan model bila aksi memerlukan simbol baru.
 
 Cocokkan komposisi form, jenis dan ukuran kontrol, toolbar, tombol, tab, grid/kolom, panel detail, splitter, caption, tooltip, spacing, alignment, default selection serta keadaan enabled/disabled dengan referensi. Kontrol edit, tombol kecil dan submenu harus ikut diimplementasikan. Semua warna, geometri dan kontrol tetap memakai ThemeTokens serta komponen bersama; jangan menyisipkan warna hardcoded di view atau membuat grid raw JSON.
 
@@ -126,7 +126,7 @@ Ikuti otorisasi GitHub pengguna dan kebijakan rilis di AGENTS. Jangan mengulang 
 
 ## 10. Redesain desktop VOAD bertahap
 
-Arahan visual terbaru memakai referensi 21st dan aset orisinal. Gunakan tema sistem, terang dan gelap dengan latar warna polos pada login serta ruang kerja, dan tombol utama berbentuk pil berkontras tinggi. Gunakan token serta komponen bersama. Jangan memasang gambar latar, awan, bintang atau shader latar. Pertahankan keterbacaan teks. Pertahankan alur Toad, data, pintasan, framework native dan ikon tindakan yang sudah dipetakan.
+Arahan visual terbaru memakai referensi 21st dan aset orisinal. Gunakan tema sistem, terang dan gelap dengan latar warna polos pada login serta ruang kerja, dan tombol utama berbentuk pil berkontras tinggi. Gunakan token serta komponen bersama. Jangan memasang gambar latar, awan, bintang atau shader latar. Pertahankan keterbacaan teks. Pertahankan alur Toad, data, pintasan, framework native dan pemetaan tindakan ke ikon Blender VOAD.
 
 Target setiap interaksi dari input sampai frame visual berikutnya maksimal 200 ms. Ukur sebelum dan sesudah pada perangkat dan data yang sebanding. Catat operasi yang belum diverifikasi.
 

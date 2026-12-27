@@ -16,7 +16,9 @@ Voad is a native Rust desktop client for Oracle Database with a SQL and PL/SQL e
 | Windows x64 installer | Run the `-setup.exe` package and open Voad from the Start menu. | `%APPDATA%\Voad` |
 | Linux x64 tarball | Extract the archive and run `./voad` in a desktop session. | `~/.voad` |
 
-Voad connects directly to Oracle through its bundled Thin driver, with no Oracle Instant Client installation required. Each release includes `SHA256SUMS.txt` for download verification. The v1.4.6 Windows packages use a self-signed certificate, which may trigger a Windows publisher warning. The v1.4.6 Linux tarball requires **glibc 2.43 or later**. On older Linux systems, build Voad locally using the instructions below.
+Voad connects directly to Oracle through its bundled Thin driver, with no Oracle Instant Client installation required. Each release includes `SHA256SUMS.txt` for download verification. The v1.4.53 Windows packages use a self-signed certificate, which may trigger a Windows publisher warning. The v1.4.53 Linux tarball requires **glibc 2.39 or later**. On older Linux systems, build Voad locally using the instructions below.
+
+The [VOAD icon set](docs/voad_1_4_53.md) is rendered in Blender and included in the application. The Linux archive also includes a [desktop entry](assets/linux/voad.desktop). With `voad` installed on your PATH, install the entry under `~/.local/share/applications/` and `assets/icons/voad.png` under `~/.local/share/icons/hicolor/256x256/apps/` for a launcher icon.
 
 ## Quick start
 
@@ -58,7 +60,7 @@ The sandbox runs locally with sample data. To connect to a real Oracle instance,
 
 ## Screenshots
 
-Screenshots show Voad v1.4.32 with the built-in sandbox on Linux.
+Screenshots show Voad v1.4.53 with the built-in sandbox on Linux.
 
 [Dark Editor](docs/screenshots/editor-dark.png) · [Dark Session Browser](docs/screenshots/session-browser-dark.png) · [Compact Session Browser](docs/screenshots/session-browser-compact.png) · [Dark Login](docs/screenshots/login-dark.png)
 

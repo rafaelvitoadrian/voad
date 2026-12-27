@@ -39,7 +39,8 @@ def main():
         "TableSpaces1": "TFRMTABLESPACES", "HealthCheck1": "TDBHEALTHCHECKFORM",
         "dxBarButton8": "TDBROWSERFORM", "dxBarButton14": "TSESSIONBROWSERFORM",
     }
-    form_icons = {entry["component"]: entry for entry in json.loads((repo / "assets/toad/icons/forms/manifest.json").read_text())}
+    with (repo / "docs/voad_icon_routes.tsv").open() as handle:
+        models = {r["command"]: r["model"] for r in csv.DictReader(handle, delimiter="\t")}
     controls, features = [], []
     with tarfile.open(reference / "toad_1085_dfms.tar.gz") as archive:
         members = {member.name: member for member in archive.getmembers()}
@@ -96,7 +97,7 @@ def main():
                 "reference_actions": " | ".join(dict.fromkeys(events)),
                 "menu_image_index": item["image_index"] or "not declared",
                 "menu_image_mapping": "implemented; static source and PNG hash tests" if item["image_index"] else "no invented menu image",
-                "window_image_source": form_icons[tool]["dfm"] + " / Icon.Data" if tool in form_icons else "action image fallback if declared; inherited form image unverified",
+                "window_image_source": "VOAD Blender / " + models[tool] if tool in models else "no mapped command icon",
                 "implemented_scope": item["coverage"],
                 "full_skill_compliance": "not established",
                 "required_evidence": "Map every control and conditional flow; compare desktop states with Toad; verify applicable operations on Oracle and external dependencies.",

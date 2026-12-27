@@ -888,10 +888,10 @@ impl Draft {
                 ui.data_mut(|d| d.insert_temp(search_id,search.clone()));
             }
             for (folded, label, icon) in [
-                (false, "Expand nodes", crate::toad_icons::SCHEMA_EXPAND),
-                (true, "Collapse nodes", crate::toad_icons::SCHEMA_COLLAPSE),
+                (false, "Expand nodes", crate::voad_icons::SCHEMA_EXPAND),
+                (true, "Collapse nodes", crate::voad_icons::SCHEMA_COLLAPSE),
             ] {
-                if crate::toad_icons::icon_text_btn(ui, icon, label, false).clicked() {
+                if crate::voad_icons::icon_text_btn(ui, icon, label, false).clicked() {
                     set_folded = Some(folded);
                 }
             }

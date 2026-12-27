@@ -70,7 +70,7 @@ makensis -V2 -DVERSION="$VER" -DSRCEXE="$WORK/voad.exe" -DROOT="$ROOT" \
 sign "$WORK/setup-unsigned.exe" "$DIST/voad-v$VER-windows-x64-setup.exe"
 
 # linux
-tar -czf "$DIST/voad-v$VER-linux-x64.tar.gz" -C target/release voad -C "$ROOT" README.md LICENSE docs/screenshots
+tar -czf "$DIST/voad-v$VER-linux-x64.tar.gz" -C target/release voad -C "$ROOT" README.md LICENSE docs/screenshots assets/linux/voad.desktop assets/icons/voad.png
 
 # verify
 for f in "$DIST/$PORT" "$DIST/voad-v$VER-windows-x64-setup.exe"; do

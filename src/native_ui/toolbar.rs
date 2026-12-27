@@ -1,5 +1,5 @@
 use super::*;
-use toad_icons::{icon_btn, split_button, toolbar_button};
+use voad_icons::{icon_btn, split_button, toolbar_button};
 
 #[derive(serde::Serialize, serde::Deserialize)]
 enum SavedWindow {
@@ -96,9 +96,9 @@ impl VoadApp {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 2.;
             for (icon, title, view) in [
-                (toad_icons::EDITOR, "Editor", ActiveView::Editor),
+                (voad_icons::EDITOR, "Editor", ActiveView::Editor),
                 (
-                    toad_icons::SCHEMA_BROWSER,
+                    voad_icons::SCHEMA_BROWSER,
                     "Schema Browser",
                     ActiveView::SchemaBrowser,
                 ),
@@ -110,7 +110,7 @@ impl VoadApp {
             theme::toolbar_separator(ui);
             if split_button(
                 ui,
-                toad_icons::NEW_CONN,
+                voad_icons::NEW_CONN,
                 "New Connection",
                 !self.connecting,
                 |ui| {
@@ -149,7 +149,7 @@ impl VoadApp {
             let connected = self.active_session_id.is_some();
             if split_button(
                 ui,
-                toad_icons::REFRESH,
+                voad_icons::REFRESH,
                 "Test Connection",
                 connected,
                 |ui| {
@@ -171,7 +171,7 @@ impl VoadApp {
             }
             if split_button(
                 ui,
-                toad_icons::MAIN_DISCONNECT,
+                voad_icons::MAIN_DISCONNECT,
                 "End Connection",
                 connected,
                 |ui| {
@@ -194,22 +194,22 @@ impl VoadApp {
             theme::toolbar_separator(ui);
             for (icon, title, view) in [
                 (
-                    toad_icons::SESSION_BROWSER,
+                    voad_icons::SESSION_BROWSER,
                     "Session Browser",
                     ActiveView::SessionBrowser,
                 ),
                 (
-                    toad_icons::DB_BROWSER,
+                    voad_icons::DB_BROWSER,
                     "Database Browser",
                     ActiveView::DatabaseBrowser,
                 ),
                 (
-                    toad_icons::QUERY_BUILDER,
+                    voad_icons::QUERY_BUILDER,
                     "Query Builder",
                     ActiveView::QueryBuilder,
                 ),
                 (
-                    toad_icons::OBJECT_SEARCH,
+                    voad_icons::OBJECT_SEARCH,
                     "Object Search",
                     ActiveView::ObjectSearch,
                 ),
@@ -220,8 +220,8 @@ impl VoadApp {
             }
             theme::toolbar_separator(ui);
             for (icon, title, command) in [
-                (toad_icons::COMMIT, "Commit", "commit"),
-                (toad_icons::ROLLBACK, "Rollback", "rollback"),
+                (voad_icons::COMMIT, "Commit", "commit"),
+                (voad_icons::ROLLBACK, "Rollback", "rollback"),
             ] {
                 if toolbar_button(ui, icon, title, connected).clicked() {
                     self.run_tx_op(ctx, command);
@@ -229,49 +229,49 @@ impl VoadApp {
             }
             theme::toolbar_separator(ui);
             self.render_workspace_toolbar(ctx, ui);
-            if split_button(ui, toad_icons::OPTIONS, "Options and Tools", true, |ui| {
+            if split_button(ui, voad_icons::OPTIONS, "Options and Tools", true, |ui| {
                 for (icon, title, view) in [
-                    (toad_icons::OPTIONS, "Options", ActiveView::Options),
+                    (voad_icons::OPTIONS, "Options", ActiveView::Options),
                     (
-                        toad_icons::TABLESPACES,
+                        voad_icons::TABLESPACES,
                         "Tablespaces",
                         ActiveView::Tablespaces,
                     ),
                     (
-                        toad_icons::HEALTH_CHECK,
+                        voad_icons::HEALTH_CHECK,
                         "Database Health Check",
                         ActiveView::HealthCheck,
                     ),
-                    (toad_icons::ER_DIAGRAM, "ER Diagram", ActiveView::ErDiagram),
+                    (voad_icons::ER_DIAGRAM, "ER Diagram", ActiveView::ErDiagram),
                     (
-                        toad_icons::CREATE_OBJ,
+                        voad_icons::CREATE_OBJ,
                         "Create Object",
                         ActiveView::CreateObject,
                     ),
                     (
-                        toad_icons::COMPARE,
+                        voad_icons::COMPARE,
                         "Compare Schemas and Data",
                         ActiveView::Compare,
                     ),
                     (
-                        toad_icons::IMPORT_GEN,
+                        voad_icons::IMPORT_GEN,
                         "Import and Export",
                         ActiveView::ImportExport,
                     ),
-                    (toad_icons::DIAGNOSE, "Diagnose", ActiveView::Diagnose),
+                    (voad_icons::DIAGNOSE, "Diagnose", ActiveView::Diagnose),
                     (
-                        toad_icons::TEAM_CODING,
+                        voad_icons::TEAM_CODING,
                         "Team Coding",
                         ActiveView::TeamCoding,
                     ),
-                    (toad_icons::UTPLSQL, "utPLSQL", ActiveView::UnitTesting),
+                    (voad_icons::UTPLSQL, "utPLSQL", ActiveView::UnitTesting),
                     (
-                        toad_icons::AUTOMATION,
+                        voad_icons::AUTOMATION,
                         "Automation Designer",
                         ActiveView::Automation,
                     ),
                 ] {
-                    if toad_icons::icon_text_btn(ui, icon, title, false).clicked() {
+                    if voad_icons::icon_text_btn(ui, icon, title, false).clicked() {
                         self.switch_view(ctx, view);
                         ui.close();
                     }
@@ -315,7 +315,7 @@ impl VoadApp {
             });
         if split_button(
             ui,
-            toad_icons::WORKSPACE_SAVE,
+            voad_icons::WORKSPACE_SAVE,
             "Save Workspace",
             !self.workspace.windows.is_empty(),
             |ui| {

@@ -640,13 +640,13 @@ impl VoadApp {
             .add_enabled(
                 available,
                 egui::Button::image_and_text(
-                    toad_icons::img(
+                    voad_icons::img(ui,
                         if create {
-                            toad_icons::SCHEMA_CREATE
+                            voad_icons::SCHEMA_CREATE
                         } else if kind == "WINDOW" {
-                            toad_icons::SCHEMA_OPEN_WINDOW
+                            voad_icons::SCHEMA_OPEN_WINDOW
                         } else {
-                            toad_icons::SCHEMA_ALTER
+                            voad_icons::SCHEMA_ALTER
                         },
                         16.,
                     ),

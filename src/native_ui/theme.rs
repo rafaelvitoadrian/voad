@@ -268,7 +268,7 @@ struct TabSearch {
 
 pub(super) fn pick_tab<T>(
     ui: &mut Ui,
-    choices: impl Iterator<Item = (T, String, Option<crate::toad_icons::Icon>, bool)>,
+    choices: impl Iterator<Item = (T, String, Option<crate::voad_icons::Icon>, bool)>,
 ) -> Option<T> {
     use egui::{Key, Modifiers};
     let id = ui.scope_id().with("tab-search");
@@ -326,7 +326,7 @@ pub(super) fn pick_tab<T>(
     for (i, (key, label, icon, active)) in matches.into_iter().enumerate() {
         let highlighted = if focused { i == search.index } else { active };
         let button = match icon {
-            Some(icon) => egui::Button::image_and_text(crate::toad_icons::img(icon, 16.), &label),
+            Some(icon) => egui::Button::image_and_text(crate::voad_icons::img(ui, icon, 16.), &label),
             None => egui::Button::new(&label),
         };
         let response = ui
@@ -364,7 +364,7 @@ pub(super) fn tab_menu(ui: &mut Ui, symbol: &str, label: &str, contents: impl Fn
 
 pub(super) fn modern_tab(
     ui: &mut Ui,
-    icon: Option<(&'static str, &'static [u8])>,
+    icon: Option<crate::voad_icons::Icon>,
     text: &str,
     active: bool,
     close_label: Option<&str>,
@@ -392,7 +392,7 @@ pub(super) fn modern_tab(
                 });
                 let button = match icon {
                     Some(icon) => {
-                        egui::Button::image_and_text(crate::toad_icons::img(icon, 16.), label)
+                        egui::Button::image_and_text(crate::voad_icons::img(ui, icon, 16.), label)
                     }
                     None => egui::Button::new(label),
                 };

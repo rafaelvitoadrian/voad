@@ -353,7 +353,7 @@ impl VoadApp {
                 let e=&mut handoff.execution;
                 if let Some(stats)=e.pending.poll(ui){e.sample=Some(stats);}
                 if let Some(rows)=e.ranking.poll(ui){e.results=rows;}
-                if ui.add_enabled(oracle&&!e.ranking.running()&&!e.pending.running()&&!handoff.compare.running()&&!handoff.alternatives.is_empty(),egui::Button::image_and_text(crate::toad_icons::img(crate::toad_icons::database::indexed(703).unwrap(),16.),"Benchmark saved alternatives…")).clicked(){
+                if ui.add_enabled(oracle&&!e.ranking.running()&&!e.pending.running()&&!handoff.compare.running()&&!handoff.alternatives.is_empty(),egui::Button::image_and_text(crate::voad_icons::img(ui, crate::voad_icons::RETEST, 16.),"Benchmark saved alternatives…")).clicked(){
                     e.confirm_batch=true;e.confirm=false;
                 }
                 if e.confirm_batch{

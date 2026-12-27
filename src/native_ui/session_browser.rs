@@ -872,7 +872,7 @@ impl VoadApp {
             .active_session()
             .map(|session| format!("{}@{}", session.user, session.database));
         ui.horizontal_wrapped(|ui| {
-            ui.menu_button(toad_icons::img(toad_icons::SB_CONNECTION, 16.0), |ui| {
+            ui.menu_button(voad_icons::img(ui, voad_icons::ED_CONNECTION, 16.0), |ui| {
                 let sessions: Vec<_> = self
                     .active_sessions
                     .iter()
@@ -898,14 +898,14 @@ impl VoadApp {
             })
             .response
             .on_hover_text(connection.as_deref().unwrap_or("Select connection"));
-            if toad_icons::icon_btn(ui, toad_icons::SB_REFRESH, "Refresh (F5)").clicked() {
+            if voad_icons::icon_btn(ui, voad_icons::REFRESH, "Refresh (F5)").clicked() {
                 refresh = true;
             }
             let state = &mut self.workspace.session_browser;
             if ui
                 .add_enabled(
                     state.snapshot_request.is_some() || state.detail_running || state.sql_running,
-                    egui::Button::image(toad_icons::img(toad_icons::SB_CANCEL, 16.0)),
+                    egui::Button::image(voad_icons::img(ui, voad_icons::SESSION_CANCEL, 16.0)),
                 )
                 .on_hover_text("Cancel refresh")
                 .clicked()
@@ -916,7 +916,7 @@ impl VoadApp {
             }
             ui.separator();
             if state.top == "sessions" {
-                if toad_icons::icon_btn(ui, toad_icons::SB_LAYOUT, "Flip form layout").clicked() {
+                if voad_icons::icon_btn(ui, voad_icons::SESSION_LAYOUT, "Flip form layout").clicked() {
                     state.prefs.vertical = !state.prefs.vertical;
                 }
                 state.prefs.dock_menu(ui);
@@ -1040,19 +1040,19 @@ impl VoadApp {
                 };
                 for (icon, action) in [
                     (
-                        toad_icons::SB_DISCONNECT,
+                        voad_icons::MAIN_DISCONNECT,
                         SessionAction::Disconnect { immediate: true },
                     ),
-                    (toad_icons::SB_KILL, SessionAction::Kill),
-                    (toad_icons::SB_CANCEL_SQL, SessionAction::CancelSql),
-                    (toad_icons::SB_TRACE_ON, trace),
-                    (toad_icons::SB_TRACE_OFF, SessionAction::TraceOff),
+                    (voad_icons::SESSION_KILL, SessionAction::Kill),
+                    (voad_icons::SESSION_CANCEL_SQL, SessionAction::CancelSql),
+                    (voad_icons::SESSION_TRACE_ON, trace),
+                    (voad_icons::SESSION_TRACE_OFF, SessionAction::TraceOff),
                 ] {
                     let targets = state.action_targets(action);
                     if ui
                         .add_enabled(
                             !read_only && !targets.is_empty(),
-                            egui::Button::image(toad_icons::img(icon, 16.0)),
+                            egui::Button::image(voad_icons::img(ui, icon, 16.0)),
                         )
                         .on_hover_text(action.label())
                         .clicked()
@@ -1061,12 +1061,12 @@ impl VoadApp {
                     }
                 }
                 ui.separator();
-                if toad_icons::icon_btn(ui, toad_icons::SB_FILTER, "Session Browser Filters")
+                if voad_icons::icon_btn(ui, voad_icons::SESSION_FILTER, "Session Browser Filters")
                     .clicked()
                 {
                     state.filter_window = true;
                 }
-                ui.menu_button(toad_icons::img(toad_icons::SB_GROUP, 16.0), |ui| {
+                ui.menu_button(voad_icons::img(ui, voad_icons::SESSION_GROUP, 16.0), |ui| {
                     for &(field, label) in db::GROUP_FIELDS {
                         if ui
                             .selectable_value(&mut state.prefs.group, field.into(), label)
@@ -1092,10 +1092,10 @@ impl VoadApp {
                 })
                 .response
                 .on_hover_text("Group by");
-                if toad_icons::icon_btn(ui, toad_icons::SB_COLUMNS, "Visible columns").clicked() {
+                if voad_icons::icon_btn(ui, voad_icons::SESSION_COLUMNS, "Visible columns").clicked() {
                     state.show_columns = true;
                 }
-                if toad_icons::icon_btn(ui, toad_icons::SB_DETAIL, "Refresh detail panel (F6)")
+                if voad_icons::icon_btn(ui, voad_icons::SESSION_DETAIL, "Refresh detail panel (F6)")
                     .clicked()
                 {
                     refresh_detail = true;
@@ -1421,7 +1421,7 @@ impl VoadApp {
                                     row.col(|ui| {
                                         ui.horizontal(|ui| {
                                             ui.add_space(if *worker { 30.0 } else { 16.0 });
-                                            ui.add(toad_icons::img(toad_icons::SB_USER, 16.0));
+                                            ui.add(voad_icons::img(ui, voad_icons::SESSION_USER, 16.0));
                                             let response = ui.selectable_label(
                                                 selected,
                                                 egui::RichText::new(label).color(if own {
@@ -1633,7 +1633,7 @@ impl VoadApp {
                 state.focused_lock = SessionKey::read(&cols, &rows[index]);
             }
             if let Some(key) = state.focused_lock
-                && toad_icons::icon_btn(ui, toad_icons::SB_GO_TO, "Go to Session").clicked()
+                && voad_icons::icon_btn(ui, voad_icons::SESSION_GO_TO, "Go to Session").clicked()
             {
                 jump = Some(key);
             }
@@ -1777,7 +1777,7 @@ impl VoadApp {
                 }
             }
             if let Some(key) = state.wait_session
-                && toad_icons::icon_btn(ui, toad_icons::SB_GO_TO, "Go to Session").clicked()
+                && voad_icons::icon_btn(ui, voad_icons::SESSION_GO_TO, "Go to Session").clicked()
             {
                 jump = Some(key);
             }
@@ -2145,10 +2145,10 @@ impl VoadApp {
                     inspection.child.map_or("—".into(), |c| c.to_string())
                 ));
             }
-            copy = toad_icons::icon_btn(ui, toad_icons::SB_COPY_SQL, "Copy text to clipboard")
+            copy = voad_icons::icon_btn(ui, voad_icons::SESSION_COPY_SQL, "Copy text to clipboard")
                 .clicked();
-            edit = toad_icons::icon_btn(ui, toad_icons::SB_EDITOR, "Load in Editor").clicked();
-            if toad_icons::icon_btn(ui, toad_icons::SB_SGA, "Show SQL statistics in SGA").clicked()
+            edit = voad_icons::icon_btn(ui, voad_icons::SESSION_EDITOR, "Load in Editor").clicked();
+            if voad_icons::icon_btn(ui, voad_icons::SESSION_SGA, "Show SQL statistics in SGA").clicked()
             {
                 *tab = SqlTab::Information;
             }

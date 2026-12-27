@@ -1,6 +1,6 @@
 ---
 name: voad-toad-dfm
-description: "Gunakan pada setiap permintaan VOAD untuk mencocokkan DFM, ikon, tampilan kontrol dan seluruh alur Toad, termasuk Add/Edit/Save/Delete/Cancel, memilih MDI/dialog yang benar, dan memverifikasi hasil nyata di alat asal."
+description: "Gunakan pada setiap permintaan VOAD untuk menggunakan ikon orisinal VOAD dari Blender dan mencocokkan DFM, tampilan kontrol dan seluruh alur Toad, termasuk Add/Edit/Save/Delete/Cancel, memilih MDI/dialog yang benar, dan memverifikasi hasil nyata di alat asal."
 ---
 
 # Entrypoint skill VOAD

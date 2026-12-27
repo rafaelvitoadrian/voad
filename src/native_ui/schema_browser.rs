@@ -280,21 +280,24 @@ fn schema_object_menu(response: &egui::Response, object: (&str, &str, &str), wri
     action
 }
 
-fn object_type_icon(object_type: &str) -> toad_icons::Icon {
+fn object_type_icon(object_type: &str) -> voad_icons::Icon {
+    use voad_icons as i;
     match object_type.to_ascii_uppercase().as_str() {
-        "TABLE" | "MATERIALIZED VIEW" | "EXTERNAL TABLE" => toad_icons::ED_GRID,
-        "VIEW" => toad_icons::SCHEMA_BROWSER,
-        "INDEX" | "INDEX PARTITION" => toad_icons::OBJECT_SEARCH,
-        "PACKAGE" | "PACKAGE BODY" | "PROCEDURE" | "FUNCTION" | "TRIGGER" | "TYPE" | "TYPE BODY" => {
-            toad_icons::EDITOR
-        }
-        "TABLESPACE" => toad_icons::TABLESPACES,
-        "USER" | "ROLE" | "PROFILE" => toad_icons::SB_USER,
-        "DB LINK" | "DIRECTORY" => toad_icons::DB_BROWSER,
-        "JOB" | "SCHEDULER JOB" | "SCHEDULER PROGRAM" | "SCHEDULER SCHEDULE" => {
-            toad_icons::AUTOMATION
-        }
-        _ => toad_icons::SCHEMA_BROWSER,
+        "TABLE" | "EXTERNAL TABLE" => i::ED_GRID,
+        "VIEW" | "MATERIALIZED VIEW" => i::VIEW,
+        "INDEX" | "INDEX PARTITION" => i::INDEX,
+        "PACKAGE" | "PACKAGE BODY" | "TYPE" | "TYPE BODY" => i::PACKAGE,
+        "FUNCTION" => i::FUNCTION,
+        "PROCEDURE" => i::PROCEDURE,
+        "TRIGGER" => i::TRIGGER,
+        "TABLESPACE" => i::TABLESPACES,
+        "USER" | "PROFILE" => i::SESSION_USER,
+        "ROLE" => i::ROLE,
+        "DB LINK" | "DATABASE LINK" => i::LINK,
+        "DIRECTORY" => i::DIRECTORY,
+        "JOB" | "SCHEDULER JOB" | "SCHEDULER PROGRAM" => i::JOB,
+        "SCHEDULE" | "SCHEDULER SCHEDULE" => i::SCHEDULE,
+        _ => i::SCHEMA_BROWSER,
     }
 }
 
@@ -911,13 +914,13 @@ impl VoadApp {
                     )
                     .response
                     .on_hover_text("Change Session for Schema Browser (Toad bbChangeSessions)");
-                    ui.add(toad_icons::img(schema_browser_prefs::icon_change_session(), 14.));
+                    ui.add(voad_icons::img(ui, schema_browser_prefs::icon_change_session(), 14.));
 
                     theme::toolbar_separator(ui);
 
                     // Back / Forward / Browse Up (TFRMOBJECTS idx 130, 131, 253)
                     let can_back = self.workspace.sb_nav.can_back();
-                    if toad_icons::toolbar_button(
+                    if voad_icons::toolbar_button(
                         ui,
                         schema_browser_prefs::icon_back(),
                         "Back to previous Schema Browser location",
@@ -929,7 +932,7 @@ impl VoadApp {
                         self.apply_sb_location(ctx, loc);
                     }
                     let can_fwd = self.workspace.sb_nav.can_forward();
-                    if toad_icons::toolbar_button(
+                    if voad_icons::toolbar_button(
                         ui,
                         schema_browser_prefs::icon_forward(),
                         "Forward to next Schema Browser location",
@@ -944,7 +947,7 @@ impl VoadApp {
                         self.workspace.sb_selected_name.as_deref(),
                         &self.workspace.sb_object_type,
                     );
-                    if toad_icons::toolbar_button(
+                    if voad_icons::toolbar_button(
                         ui,
                         schema_browser_prefs::icon_browse_up(),
                         "Browse Up (Object -> Object Type -> Tables)",
@@ -965,7 +968,7 @@ impl VoadApp {
                     theme::toolbar_separator(ui);
 
                     // Refresh All (241) / Refresh Current Type (245) / Refresh RHS (67) / Clear All Filters (68)
-                    if toad_icons::toolbar_button(
+                    if voad_icons::toolbar_button(
                         ui,
                         schema_browser_prefs::icon_refresh_all(),
                         "Refresh All (Schemas, LHS object list, and RHS detail)",
@@ -979,7 +982,7 @@ impl VoadApp {
                         self.refresh_schema_objects(ctx);
                         self.refresh_sb_rhs_only(ctx);
                     }
-                    if toad_icons::toolbar_button(
+                    if voad_icons::toolbar_button(
                         ui,
                         schema_browser_prefs::icon_refresh_current(),
                         "Refresh current object type (LHS)",
@@ -991,7 +994,7 @@ impl VoadApp {
                     }
                     let has_rhs_target = self.workspace.sb_selected_name.is_some()
                         || !self.workspace.sb_inspection.label_is_absent();
-                    if toad_icons::toolbar_button(
+                    if voad_icons::toolbar_button(
                         ui,
                         schema_browser_prefs::icon_refresh_rhs(),
                         "Refresh RHS (detail / data / inspection only)",
@@ -1001,7 +1004,7 @@ impl VoadApp {
                     {
                         self.refresh_sb_rhs_only(ctx);
                     }
-                    if toad_icons::toolbar_button(
+                    if voad_icons::toolbar_button(
                         ui,
                         schema_browser_prefs::icon_clear_filters(),
                         "Clear all Schema Browser and datagrid filters",
@@ -1015,7 +1018,7 @@ impl VoadApp {
                     theme::toolbar_separator(ui);
 
                     // Icon Legend (242) + Schema Browser Options / Style Menu (135)
-                    if toad_icons::toolbar_button(
+                    if voad_icons::toolbar_button(
                         ui,
                         schema_browser_prefs::icon_legend(),
                         "Schema Browser Icon Legend",
@@ -1028,7 +1031,7 @@ impl VoadApp {
 
                     let mut prefs_changed = false;
                     let mut reload_schemas_now = false;
-                    ui.add(toad_icons::img(schema_browser_prefs::icon_options(), 14.));
+                    ui.add(voad_icons::img(ui, schema_browser_prefs::icon_options(), 14.));
                     ui.menu_button("Options ▾", |ui| {
                         ui.strong("Browser Style (LHS)");
                         for style in schema_browser_prefs::LhsStyle::ALL {
@@ -1296,7 +1299,7 @@ impl VoadApp {
         // Optional LHS mini-toolbar (TFRMOBJECTS bbLHSToolbars)
         if self.sb_prefs.show_lhs_toolbars {
             ui.horizontal_wrapped(|ui| {
-                if toad_icons::toolbar_button(
+                if voad_icons::toolbar_button(
                     ui,
                     schema_browser_prefs::icon_refresh_current(),
                     "Refresh current object type",
@@ -1306,7 +1309,7 @@ impl VoadApp {
                 {
                     self.refresh_schema_objects(ctx);
                 }
-                if toad_icons::toolbar_button(
+                if voad_icons::toolbar_button(
                     ui,
                     schema_browser_prefs::icon_clear_filters(),
                     "Clear LHS filter",
@@ -1336,7 +1339,7 @@ impl VoadApp {
             schema_browser_prefs::LhsStyle::Dropdown => {
                 ui.horizontal(|ui| {
                     if self.sb_prefs.show_lhs_tab_icons {
-                        ui.add(toad_icons::img(
+                        ui.add(voad_icons::img(ui,
                             object_type_icon(&self.workspace.sb_object_type),
                             14.,
                         ));
@@ -1511,7 +1514,7 @@ impl VoadApp {
                     let response = ui
                         .horizontal(|ui| {
                             if show_icons {
-                                ui.add(toad_icons::img(object_type_icon(kind), 13.));
+                                ui.add(voad_icons::img(ui, object_type_icon(kind), 13.));
                             }
                             let btn = ui.add_sized([ui.available_width(),theme::CONTROL_HEIGHT],egui::Button::selectable(selected, &label).truncate().right_text(""));
                             if show_hints {
@@ -1716,7 +1719,7 @@ impl VoadApp {
                     } else {
                         ui.strong(format!("{}.{} ({})", detail.owner, detail.name, detail.object_type));
                     }
-                    if toad_icons::icon_text_btn(
+                    if voad_icons::icon_text_btn(
                         ui,
                         schema_browser_prefs::icon_refresh_rhs(),
                         "Refresh RHS",
@@ -2372,11 +2375,11 @@ impl VoadApp {
                                     schema_browser_prefs::icon_options(),
                                     "Browser Style & Display Options",
                                 ),
-                                (toad_icons::ED_GRID, "Table / Materialized View"),
-                                (toad_icons::EDITOR, "PL/SQL Program Unit / Trigger"),
-                                (toad_icons::SB_USER, "User / Role / Profile"),
+                                (voad_icons::ED_GRID, "Table / Materialized View"),
+                                (voad_icons::EDITOR, "PL/SQL Program Unit / Trigger"),
+                                (voad_icons::SESSION_USER, "User / Role / Profile"),
                             ] {
-                                ui.add(toad_icons::img(icon, 16.));
+                                ui.add(voad_icons::img(ui, icon, 16.));
                                 ui.label(desc);
                                 ui.end_row();
                             }
@@ -2805,7 +2808,7 @@ fn render_sb_object_row(
     let response = ui
         .horizontal(|ui| {
             if show_icons {
-                ui.add(toad_icons::img(object_type_icon(&object.object_type), 13.));
+                ui.add(voad_icons::img(ui, object_type_icon(&object.object_type), 13.));
             }
             let btn = ui.add_sized([ui.available_width(),theme::CONTROL_HEIGHT],egui::Button::selectable(selected, &label).truncate().right_text(""));
             if show_hints {

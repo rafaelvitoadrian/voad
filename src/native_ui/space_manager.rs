@@ -570,19 +570,10 @@ pub(super) struct Manager {
     last_page: String,
 }
 macro_rules! sm_button {
-    ($ui:expr,$idx:literal,$text:expr,$enabled:expr) => {{
-        let icon = (
-            concat!("bytes://sm-", $idx, ".png"),
-            include_bytes!(concat!(
-                "../../assets/toad/icons/indexed/icon_",
-                $idx,
-                ".png"
-            ))
-            .as_slice(),
-        );
+    ($ui:expr,$icon:ident,$text:expr,$enabled:expr) => {{
         $ui.add_enabled(
             $enabled,
-            egui::Button::image_and_text(toad_icons::img(icon, 16.), $text),
+            egui::Button::image_and_text(voad_icons::img($ui, voad_icons::$icon, 16.), $text),
         )
         .clicked()
     }};
@@ -728,13 +719,13 @@ impl Manager {
             let mut op = None;
             if sm_button!(
                 ui,
-                "052",
+                SCHEMA_CREATE,
                 if s.table { "Recreate…" } else { "Create…" },
                 writable
             ) {
                 op = Some(Op::Create);
             }
-            if sm_button!(ui, "000", "Save settings…", writable && s.table) {
+            if sm_button!(ui, ED_SAVE, "Save settings…", writable && s.table) {
                 op = Some(Op::Edit);
             }
             if ui
@@ -743,7 +734,7 @@ impl Manager {
             {
                 op = Some(Op::Collect);
             }
-            if sm_button!(ui, "038", "Drop…", writable && (s.job.is_some() || s.table)) {
+            if sm_button!(ui, LOGIN_DELETE, "Drop…", writable && (s.job.is_some() || s.table)) {
                 op = Some(Op::Drop);
             }
             if ui.button("Reset settings").clicked() {
@@ -829,7 +820,7 @@ impl Manager {
         let count = self.picked.len();
         if sm_button!(
             ui,
-            "102",
+            SHRINK,
             format!("Shrink selected files to minimum MB ({count})…"),
             writable && count > 0
         ) {
@@ -1121,7 +1112,7 @@ impl Manager {
                 self.samples = None;
                 request = Some(Read::History(self.scope.clone()));
             }
-            if !io && sm_button!(ui, "336", "Forecast", true) {
+            if !io && sm_button!(ui, FORECAST, "Forecast", true) {
                 self.forecasting = !self.forecasting;
                 self.zoom = None;
                 self.days = self.days.max(30);
@@ -1328,13 +1319,13 @@ impl VoadApp {
  if manager||history{
  ui.horizontal_wrapped(|ui|{
  if ui.button("Reload status").clicked()||(entered&&s.status.is_none()){read=Some(Read::Status);s.status=None;}
- if sm_button!(ui,"008","AWR Browser",true){awr=true;}
+ if sm_button!(ui,AWR,"AWR Browser",true){awr=true;}
  });
  if manager{
  s.settings(ui,writable);
  ui.collapsing("Launch Quest Space Manager",|ui|{
  ui.add(theme::text_field(&mut s.executable).hint_text("Full path to the installed Quest executable"));
- if sm_button!(ui,"230","Launch Quest Space Manager",!s.launcher.running()&&!s.executable.trim().is_empty()){
+ if sm_button!(ui,SPACE_LAUNCH,"Launch Quest Space Manager",!s.launcher.running()&&!s.executable.trim().is_empty()){
  let path=std::path::PathBuf::from(s.executable.trim());
  s.launcher.start(&self.rt,ctx,async move{
  if !path.is_absolute()||!path.is_file(){return Err("Choose an installed executable using its absolute path.".into());}
@@ -1357,7 +1348,7 @@ impl VoadApp {
  }
  if files_page{
  ui.horizontal_wrapped(|ui|{
- if sm_button!(ui,"048","Calculate Reclaimable MB",true){read=Some(Read::Files);s.candidates=None;s.picked.clear();}
+ if sm_button!(ui,CALCULATE,"Calculate Reclaimable MB",true){read=Some(Read::Files);s.candidates=None;s.picked.clear();}
  if s.candidates.is_some()&&ui.button("Close calculation").clicked(){s.candidates=None;s.plan=None;}
  });
  s.file_list(ui,writable);

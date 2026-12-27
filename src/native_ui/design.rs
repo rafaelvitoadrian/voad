@@ -96,7 +96,8 @@ impl Surface {
         }
     }
     pub fn paint_canvas(ui: &Ui) {
-        ui.painter().rect_filled(ui.max_rect(), 0, theme::ThemeTokens::of(ui).bg_chrome);
+        ui.painter()
+            .rect_filled(ui.max_rect(), 0, theme::ThemeTokens::of(ui).bg_chrome);
     }
 
     pub fn apply(self, ui: &mut Ui) {
@@ -436,127 +437,36 @@ pub(super) enum Glyph {
     Down,
 }
 pub(super) fn draw(p: &Painter, c: Pos2, g: Glyph, color: Color32) {
-    let s = Stroke::new(1.6, color);
-    let at = |x, y| c + vec2(x, y);
-    let line = |a, b| {
-        p.line_segment([a, b], s);
+    use crate::voad_icons as icons;
+    let (model, size) = match g {
+        Glyph::Logo => (icons::LOGO, 36.),
+        Glyph::Plus => (icons::SCHEMA_CREATE, 20.),
+        Glyph::Close => (icons::CLOSE, 18.),
+        Glyph::Search => (icons::OBJECT_SEARCH, 19.),
+        Glyph::Sun => (icons::SUN, 20.),
+        Glyph::Moon => (icons::MOON, 20.),
+        Glyph::Monitor => (icons::MONITOR, 20.),
+        Glyph::Database => (icons::DATABASE, 22.),
+        Glyph::Check => (icons::CHECK, 19.),
+        Glyph::Star => (icons::STAR, 17.),
+        Glyph::Settings => (icons::SETTINGS, 20.),
+        Glyph::Eye => (icons::EYE, 20.),
+        Glyph::Hidden => (icons::HIDDEN, 20.),
+        Glyph::Down => (icons::DROPDOWN, 16.),
     };
-    let path = |points: Vec<Pos2>| {
-        p.add(Shape::line(points, s));
-    };
-    use Glyph::*;
-    match g {
-        Logo => {
-            let ribbon = |a, b, c, d| {
-                p.add(Shape::convex_polygon(vec![a, b, c, d], color, Stroke::NONE));
-            };
-            ribbon(at(-18., -13.), at(-10., -13.), at(4., 14.), at(-4., 14.));
-            ribbon(at(10., -13.), at(18., -13.), at(4., 14.), at(0., 6.));
-            ribbon(at(-6., -13.), at(6., -13.), at(2., -6.), at(-2., -6.));
-        }
-        Plus => {
-            line(at(-7., 0.), at(7., 0.));
-            line(at(0., -7.), at(0., 7.));
-        }
-        Close => {
-            for i in [-1., 1.] {
-                line(at(-5.5, 5.5 * i), at(5.5, -5.5 * i));
-            }
-        }
-        Search => {
-            p.circle_stroke(at(-1., -1.), 5.5, s);
-            line(at(3., 3.), at(7., 7.));
-        }
-        Down => path(vec![at(-5., -2.), at(0., 3.), at(5., -2.)]),
-        Check => path(vec![at(-6., 0.), at(-2., 4.), at(6., -5.)]),
-        Monitor => {
-            p.rect_stroke(
-                Rect::from_center_size(at(0., -1.5), vec2(16., 11.)),
-                2,
-                s,
-                StrokeKind::Middle,
-            );
-            line(at(0., 4.), at(0., 7.));
-            line(at(-4., 7.), at(4., 7.));
-        }
-        Sun => {
-            p.circle_stroke(c, 4., s);
-            for i in 0..8 {
-                let dir = Vec2::angled(i as f32 * std::f32::consts::FRAC_PI_4);
-                line(c + dir * 6., c + dir * 8.5);
-            }
-        }
-        Moon => {
-            path(
-                (0..=26)
-                    .map(|i| c + Vec2::angled(0.14 + i as f32 * 4.35 / 26.) * 7.5)
-                    .chain(
-                        (0..=16)
-                            .map(|i| at(5., -5.) + Vec2::angled(3.51 - i as f32 * 2.32 / 16.) * 7.),
-                    )
-                    .collect(),
-            );
-        }
-        Database => {
-            for y in [-6., 0., 6.] {
-                path(
-                    (0..=16)
-                        .map(|i| {
-                            let a = i as f32 * std::f32::consts::PI / 16.;
-                            at(a.cos() * 8., y + a.sin() * 3.)
-                        })
-                        .collect(),
-                );
-            }
-            path(
-                (0..=16)
-                    .map(|i| {
-                        let a = i as f32 * std::f32::consts::PI / 16.;
-                        at(a.cos() * 8., -6. - a.sin() * 3.)
-                    })
-                    .collect(),
-            );
-            for x in [-8., 8.] {
-                line(at(x, -6.), at(x, 6.));
-            }
-        }
-        Star => {
-            let mut mesh = Mesh::default();
-            mesh.colored_vertex(c, color);
-            for i in 0..10 {
-                let dir = Vec2::angled((i as f32 * 0.2 - 0.5) * std::f32::consts::PI);
-                mesh.colored_vertex(c + dir * if i % 2 == 0 { 7.5 } else { 3.8 }, color);
-                mesh.add_triangle(0, i + 1, (i + 1) % 10 + 1);
-            }
-            p.add(Shape::mesh(mesh));
-        }
-        Settings => {
-            for (y, x) in [(-5., -3.), (1., 3.), (7., -1.)] {
-                line(at(-8., y), at(x - 2., y));
-                line(at(x + 2., y), at(8., y));
-                p.circle_stroke(at(x, y), 2., s);
-            }
-        }
-        Eye | Hidden => {
-            for sign in [-1., 1.] {
-                path(
-                    (0..=16)
-                        .map(|i| {
-                            at(
-                                i as f32 - 8.,
-                                sign * (i as f32 * std::f32::consts::PI / 16.).sin() * 5.,
-                            )
-                        })
-                        .collect(),
-                );
-            }
-            p.circle_stroke(c, 2., s);
-            if matches!(g, Hidden) {
-                line(at(-7., -7.), at(7., 7.));
-            }
-        }
+    let img = model.image(p.ctx().global_style().visuals.dark_mode, size);
+    if let Ok(eframe::egui::load::TexturePoll::Ready { texture }) =
+        img.load_for_size(p.ctx(), Vec2::splat(size))
+    {
+        p.image(
+            texture.id,
+            Rect::from_center_size(c, Vec2::splat(size)),
+            Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+            Color32::from_white_alpha(color.a()),
+        );
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;

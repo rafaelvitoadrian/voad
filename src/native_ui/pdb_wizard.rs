@@ -342,10 +342,10 @@ pub(super) struct Panel {
     data: Option<Rows>,
     instances: bool,
 }
-fn btn(ui: &mut egui::Ui, index: u16, label: &str) -> bool {
-    toad_icons::icon_text_btn(
+fn btn(ui: &mut egui::Ui, model: voad_icons::Icon, label: &str) -> bool {
+    voad_icons::icon_text_btn(
         ui,
-        toad_icons::database::indexed(index).unwrap(),
+        model,
         label,
         false,
     )
@@ -380,7 +380,7 @@ impl Panel {
             self.data = Some(rows);
         }
         ui.horizontal_wrapped(|ui| {
-            if writable && btn(ui, 177, "Create PDB…") {
+            if writable && btn(ui, voad_icons::ADD_PDB, "Create PDB…") {
                 self.wizard = Wizard::open(Seed, vec![], "");
             }
             if t.is_some() && !self.read.running() {
@@ -391,7 +391,7 @@ impl Panel {
                         action = Action::Read(inst);
                     }
                 }
-                if writable && btn(ui, 652, "Create snapshot…") {
+                if writable && btn(ui, voad_icons::NEW_SNAPSHOT, "Create snapshot…") {
                     self.wizard = Wizard::open(Take, vec![], "");
                 }
                 if self.data.is_some() && ui.button("Hide details").clicked() {
@@ -440,10 +440,10 @@ impl Panel {
                                         }
                                     }
                                 } else {
-                                    if btn(ui, 177, "Create from snapshot…") {
+                                    if btn(ui, voad_icons::ADD_PDB, "Create from snapshot…") {
                                         self.wizard = Wizard::open(Snapshot, row.clone(), "");
                                     }
-                                    if btn(ui, 653, "Drop snapshot…") {
+                                    if btn(ui, voad_icons::DROP_SNAPSHOT, "Drop snapshot…") {
                                         self.wizard = Wizard::open(Delete, row.clone(), "");
                                     }
                                 }

@@ -48,7 +48,7 @@ use crate::models::{
 use crate::sql_engine;
 use crate::store::UserStore;
 use crate::tns;
-use crate::toad_icons;
+use crate::voad_icons;
 use anyhow::Result;
 use eframe::egui;
 use std::collections::HashMap;
@@ -138,27 +138,27 @@ enum ActiveView {
 }
 
 impl ActiveView {
-    fn window_label(self) -> ((&'static str, &'static [u8]), &'static str) {
+    fn window_label(self) -> (crate::voad_icons::Icon, &'static str) {
         match self {
-            Self::Editor => (toad_icons::EDITOR, "Editor"),
-            Self::SchemaBrowser => (toad_icons::SCHEMA_BROWSER, "Schema Browser"),
-            Self::SessionBrowser => (toad_icons::SESSION_BROWSER, "Session Browser"),
-            Self::DatabaseBrowser => (toad_icons::DB_BROWSER, "Database Browser"),
-            Self::Tablespaces => (toad_icons::TABLESPACES, "Tablespaces"),
-            Self::HealthCheck => (toad_icons::HEALTH_CHECK, "DB Health Check"),
-            Self::ObjectSearch => (toad_icons::OBJECT_SEARCH, "Object Search"),
-            Self::AdvancedOptimizer => (toad_icons::database::menu_icon("dxBarButton24").expect("optimizer icon"),"Advanced SQL Optimization"),
-            Self::QueryBuilder => (toad_icons::QUERY_BUILDER, "Visual Query Builder"),
-            Self::ErDiagram => (toad_icons::ER_DIAGRAM, "ER Diagram"),
-            Self::CreateObject => (toad_icons::CREATE_OBJ, "Create Object"),
-            Self::Compare => (toad_icons::COMPARE, "Compare Schemas & Data"),
-            Self::ImportExport => (toad_icons::IMPORT_GEN, "Import / Export"),
-            Self::Diagnose => (toad_icons::DIAGNOSE, "Diagnose"),
-            Self::DatabaseTool => (toad_icons::DIAGNOSE, "Database Tool"),
-            Self::TeamCoding => (toad_icons::TEAM_CODING, "Team Coding"),
-            Self::UnitTesting => (toad_icons::UTPLSQL, "utPLSQL Unit Testing"),
-            Self::Automation => (toad_icons::AUTOMATION, "Automation Designer"),
-            Self::Options => (toad_icons::OPTIONS, "Options"),
+            Self::Editor => (voad_icons::EDITOR, "Editor"),
+            Self::SchemaBrowser => (voad_icons::SCHEMA_BROWSER, "Schema Browser"),
+            Self::SessionBrowser => (voad_icons::SESSION_BROWSER, "Session Browser"),
+            Self::DatabaseBrowser => (voad_icons::DB_BROWSER, "Database Browser"),
+            Self::Tablespaces => (voad_icons::TABLESPACES, "Tablespaces"),
+            Self::HealthCheck => (voad_icons::HEALTH_CHECK, "DB Health Check"),
+            Self::ObjectSearch => (voad_icons::OBJECT_SEARCH, "Object Search"),
+            Self::AdvancedOptimizer => (voad_icons::database::menu_icon("dxBarButton24").expect("optimizer icon"),"Advanced SQL Optimization"),
+            Self::QueryBuilder => (voad_icons::QUERY_BUILDER, "Visual Query Builder"),
+            Self::ErDiagram => (voad_icons::ER_DIAGRAM, "ER Diagram"),
+            Self::CreateObject => (voad_icons::CREATE_OBJ, "Create Object"),
+            Self::Compare => (voad_icons::COMPARE, "Compare Schemas & Data"),
+            Self::ImportExport => (voad_icons::IMPORT_GEN, "Import / Export"),
+            Self::Diagnose => (voad_icons::DIAGNOSE, "Diagnose"),
+            Self::DatabaseTool => (voad_icons::DIAGNOSE, "Database Tool"),
+            Self::TeamCoding => (voad_icons::TEAM_CODING, "Team Coding"),
+            Self::UnitTesting => (voad_icons::UTPLSQL, "utPLSQL Unit Testing"),
+            Self::Automation => (voad_icons::AUTOMATION, "Automation Designer"),
+            Self::Options => (voad_icons::OPTIONS, "Options"),
         }
     }
 }
@@ -192,16 +192,16 @@ impl EditorBottomTab {
         }
     }
 
-    fn icon(self) -> (&'static str, &'static [u8]) {
+    fn icon(self) -> crate::voad_icons::Icon {
         match self {
-            Self::Messages => toad_icons::ED_MESSAGES,
-            Self::DataGrid => toad_icons::ED_GRID,
-            Self::AutoTrace => toad_icons::ED_TRACE,
-            Self::DbmsOutput => toad_icons::ED_DBMS,
-            Self::QueryViewer => toad_icons::ED_QUERY_VIEWER,
-            Self::ExplainPlan => toad_icons::EXPLAIN_PLAN,
-            Self::ScriptOutput => toad_icons::RUN_SCRIPT,
-            Self::CodeAnalysis => toad_icons::ANALYZE,
+            Self::Messages => voad_icons::ED_MESSAGES,
+            Self::DataGrid => voad_icons::ED_GRID,
+            Self::AutoTrace => voad_icons::ED_TRACE,
+            Self::DbmsOutput => voad_icons::ED_DBMS,
+            Self::QueryViewer => voad_icons::ED_QUERY_VIEWER,
+            Self::ExplainPlan => voad_icons::EXPLAIN_PLAN,
+            Self::ScriptOutput => voad_icons::RUN_SCRIPT,
+            Self::CodeAnalysis => voad_icons::ANALYZE,
         }
     }
 }
@@ -246,13 +246,13 @@ impl DocumentKind {
         match self {Self::Sql=>"SQL",Self::PlSql=>"PL/SQL",Self::Text=>"Text",Self::Hex=>"Hex",Self::Rman=>"RMAN"}
     }
 
-    fn icon(self) -> (&'static str, &'static [u8]) {
+    fn icon(self) -> crate::voad_icons::Icon {
         match self {
-            Self::Sql => toad_icons::ED_SQL,
-            Self::PlSql => toad_icons::ED_NEW_PLSQL,
-            Self::Text => toad_icons::ED_MESSAGES,
-            Self::Hex => toad_icons::ED_GRID,
-            Self::Rman => toad_icons::ED_SQL,
+            Self::Sql => voad_icons::ED_SQL,
+            Self::PlSql => voad_icons::ED_NEW_PLSQL,
+            Self::Text => voad_icons::ED_MESSAGES,
+            Self::Hex => voad_icons::ED_GRID,
+            Self::Rman => voad_icons::ED_SQL,
         }
     }
 
@@ -2257,7 +2257,7 @@ impl VoadApp {
                                     {
                                         window = WindowId::Editor(tab.id);
                                     }
-                                    (Some(toad_icons::EDITOR), "Editor".to_owned())
+                                    (Some(voad_icons::EDITOR), "Editor".to_owned())
                                 } else {
                                     app.window_caption(window)
                                 };
@@ -2314,7 +2314,7 @@ impl VoadApp {
         );
     }
 
-    fn window_caption(&self, window: WindowId) -> (Option<toad_icons::Icon>, String) {
+    fn window_caption(&self, window: WindowId) -> (Option<voad_icons::Icon>, String) {
         match window {
             WindowId::Editor(id) => {
                 let tab = self.workspace.editor_tabs.iter().find(|tab| tab.id == id)
@@ -2328,7 +2328,7 @@ impl VoadApp {
             }
             WindowId::DatabaseTool(id) => {
                 let title = crate::db::database_tools::definition(id).map_or(id, |definition| definition.title);
-                let icon = toad_icons::windows::icon(id).or_else(|| toad_icons::database::menu_icon(id));
+                let icon = voad_icons::database::menu_icon(id);
                 (icon, title.into())
             }
         }
@@ -2343,7 +2343,7 @@ impl VoadApp {
                 ui.horizontal(|ui| {
                     ui.label("Search term:");
                     ui.add(theme::text_field(&mut self.workspace.search_term).desired_width(180.));
-                    if toad_icons::icon_text_btn(ui, toad_icons::OBJECT_SEARCH, "Search", false).clicked() {
+                    if voad_icons::icon_text_btn(ui, voad_icons::OBJECT_SEARCH, "Search", false).clicked() {
                         if let Some(sid) = self.active_session_id.clone() {
                             let term = self.workspace.search_term.clone();
                             let schemas = vec![self.workspace.sb_schema.clone()];
@@ -2503,9 +2503,9 @@ impl VoadApp {
                         theme::text_field(&mut self.workspace.cmp_tgt_schema).desired_width(115.),
                     );
                     if self.workspace.cmp_schemas
-                        && toad_icons::icon_text_btn(
+                        && voad_icons::icon_text_btn(
                             ui,
-                            toad_icons::COMPARE,
+                            voad_icons::COMPARE,
                             "Compare Schemas",
                             false,
                         )
@@ -2686,9 +2686,9 @@ impl VoadApp {
                                 .desired_width(160.)
                                 .hint_text("All objects"),
                         );
-                        if toad_icons::icon_text_btn(
+                        if voad_icons::icon_text_btn(
                             ui,
-                            toad_icons::EXPORT_DDL,
+                            voad_icons::EXPORT_DDL,
                             "Export Schema DDL",
                             false,
                         )
@@ -3042,7 +3042,7 @@ impl VoadApp {
             let mut open = self.show_about;
             crate::native_ui::design::window("About VOAD").open(&mut open).show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    ui.add(toad_icons::img(toad_icons::LOGO, 48.0));
+                    ui.add(voad_icons::img(ui, voad_icons::LOGO, 48.0));
                     ui.vertical(|ui| {
                         ui.heading(format!("VOAD for Oracle  {}", env!("CARGO_PKG_VERSION")));
                         ui.label("SQL and PL/SQL development for Oracle databases");
@@ -3634,7 +3634,7 @@ fn native_title(connection:Option<(&str,&str)>,window:Option<&str>)->String {
 }
 
 fn load_window_icon() -> Option<egui::IconData> {
-    let img = image::load_from_memory(toad_icons::LOGO.1).ok()?.into_rgba8();
+    let img = image::load_from_memory(voad_icons::window_png()).ok()?.into_rgba8();
     let (width, height) = img.dimensions();
     Some(egui::IconData {
         rgba: img.into_raw(),

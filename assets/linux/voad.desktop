@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=VOAD for Oracle
+Comment=Edit SQL and browse Oracle databases
+Exec=voad
+Icon=voad
+Terminal=false
+Categories=Development;Database;
+StartupWMClass=Voad for Oracle

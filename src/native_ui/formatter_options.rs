@@ -5,9 +5,7 @@ use std::path::Path;
 
 const KEY: &str = "formatter_profiles_v1";
 const EXAMPLE: &str = "create or replace procedure sample is v number := 1; begin if v > 0 then v := v + 1; else null; end if; exception when others then raise; end sample;\n/";
-const LOAD: (&str, &[u8]) = ("bytes://formatter_load.png", include_bytes!("../../assets/toad/icons/formatter_load.png"));
-const SAVE: (&str, &[u8]) = ("bytes://formatter_save.png", include_bytes!("../../assets/toad/icons/formatter_save.png"));
-const SAVE_AS: (&str, &[u8]) = ("bytes://formatter_save_as.png", include_bytes!("../../assets/toad/icons/formatter_save_as.png"));
+use crate::voad_icons::{ED_OPEN as LOAD, ED_SAVE as SAVE, ED_SAVE_AS as SAVE_AS};
 
 pub(super) struct State {
     pub open: bool,
@@ -84,12 +82,12 @@ impl State {
         });
         let path_ready = !self.path.trim().is_empty();
         ui.horizontal_wrapped(|ui| {
-            if toad_icons::toolbar_button(ui, LOAD, "Load…", true).clicked() { self.file_dialog = Some((false, self.path.clone())); }
-            if toad_icons::toolbar_button(ui, SAVE, "Save", path_ready).clicked() {
+            if voad_icons::toolbar_button(ui, LOAD, "Load…", true).clicked() { self.file_dialog = Some((false, self.path.clone())); }
+            if voad_icons::toolbar_button(ui, SAVE, "Save", path_ready).clicked() {
                 self.error = self.save_file().err();
                 if self.error.is_none() { *status = format!("Formatter profiles saved to {}.", self.path); }
             }
-            if toad_icons::toolbar_button(ui, SAVE_AS, "Save As…", true).clicked() { self.file_dialog = Some((true, self.path.clone())); }
+            if voad_icons::toolbar_button(ui, SAVE_AS, "Save As…", true).clicked() { self.file_dialog = Some((true, self.path.clone())); }
         });
         ui.horizontal_wrapped(|ui| {
             ui.label("Profile");

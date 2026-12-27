@@ -1,6 +1,6 @@
 mod landing;
 use super::design;
-use super::{AsyncMsg, VoadApp, egui, theme, tns, toad_icons};
+use super::{AsyncMsg, VoadApp, egui, theme, tns, voad_icons};
 use crate::models::{
     ConnectAs, ConnectMethod, ConnectRequest, DirectProtocol, DirectTargetType, SavedConnection,
     TnsEntry,
@@ -223,18 +223,9 @@ pub(super) fn blank_login(save_password: bool) -> ConnectRequest {
     req
 }
 
-macro_rules! login_icon {
-    ($name:literal) => {
-        (
-            concat!("bytes://login_", $name, ".png"),
-            include_bytes!(concat!("../../assets/toad/icons/login_", $name, ".png")) as &[u8],
-        )
-    };
-}
-
-fn icon(ui: &mut egui::Ui, asset: (&'static str, &'static [u8]), tip: &str) -> egui::Response {
+fn icon(ui: &mut egui::Ui, asset: crate::voad_icons::Icon, tip: &str) -> egui::Response {
     ui.add(
-        egui::Button::image(toad_icons::img(asset, 16.))
+        egui::Button::image(voad_icons::img(ui, asset, 16.))
             .frame(false)
             .min_size(egui::vec2(22., 21.)),
     )
@@ -312,7 +303,7 @@ fn login_form(ui: &mut egui::Ui, req: &mut ConnectRequest, aliases: &[TnsEntry],
         roles(ui, &mut req.connect_as);
         ui.add_enabled(
             false,
-            egui::Button::image_and_text(toad_icons::img(toad_icons::NEW_CONN, 16.), "SSH…"),
+            egui::Button::image_and_text(voad_icons::img(ui, voad_icons::NEW_CONN, 16.), "SSH…"),
         )
         .on_disabled_hover_text("SSH tunneling is unavailable in the native Thin client.");
     });
@@ -775,7 +766,7 @@ impl VoadApp {
 
     fn login_toolbar(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
-            if icon(ui, login_icon!("add"), "Add Login Record").clicked() {
+            if icon(ui, voad_icons::LOGIN_ADD, "Add Login Record").clicked() {
                 self.login_ui.dialog = Some(LoginDialog::Record(Box::new(Record {
                     req: blank_login(self.options.save_passwords_default),
                     more: false,
@@ -798,8 +789,8 @@ impl VoadApp {
                 }
             });
             ui.add_enabled_ui(self.login_req.connection_id.is_some(), |ui| {
-                if icon(ui, login_icon!("edit"), "Edit Login Record").clicked()
-                    || icon(ui, login_icon!("fields"), "Edit Custom Columns").clicked()
+                if icon(ui, voad_icons::LOGIN_EDIT, "Edit Login Record").clicked()
+                    || icon(ui, voad_icons::LOGIN_FIELDS, "Edit Custom Columns").clicked()
                 {
                     let details = self
                         .saved_connections
@@ -814,29 +805,29 @@ impl VoadApp {
                         details,
                     })));
                 }
-                if icon(ui, login_icon!("delete"), "Delete Login Record").clicked()
+                if icon(ui, voad_icons::LOGIN_DELETE, "Delete Login Record").clicked()
                     && let Some(id) = self.login_req.connection_id.clone()
                 {
                     self.login_ui.dialog = Some(LoginDialog::Delete(id));
                 }
             });
             ui.separator();
-            if icon(ui, login_icon!("test"), "Test Connections").clicked() {
+            if icon(ui, voad_icons::LOGIN_TEST, "Test Connections").clicked() {
                 self.test_login(ctx, self.login_req.clone());
             }
-            if icon(ui, login_icon!("view"), "Change Grid Grouping").clicked() {
+            if icon(ui, voad_icons::LOGIN_VIEW, "Change Grid Grouping").clicked() {
                 self.login_ui.group = match self.login_ui.group {
                     None => Some(0),
                     Some(0) => Some(1),
                     _ => None,
                 };
             }
-            if icon(ui, login_icon!("order"), "Connection Bar Button Order").clicked() {
+            if icon(ui, voad_icons::LOGIN_ORDER, "Connection Bar Button Order").clicked() {
                 self.login_ui.dialog = Some(LoginDialog::Order(self.saved_connections.clone()));
             }
             for (export, asset, tip) in [
-                (true, login_icon!("export"), "Export Login Records…"),
-                (false, login_icon!("import"), "Import Login Records…"),
+                (true, voad_icons::LOGIN_EXPORT, "Export Login Records…"),
+                (false, voad_icons::LOGIN_IMPORT, "Import Login Records…"),
             ] {
                 if icon(ui, asset, tip).clicked() {
                     self.login_ui.dialog = Some(LoginDialog::Transfer {
@@ -848,13 +839,13 @@ impl VoadApp {
                 }
             }
             ui.separator();
-            if icon(ui, login_icon!("ping"), "TNSPing Server").clicked() {
+            if icon(ui, voad_icons::LOGIN_PING, "TNSPing Server").clicked() {
                 self.ping_login(ctx);
             }
-            if icon(ui, toad_icons::ED_SQL, "TNSNames Editor").clicked() {
+            if icon(ui, voad_icons::ED_SQL, "TNSNames Editor").clicked() {
                 self.open_login_network_editor("tnsnames");
             }
-            if icon(ui, login_icon!("refresh"), "Refresh").clicked() {
+            if icon(ui, voad_icons::REFRESH, "Refresh").clicked() {
                 self.refresh_logins();
             }
         });
@@ -879,7 +870,7 @@ impl VoadApp {
                     if ui.button("Clear grouping").clicked() { self.login_ui.group = None; ui.close(); }
                 });
                 ui.add(theme::text_field(&mut self.login_filter).desired_width(search).hint_text("Search logins…"));
-                if icon(ui, toad_icons::OBJECT_SEARCH, "Clear search").clicked() { self.login_filter.clear(); }
+                if icon(ui, voad_icons::OBJECT_SEARCH, "Clear search").clicked() { self.login_filter.clear(); }
             });
             egui::Frame::new().fill(ui.visuals().extreme_bg_color).show(ui, |ui| {
                 egui::ScrollArea::horizontal().id_salt("login-columns")
