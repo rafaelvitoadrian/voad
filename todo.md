@@ -28,6 +28,7 @@ Masih ada 21 ID induk terbuka. Angka ini mencakup fitur yang baru sebagian diter
 - [x] Buat 180 model Blender orisinal untuk dua tema. Hapus katalog dan aset Toad dari build. Verifikasi 360 PNG, pemetaan 69 aksi Database, kontras dan pemilihan tema.
 - [x] Pasang logo V di login, workspace, jendela, ikon EXE multi-DPI, installer, uninstaller, pintasan dan entri desktop Linux.
 - [x] Perbarui delapan tangkapan layar sandbox, termasuk Session Browser 680 × 480. Periksa piksel ikon X11 terhadap PNG aplikasi.
+- [x] Verifikasi [rilis v1.4.53](docs/voad_1_4_53.md#distribusi), 259 tes Windows, 10 ukuran ikon di kedua EXE, paket Linux dan Windows, checksum serta tanda tangan.
 - [ ] Periksa Explorer, Start Menu, taskbar dan pintasan setelah upgrade di beberapa skala DPI Windows.
 
 ## Implementasi v1.4.52 · Lima alat Database
