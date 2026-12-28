@@ -32,7 +32,7 @@ Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) s
 - [x] Team Coding dan impor. Lihat perubahan Git terakhir per objek. Validasi NUL dan hasilkan SQL CLOB untuk nilai CSV panjang tanpa memotong karakter UTF-8.
 - [x] Audit. Baca ulang 1.085 DFM dan periksa hash, hierarki, kelas, nama, action, indeks gambar, shortcut dan event. Ulangi pemetaan khusus 12 form terkait dengan 1.206 kontrol.
 - [x] Jalankan 522 tes regresi dan 18 tes integrasi XE. Uji kegagalan balasan tulis, transport tanpa balasan, Stop, Esc saat row lock, cursor dan Long Ops.
-- [ ] Distribusikan v1.4.56 dan verifikasi paket.
+- [x] Terbitkan [v1.4.56](https://github.com/rafaelvitoadrian/voad/releases/tag/v1.4.56) dan periksa CI, checksum, tanda tangan, ikon, dependensi serta [distribusi](docs/voad_1_4_56.md#distribusi).
 
 ### Pekerjaan kode yang masih terbuka
 
@@ -41,6 +41,8 @@ Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) s
 - [ ] Lanjutkan E1–E3, Q1–Q6 dan S1–S4, termasuk bind OUT, debugger, alur penghentian, isolasi hasil dan interaksi semua panel saat operasi bersamaan.
 - [ ] Lengkapi dialog, aksi dan privilege SB1 per tipe. Lanjutkan Import XSD, Scheduler, objek analitik, kedalaman Compare dan opsi Automation.
 - [ ] Audit seluruh menu, shortcut, dialog, toolbar, pemulihan workspace dan asosiasi form tersisa. Lengkapi kasus formatter QPS 5.439 dan tangani interaksi di atas 200 ms.
+
+- [ ] Profilkan dua sampel di atas 200 ms pada v1.4.56. Periksa pembukaan Query Builder (219,08 ms) dan Run 680 × 480 (248,17 ms) dengan [rekaman waktu](docs/qa56/timings.tsv) dan pengukuran frame terpisah.
 
 ### Verifikasi eksternal
 
