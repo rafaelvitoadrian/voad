@@ -52,6 +52,60 @@ const FUNCTIONS: &[&str] = &[
     "SYSTIMESTAMP",
     "JSON_VALUE(·, '$.')",
     "JSON_QUERY(·, '$')",
+    "JSON_EXISTS(·, '$')",
+    "JSON_ARRAYAGG(·)",
+    "JSON_OBJECTAGG(KEY 'key' VALUE ·)",
+    "TO_CLOB(·)",
+    "TO_NCHAR(·)",
+    "TO_TIMESTAMP_TZ(·, 'YYYY-MM-DD HH24:MI:SS TZH:TZM')",
+    "SYS_EXTRACT_UTC(·)",
+    "FROM_TZ(·, SESSIONTIMEZONE)",
+    "NEXT_DAY(·, 'MONDAY')",
+    "NUMTODSINTERVAL(·, 'SECOND')",
+    "NUMTOYMINTERVAL(·, 'MONTH')",
+    "LENGTHB(·)",
+    "ASCII(·)",
+    "CHR(·)",
+    "DUMP(·)",
+    "RAWTOHEX(·)",
+    "HEXTORAW(·)",
+    "LTRIM(·)",
+    "RTRIM(·)",
+    "LPAD(·, 10, '0')",
+    "RPAD(·, 10, ' ')",
+    "TRANSLATE(·, 'ab', 'AB')",
+    "REGEXP_COUNT(·, '[0-9]')",
+    "REGEXP_INSTR(·, '[0-9]')",
+    "REGEXP_SUBSTR(·, '[^,]+')",
+    "REGEXP_LIKE(·, '^[0-9]+$')",
+    "SIGN(·)",
+    "POWER(·, 2)",
+    "SQRT(·)",
+    "EXP(·)",
+    "LN(·)",
+    "LOG(10, ·)",
+    "MEDIAN(·)",
+    "STDDEV(·)",
+    "VARIANCE(·)",
+    "STDDEV_POP(·)",
+    "STDDEV_SAMP(·)",
+    "VAR_POP(·)",
+    "VAR_SAMP(·)",
+    "PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY ·)",
+    "PERCENTILE_DISC(0.5) WITHIN GROUP (ORDER BY ·)",
+    "CUME_DIST() OVER (ORDER BY ·)",
+    "PERCENT_RANK() OVER (ORDER BY ·)",
+    "NTILE(4) OVER (ORDER BY ·)",
+    "RATIO_TO_REPORT(·) OVER ()",
+    "COUNT(·) OVER ()",
+    "AVG(·) OVER ()",
+    "GROUPING(·)",
+    "GROUPING_ID(·)",
+    "ROLLUP(·)",
+    "CUBE(·)",
+    "LNNVL(·)",
+    "CONNECT_BY_ROOT ·",
+    "SYS_CONNECT_BY_PATH(·, '/')",
 ];
 const OPS: &[&str] = &[
     " = ",
@@ -77,6 +131,10 @@ const OPS: &[&str] = &[
     " EXISTS (·)",
     " NOT EXISTS (·)",
     "(·)",
+    " AND (·)",
+    " OR (·)",
+    "NOT (·)",
+    " LIKE · ESCAPE '/'",
     " AS ",
     " OVER (·)",
     " PARTITION BY ",
@@ -191,17 +249,29 @@ impl Palette {
         if let Some(value) = out.response.dnd_release_payload::<Snippet>() {
             if let Some(pos) = ui.ctx().pointer_latest_pos() {
                 let i = out.galley.cursor_from_pos(pos - out.galley_pos).index.0;
-                self.caret = Some(i..i);
+                if !value.1
+                    || !value.0.contains('·')
+                    || !self
+                        .caret
+                        .as_ref()
+                        .is_some_and(|r| r.start <= i && i <= r.end)
+                {
+                    self.caret = Some(i..i);
+                }
             }
             action = Some((*value).clone());
         }
+        let mut selected = None;
         let wide = ui.available_width() > ui.spacing().interact_size.x * 13.;
         ui.horizontal_wrapped(|ui| {
-            ui.add(
+            let filter = ui.add(
                 theme::text_field(&mut self.filter)
                     .hint_text("Find column, operator or function")
                     .desired_width(ui.available_width().min(ui.spacing().interact_size.x * 6.)),
             );
+            if filter.changed() {
+                self.choice = None
+            }
             if ui
                 .add_enabled(self.choice.is_some(), egui::Button::new("Insert"))
                 .clicked()
@@ -209,7 +279,65 @@ impl Palette {
             {
                 action = Some(Snippet(s.clone(), *template));
             }
+            ui.menu_button("Conditions", |ui| {
+                let rows = branches::branches(text);
+                if rows.is_empty() {
+                    ui.weak("No nested conditions in this expression.");
+                }
+                egui::ScrollArea::vertical()
+                    .id_salt("terms")
+                    .show(ui, |ui| {
+                        for (level, op, r) in rows {
+                            let expr = &text[r.clone()];
+                            let label = format!(
+                                "{}{}  {}",
+                                "  ".repeat(level - 1),
+                                op,
+                                expr.chars().take(36).collect::<String>()
+                            );
+                            if ui.button(label).on_hover_text(expr).clicked() {
+                                selected = Some(
+                                    text[..r.start].chars().count()..text[..r.end].chars().count(),
+                                );
+                                ui.close();
+                            }
+                        }
+                    });
+            });
+            ui.menu_button("Qualify column", |ui| {
+                let choices = branches::candidates(text, cols);
+                if choices.is_empty() {
+                    ui.weak("No shared column names to qualify.");
+                }
+                egui::ScrollArea::vertical()
+                    .id_salt("aliases")
+                    .show(ui, |ui| {
+                        for (r, options) in choices {
+                            let pos = text[..r.start].chars().count();
+                            ui.label(format!("{} at character {}", &text[r.clone()], pos + 1));
+                            for col in options {
+                                if ui.button(&col).clicked() {
+                                    self.caret = Some(pos..pos + text[r.clone()].chars().count());
+                                    action = Some(Snippet(col, false));
+                                    ui.close();
+                                }
+                            }
+                        }
+                    });
+            });
         });
+        if let Some(r) = selected {
+            out.state
+                .cursor
+                .set_char_range(Some(egui::text::CCursorRange::two(
+                    egui::text::CCursor::new(r.start),
+                    egui::text::CCursor::new(r.end),
+                )));
+            self.caret = Some(r);
+            out.state.store(ui.ctx(), out.response.id);
+            out.response.request_focus();
+            return;
+        }
         let labels = ["Columns", "Operators", "Functions"];
         if wide {
             ui.columns(3, |columns| {

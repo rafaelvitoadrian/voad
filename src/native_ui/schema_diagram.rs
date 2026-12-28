@@ -478,6 +478,8 @@ impl Workspace {
 
 #[derive(Default, Serialize, Clone)]
 struct Page {
+    headers: Vec<([f32; 4], [u8; 3])>,
+    accents: BTreeMap<usize, [u8; 3]>,
     lines: Vec<[f32; 4]>,
     text: Vec<(f32, f32, f32, String)>,
 }
@@ -617,6 +619,22 @@ impl Document {
             for (name, r) in &cards {
                 let top = r.left_top();
                 let bottom = r.right_bottom();
+                let ink = theme::ThemeTokens::new(false);
+                let style = m.styles.get(*name).cloned().unwrap_or_default();
+                let header = Rect::from_min_max(at(top), at(r.right_top() + vec2(0., 30.)))
+                    .intersect(bounds);
+                if header.is_positive() {
+                    let color = if style.highlight {
+                        ink.selection
+                    } else {
+                        ink.bg_chrome
+                    };
+                    page.headers.push((
+                        [header.left(), header.top(), header.width(), header.height()],
+                        [color.r(), color.g(), color.b()],
+                    ));
+                }
+                let start = page.lines.len();
                 let path = [top, r.right_top(), bottom, r.left_bottom(), top];
                 for s in path.windows(2) {
                     line(&mut page, s[0], s[1]);
@@ -626,6 +644,12 @@ impl Document {
                     top + vec2(0., 30.),
                     r.right_top() + vec2(0., 30.),
                 );
+                if style.accent != Accent::None {
+                    let c = style.accent.stroke(ink).color;
+                    for i in start..page.lines.len() {
+                        page.accents.insert(i, [c.r(), c.g(), c.b()]);
+                    }
+                }
                 let mut label = |y: f32, text: &str| {
                     let p = at(top + vec2(6., y));
                     if bounds.contains(p) {
@@ -683,13 +707,28 @@ impl Document {
         let mut kids = String::new();
         for p in &self.pages {
             let mut stream = String::from("0.6 w\n");
-            for &[a, b, x, y] in &p.lines {
+            for &([x, y, w, h], rgb) in &p.headers {
+                let [r, g, b] = rgb.map(|x| x as f32 / 255.);
+                writeln!(
+                    stream,
+                    "q {r:.3} {g:.3} {b:.3} rg {x:.3} {:.3} {w:.3} {h:.3} re f Q",
+                    self.h - y - h
+                )?;
+            }
+            for (i, &[a, b, x, y]) in p.lines.iter().enumerate() {
+                if let Some(rgb) = p.accents.get(&i) {
+                    let [r, g, b] = rgb.map(|x| x as f32 / 255.);
+                    writeln!(stream, "q {r:.3} {g:.3} {b:.3} RG 1.2 w")?;
+                }
                 writeln!(
                     stream,
                     "{a:.3} {:.3} m {x:.3} {:.3} l S",
                     self.h - b,
                     self.h - y
                 )?;
+                if p.accents.contains_key(&i) {
+                    stream.push_str("Q\n");
+                }
             }
             for (x, y, size, label) in &p.text {
                 let text = fonts.text(label, *size)?;
@@ -862,16 +901,29 @@ impl Workspace {
                         });
                     }
                 });
-                let palette = theme::ThemeTokens::of(ui);
                 egui::ScrollArea::both().show(ui, |ui| {
                     let (rect, _) =
                         ui.allocate_exact_size(vec2(doc.w, doc.h), egui::Sense::hover());
                     let painter = ui.painter_at(rect);
+                    let palette = theme::ThemeTokens::new(false);
                     painter.rect_filled(rect, 0., palette.bg_content);
-                    for &[a, b, x, y] in &doc.pages[*i].lines {
+                    let page = &doc.pages[*i];
+                    for &([x, y, w, h], [r, g, b]) in &page.headers {
+                        painter.rect_filled(
+                            Rect::from_min_size(rect.min + vec2(x, y), vec2(w, h)),
+                            0.,
+                            egui::Color32::from_rgb(r, g, b),
+                        );
+                    }
+                    for (index, &[a, b, x, y]) in page.lines.iter().enumerate() {
                         painter.line_segment(
                             [rect.min + vec2(a, b), rect.min + vec2(x, y)],
-                            egui::Stroke::new(1., palette.text_muted),
+                            page.accents.get(&index).map_or(
+                                egui::Stroke::new(1., palette.text_muted),
+                                |&[r, g, b]| {
+                                    egui::Stroke::new(1.2, egui::Color32::from_rgb(r, g, b))
+                                },
+                            ),
                         );
                     }
                     for (x, y, size, s) in &doc.pages[*i].text {
@@ -1090,6 +1142,7 @@ mod tests {
                 caption: "Pesanan".into(),
                 hide_types: true,
                 highlight: true,
+                accent: Accent::Green,
                 ..Style::default()
             },
         );
@@ -1102,6 +1155,7 @@ mod tests {
                 .any(|(x, _, _, s)| s == "Pesanan" && *x > 45.)
         );
         let pdf = doc.pdf()?;
+        assert!(pdf.contains(" re f Q") && pdf.contains(" RG 1.2 w"));
         assert!(pdf.contains("/ToUnicode") && pdf.contains("/FontFile2"));
         if let Ok(path) = std::env::var("VOAD_QA_UNICODE_PDF") {
             std::fs::write(path, pdf)?;

@@ -45,6 +45,7 @@ pub(super) struct Testing {
 pub(super) struct Pipeline {
     health: bool,
     export: bool,
+    stop_on_critical: bool,
 }
 
 impl Default for Pipeline {
@@ -52,6 +53,7 @@ impl Default for Pipeline {
         Self {
             health: true,
             export: true,
+            stop_on_critical: false,
         }
     }
 }
@@ -68,6 +70,12 @@ pub(super) struct PipelineOutcome {
     pub(super) health: Option<HealthCheckRun>,
     pub(super) ddl: Option<String>,
     steps: Vec<(&'static str, Result<String, String>)>,
+}
+
+impl Pipeline {
+    fn skip_export(&self, critical_count: Option<usize>) -> bool {
+        self.health && self.export && self.stop_on_critical && critical_count != Some(0)
+    }
 }
 
 async fn run_pipeline(
@@ -89,6 +97,13 @@ async fn run_pipeline(
             Err(error) => Err(format!("{error:#}")),
         };
         outcome.steps.push(("Health Check", result));
+        if pipeline.skip_export(outcome.health.as_ref().map(|run| run.summary_crit)) {
+            outcome.steps.push((
+                "Export DDL",
+                Err("Skipped due to a failed or critical health check.".into()),
+            ));
+            return outcome;
+        }
     }
     if pipeline.export {
         let result = match backend.export_ddl(schema, &[], &[]).await {
@@ -326,6 +341,12 @@ impl VoadApp {
         ui.add_enabled_ui(!config.running, |ui| {
             ui.checkbox(&mut config.pipeline.health, "Run DB Health Check");
             ui.checkbox(&mut config.pipeline.export, "Export current schema DDL");
+            if config.pipeline.health && config.pipeline.export {
+                ui.checkbox(
+                    &mut config.pipeline.stop_on_critical,
+                    "Skip export if the health check fails or reports a critical issue",
+                );
+            }
             ui.horizontal_wrapped(|ui| {
                 start = ui
                     .add_enabled(
@@ -469,12 +490,21 @@ mod tests {
     #[tokio::test]
     async fn pipeline_executes_selected_backend_steps() {
         let sandbox = crate::db::sandbox::OracleSandbox::open("HR", false).unwrap();
+        let old: Pipeline = serde_json::from_str(r#"{"health":true,"export":true}"#).unwrap();
+        assert!(!old.skip_export(Some(3)));
+        let mut guarded = Pipeline { stop_on_critical: true, ..old };
+        assert!(guarded.skip_export(None));
+        assert!(guarded.skip_export(Some(1)));
+        assert!(!guarded.skip_export(Some(0)));
+        guarded.health = false;
+        assert!(!guarded.skip_export(None));
         let health_only = run_pipeline(
             &sandbox,
             "HR",
             Pipeline {
                 health: true,
                 export: false,
+                ..Default::default()
             },
         )
         .await;
@@ -486,6 +516,7 @@ mod tests {
             Pipeline {
                 health: false,
                 export: true,
+                ..Default::default()
             },
         )
         .await;

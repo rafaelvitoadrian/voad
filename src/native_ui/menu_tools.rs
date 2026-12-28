@@ -707,6 +707,8 @@ impl VoadApp {
                 "Current value",
                 "Previous threshold",
                 "Current threshold",
+                "Previous recommendation",
+                "Current recommendation",
             ]
             .map(String::from);
             let rows = health_delta(earlier, run, m.changes_only);
@@ -771,16 +773,20 @@ impl VoadApp {
 }
 
 fn health_delta(a: &HealthCheckRun, b: &HealthCheckRun, only: bool) -> Vec<Vec<Value>> {
-    let ids = a
-        .items
-        .iter()
-        .chain(&b.items)
-        .map(|i| &i.id)
-        .collect::<std::collections::BTreeSet<_>>();
-    ids.into_iter()
-        .filter_map(|id| {
-            let before = a.items.iter().find(|i| &i.id == id);
-            let after = b.items.iter().find(|i| &i.id == id);
+    let mut pairs = std::collections::BTreeMap::new();
+    for item in &a.items {
+        pairs.entry(&item.id).or_insert((Some(item), None));
+    }
+    for item in &b.items {
+        pairs
+            .entry(&item.id)
+            .or_insert((None, None))
+            .1
+            .get_or_insert(item);
+    }
+    pairs
+        .into_values()
+        .filter_map(|(before, after)| {
             let label = after.or(before)?.name.clone();
             let (s, v) = before.map_or(("Not checked", ""), |i| {
                 (i.severity.as_str(), i.observed.as_str())
@@ -790,7 +796,9 @@ fn health_delta(a: &HealthCheckRun, b: &HealthCheckRun, only: bool) -> Vec<Vec<V
             });
             let x = before.map_or("", |c| c.threshold.as_str());
             let y = after.map_or("", |c| c.threshold.as_str());
-            if only && (s, v, x) == (t, w, y) {
+            let prev = before.map_or("", |c| c.recommendation.as_str());
+            let now = after.map_or("", |c| c.recommendation.as_str());
+            if only && (s, v, x, prev) == (t, w, y, now) {
                 return None;
             }
             Some(vec![
@@ -801,6 +809,8 @@ fn health_delta(a: &HealthCheckRun, b: &HealthCheckRun, only: bool) -> Vec<Vec<V
                 w.into(),
                 x.into(),
                 y.into(),
+                prev.into(),
+                now.into(),
             ])
         })
         .collect()
@@ -929,8 +939,21 @@ pub(super) fn analysis_view(
             if ui.button("Enable all").clicked() {
                 r.muted.clear();
             }
-            for (label,ids) in [("DML safety",&[4201,4202,6102,9005][..]),("Query review",&[2104,5809,5812,9001,9002,9003,9004][..]),("PL/SQL",&[2006,2110,6102,9005][..])]{
-                if ui.button(label).clicked(){r.muted=sql_engine::RULES.iter().filter(|(id,_)|!ids.contains(id)).map(|(id,_)|*id).collect();}
+            for (label, ids) in [
+                ("DML safety", &[4201, 4202, 6102, 9005][..]),
+                (
+                    "Query review",
+                    &[2104, 5809, 5812, 9001, 9002, 9003, 9004, 9007, 9008][..],
+                ),
+                ("PL/SQL", &[2006, 2110, 6102, 9005, 9006][..]),
+            ] {
+                if ui.button(label).clicked() {
+                    r.muted = sql_engine::RULES
+                        .iter()
+                        .filter(|(id, _)| !ids.contains(id))
+                        .map(|(id, _)| *id)
+                        .collect();
+                }
             }
             if ui.button("Save rule set").clicked() {
                 r.profile_message = store
@@ -1102,6 +1125,25 @@ pub(super) fn compare_plans(
                 ui.end_row();
             }
         });
+    if let (Some(a), Some(b)) = (left.nodes.first(), right.nodes.first()) {
+        let delta = |x: i64, y: i64| i128::from(y) - i128::from(x);
+        let scans = |p: &ExplainPlanResult| {
+            p.nodes
+                .iter()
+                .filter(|n| {
+                    n.operation.eq_ignore_ascii_case("TABLE ACCESS")
+                        && n.options.eq_ignore_ascii_case("FULL")
+                })
+                .count()
+        };
+        ui.label(format!(
+            "Change in cost {:+}   Estimated rows {:+}   Full table scans {} → {}",
+            delta(a.cost, b.cost),
+            delta(a.cardinality, b.cardinality),
+            scans(left),
+            scans(right)
+        ));
+    }
     ui.weak("Optimizer estimates only. Compare results and runtime separately.");
     for (title, plan) in [("Original SQL and plan", left), ("New SQL and plan", right)] {
         ui.collapsing(title, |ui| {
@@ -1325,6 +1367,9 @@ mod tests {
         let first = db.run_health_check(None).await.unwrap();
         let mut second = first.clone();
         assert!(health_delta(&first, &second, true).is_empty());
+        second.items[0].recommendation.push_str(" Review.");
+        assert_eq!(health_delta(&first, &second, true)[0].len(), 9);
+        second.items[0] = first.items[0].clone();
         second.items[0].threshold = "90%".into();
         assert_eq!(health_delta(&first, &second, true).len(), 1);
         second.items[0].severity = "UNAVAILABLE".into();

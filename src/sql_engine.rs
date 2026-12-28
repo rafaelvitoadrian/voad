@@ -3,19 +3,146 @@ use regex::Regex;
 use std::collections::HashSet;
 
 pub(crate) const ORACLE_KEYWORDS: &[&str] = &[
-    "SELECT", "FROM", "WHERE", "AND", "OR", "NOT", "IN", "EXISTS", "BETWEEN", "LIKE", "IS", "NULL",
-    "ORDER", "BY", "GROUP", "HAVING", "JOIN", "INNER", "LEFT", "RIGHT", "FULL", "OUTER", "CROSS",
-    "ON", "USING", "UNION", "ALL", "INTERSECT", "MINUS", "INSERT", "INTO", "VALUES", "UPDATE",
-    "SET", "DELETE", "MERGE", "WHEN", "MATCHED", "THEN", "ELSE", "END", "CASE", "AS", "DISTINCT",
-    "CREATE", "OR", "REPLACE", "TABLE", "VIEW", "INDEX", "SEQUENCE", "SYNONYM", "TRIGGER",
-    "PROCEDURE", "FUNCTION", "PACKAGE", "BODY", "TYPE", "ALTER", "DROP", "TRUNCATE", "GRANT",
-    "REVOKE", "COMMIT", "ROLLBACK", "SAVEPOINT", "BEGIN", "DECLARE", "EXCEPTION", "LOOP", "FOR",
-    "WHILE", "IF", "ELSIF", "RETURN", "CURSOR", "OPEN", "FETCH", "CLOSE", "RAISE", "PRAGMA",
-    "PRIMARY", "KEY", "FOREIGN", "REFERENCES", "UNIQUE", "CHECK", "CONSTRAINT", "DEFAULT",
-    "VARCHAR2", "NUMBER", "DATE", "TIMESTAMP", "CLOB", "BLOB", "INTEGER", "BOOLEAN", "PLS_INTEGER",
-    "EXPLAIN", "PLAN", "WITH", "START", "CONNECT", "PRIOR", "LEVEL", "ROWNUM", "SYSDATE", "DUAL",
-    "DESC", "ASC", "NULLS", "FIRST", "LAST", "OVER", "PARTITION", "ROWS", "ONLY", "ADD", "CHAR",
-    "VARCHAR", "RETURNING", "OFFSET", "NATURAL",
+    "SELECT",
+    "FROM",
+    "WHERE",
+    "AND",
+    "OR",
+    "NOT",
+    "IN",
+    "EXISTS",
+    "BETWEEN",
+    "LIKE",
+    "IS",
+    "NULL",
+    "ORDER",
+    "BY",
+    "GROUP",
+    "HAVING",
+    "JOIN",
+    "INNER",
+    "LEFT",
+    "RIGHT",
+    "FULL",
+    "OUTER",
+    "CROSS",
+    "ON",
+    "USING",
+    "UNION",
+    "ALL",
+    "INTERSECT",
+    "MINUS",
+    "INSERT",
+    "INTO",
+    "VALUES",
+    "UPDATE",
+    "SET",
+    "DELETE",
+    "MERGE",
+    "WHEN",
+    "MATCHED",
+    "THEN",
+    "ELSE",
+    "END",
+    "CASE",
+    "AS",
+    "DISTINCT",
+    "CREATE",
+    "OR",
+    "REPLACE",
+    "TABLE",
+    "VIEW",
+    "INDEX",
+    "SEQUENCE",
+    "SYNONYM",
+    "TRIGGER",
+    "PROCEDURE",
+    "FUNCTION",
+    "PACKAGE",
+    "BODY",
+    "TYPE",
+    "ALTER",
+    "DROP",
+    "TRUNCATE",
+    "GRANT",
+    "REVOKE",
+    "COMMIT",
+    "ROLLBACK",
+    "SAVEPOINT",
+    "BEGIN",
+    "DECLARE",
+    "EXCEPTION",
+    "LOOP",
+    "FOR",
+    "WHILE",
+    "IF",
+    "ELSIF",
+    "RETURN",
+    "CURSOR",
+    "OPEN",
+    "FETCH",
+    "CLOSE",
+    "RAISE",
+    "PRAGMA",
+    "PRIMARY",
+    "KEY",
+    "FOREIGN",
+    "REFERENCES",
+    "UNIQUE",
+    "CHECK",
+    "CONSTRAINT",
+    "DEFAULT",
+    "VARCHAR2",
+    "NUMBER",
+    "DATE",
+    "TIMESTAMP",
+    "CLOB",
+    "BLOB",
+    "INTEGER",
+    "BOOLEAN",
+    "PLS_INTEGER",
+    "EXPLAIN",
+    "PLAN",
+    "WITH",
+    "START",
+    "CONNECT",
+    "PRIOR",
+    "LEVEL",
+    "ROWNUM",
+    "SYSDATE",
+    "DUAL",
+    "DESC",
+    "ASC",
+    "NULLS",
+    "FIRST",
+    "LAST",
+    "OVER",
+    "PARTITION",
+    "ROWS",
+    "ONLY",
+    "ADD",
+    "CHAR",
+    "VARCHAR",
+    "RETURNING",
+    "OFFSET",
+    "NATURAL",
+    "SEARCH",
+    "DEPTH",
+    "BREADTH",
+    "CYCLE",
+    "TO",
+    "UNBOUNDED",
+    "PRECEDING",
+    "FOLLOWING",
+    "RANGE",
+    "CURRENT",
+    "ROW",
+    "PIVOT",
+    "UNPIVOT",
+    "WITHIN",
+    "KEEP",
+    "SIBLINGS",
+    "NOCYCLE",
 ];
 
 /// Strips leading SQL line (`--`) and block (`/* ... */`) comments so statement classifiers
@@ -348,9 +475,24 @@ pub fn build_navigator_tree(sql: &str) -> Vec<NavigatorNode> {
     root_nodes
 }
 
-pub(crate) const RULES:&[(u32,&str)]=&[
-(2006,"Dynamic SQL"),(2104,"SELECT *"),(2110,"Exception handling"),(4201,"DELETE without WHERE"),(4202,"UPDATE without WHERE"),(5809,"NOT IN subquery"),(5812,"Legacy outer join"),(6102,"Commit in loop"),
-(9001,"NULL comparison"),(9002,"Unqualified Cartesian join"),(9003,"Implicit INSERT column list"),(9004,"Redundant DISTINCT with UNION"),(9005,"ROLLBACK in loop")];
+pub(crate) const RULES: &[(u32, &str)] = &[
+    (2006, "Dynamic SQL"),
+    (2104, "SELECT *"),
+    (2110, "Exception handling"),
+    (4201, "DELETE without WHERE"),
+    (4202, "UPDATE without WHERE"),
+    (5809, "NOT IN subquery"),
+    (5812, "Legacy outer join"),
+    (6102, "Commit in loop"),
+    (9001, "NULL comparison"),
+    (9002, "Unqualified Cartesian join"),
+    (9003, "Implicit INSERT column list"),
+    (9004, "Redundant DISTINCT with UNION"),
+    (9005, "ROLLBACK in loop"),
+    (9006, "Ignored exception"),
+    (9007, "ROWNUM lower bound"),
+    (9008, "Positional sort"),
+];
 
 /// Runs Toad-style Code Analysis (Rules + McCabe Cyclomatic Complexity + Halstead Volume + Maintainability Index).
 pub fn analyze_code(sql: &str) -> CodeAnalysisReport {
@@ -410,7 +552,27 @@ pub fn analyze_code(sql: &str) -> CodeAnalysisReport {
         .count();
     let stmts = split_statements(sql);
 
-    let re_select_star = Regex::new(r"(?i)\bSELECT\s+\*\s+FROM\b").unwrap();
+    static PATTERNS: std::sync::LazyLock<[Regex; 7]> = std::sync::LazyLock::new(|| {
+        [
+            r"(?i)\bSELECT\s+\*\s+FROM\b",
+            r"(?i)\bDBMS_SQL\b",
+            r"(?i)\bWHEN\s+OTHERS\s+THEN\b",
+            r"(?i)\bNOT\s+IN\s*\(\s*SELECT\b",
+            r"\(\+\)",
+            r"(?i)\bCOMMIT\b",
+            r"(?i)\b(IF|ELSIF|WHEN|WHILE|FOR|AND|OR|EXCEPTION)\b",
+        ]
+        .map(|p| Regex::new(p).unwrap())
+    });
+    let [
+        re_select_star,
+        re_dbms_sql,
+        re_when_others,
+        re_not_in,
+        re_oracle_join,
+        re_commit_loop,
+        re_branch,
+    ] = &*PATTERNS;
     let mut stars = std::collections::BTreeSet::new();
     let (mut offset, mut row) = (0, 1);
     for star in re_select_star.find_iter(&code) {
@@ -418,20 +580,103 @@ pub fn analyze_code(sql: &str) -> CodeAnalysisReport {
         stars.insert(row);
         offset = star.start();
     }
-    let re_dbms_sql = Regex::new(r"(?i)\bDBMS_SQL\b").unwrap();
-    let re_when_others = Regex::new(r"(?i)\bWHEN\s+OTHERS\s+THEN\b").unwrap();
-    let re_not_in = Regex::new(r"(?i)\bNOT\s+IN\s*\(\s*SELECT\b").unwrap();
-    let re_oracle_join = Regex::new(r"\(\+\)").unwrap();
-    let re_commit_loop = Regex::new(r"(?i)\bCOMMIT\b").unwrap();
-    let re_branch = Regex::new(r"(?i)\b(IF|ELSIF|WHEN|WHILE|FOR|AND|OR|EXCEPTION)\b").unwrap();
 
-    let checks=[
-        (9001,r"(?i)(?:=|<>|!=)\s*NULL\b","Comparisons to NULL do not evaluate to TRUE.","Use IS NULL or IS NOT NULL."),
-        (9002,r"(?i)\bCROSS\s+JOIN\b","A cross join combines every pair of rows.","Verify that a Cartesian product is intended."),
-        (9003,r"(?i)\bINSERT\s+INTO\s+[\w.$#]+\s+(VALUES|SELECT)\b","INSERT depends on table column order.","List the target columns explicitly."),
-        (9004,r"(?i)\bUNION\s+SELECT\s+DISTINCT\b","UNION already eliminates duplicates.","Check whether the branch needs DISTINCT."),
-        (9005,r"(?i)\bROLLBACK\b","ROLLBACK inside a loop also affects earlier work.","Review transaction boundaries and savepoints.")
-    ].map(|(id,pat,msg,tip)|(id,Regex::new(pat).unwrap(),msg,tip));
+    type ReviewRule = (u32, Regex, &'static str, &'static str);
+    static CHECKS: std::sync::LazyLock<[ReviewRule; 8]> = std::sync::LazyLock::new(|| {
+        [
+            (
+                9001,
+                r"(?i)(?:=|<>|!=)\s*NULL\b",
+                "Comparisons to NULL do not evaluate to TRUE.",
+                "Use IS NULL or IS NOT NULL.",
+            ),
+            (
+                9002,
+                r"(?i)\bCROSS\s+JOIN\b",
+                "A cross join combines every pair of rows.",
+                "Verify that a Cartesian product is intended.",
+            ),
+            (
+                9003,
+                r"(?i)\bINSERT\s+INTO\s+[\w.$#]+\s+(VALUES|SELECT)\b",
+                "INSERT depends on table column order.",
+                "List the target columns explicitly.",
+            ),
+            (
+                9004,
+                r"(?i)\bUNION\s+SELECT\s+DISTINCT\b",
+                "UNION already eliminates duplicates.",
+                "Check whether the branch needs DISTINCT.",
+            ),
+            (
+                9006,
+                r"(?i)\bWHEN\s+OTHERS\s+THEN\s+NULL\s*;",
+                "The exception handler discards every error.",
+                "Handle expected exceptions explicitly or log the failure and re-raise.",
+            ),
+            (
+                9007,
+                r"(?i)\bROWNUM\s*(?:>\s*[1-9][0-9]*|>=\s*(?:[2-9]|[1-9][0-9]+))\b",
+                "A lower bound above one on ROWNUM cannot be reached in this query block.",
+                "Filter an outer query on ROW_NUMBER() or use OFFSET.",
+            ),
+            (
+                9008,
+                r"(?i)\bORDER\s+BY\s+[1-9][0-9]*\s*(?:,|;|$|\b(?:ASC|DESC|NULLS|FETCH|OFFSET)\b)",
+                "A positional sort depends on the projection order.",
+                "Use a stable column name or alias.",
+            ),
+            (
+                9005,
+                r"(?i)\bROLLBACK\b",
+                "ROLLBACK inside a loop also affects earlier work.",
+                "Review transaction boundaries and savepoints.",
+            ),
+        ]
+        .map(|(id, pat, msg, tip)| (id, Regex::new(pat).unwrap(), msg, tip))
+    });
+    let checks = &*CHECKS;
+    let mut multiline = std::collections::BTreeMap::<usize, Vec<usize>>::new();
+    for (idx, (rule, re, _, _)) in checks.iter().enumerate() {
+        if *rule == 9005 {
+            continue;
+        }
+        let (mut last, mut row) = (0, 1);
+        for hit in re.find_iter(&code) {
+            if *rule == 9007 {
+                let rest = code[hit.end()..].trim_start();
+                if !rest.is_empty()
+                    && !rest.starts_with([';', ')'])
+                    && !matches!(
+                        rest.split(|c: char| !c.is_alphabetic())
+                            .next()
+                            .unwrap_or("")
+                            .to_ascii_uppercase()
+                            .as_str(),
+                        "OR" | "AND"
+                            | "ORDER"
+                            | "GROUP"
+                            | "CONNECT"
+                            | "START"
+                            | "UNION"
+                            | "MINUS"
+                            | "INTERSECT"
+                            | "FETCH"
+                            | "FOR"
+                            | "THEN"
+                    )
+                {
+                    continue;
+                }
+            }
+            row += code[last..hit.start()].matches('\n').count();
+            last = hit.start();
+            let items = multiline.entry(row).or_default();
+            if !items.contains(&idx) {
+                items.push(idx)
+            }
+        }
+    }
     let mut in_loop = false;
     let mut cyclomatic = 1usize;
 
@@ -445,9 +690,20 @@ pub fn analyze_code(sql: &str) -> CodeAnalysisReport {
             in_loop = false;
         }
 
-        for (rule,re,msg,tip) in &checks{
-            if (*rule!=9005||in_loop)&&re.is_match(line){
-                violations.push(CodeAnalysisViolation{rule_id:*rule,severity:if *rule==9001{"Warning"}else{"Advisory"}.into(),line:ln,category:"SQL review".into(),message:(*msg).into(),tip:(*tip).into()});
+        for (index, (rule, re, msg, tip)) in checks.iter().enumerate() {
+            if (*rule == 9005 && in_loop && re.is_match(line))
+                || multiline
+                    .get(&ln)
+                    .is_some_and(|rules| rules.contains(&index))
+            {
+                violations.push(CodeAnalysisViolation {
+                    rule_id: *rule,
+                    severity: if *rule == 9001 { "Warning" } else { "Advisory" }.into(),
+                    line: ln,
+                    category: "SQL review".into(),
+                    message: (*msg).into(),
+                    tip: (*tip).into(),
+                });
             }
         }
         cyclomatic += re_branch.find_iter(line).count();
@@ -675,4 +931,17 @@ pub(crate) fn bind_names(sql: &str) -> Vec<String> {
 
 pub(crate) fn code_tokens(sql: &str) -> impl Iterator<Item = regex::Match<'_>> {
     SQL_TOKEN.find_iter(sql)
+}
+
+#[test]
+fn review56_multiline_and_literals() {
+    let report = analyze_code(
+        "select 'rownum > 2' from dual where rownum >= 1; select 1 from dual where rownum > 2 - 2;\nselect a from t where rownum > 1 order by 1;\nbegin null; exception when others then\n null; end;",
+    );
+    for id in [9006, 9007, 9008] {
+        assert_eq!(
+            report.violations.iter().filter(|v| v.rule_id == id).count(),
+            1
+        );
+    }
 }

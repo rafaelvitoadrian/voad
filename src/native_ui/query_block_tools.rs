@@ -4,6 +4,7 @@ use super::*;
 pub(super) enum Change {
     Cte(Option<usize>),
     Item(Option<usize>),
+    Condition,
     Subquery,
     From,
 }
@@ -46,6 +47,15 @@ impl Browser {
                 e.fields = item.columns.clone();
                 e.text = self.source[item.body.clone()].trim().to_owned();
             }
+            Change::Condition => {
+                ensure!(
+                    matches!(clause.0.as_str(), "ON" | "WHERE" | "HAVING"),
+                    "Select a condition."
+                );
+                e.text = self.source[clause.1.clone()][clause.0.len()..]
+                    .trim()
+                    .to_owned();
+            }
             Change::Item(Some(idx)) => {
                 let items = structure::items(&self.source, clause)?;
                 e.text = self.source[items.get(idx).context("Choose an expression.")?.clone()]
@@ -78,6 +88,16 @@ impl Browser {
                 (&e.fields, &e.text, &e.options),
                 e.remove,
             )?,
+            Change::Condition => {
+                ensure!(!e.text.trim().is_empty(), "Enter a condition.");
+                let (tag, span) = &b.clauses[j];
+                let mut next = sql.clone();
+                next.replace_range(
+                    span.start + tag.len()..span.end,
+                    &format!(" {}", e.text.trim()),
+                );
+                next
+            }
             Change::Item(idx) => {
                 structure::field_change(sql, &b.clauses[j], idx, &e.text, e.remove)?
             }
@@ -112,6 +132,18 @@ impl Browser {
             )
         } else {
             let block = tree.get(i).context("Keep the current query block.")?;
+            if e.kind == Change::Condition {
+                ensure!(
+                    b.clauses
+                        .iter()
+                        .map(|c| &c.0)
+                        .eq(block.clauses.iter().map(|c| &c.0))
+                        && tree.iter().filter(|q| q.depth <= b.depth).count()
+                            == self.tree.iter().filter(|q| q.depth <= b.depth).count(),
+                    "Keep the surrounding query unchanged."
+                );
+                structure::items(&next, &block.clauses[j])?;
+            }
             if let Change::Item(idx) = e.kind {
                 let orig = &b.clauses[j];
                 if e.remove && block.clauses.len() + 1 == b.clauses.len() {
@@ -138,7 +170,7 @@ impl Browser {
             };
             (
                 i,
-                if matches!(e.kind, Change::Item(_)) {
+                if matches!(e.kind, Change::Item(_) | Change::Condition) {
                     j
                 } else {
                     block
@@ -208,6 +240,12 @@ impl Browser {
                         action = Some(Change::Item(None));
                         ui.close();
                     }
+                    if matches!(clause.0.as_str(), "WHERE" | "HAVING" | "ON")
+                        && ui.button("Edit all conditions…").clicked()
+                    {
+                        action = Some(Change::Condition);
+                        ui.close();
+                    }
                     match structure::items(sql, clause) {
                         Ok(list) => {
                             egui::ScrollArea::vertical()
@@ -256,6 +294,7 @@ impl Browser {
                 Change::From => "Table or CTE",
                 Change::Item(Some(_)) => "Edit expression",
                 Change::Item(None) => "New expression",
+                Change::Condition => "Edit conditions",
             });
             apply = ui
                 .button(if e.remove { "Confirm removal" } else { "Apply" })
@@ -590,6 +629,23 @@ mod tests {
             true,
         )?;
         Ok((sql, b))
+    }
+    #[test]
+    fn conditions56_preserve_siblings_and_reject_extra_clauses() -> Result<()> {
+        let mut b = Browser::default();
+        let mut sql = "select a from t where a=1 OR b=2 AND c=3 order by a".to_string();
+        b.map(&sql)?;
+        b.select(0, 2);
+        b.begin(Change::Condition, &Catalog::default())?;
+        b.edit.as_mut().unwrap().text = "(a=1 OR b=2) AND c=3".into();
+        b.apply_edit(&mut sql)?;
+        assert_eq!(sql, "select a from t where (a=1 OR b=2) AND c=3 order by a");
+        let saved = sql.clone();
+        b.begin(Change::Condition, &Catalog::default())?;
+        b.edit.as_mut().unwrap().text = "a=1 UNION SELECT 2 FROM dual".into();
+        assert!(b.apply_edit(&mut sql).is_err());
+        assert_eq!(sql, saved);
+        Ok(())
     }
     #[test]
     fn multi_cte55_roundtrip_nested_and_atomic() -> Result<()> {

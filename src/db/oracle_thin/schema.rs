@@ -644,7 +644,7 @@ pub(in crate::db) fn projection(
             format!("SELECT * FROM user_tablespaces WHERE tablespace_name={n}")
         }
         ("TABLESPACE", "datafiles") => format!(
-            "SELECT file_id,file_name,bytes,autoextensible,maxbytes,status FROM dba_data_files WHERE tablespace_name={n} UNION ALL SELECT file_id,file_name,bytes,autoextensible,maxbytes,status FROM dba_temp_files WHERE tablespace_name={n}"
+            "SELECT file_id,file_name,bytes,autoextensible,maxbytes,status,'DATAFILE' file_type FROM dba_data_files WHERE tablespace_name={n} UNION ALL SELECT file_id,file_name,bytes,autoextensible,maxbytes,status,'TEMPFILE' FROM dba_temp_files WHERE tablespace_name={n}"
         ),
         ("TABLESPACE", "free_space") => format!(
             "SELECT file_id,block_id,bytes,blocks FROM dba_free_space WHERE tablespace_name={n} ORDER BY file_id,block_id"

@@ -26,8 +26,21 @@ $doc.add_PrintPage({
     $g.TranslateTransform(($r.Left - $eventArgs.PageSettings.HardMarginX), ($r.Top - $eventArgs.PageSettings.HardMarginY))
     $g.ScaleTransform($scale, $scale)
     $page = $model.pages[$script:index]
+    foreach ($header in $page.headers) {
+        $box = $header[0]
+        $rgb = $header[1]
+        $brush = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb($rgb[0],$rgb[1],$rgb[2]))
+        try { $g.FillRectangle($brush,[single]$box[0],[single]$box[1],[single]$box[2],[single]$box[3]) }
+        finally { $brush.Dispose() }
+    }
+    $i = 0
     foreach ($line in $page.lines) {
-        $g.DrawLine([Drawing.Pens]::Black, [single]$line[0], [single]$line[1], [single]$line[2], [single]$line[3])
+        $rgb = $page.accents.([string]$i)
+        $pen = [Drawing.Pens]::Black
+        if ($null -ne $rgb) { $pen = [Drawing.Pen]::new([Drawing.Color]::FromArgb($rgb[0],$rgb[1],$rgb[2]),1.2) }
+        try { $g.DrawLine($pen, [single]$line[0], [single]$line[1], [single]$line[2], [single]$line[3]) }
+        finally { if ($null -ne $rgb) { $pen.Dispose() } }
+        $i++
     }
     foreach ($row in $page.text) {
         $font = [Drawing.Font]::new('Consolas', [single]$row[2], [Drawing.GraphicsUnit]::Pixel)

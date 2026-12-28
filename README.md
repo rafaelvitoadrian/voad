@@ -16,7 +16,7 @@ Voad is a native Rust desktop client for Oracle Database with a SQL and PL/SQL e
 | Windows x64 installer | Run the `-setup.exe` package and open Voad from the Start menu. | `%APPDATA%\Voad` |
 | Linux x64 tarball | Extract the archive and run `./voad` in a desktop session. | `~/.voad` |
 
-Voad connects directly to Oracle through its bundled Thin driver, with no Oracle Instant Client installation required. Each release includes `SHA256SUMS.txt` for download verification. The v1.4.55 Windows packages use a self-signed certificate, which may trigger a Windows publisher warning. The v1.4.55 Linux tarball requires **glibc 2.39 or later**. On older Linux systems, build Voad locally using the instructions below.
+Voad connects directly to Oracle through its bundled Thin driver, with no Oracle Instant Client installation required. Each release includes `SHA256SUMS.txt` for download verification. The v1.4.56 Windows packages use a self-signed certificate, which may trigger a Windows publisher warning. The v1.4.56 Linux tarball requires **glibc 2.39 or later**. On older Linux systems, build Voad locally using the instructions below.
 
 The [VOAD icon set](docs/voad_1_4_53.md) is rendered in Blender and included in the application. The Linux archive also includes a [desktop entry](assets/linux/voad.desktop). With `voad` installed on your PATH, install the entry under `~/.local/share/applications/` and `assets/icons/voad.png` under `~/.local/share/icons/hicolor/256x256/apps/` for a launcher icon.
 

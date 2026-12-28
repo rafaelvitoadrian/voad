@@ -82,13 +82,21 @@ pub(crate) fn csv_insert_sql(
     let mut count = 0;
     for record in reader.records() {
         let record = record.with_context(|| format!("Read CSV data record {}", count + 1))?;
+        for (i, field) in record.iter().enumerate() {
+            ensure!(
+                !field.contains(char::from(0)),
+                "NUL character in CSV data record {}, column {}",
+                count + 1,
+                i + 1
+            );
+        }
         let values = record
             .iter()
             .map(|field| {
                 if field.is_empty() {
                     "NULL".into()
                 } else {
-                    sql_literal(&Value::String(field.to_owned()))
+                    csv_sql_value(field)
                 }
             })
             .collect::<Vec<_>>()
@@ -102,4 +110,33 @@ pub(crate) fn csv_insert_sql(
     }
     ensure!(count > 0, "CSV contains a header and no data records");
     Ok((count, output))
+}
+
+// Oracle STANDARD allows 4000 bytes per SQL text literal. Promote each chunk
+// before concatenating so the SQL expression itself will not overflow VARCHAR2.
+fn csv_sql_value(mut text: &str) -> String {
+    if text.len() <= 4000 {
+        return sql_literal(&Value::String(text.to_owned()));
+    }
+    let mut parts = Vec::new();
+    while !text.is_empty() {
+        let (head, tail) = text.split_at(text.floor_char_boundary(4000));
+        parts.push(format!(
+            "TO_CLOB({})",
+            sql_literal(&Value::String(head.to_owned()))
+        ));
+        text = tail;
+    }
+    parts.join(" || ")
+}
+
+#[test]
+fn csv56_supports_long_utf8_cells_and_rejects_nul() {
+    let err = csv_insert_sql("HR", "T", "A,B\n1,ok\n2,x\0y", b',').unwrap_err();
+    assert!(err.to_string().contains("record 2, column 2"));
+    let prefix = "a".repeat(3999);
+    let field = format!("{prefix}é'B");
+    let (n, sql) = csv_insert_sql("HR", "T", &format!("A,B\n1,{field}"), b',').unwrap();
+    assert_eq!(n, 1);
+    assert!(sql.contains(&format!("TO_CLOB('{prefix}') || TO_CLOB('é''B')")));
 }

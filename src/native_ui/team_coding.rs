@@ -42,6 +42,7 @@ enum Action {
     Checkin,
     Undo,
     History,
+    Diff,
 }
 
 pub(super) struct Response {
@@ -210,6 +211,27 @@ impl GitRepo {
         result
     }
 
+    fn diff(&self, object: &Object) -> Result<String> {
+        let text = self.run(
+            &[
+                "log",
+                "-1",
+                "--format=%h  %s",
+                "--patch",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--no-color",
+                REF,
+                "--",
+                &object.git_path(),
+            ],
+            None,
+            None,
+        )?;
+        ensure!(!text.is_empty(), "No saved revision for this object.");
+        Ok(text)
+    }
+
     fn history(&self, object: &Object) -> Result<String> {
         self.run(
             &[
@@ -289,6 +311,7 @@ async fn update(
             backend.team_lock(key, "release").await?;
             "Checkout released.".into()
         }
+        Action::Diff => tokio::task::spawn_blocking(move || repository.diff(&object)).await??,
         Action::History => {
             tokio::task::spawn_blocking(move || repository.history(&object)).await??
         }
@@ -356,6 +379,7 @@ impl VoadApp {
                     ("Check in", Action::Checkin),
                     ("Undo checkout", Action::Undo),
                     ("Git history", Action::History),
+                    ("Last Git change", Action::Diff),
                 ] {
                     if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
                         action = Some(candidate);
@@ -400,7 +424,12 @@ impl VoadApp {
         if let Some(status) = &team.status {
             match status {
                 Ok(text) => {
-                    ui.monospace(text);
+                    egui::ScrollArea::both()
+                        .id_salt("team-output")
+                        .max_height(ui.available_height() * 0.8)
+                        .show(ui, |ui| {
+                            ui.monospace(text);
+                        });
                 }
                 Err(text) => theme::error_banner(ui, text),
             }
@@ -445,6 +474,21 @@ mod tests {
             repo.run(&["status", "--porcelain"], None, None)
                 .unwrap()
                 .is_empty()
+        );
+        repo.save(
+            &object,
+            "create table A (ID NUMBER, LABEL VARCHAR2(10));",
+            "Add label",
+        )
+        .unwrap();
+        let diff = repo.diff(&object).unwrap();
+        assert!(
+            diff.contains("-create table A (ID NUMBER);")
+                && diff.contains("+create table A (ID NUMBER, LABEL")
+        );
+        assert!(
+            repo.diff(&Object::new("HR".into(), "B", "TABLE").unwrap())
+                .is_err()
         );
         std::fs::remove_dir_all(path).unwrap();
     }

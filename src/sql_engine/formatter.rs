@@ -413,7 +413,10 @@ fn clause(word: &str, prior: &str, next: &str) -> bool {
     match word {
         "FROM" | "WHERE" | "HAVING" | "UNION" | "INTERSECT" | "MINUS" | "VALUES" | "RETURNING"
         | "FETCH" | "OFFSET" | "SET" => true,
-        "GROUP" | "ORDER" | "CONNECT" => next == "BY",
+        "GROUP" | "CONNECT" => next == "BY",
+        "ORDER" => matches!(next, "BY" | "SIBLINGS"),
+        "PIVOT" | "UNPIVOT" => matches!(next, "(" | "XML" | "INCLUDE" | "EXCLUDE"),
+        "SEARCH" => matches!(next, "BREADTH" | "DEPTH"),
         "START" => next == "WITH",
         "FOR" => next == "UPDATE",
         "INNER" | "LEFT" | "RIGHT" | "FULL" | "CROSS" | "NATURAL" => {
@@ -508,4 +511,17 @@ fn profile_select_lists_keep_function_arguments_and_comments() {
     let old: FormatterOptions=serde_json::from_str(r#"{"keyword_case":"Upper","indent_spaces":4,"use_tabs":false,"projection_width":88,"then_on_new_line":false,"preserve_blank_lines":true}"#).unwrap();
     assert_eq!(old,FormatterOptions::default());
     assert_eq!(format_with_options("select 'unterminated",&profile,false).unwrap(),"select 'unterminated");
+}
+
+#[test]
+fn format56_hierarchical_and_analytic_clauses() {
+    let sql = "select t.depth, sum(x) over (order by x rows between unbounded preceding and current row) from t start with id=1 connect by nocycle prior id=pid order siblings by id";
+    let out = format_sql(sql, true, false);
+    assert!(
+        out.contains("t.depth")
+            && out.contains("UNBOUNDED PRECEDING AND CURRENT ROW")
+            && out.contains("ORDER SIBLINGS BY id"),
+        "{out}"
+    );
+    assert_eq!(out, format_sql(&out, true, false));
 }

@@ -3179,13 +3179,21 @@ impl VoadApp {
                 .id(editor_id.with("substitutions"))
                 .open(&mut open)
                 .show(ctx, |ui| {
-                    egui::Grid::new("script_variables").min_col_width(92.).spacing([10., 10.]).show(ui, |ui| {
-                        for (name, value) in &mut values {
-                            ui.label(name);
-                            ui.add(theme::text_field(value).desired_width(240.));
-                            ui.end_row();
-                        }
-                    });
+                    egui::ScrollArea::both()
+                        .id_salt("script_variables_scroll")
+                        .max_height(ctx.content_rect().height() * 0.55)
+                        .show(ui, |ui| {
+                            egui::Grid::new("script_variables")
+                                .min_col_width(92.)
+                                .spacing([10., 10.])
+                                .show(ui, |ui| {
+                                    for (name, value) in &mut values {
+                                        ui.label(name);
+                                        ui.add(theme::text_field(value).desired_width(240.));
+                                        ui.end_row();
+                                    }
+                                });
+                        });
                     run = ui.button("Execute Script").clicked();
                 });
             if run {
@@ -3203,37 +3211,71 @@ impl VoadApp {
                 .collapsible(false)
                 .open(&mut open)
                 .show(ctx, |ui| {
-                    egui::Grid::new("bind_inputs").min_col_width(92.).spacing([10., 10.]).show(ui, |ui| {
-                        for input in &mut inputs {
-                            ui.label(&input.name);
-                            use editor_tools::BindType;
-                            egui::ComboBox::from_id_salt(&input.name)
-                                .selected_text(match input.kind {
-                                    BindType::Text => "VARCHAR2",
-                                    BindType::Number => "NUMBER",
-                                    BindType::Null => "NULL",
-                                })
-                                .show_ui(ui, |ui| {
-                                    ui.selectable_value(
-                                        &mut input.kind,
-                                        BindType::Text,
-                                        "VARCHAR2",
-                                    );
-                                    ui.selectable_value(
-                                        &mut input.kind,
-                                        BindType::Number,
-                                        "NUMBER",
-                                    );
-                                    ui.selectable_value(&mut input.kind, BindType::Null, "NULL");
+                    egui::ScrollArea::both()
+                        .id_salt("bind_inputs_scroll")
+                        .max_height(ctx.content_rect().height() * 0.55)
+                        .show(ui, |ui| {
+                            egui::Grid::new("bind_inputs")
+                                .min_col_width(92.)
+                                .spacing([10., 10.])
+                                .show(ui, |ui| {
+                                    for input in &mut inputs {
+                                        ui.label(&input.name);
+                                        use editor_tools::BindType;
+                                        egui::ComboBox::from_id_salt(&input.name)
+                                            .selected_text(match input.kind {
+                                                BindType::Text => "VARCHAR2",
+                                                BindType::Number => "NUMBER",
+                                                BindType::Date => "DATE",
+                                                BindType::Timestamp => "TIMESTAMP",
+                                                BindType::Raw => "RAW",
+                                                BindType::Null => "NULL",
+                                            })
+                                            .show_ui(ui, |ui| {
+                                                ui.selectable_value(
+                                                    &mut input.kind,
+                                                    BindType::Text,
+                                                    "VARCHAR2",
+                                                );
+                                                ui.selectable_value(
+                                                    &mut input.kind,
+                                                    BindType::Number,
+                                                    "NUMBER",
+                                                );
+                                                for (kind, label) in [
+                                                    (BindType::Date, "DATE"),
+                                                    (BindType::Timestamp, "TIMESTAMP"),
+                                                    (BindType::Raw, "RAW"),
+                                                ] {
+                                                    ui.selectable_value(
+                                                        &mut input.kind,
+                                                        kind,
+                                                        label,
+                                                    );
+                                                }
+                                                ui.selectable_value(
+                                                    &mut input.kind,
+                                                    BindType::Null,
+                                                    "NULL",
+                                                );
+                                            });
+                                        ui.add_enabled(
+                                            input.kind != BindType::Null,
+                                            theme::text_field(&mut input.text)
+                                                .desired_width(200.)
+                                                .hint_text(match input.kind {
+                                                    BindType::Raw => "00 2A FF",
+                                                    BindType::Date => "YYYY-MM-DD HH:MM:SS",
+                                                    BindType::Timestamp => {
+                                                        "YYYY-MM-DD HH:MM:SS.ffffff"
+                                                    }
+                                                    _ => "Literal value",
+                                                }),
+                                        );
+                                        ui.end_row();
+                                    }
                                 });
-                            ui.add_enabled(
-                                input.kind != BindType::Null,
-                                theme::text_field(&mut input.text)
-                                    .desired_width(200.).hint_text("Literal value"),
-                            );
-                            ui.end_row();
-                        }
-                    });
+                        });
                     ui.horizontal(|ui| {
                         accept = ui.add(theme::primary_button(ui, "Execute")).clicked();
                         abort = ui.button("Cancel").clicked();

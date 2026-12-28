@@ -307,6 +307,18 @@ pub(crate) fn substitute(sql: &str, values: &[oracle_rs::Value]) -> String {
         } else {
             let v = match value {
                 Value::Null => "NULL".into(),
+                Value::Date(d) => format!(
+                    "TO_DATE('{:04}-{:02}-{:02} {:02}:{:02}:{:02}', 'YYYY-MM-DD HH24:MI:SS')",
+                    d.year, d.month, d.day, d.hour, d.minute, d.second
+                ),
+                Value::Timestamp(d) if d.tz_hour_offset == 0 && d.tz_minute_offset == 0 => format!(
+                    "TIMESTAMP '{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:06}'",
+                    d.year, d.month, d.day, d.hour, d.minute, d.second, d.microsecond
+                ),
+                Value::Bytes(v) if v.len() <= 512 => format!(
+                    "HEXTORAW('{}')",
+                    v.iter().map(|b| format!("{b:02X}")).collect::<String>()
+                ),
                 Value::Integer(n) => n.to_string(),
                 Value::Float(n) if n.is_finite() => n.to_string(),
                 Value::String(s) if s.len() <= 1024 => format!("'{}'", s.replace('\'', "''")),
@@ -325,6 +337,27 @@ mod tests {
     use super::*;
     #[test]
     fn binds_and_credentials() {
+        use oracle_rs::types::{OracleDate, OracleTimestamp};
+        assert_eq!(
+            substitute(
+                "select :d,:ts from dual",
+                &[
+                    Value::Date(OracleDate::new(2024, 2, 29, 1, 2, 3)),
+                    Value::Timestamp(OracleTimestamp::new(2025, 1, 3, 4, 5, 6, 1234)),
+                ]
+            ),
+            "select TO_DATE('2024-02-29 01:02:03', 'YYYY-MM-DD HH24:MI:SS'),TIMESTAMP '2025-01-03 04:05:06.001234' from dual"
+        );
+        assert_eq!(
+            substitute(
+                "select :d,:pwd from dual",
+                &[
+                    oracle_rs::Value::Bytes(vec![0, 255]),
+                    oracle_rs::Value::Bytes(vec![1])
+                ]
+            ),
+            "select HEXTORAW('00FF'),:pwd from dual"
+        );
         use oracle_rs::Value;
         assert_eq!(
             substitute(

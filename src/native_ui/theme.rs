@@ -204,6 +204,34 @@ pub(super) fn object_tabs(ui: &mut Ui, entries: &[(&str, &str)], current: &mut S
     }
 }
 
+/// Move focus in the complete logical order, including entries outside the visible strip.
+pub(super) fn tab_target(ui: &Ui, tab: &egui::Response, i: usize, len: usize) -> Option<usize> {
+    use egui::{Key, Modifiers};
+    let focus = ui.scope_id().with("keyboard-tab");
+    if ui.data_mut(|d| d.get_temp::<usize>(focus)) == Some(i) {
+        ui.data_mut(|d| d.remove::<usize>(focus));
+        tab.request_focus();
+    }
+    if tab.clicked() {
+        return Some(i);
+    }
+    if tab.has_focus() {
+        for (key, target) in [
+            (Key::ArrowLeft, i.checked_sub(1).unwrap_or(len - 1)),
+            (Key::ArrowRight, (i + 1) % len),
+            (Key::Home, 0),
+            (Key::End, len - 1),
+        ] {
+            if ui.input_mut(|input| input.consume_key(Modifiers::NONE, key)) {
+                ui.data_mut(|d| d.insert_temp(focus, target));
+                ui.ctx().request_repaint();
+                return Some(target);
+            }
+        }
+    }
+    None
+}
+
 pub(super) fn choice_tabs<T: Copy + PartialEq>(
     ui: &mut Ui,
     entries: &[(T, &str)],
@@ -225,24 +253,9 @@ pub(super) fn choice_tabs<T: Copy + PartialEq>(
                 ui.set_width(width);
                 for i in fitting_tabs(ui, &labels, selected, false) {
                     let (key, label) = entries[i];
-                    let tab=modern_tab(ui, None, label, key == *current, None).0;
-                    let focus=ui.scope_id().with("keyboard-tab");
-                    if ui.data_mut(|d|d.get_temp::<usize>(focus))==Some(i){
-                        ui.data_mut(|d|d.remove::<usize>(focus));
-                        tab.request_focus();
-                    }
-                    if tab.clicked() { *current=key; }
-                    if tab.has_focus(){
-                        use egui::{Key,Modifiers};
-                        let last=entries.len()-1;
-                        for (key,target) in [(Key::ArrowLeft,i.checked_sub(1).unwrap_or(last)),(Key::ArrowRight,(i+1)%entries.len()),(Key::Home,0),(Key::End,last)]{
-                            if ui.input_mut(|input|input.consume_key(Modifiers::NONE,key)){
-                                *current=entries[target].0;
-                                ui.data_mut(|d|d.insert_temp(focus,target));
-                                ui.ctx().request_repaint();
-                                break;
-                            }
-                        }
+                    let tab = modern_tab(ui, None, label, key == *current, None).0;
+                    if let Some(target) = tab_target(ui, &tab, i, entries.len()) {
+                        *current = entries[target].0;
                     }
                 }
             },
@@ -292,6 +305,8 @@ pub(super) fn pick_tab<T>(
         pressed(Key::ArrowDown),
         pressed(Key::Enter),
     );
+    let page_up = pressed(Key::PageUp);
+    let page_down = pressed(Key::PageDown);
     let changed = ui
         .add(
             text_field(&mut search.query)
@@ -317,6 +332,17 @@ pub(super) fn pick_tab<T>(
     if down {
         search.index += 1;
     }
+    if page_up || page_down {
+        let page = (ui.clip_rect().height()
+            / (ui.spacing().interact_size.y + ui.spacing().item_spacing.y))
+            .floor()
+            .max(1.) as usize;
+        search.index = if page_up {
+            search.index.saturating_sub(page)
+        } else {
+            search.index.saturating_add(page)
+        };
+    }
     search.index = search.index.min(matches.len().saturating_sub(1));
     if matches.is_empty() {
         ui.weak("No matching tabs");
@@ -332,7 +358,7 @@ pub(super) fn pick_tab<T>(
         let response = ui
             .add(button.selected(highlighted).truncate())
             .on_hover_text(label);
-        if highlighted && (up || down || changed) {
+        if highlighted && (up || down || page_up || page_down || changed || opening) {
             response.scroll_to_me(None);
         }
         if response.clicked() || (enter && highlighted) {
@@ -680,6 +706,10 @@ mod tests {
         };
         render(vec![]);
         render(vec![Event::Text("sql".into())]);
+        render(vec![key(Key::PageDown)]);
+        assert_eq!(render(vec![key(Key::Enter)]), Some(12));
+        render(vec![key(Key::PageUp)]);
+        assert_eq!(render(vec![key(Key::Enter)]), Some(9));
         render(vec![key(Key::ArrowDown)]);
         assert_eq!(render(vec![key(Key::Enter)]), Some(12));
         render(vec![Event::Text("missing".into())]);

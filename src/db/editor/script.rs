@@ -65,29 +65,42 @@ pub fn substitution_names(sql: &str) -> Vec<String> {
     static VARIABLE: std::sync::LazyLock<regex::Regex> =
         std::sync::LazyLock::new(|| regex::Regex::new(r"(?i)&&?([A-Z0-9_$#]+)\.?").unwrap());
     let mut result = Vec::new();
-    for item in VARIABLE.captures_iter(sql) {
-        let name = item[1].to_ascii_uppercase();
-        if !result.contains(&name) {
-            result.push(name);
-        }
-    }
+    let mut defined = std::collections::BTreeSet::new();
+    let mut enabled = true;
     for unit in units(sql, Path::new("."), 1) {
-        let (command, argument) = unit
+        let (command, arg) = unit
             .text
             .split_once(char::is_whitespace)
             .unwrap_or((&unit.text, ""));
+        if enabled {
+            for item in VARIABLE.captures_iter(&unit.text) {
+                let name = item[1].to_ascii_uppercase();
+                if !defined.contains(&name) && !result.contains(&name) {
+                    result.push(name);
+                }
+            }
+        }
+        let mut words = arg.split_whitespace().map(str::to_ascii_uppercase);
         match command.to_ascii_uppercase().as_str() {
+            "SET" if words.next().as_deref() == Some("DEFINE") => {
+                enabled = words.next().as_deref() == Some("ON")
+            }
             "ACCEPT" => {
-                if let Some(first) = argument.split_whitespace().next() {
-                    let name = first.to_ascii_uppercase();
-                    if !result.contains(&name) {
-                        result.push(name);
+                if let Some(n) = words.next() {
+                    if !result.contains(&n) {
+                        result.push(n.clone());
                     }
+                    defined.insert(n);
                 }
             }
             "DEFINE" => {
-                if let Some((name, _)) = argument.split_once('=') {
-                    result.retain(|value| value != &name.trim().to_ascii_uppercase());
+                if let Some((n, _)) = arg.split_once('=') {
+                    defined.insert(n.trim().to_ascii_uppercase());
+                }
+            }
+            "UNDEFINE" => {
+                for n in words {
+                    defined.remove(&n);
                 }
             }
             _ => {}
@@ -96,7 +109,11 @@ pub fn substitution_names(sql: &str) -> Vec<String> {
     result
 }
 
-fn substitute(text: &str, env: &BTreeMap<String, String>) -> anyhow::Result<String> {
+fn substitute(
+    text: &str,
+    env: &BTreeMap<String, String>,
+    prompts: &BTreeMap<String, String>,
+) -> anyhow::Result<String> {
     static VARIABLE: std::sync::LazyLock<regex::Regex> =
         std::sync::LazyLock::new(|| regex::Regex::new(r"(?i)&&?([A-Z0-9_$#]+)\.?").unwrap());
     let mut result = String::new();
@@ -107,6 +124,7 @@ fn substitute(text: &str, env: &BTreeMap<String, String>) -> anyhow::Result<Stri
         let name = item[1].to_ascii_uppercase();
         let value = env
             .get(&name)
+            .or_else(|| prompts.get(&name))
             .ok_or_else(|| anyhow::anyhow!("Substitution variable {name} is undefined"))?;
         result.push_str(value);
         start = part.end();
@@ -162,7 +180,7 @@ pub async fn run_script(
         let mut exit = false;
         let result: anyhow::Result<()> = async {
             let sql = if define {
-                substitute(&unit.text, &env)?
+                substitute(&unit.text, &env, &settings.substitutions)?
             } else {
                 unit.text.clone()
             };
@@ -184,7 +202,9 @@ pub async fn run_script(
                     );
                 }
                 "UNDEFINE" => {
-                    env.remove(&arg.to_ascii_uppercase());
+                    for name in arg.split_whitespace().map(str::to_ascii_uppercase) {
+                        env.remove(&name);
+                    }
                 }
                 "ACCEPT" => {
                     let name = arg
@@ -192,6 +212,9 @@ pub async fn run_script(
                         .next()
                         .unwrap_or_default()
                         .to_ascii_uppercase();
+                    if let Some(input) = settings.substitutions.get(&name) {
+                        env.insert(name.clone(), input.clone());
+                    }
                     anyhow::ensure!(
                         env.contains_key(&name),
                         "Enter a value for {name} before running the script"
@@ -298,19 +321,30 @@ pub async fn run_script(
         cancelled = outcome.cancelled;
         let partial = more && (result.is_err() || cancelled);
         if partial {
-            let _ = writeln!(report.script_output, "Line {} · Partial result · {} rows received.", unit.line, rows.len());
+            let _ = writeln!(
+                report.script_output,
+                "Line {} · Partial result · {} rows received.",
+                unit.line,
+                rows.len()
+            );
         }
-        let lost = result.as_ref().err().is_some_and(crate::db::oracle_thin::session_lost);
-        let rejected_packet = result.as_ref().err().is_some_and(|error| matches!(
-            error.downcast_ref::<oracle_rs::Error>(),
-            Some(oracle_rs::Error::OracleError { code: 3137, .. })
-        ));
+        let lost = result
+            .as_ref()
+            .err()
+            .is_some_and(crate::db::oracle_thin::session_lost);
+        let rejected_packet = result.as_ref().err().is_some_and(|error| {
+            matches!(
+                error.downcast_ref::<oracle_rs::Error>(),
+                Some(oracle_rs::Error::OracleError { code: 3137, .. })
+            )
+        });
         let mut error = result
             .err()
             .map(|error| format!("Line {} · {}", unit.line, execution_error(&error)));
         // Never run an exit transaction on a replacement connection. Keep both
         // diagnostics if the exit action itself loses its reply.
-        if !lost && !rejected_packet
+        if !lost
+            && !rejected_packet
             && let (Some(message), Some(action)) = (&mut error, &on_error)
         {
             let transaction = match action.split_whitespace().last() {
@@ -319,7 +353,11 @@ pub async fn run_script(
                 _ => Ok(String::new()),
             };
             if let Err(failure) = transaction {
-                let _ = write!(message, "\nWHENEVER {action} · {}", execution_error(&failure));
+                let _ = write!(
+                    message,
+                    "\nWHENEVER {action} · {}",
+                    execution_error(&failure)
+                );
             }
         }
         if let Some(error) = &error {
@@ -327,9 +365,15 @@ pub async fn run_script(
             let _ = writeln!(report.script_output, "{error}");
         }
         if lost {
-            let _ = writeln!(report.script_output, "Script stopped after losing the Oracle connection.");
+            let _ = writeln!(
+                report.script_output,
+                "Script stopped after losing the Oracle connection."
+            );
         } else if rejected_packet {
-            let _ = writeln!(report.script_output, "Script stopped after the TTC protocol error.");
+            let _ = writeln!(
+                report.script_output,
+                "Script stopped after the TTC protocol error."
+            );
         }
         if let Some(path) = &spool {
             use std::io::Write;
@@ -394,13 +438,23 @@ mod tests {
     fn expands_known_variables_and_errors_on_undefined_names() {
         let env = BTreeMap::from([("TAB".into(), "EMP".into())]);
         assert_eq!(
-            substitute("SELECT * FROM &TAB.;", &env).unwrap(),
+            substitute("SELECT * FROM &TAB.;", &env, &env).unwrap(),
             "SELECT * FROM EMP;"
         );
-        assert!(substitute("&MISSING", &env).is_err());
+        assert!(substitute("&MISSING", &env, &env).is_err());
         assert_eq!(
             substitution_names("ACCEPT name\nDEFINE number=1\nSELECT &name, &number FROM DUAL;"),
             vec!["NAME"]
         );
     }
+}
+
+#[test]
+fn script56_order_and_define_switches() {
+    assert_eq!(
+        substitution_names(
+            "SET DEFINE OFF\nPROMPT &literal\nSET DEFINE ON\nPROMPT &before\nDEFINE before=4\nDEFINE a=1\nDEFINE b=2\nUNDEFINE a b\nPROMPT &b &a"
+        ),
+        vec!["BEFORE", "B", "A"]
+    );
 }

@@ -1,4 +1,4 @@
-# VOAD · progres v1.4.55 dan pekerjaan berikutnya
+# VOAD · progres v1.4.56 dan pekerjaan berikutnya
 
 Audit 13 Desember 2026 atas [main f83d3a7](https://github.com/rafaelvitoadrian/voad/tree/f83d3a75ec3fcf593ac31f820e1c420680cf4eaf). Pembanding utama Toad for Oracle 14.0.75.662 x64. Kotak terbuka memerlukan verifikasi sesuai syarat di bagian akhir. Lihat progres implementasi di bawah sebelum mengambil pekerjaan.
 
@@ -6,7 +6,47 @@ Analisis lanjutan dari [Toad.exe 14.0.75.662](docs/toad_rea_flow.md) pada [main 
 
 ## Checklist progres
 
-Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.55](docs/voad_1_4_55.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+Centang menandai langkah yang sudah diuji dalam [v1.4.19](docs/voad_1_4_19.md) sampai [v1.4.56](docs/voad_1_4_56.md). Lihat juga [laporan v1.4.20](docs/voad_1_4_20.md). Tugas induk tetap terbuka sampai seluruh syarat verifikasinya terpenuhi.
+
+## Prioritas hijau v1.4.56
+
+[Langkah penggunaan, tangkapan layar dan pengujian](docs/voad_1_4_56.md). Centang berlaku untuk pekerjaan spesifik pada baris itu. Pekerjaan pengembangan yang tersisa dipisahkan dari pemeriksaan eksternal.
+
+### Implementasi dan pengujian
+
+- [x] Query Builder. Pilih cabang AND/OR di WHERE, ON dan HAVING. Pertahankan BETWEEN, CASE, subquery dan bagian di luar rentang edit. Uji Apply dan tolak sisipan klausa baru.
+- [x] Query Builder. Pilih alias untuk satu kemunculan kolom ambigu. Tambah 54 templat ekspresi dan 4 operator. Uji perubahan hasil dari 14 menjadi 12 baris di desktop.
+- [x] Database Browser. Tambah role admin pada PDB dari seed, PATH_PREFIX, beberapa pasangan konversi berkas dan validasi konflik. Uji pembuatan PDB dari seed di XE.
+- [x] Space Manager. Satukan zona waktu untuk pratinjau dan job, baca ulang zona dari Scheduler dan izinkan daftar kalender bernama. Uji zona America/New_York di XE.
+- [x] Tablespaces. Kenali tempfile pada pemilih berkas Schema Browser. Buat SQL penambahan dan resize, periksa perintah pada XE.
+- [x] ER Diagram. Teruskan sorotan judul dan warna garis objek ke pratinjau serta PDF dalam batas halaman.
+- [x] Advanced SQL Optimization. Tambah empat arah perubahan predikat numerik NOT IN dan NOT BETWEEN. Tolak kolom berbeda, bind dan NULL pada pola tersebut.
+- [x] Editor. Bind DATE, TIMESTAMP dan RAW dengan validasi dan dialog yang bisa digulir. Uji round-trip ketiga tipe di XE.
+- [x] Script Runner. Deteksi variabel menurut urutan SET DEFINE, DEFINE dan UNDEFINE beberapa nama.
+- [x] Session Browser dan tab bersama. Navigasi dengan panah, Home dan End, tolak nama tab aktif ganda. Uji resize saat refresh.
+- [x] Schema Browser. Periksa target beberapa atribut Transform sebelum menerapkan perubahan. Atur argumen posisi program Scheduler sebelum mengaktifkan job.
+- [x] Code Analysis. Tambah aturan 9006–9008 dan deteksi lintas baris. Gunakan kembali regex saat analisis berikutnya.
+- [x] Health Check. Bandingkan rekomendasi dan indeks hasil per ID. Tambah opsi Automation untuk melewati ekspor setelah pemeriksaan gagal atau kritis.
+- [x] Explain Plan dan Spool. Tampilkan perubahan estimasi dan jumlah full scan. Uji representasi bind tanggal, timestamp dan RAW di spool.
+- [x] Formatter dan Schema Compare. Tambah penanganan klausa hierarki dan analitik serta pelestarian literal q-quote saat membandingkan struktur.
+- [x] Team Coding dan impor. Lihat perubahan Git terakhir per objek. Validasi NUL dan hasilkan SQL CLOB untuk nilai CSV panjang tanpa memotong karakter UTF-8.
+- [x] Audit. Baca ulang 1.085 DFM dan periksa hash, hierarki, kelas, nama, action, indeks gambar, shortcut dan event. Ulangi pemetaan khusus 12 form terkait dengan 1.206 kontrol.
+- [x] Jalankan 522 tes regresi dan 18 tes integrasi XE. Uji kegagalan balasan tulis, transport tanpa balasan, Stop, Esc saat row lock, cursor dan Long Ops.
+- [ ] Distribusikan v1.4.56 dan verifikasi paket.
+
+### Pekerjaan kode yang masih terbuka
+
+- [ ] Query Builder. Teruskan resolusi scope alias untuk CTE rekursif, korelasi bertingkat, nama berpetik dan sumber dinamis. Lengkapi konversi grafis dua arah untuk konstruksi Oracle yang masih dipertahankan sebagai teks.
+- [ ] Lengkapi variasi sumber dan opsi PDB, pengelolaan Scheduler dan hak akses lintas skema, tata letak ER dan cakupan pencarian alternatif SQL di luar pola yang diuji.
+- [ ] Lanjutkan E1–E3, Q1–Q6 dan S1–S4, termasuk bind OUT, debugger, alur penghentian, isolasi hasil dan interaksi semua panel saat operasi bersamaan.
+- [ ] Lengkapi dialog, aksi dan privilege SB1 per tipe. Lanjutkan Import XSD, Scheduler, objek analitik, kedalaman Compare dan opsi Automation.
+- [ ] Audit seluruh menu, shortcut, dialog, toolbar, pemulihan workspace dan asosiasi form tersisa. Lengkapi kasus formatter QPS 5.439 dan tangani interaksi di atas 200 ms.
+
+### Verifikasi eksternal
+
+- [ ] Bandingkan per kontrol dengan Toad 14 dan Quest pada Windows interaktif, dengan data serta hak akses identik. Periksa klik, keyboard, DPI, fokus, resize, docking dan cetak fisik.
+- [ ] Jalankan matriks Oracle RAC lintas instance, snapshot dan clone PDB jarak jauh, kalender khusus lintas zona, skenario putus jaringan, autentikasi dan privilege sesuai edisi.
+- [ ] Bandingkan keluaran formatter dengan korpus referensi QPS 5.439. Ukur input hingga frame di Windows dan uji installer, uninstall, shortcut serta SmartScreen.
 
 ## Selisih utama dengan Toad
 

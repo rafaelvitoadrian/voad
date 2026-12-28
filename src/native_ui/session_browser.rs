@@ -1904,8 +1904,8 @@ impl VoadApp {
                     let (id,label)=choices[i];
                     let selected = current==id;
                     let tab=theme::modern_tab(ui,None,label,selected,None).0;
-                    if tab.clicked() && !selected {
-                        *current=id.into();
+                    if let Some(target) = theme::tab_target(ui, &tab, i, choices.len()) {
+                        *current = choices[target].0.into();
                     }
                     tab.context_menu(|ui| {
                         if ui.button("Configure…").clicked() {

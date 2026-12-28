@@ -123,7 +123,7 @@ fn predicate_alternative(sql: &str) -> Option<(String, String)> {
     let raw = sql[start..end].trim();
     static RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(
-        r"(?ix)\A([a-z][a-z0-9_$]*(?:\.[a-z][a-z0-9_$]*)?)\s*(?:=\s*(-?[0-9]+)\s+or\s+([a-z][a-z0-9_$.]*)\s*=\s*(-?[0-9]+)|\s+in\s*\(\s*(-?[0-9]+(?:\s*,\s*-?[0-9]+){1,7})\s*\)|\s+between\s+(-?[0-9]+)\s+and\s+(-?[0-9]+)|>=\s*(-?[0-9]+)\s+and\s+([a-z][a-z0-9_$.]*)\s*<=\s*(-?[0-9]+))\z"
+        r"(?ix)\A([a-z][a-z0-9_$]*(?:\.[a-z][a-z0-9_$]*)?)\s*(?:=\s*(-?[0-9]+)\s+or\s+([a-z][a-z0-9_$.]*)\s*=\s*(-?[0-9]+)|\s+in\s*\(\s*(-?[0-9]+(?:\s*,\s*-?[0-9]+){1,7})\s*\)|\s+between\s+(-?[0-9]+)\s+and\s+(-?[0-9]+)|>=\s*(-?[0-9]+)\s+and\s+([a-z][a-z0-9_$.]*)\s*<=\s*(-?[0-9]+)|\s+not\s+in\s*\(\s*(-?[0-9]+(?:\s*,\s*-?[0-9]+){1,7})\s*\)|\s+not\s+between\s+(-?[0-9]+)\s+and\s+(-?[0-9]+)|<>\s*(-?[0-9]+)\s+and\s+([a-z][a-z0-9_$.]*)\s*<>\s*(-?[0-9]+)|<\s*(-?[0-9]+)\s+or\s+([a-z][a-z0-9_$.]*)\s*>\s*(-?[0-9]+))\z"
     ).expect("predicate grammar")
     });
     let m = RE.captures(raw)?;
@@ -158,6 +158,34 @@ fn predicate_alternative(sql: &str) -> Option<(String, String)> {
         (
             "BETWEEN to range",
             format!("({col} >= {} AND {col} <= {})", lo.as_str(), &m[7]),
+        )
+    } else if let Some(values) = m.get(11) {
+        let terms = values
+            .as_str()
+            .split(',')
+            .map(|v| format!("{col} <> {}", v.trim()))
+            .collect::<Vec<_>>();
+        ("NOT IN to AND", format!("({})", terms.join(" AND ")))
+    } else if let Some(lo) = m.get(12) {
+        (
+            "NOT BETWEEN to outside range",
+            format!("({col} < {} OR {col} > {})", lo.as_str(), &m[13]),
+        )
+    } else if let Some(x) = m.get(14) {
+        if !m[15].eq_ignore_ascii_case(col) {
+            return None;
+        }
+        (
+            "AND to NOT IN",
+            format!("{col} NOT IN ({}, {})", x.as_str(), &m[16]),
+        )
+    } else if let Some(x) = m.get(17) {
+        if !m[18].eq_ignore_ascii_case(col) {
+            return None;
+        }
+        (
+            "Outside range to NOT BETWEEN",
+            format!("{col} NOT BETWEEN {} AND {}", x.as_str(), &m[19]),
         )
     } else {
         if !m[9].eq_ignore_ascii_case(col) {
@@ -389,6 +417,10 @@ mod tests {
             ("t.id=1 OR T.ID=-2", "t.id IN (1, -2)"),
             ("id in (1,2, 3)", "(id = 1 OR id = 2 OR id = 3)"),
             ("id between 1 and 8", "(id >= 1 AND id <= 8)"),
+            ("id not in (1,-2,3)", "(id <> 1 AND id <> -2 AND id <> 3)"),
+            ("id NOT BETWEEN 2 AND 5", "(id < 2 OR id > 5)"),
+            ("id<>1 and id<>2", "id NOT IN (1, 2)"),
+            ("id<3 OR id>7", "id NOT BETWEEN 3 AND 7"),
             ("id>=-7 and id<=0", "id BETWEEN -7 AND 0"),
         ] {
             let sql = format!("select 'where' from emp t where {a} order by id;");
@@ -400,6 +432,9 @@ mod tests {
         }
         for bad in [
             "x=1 or y=2",
+            "id not in (1,NULL)",
+            "a<>1 AND b<>4",
+            "x<1 OR y>3",
             "id in (select x from t)",
             "x between 1 and 4 or z=1",
             "x in (:a,:b)",
@@ -452,6 +487,10 @@ async fn oracle_search52() -> Result<()> {
         "x.id IN (1,2)",
         "x.id BETWEEN 1 AND 4",
         "x.id>=1 AND x.id<=4",
+        "x.id NOT IN (2,3)",
+        "x.id NOT BETWEEN 3 AND 8",
+        "x.id<>3 AND x.id<>4",
+        "x.id<2 OR x.id>7",
     ] {
         let original = format!("{sql} WHERE {predicate}");
         let candidate = predicate_alternative(&original).unwrap().1;

@@ -21,7 +21,7 @@ pub(super) struct With {
     pub(super) main: usize,
     first: usize,
 }
-fn tokens(s: &str) -> Vec<regex::Match<'_>> {
+pub(super) fn tokens(s: &str) -> Vec<regex::Match<'_>> {
     crate::sql_engine::code_tokens(s)
         .filter(|m| !m.as_str().starts_with("--") && !m.as_str().starts_with("/*"))
         .collect()

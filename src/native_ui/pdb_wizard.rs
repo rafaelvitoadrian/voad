@@ -37,6 +37,9 @@ pub(super) struct Wizard {
     source: Source,
     new_name: String,
     admin: String,
+    roles: String,
+    prefix: String,
+    extra_paths: Vec<(String, String)>,
     password: String,
     xml: String,
     as_clone: bool,
@@ -189,6 +192,22 @@ impl Wizard {
             _ => unreachable!(),
         };
         sql.push_str(&clause);
+        if self.source == Seed && !self.roles.trim().is_empty() {
+            let mut roles = std::collections::BTreeSet::new();
+            for role in self.roles.split(',') {
+                ensure!(
+                    roles.insert(name(role)?),
+                    "Specify each administrator role once."
+                );
+            }
+            sql.push_str(&format!(
+                " ROLES = ({})",
+                roles.into_iter().collect::<Vec<_>>().join(", ")
+            ));
+        }
+        if !self.prefix.trim().is_empty() {
+            sql.push_str(&format!(" PATH_PREFIX = {}", path(&self.prefix)?));
+        }
         if self.convert {
             ensure!(
                 self.dest.is_empty()
@@ -197,11 +216,24 @@ impl Wizard {
                     && !self.path_to.trim().is_empty(),
                 "Choose different source and destination paths."
             );
-            sql.push_str(&format!(
-                " FILE_NAME_CONVERT = ({}, {})",
-                path(&self.path_from)?,
-                path(&self.path_to)?
-            ));
+            let mut pairs = Vec::new();
+            let mut seen = Vec::<&str>::new();
+            for (a, b) in std::iter::once((&self.path_from, &self.path_to))
+                .chain(self.extra_paths.iter().map(|(a, b)| (a, b)))
+            {
+                ensure!(
+                    !a.trim().is_empty() && !b.trim().is_empty() && a.trim() != b.trim(),
+                    "Enter two different paths per conversion."
+                );
+                ensure!(
+                    seen.iter()
+                        .all(|v| !v.contains(a.as_str()) && !a.contains(v)),
+                    "Source paths overlap. Choose distinct prefixes."
+                );
+                seen.push(a);
+                pairs.extend([path(a)?, path(b)?]);
+            }
+            sql.push_str(&format!(" FILE_NAME_CONVERT = ({})", pairs.join(", ")));
         } else if !self.dest.is_empty() {
             sql.push_str(&format!(" CREATE_FILE_DEST = {}", path(&self.dest)?));
         }
@@ -253,6 +285,11 @@ impl Wizard {
                             && s[4..].bytes().all(|b| b.is_ascii_digit())
                     })
                     .unwrap_or("Oracle error");
+                if code == "ORA-65016" {
+                    anyhow::bail!(
+                        "ORA-65016 creating PDB. Set a server file destination or map source paths, then refresh before retrying."
+                    );
+                }
                 anyhow::bail!("{code} creating PDB. Check the server and refresh before retrying.");
             }
         } else {
@@ -277,6 +314,9 @@ impl Wizard {
                         ui.add_enabled_ui(src != Local || t.is_some(), |ui| {
                             if ui.radio_value(&mut self.source, src, label).changed() {
                                 self.password.clear();
+                                self.roles.clear();
+                                self.prefix.clear();
+                                self.extra_paths.clear();
                                 self.no_copy = false;
                                 self.as_clone = false;
                                 self.convert = false;
@@ -305,6 +345,11 @@ impl Wizard {
                     match self.source {
                         Seed => {
                             ui.add(theme::text_field(&mut self.admin).hint_text("Administrator"));
+                            ui.label("Admin roles");
+                            ui.add(
+                                theme::text_field(&mut self.roles)
+                                    .hint_text("Optional, comma separated"),
+                            );
                             ui.add(
                                 theme::text_field(&mut self.password)
                                     .password(true)
@@ -336,6 +381,12 @@ impl Wizard {
                         }
                         _ => {}
                     }
+                    if self.source != Take {
+                        ui.label("Directory prefix");
+                        ui.add(
+                            theme::text_field(&mut self.prefix).hint_text("Optional server path"),
+                        );
+                    }
                     if self.source != Take && !self.no_copy {
                         if ui
                             .checkbox(&mut self.convert, "Convert file names")
@@ -352,6 +403,29 @@ impl Wizard {
                                 theme::text_field(&mut self.path_to)
                                     .hint_text("Destination path prefix"),
                             );
+                            let mut remove = None;
+                            for (i, (a, b)) in self.extra_paths.iter_mut().enumerate() {
+                                ui.push_id(i, |ui| {
+                                    ui.horizontal_wrapped(|ui| {
+                                        ui.add(
+                                            theme::text_field(a).hint_text("Source path prefix"),
+                                        );
+                                        ui.add(
+                                            theme::text_field(b)
+                                                .hint_text("Destination path prefix"),
+                                        );
+                                        if ui.button("Remove").clicked() {
+                                            remove = Some(i)
+                                        }
+                                    });
+                                });
+                            }
+                            if let Some(i) = remove {
+                                self.extra_paths.remove(i);
+                            }
+                            if ui.button("Add path pair").clicked() {
+                                self.extra_paths.push(Default::default())
+                            }
                         } else {
                             ui.add(
                                 theme::text_field(&mut self.dest)
@@ -542,6 +616,34 @@ impl Panel {
 mod tests {
     use super::*;
     #[test]
+    fn pdb56_multiple_paths_and_roles() -> Result<()> {
+        let mut w = Wizard {
+            admin: "lead".into(),
+            password: "Something42".into(),
+            new_name: "DEV".into(),
+            roles: "connect, resource".into(),
+            prefix: "/data/o'neil".into(),
+            convert: true,
+            path_from: "/seed/".into(),
+            path_to: "/dev/".into(),
+            extra_paths: vec![("/data2/".into(), "/dev2/".into())],
+            ..Default::default()
+        };
+        let p = w.sql(None, true)?;
+        assert!(
+            !p.contains("Something42")
+                && p.contains("ROLES = (\"CONNECT\", \"RESOURCE\")")
+                && p.contains("o''neil")
+                && p.contains("'/data2/', '/dev2/'")
+        );
+        w.roles = "test,TEST".into();
+        assert!(w.sql(None, false).is_err());
+        w.roles.clear();
+        w.extra_paths[0].0 = "/seed/db".into();
+        assert!(w.sql(None, true).is_err());
+        Ok(())
+    }
+    #[test]
     fn wizard52_back_cancel_and_confirmation() {
         let ctx = egui::Context::default();
         for dark in [false, true] {
@@ -731,6 +833,7 @@ mod tests {
         let mut w = Wizard {
             new_name: "VOADP52".into(),
             admin: "TESTADMIN".into(),
+            roles: "CONNECT".into(),
             password: format!("Qa{}x", std::process::id()),
             ..Default::default()
         };

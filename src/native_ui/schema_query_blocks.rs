@@ -1,6 +1,8 @@
 //! Source spans are byte offsets in the original SQL. Never reconstruct hints,
 //! aliases or text outside the selected clause from normalized tokens.
 use super::*;
+#[path = "query_branches.rs"]
+mod branches;
 #[path = "query_palette.rs"]
 mod palette;
 #[path = "query_structure.rs"]

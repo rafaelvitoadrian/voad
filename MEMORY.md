@@ -1,5 +1,7 @@
 # MEMORY.md — Voad Full Engineering Memory & Handoff (for ChatGPT / Codex)
 
+> **v1.4.56** — [Alur dan pengujian](docs/voad_1_4_56.md). Baca [prioritas hijau](todo.md#prioritas-hijau-v1456). Pertahankan seleksi per rentang di query_branches, validasi draf sebelum Apply, privilege langsung dan zona waktu Scheduler. Tes XE memakai kontainer sekali pakai. Bukti DFM dan pengujian Toad interaktif terpisah.
+
 > **v1.4.55** — Tag b56ca71 dan [paket rilis](docs/voad_1_4_55.md#distribusi) terverifikasi. Jangan ulangi rilis. [Query Builder](docs/voad_1_4_55.md) memakai dua model. Pemetaan tabel hanya jika prioritas boolean tetap sama. Gunakan perancang blok untuk CTE dan ekspresi Oracle kompleks. Pertahankan rentang teks, draf atomik, alias, konteks query dan hasil di koneksi asal. Jalankan tes blocks termasuk submodul tools. Perbandingan runtime Toad Windows tetap terbuka.
 
 > **v1.4.54** — Tag f35302e dan [paket rilis](docs/voad_1_4_54.md#distribusi) terverifikasi. Jangan ulangi rilis. [Perubahan dan batas pengujian](docs/voad_1_4_54.md). Query Builder memakai impor terbatas per blok. Pertahankan SQL sumber jika konversi tidak aman. Periksa hak langsung dan role secara terpisah di Space Manager. Tiga rasio internal Locks dan Waits tersimpan. Hasil Verify tunduk pada ID dokumen, revisi permintaan dan teks awal. Lanjutkan dari [checklist](todo.md).

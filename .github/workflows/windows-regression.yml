@@ -58,6 +58,11 @@ jobs:
           native_ui::space_manager::actions52::
           native_ui::quest_optimizer::search::tests::
           db::monitor::tests::
+          data_exchange::csv56
+          db::editor::script::script56
+          sql_engine::review56
+          sql_engine::formatter::format56
+          native_ui::editor_tools::completion_tests::
           sql_engine::formatter::profile_select_lists
           native_ui::session_browser::tests::
           native_ui::session_browser::layout::tests::

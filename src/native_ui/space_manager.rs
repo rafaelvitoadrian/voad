@@ -17,14 +17,14 @@ const INSPECT: &str = r#"SELECT USER,SYS_CONTEXT('USERENV','CURRENT_SCHEMA'),SYS
  (SELECT COUNT(*) FROM user_tables WHERE table_name='VOAD_SM_HISTORY'),
  (SELECT COUNT(*) FROM user_tab_columns WHERE table_name='VOAD_SM_HISTORY' AND column_name='VOAD_SM_V1'),
  j.state,j.comments,TO_CHAR(j.next_run_date,'YYYY-MM-DD HH24:MI'),j.repeat_interval,
- TO_CHAR(SYSTIMESTAMP+INTERVAL '5' MINUTE,'YYYY-MM-DD HH24:MI'),
+ TO_CHAR(CURRENT_TIMESTAMP+INTERVAL '5' MINUTE,'YYYY-MM-DD HH24:MI'),
  TO_CHAR(j.start_date,'YYYY-MM-DD HH24:MI'), j.enabled,
  (SELECT COUNT(*) FROM user_sys_privs WHERE privilege='CREATE JOB'),
  (SELECT COUNT(*) FROM user_sys_privs WHERE privilege='CREATE TABLE'),
  (SELECT COUNT(*) FROM user_tab_privs_recd WHERE owner='SYS' AND table_name='DBA_TABLESPACES' AND privilege='SELECT'),
  (SELECT COUNT(*) FROM user_tab_privs_recd WHERE owner='SYS' AND table_name='DBA_DATA_FILES' AND privilege='SELECT'),
  (SELECT COUNT(*) FROM user_tab_privs_recd WHERE owner='SYS' AND table_name='DBA_FREE_SPACE' AND privilege='SELECT'),
- (SELECT COUNT(*) FROM user_tab_privs_recd WHERE owner='SYS' AND table_name='V_$FILESTAT' AND privilege='SELECT')
+ (SELECT COUNT(*) FROM user_tab_privs_recd WHERE owner='SYS' AND table_name='V_$FILESTAT' AND privilege='SELECT'),TO_CHAR(j.start_date,'TZR')
  FROM dual LEFT JOIN user_scheduler_jobs j ON j.job_name='VOAD_SM_COLLECT'"#;
 const CREATE: &str = "CREATE TABLE VOAD_SM_HISTORY (voad_sm_v1 DATE NOT NULL, ts_name VARCHAR2(128) NOT NULL, file_id NUMBER NOT NULL, file_path VARCHAR2(1024) NOT NULL, allocated_mb NUMBER NOT NULL, used_mb NUMBER NOT NULL, reads NUMBER, writes NUMBER, PRIMARY KEY(voad_sm_v1,file_id))";
 const DROP_JOB: &str = "BEGIN DBMS_SCHEDULER.DROP_JOB('VOAD_SM_COLLECT', force=>FALSE); END;";
@@ -130,6 +130,7 @@ struct Status {
     job: Option<String>,
     next: String,
     start: String,
+    zone: String,
     enabled: bool,
     interval: String,
     retention: String,
@@ -170,6 +171,7 @@ async fn inspect(db: &dyn OracleBackend) -> Result<Status> {
         job,
         next: field(r, 7).unwrap_or("—").into(),
         start: field(r, 10).or_else(|_| field(r, 9))?.into(),
+        zone: field(r, 18).unwrap_or_default().into(),
         enabled: field(r, 11).ok() == Some("TRUE"),
         interval: field(r, 8).unwrap_or_default().into(),
         retention,
@@ -181,6 +183,7 @@ struct Settings {
     frequency: usize,
     initial: bool,
     start: String,
+    zone: String,
     interval: u32,
     retention: u32,
     unit: usize,
@@ -190,6 +193,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             start: String::new(),
+            zone: String::new(),
             interval: 1,
             custom: String::new(),
             frequency: 0,
@@ -206,6 +210,7 @@ impl Settings {
     fn load(s: &Status) -> Self {
         let mut v = Self {
             start: s.start.clone(),
+            zone: s.zone.clone(),
             active: s.enabled,
             ..Default::default()
         };
@@ -241,23 +246,54 @@ impl Settings {
             "BEGIN\n {SAMPLE};\n DELETE FROM VOAD_SM_HISTORY WHERE voad_sm_v1 < {cutoff};\nEND;"
         ))
     }
+    fn start_sql(&self) -> Result<String> {
+        let dt = chrono::NaiveDateTime::parse_from_str(&self.start, "%Y-%m-%d %H:%M")
+            .context("Enter a start date in YYYY-MM-DD HH:MM format.")?;
+        let zone = self.zone.trim();
+        ensure!(
+            zone.len() <= 64
+                && zone
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"/:+-_".contains(&b)),
+            "Use a time zone region or UTC offset."
+        );
+        let zone = if zone.is_empty() {
+            "SESSIONTIMEZONE".into()
+        } else {
+            literal(zone)
+        };
+        Ok(format!(
+            "FROM_TZ(TO_TIMESTAMP('{}','YYYY-MM-DD HH24:MI'),{zone})",
+            dt.format("%Y-%m-%d %H:%M")
+        ))
+    }
     fn calendar(&self) -> Result<String> {
         if self.frequency == PERIODS.len() {
             let rule = self.custom.trim().to_ascii_uppercase();
             ensure!(
-                rule.starts_with("FREQ=")
+                (rule.starts_with("FREQ=")
+                    || rule.split(',').all(|item| {
+                        let parts = item.trim().split('.').collect::<Vec<_>>();
+                        parts.len() <= 2
+                            && parts.iter().all(|x| {
+                                x.starts_with(|c: char| c.is_ascii_alphabetic())
+                                    && x.bytes()
+                                        .all(|b| b.is_ascii_alphanumeric() || b"_#$".contains(&b))
+                            })
+                    }))
                     && rule.len() <= 255
                     && rule
                         .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b" =;,+-_/".contains(&b))
-                    && rule
-                        .split(';')
-                        .all(
-                            |s| s.split_once('=').is_some_and(|(k, v)| !k.trim().is_empty()
-                                && !v.trim().is_empty()
-                                && !v.contains('='))
-                        ),
-                "Enter an Oracle Scheduler calendar starting with FREQ= (up to 255 characters)."
+                        .all(|b| b.is_ascii_alphanumeric() || b" =;,+-_/.#$".contains(&b))
+                    && (!rule.contains('=')
+                        || rule
+                            .split(';')
+                            .all(
+                                |s| s.split_once('=').is_some_and(|(k, v)| !k.trim().is_empty()
+                                    && !v.trim().is_empty()
+                                    && !v.contains('='))
+                            )),
+                "Enter FREQ=… or a list of named schedules (up to 255 characters)."
             );
             return Ok(rule);
         }
@@ -269,8 +305,8 @@ impl Settings {
     }
     async fn validate_calendar(&self, db: &dyn OracleBackend) -> Result<()> {
         let sql = format!(
-            "DECLARE d TIMESTAMP WITH TIME ZONE := FROM_TZ(TO_TIMESTAMP({},'YYYY-MM-DD HH24:MI'),SESSIONTIMEZONE); n TIMESTAMP WITH TIME ZONE; BEGIN DBMS_SCHEDULER.EVALUATE_CALENDAR_STRING({},d,GREATEST(SYSTIMESTAMP,d-INTERVAL '1' SECOND),n); IF n IS NULL THEN RAISE_APPLICATION_ERROR(-20001,'No future run'); END IF; END;",
-            literal(&self.start),
+            "DECLARE d TIMESTAMP WITH TIME ZONE := {}; n TIMESTAMP WITH TIME ZONE; BEGIN DBMS_SCHEDULER.EVALUATE_CALENDAR_STRING({},d,GREATEST(SYSTIMESTAMP,d-INTERVAL '1' SECOND),n); IF n IS NULL THEN RAISE_APPLICATION_ERROR(-20001,'No future run'); END IF; END;",
+            self.start_sql()?,
             literal(&self.calendar()?)
         );
         db.execute_statement(&sql, 1)
@@ -283,12 +319,10 @@ impl Settings {
             (1..=99).contains(&self.interval),
             "Use an interval of 1–99."
         );
-        let dt = chrono::NaiveDateTime::parse_from_str(&self.start, "%Y-%m-%d %H:%M")
-            .context("Use YYYY-MM-DD HH:MM in server session time")?;
         let action = literal(&self.action()?);
         Ok(format!(
-            "BEGIN DBMS_SCHEDULER.CREATE_JOB(job_name=>'VOAD_SM_COLLECT',job_type=>'PLSQL_BLOCK',job_action=>{action},start_date=>FROM_TZ(TO_TIMESTAMP('{}','YYYY-MM-DD HH24:MI'),SESSIONTIMEZONE),repeat_interval=>{},enabled=>{},auto_drop=>FALSE,comments=>'VOAD Space Manager v1 {} {}'); END;",
-            dt.format("%Y-%m-%d %H:%M"),
+            "BEGIN DBMS_SCHEDULER.CREATE_JOB(job_name=>'VOAD_SM_COLLECT',job_type=>'PLSQL_BLOCK',job_action=>{action},start_date=>{},repeat_interval=>{},enabled=>{},auto_drop=>FALSE,comments=>'VOAD Space Manager v1 {} {}'); END;",
+            self.start_sql()?,
             literal(&self.calendar()?),
             if self.active { "TRUE" } else { "FALSE" },
             self.retention,
@@ -579,7 +613,7 @@ impl Settings {
     async fn next_runs(&self, db: &dyn OracleBackend) -> Result<Vec<String>> {
         let sql = format!(
             r#"WITH FUNCTION upcoming RETURN VARCHAR2 IS
-          d TIMESTAMP WITH TIME ZONE := FROM_TZ(TO_TIMESTAMP({},'YYYY-MM-DD HH24:MI'),SESSIONTIMEZONE);
+          d TIMESTAMP WITH TIME ZONE := {};
           prev TIMESTAMP WITH TIME ZONE := GREATEST(SYSTIMESTAMP,d-INTERVAL '1' SECOND);
           n TIMESTAMP WITH TIME ZONE;
           times VARCHAR2(512);
@@ -593,7 +627,7 @@ impl Settings {
           RETURN times;
         END;
         SELECT upcoming() FROM dual"#,
-            literal(&self.start),
+            self.start_sql()?,
             literal(&self.calendar()?)
         );
         let data = db
@@ -759,7 +793,14 @@ impl Manager {
             ui.checkbox(&mut v.active, "Activate");
             ui.label("Start");
             ui.add(theme::text_field(&mut v.start).desired_width(145.))
-                .on_hover_text("Session time zone · YYYY-MM-DD HH:MM");
+                .on_hover_text("YYYY-MM-DD HH:MM");
+            ui.label("Time zone");
+            ui.add(
+                theme::text_field(&mut v.zone)
+                    .hint_text("Session default")
+                    .desired_width(145.),
+            )
+            .on_hover_text("Region such as Asia/Jakarta, or offset such as +07:00");
             if v.frequency < PERIODS.len() {
                 ui.label("Every");
                 ui.add(egui::DragValue::new(&mut v.interval).range(1..=99));
@@ -789,7 +830,7 @@ impl Manager {
                     .desired_width(ui.available_width())
                     .hint_text("FREQ=WEEKLY;BYDAY=MO,FR;BYHOUR=7;BYMINUTE=30"),
             );
-            ui.weak("Oracle checks the calendar before replacing the job. Times use the session time zone.");
+            ui.weak("Oracle checks the calendar before replacing the job. Separate named schedules with commas.");
         }
         if before != self.settings {
             self.next_runs.clear();
@@ -1864,6 +1905,15 @@ mod actions52 {
         };
         let mut cfg = Settings::load(&s);
         assert_eq!(cfg.calendar().unwrap(), s.interval);
+        cfg.zone = "America/New_York".into();
+        cfg.custom = "HR.BUSINESS_DAYS,WEEKENDS".into();
+        assert!(cfg.job().unwrap().contains("'America/New_York'"));
+        cfg.zone = "ABC');".into();
+        assert!(cfg.job().is_err());
+        cfg.zone.clear();
+        cfg.custom = "S1,,S2".into();
+        assert!(cfg.job().is_err());
+        cfg.custom = s.interval.clone();
         cfg.custom.push_str("'; END;");
         assert!(cfg.job().is_err());
         let mut st = Box::new(s);
@@ -1896,6 +1946,7 @@ mod actions52 {
         let mut v = Settings::load(&before);
         v.frequency = PERIODS.len();
         v.custom = "FREQ=WEEKLY;BYDAY=MO,FR;BYHOUR=9".into();
+        v.zone = "America/New_York".into();
         let runs = v.next_runs(db).await?;
         assert_eq!(runs.len(), 5);
         assert!(runs.windows(2).all(|w| w[0] < w[1]));
@@ -1911,6 +1962,7 @@ mod actions52 {
             .await?;
         let after = inspect(db).await?;
         assert_eq!(after.interval, v.custom);
+        assert!(after.zone.eq_ignore_ascii_case(&v.zone));
         v.custom = "FREQ=WEEKLY;BYDAY=WRONG".into();
         assert!(
             Plan::Setup(Box::new(after.clone()), Op::Edit, v.clone())

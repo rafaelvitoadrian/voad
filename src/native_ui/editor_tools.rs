@@ -274,6 +274,9 @@ pub(super) enum BindType {
     #[default]
     Text,
     Number,
+    Date,
+    Timestamp,
+    Raw,
     Null,
 }
 
@@ -299,6 +302,57 @@ impl BindInput {
                         .filter(|n| n.is_finite())
                         .ok_or_else(|| anyhow::anyhow!("{} requires a valid number", self.name))?;
                     Value::Float(number)
+                }
+            }
+            BindType::Raw => {
+                let hex = self.text.split_whitespace().collect::<String>();
+                anyhow::ensure!(
+                    !hex.is_empty()
+                        && hex.len().is_multiple_of(2)
+                        && hex.bytes().all(|b| b.is_ascii_hexdigit()),
+                    "{} requires two hexadecimal digits per byte",
+                    self.name
+                );
+                Value::Bytes(
+                    (0..hex.len())
+                        .step_by(2)
+                        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16))
+                        .collect::<Result<Vec<_>, _>>()?,
+                )
+            }
+            BindType::Date | BindType::Timestamp => {
+                use chrono::{Datelike, NaiveDate, NaiveDateTime, Timelike};
+                use oracle_rs::types::{OracleDate, OracleTimestamp};
+                let raw = self.text.trim();
+                let dt = NaiveDateTime::parse_from_str(raw, "%Y-%m-%d %H:%M:%S%.f")
+                    .or_else(|_| {
+                        NaiveDate::parse_from_str(raw, "%Y-%m-%d")
+                            .map(|d| d.and_time(chrono::NaiveTime::MIN))
+                    })
+                    .map_err(|_| {
+                        anyhow::anyhow!("{} requires YYYY-MM-DD or YYYY-MM-DD HH:MM:SS", self.name)
+                    })?;
+                let ns = dt.nanosecond();
+                anyhow::ensure!(
+                    (1..=9999).contains(&dt.year())
+                        && ns < 1_000_000_000
+                        && ns.is_multiple_of(1000)
+                        && (ns == 0 || self.kind == BindType::Timestamp),
+                    "{} requires a valid year and precision (DATE seconds, TIMESTAMP microseconds)",
+                    self.name
+                );
+                let (y, m, d, h, i, sec) = (
+                    dt.year(),
+                    dt.month() as u8,
+                    dt.day() as u8,
+                    dt.hour() as u8,
+                    dt.minute() as u8,
+                    dt.second() as u8,
+                );
+                if self.kind == BindType::Date {
+                    Value::Date(OracleDate::new(y, m, d, h, i, sec))
+                } else {
+                    Value::Timestamp(OracleTimestamp::new(y, m, d, h, i, sec, ns / 1000))
                 }
             }
             BindType::Null => Value::Null,
@@ -608,6 +662,25 @@ mod completion_tests {
     }
 
     #[test]
+    fn typed_binds56_validate_precision_and_raw() {
+        let mut b = bind_inputs("select :v from dual").remove(0);
+        for (k, raw, bad) in [
+            (BindType::Date, "2024-02-29", "2025-02-29"),
+            (
+                BindType::Timestamp,
+                "2025-01-30 23:59:00.123456",
+                "2025-01-30 23:59:00.1234567",
+            ),
+            (BindType::Raw, "00 FF", "0gé"),
+        ] {
+            b.kind = k;
+            b.text = raw.into();
+            assert!(b.value().is_ok());
+            b.text = bad.into();
+            assert!(b.value().is_err());
+        }
+    }
+    #[test]
     fn snippet_selects_embedded_sql_and_hex_is_roundtrip() {
         let sql = "BEGIN\n SELECT 7 FROM DUAL;\nEND;";
         assert_eq!(snippet_at_cursor(sql, Some(13..13)), "SELECT 7 FROM DUAL");
@@ -624,4 +697,45 @@ mod completion_tests {
         assert_eq!(std::fs::read(&path).unwrap(), [0, 42, 255]);
         std::fs::remove_file(path).unwrap();
     }
+}
+
+#[tokio::test]
+#[ignore = "Disposable Oracle XE fixture only"]
+async fn oracle_typed_binds56() -> anyhow::Result<()> {
+    let (app, _) = crate::native_ui::tests::make_app();
+    let req = crate::native_ui::tests::oracle_request()?;
+    anyhow::ensure!(
+        req.host == "127.0.0.1" && req.port == 11548 && req.user == "VOAD_QA",
+        "Fixture only"
+    );
+    let id = app.sessions.connect(req).await?.session_id;
+    let live = app.sessions.get(&id).await?;
+    let sql = "SELECT to_char(:d,'YYYY-MM-DD HH24:MI:SS'), to_char(:ts,'YYYY-MM-DD HH24:MI:SS.FF6'), rawtohex(:r) FROM dual";
+    let mut args = bind_inputs(sql);
+    for (a, (kind, v)) in args.iter_mut().zip([
+        (BindType::Date, "2024-02-29 22:10:20"),
+        (BindType::Timestamp, "2025-03-05 23:59:59.234567"),
+        (BindType::Raw, "FF 00 2A"),
+    ]) {
+        a.kind = kind;
+        a.text = v.into();
+    }
+    let settings = crate::db::editor::Settings {
+        bindings: bind_values(sql, &args)?,
+        ..Default::default()
+    };
+    let (_tx, cancel) = tokio::sync::watch::channel(false);
+    let mut rows = vec![];
+    live.backend
+        .execute_editor(sql, &settings, cancel, &mut |p| rows.extend(p.rows))
+        .await?;
+    assert_eq!(
+        serde_json::json!(rows),
+        serde_json::json!([[
+            "2024-02-29 22:10:20",
+            "2025-03-05 23:59:59.234567",
+            "FF002A"
+        ]])
+    );
+    Ok(())
 }

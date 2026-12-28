@@ -101,6 +101,12 @@ pub(super) fn ddl(f: &Dialog, reveal: bool) -> Option<String> {
             }
             let path = literal(&v[1]);
             match v[0].as_str() {
+                "Add tempfile" => format!(
+                    "ALTER TABLESPACE {obj} ADD TEMPFILE {path} SIZE {size}M AUTOEXTEND OFF"
+                ),
+                "Resize tempfile" => format!(
+                    "DECLARE file_id_ NUMBER; BEGIN SELECT file_id INTO file_id_ FROM dba_temp_files WHERE tablespace_name={name} AND file_name={path}; EXECUTE IMMEDIATE 'ALTER DATABASE TEMPFILE ' || file_id_ || ' RESIZE {size}M'; END;"
+                ),
                 "Add datafile" => format!(
                     "ALTER TABLESPACE {obj} ADD DATAFILE {path} SIZE {size}M AUTOEXTEND OFF"
                 ),
@@ -174,15 +180,33 @@ pub(super) fn ddl(f: &Dialog, reveal: bool) -> Option<String> {
             if sql.is_empty(){return None;}
             format!("BEGIN\n{sql}END;")
         },
-        "TRANSFORM" if valid(&v[0]) && v[1].len() <= 3000 => format!(
-            "DECLARE attr_ NUMBER; BEGIN
-  SELECT a.attr_no INTO attr_ FROM all_transformations t JOIN all_type_attrs a ON a.owner=t.owner AND a.type_name=t.to_type
-  WHERE t.owner={owner} AND t.name={name} AND a.attr_name={};
-  DBMS_TRANSFORM.MODIFY_TRANSFORMATION({owner},{name},attr_,{});
-END;",
-            literal(&v[0]),
-            literal(&v[1])
-        ),
+        "TRANSFORM" => {
+            let mut seen = std::collections::BTreeSet::new();
+            let mut checks = String::new();
+            let mut apply = String::new();
+            for (index, (attr, expr)) in std::iter::once((&v[0], &v[1]))
+                .chain(f.extra.attributes.iter().map(|(a, b)| (a, b)))
+                .enumerate()
+            {
+                if !valid(attr)
+                    || !seen.insert(attr.to_ascii_uppercase())
+                    || expr.trim().is_empty()
+                    || expr.contains(char::from(0))
+                    || expr.len() > 3000
+                {
+                    return None;
+                }
+                let i = index + 1;
+                checks.push_str(&format!("  SELECT a.attr_no INTO attr_({i}) FROM all_transformations t JOIN all_type_attrs a ON a.owner=t.owner AND a.type_name=t.to_type WHERE t.owner={owner} AND t.name={name} AND a.attr_name={};\n",literal(attr)));
+                apply.push_str(&format!(
+                    "  DBMS_TRANSFORM.MODIFY_TRANSFORMATION({owner},{name},attr_({i}),{});\n",
+                    literal(expr)
+                ));
+            }
+            format!(
+                "DECLARE TYPE ids IS TABLE OF NUMBER INDEX BY PLS_INTEGER; attr_ ids; BEGIN\n{checks}{apply}END;"
+            )
+        }
         "XML SCHEMA" => guard(
             &f.owner,
             &format!(

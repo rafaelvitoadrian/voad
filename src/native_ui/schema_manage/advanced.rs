@@ -8,7 +8,8 @@ pub(super) struct Extra {
     path: String,
     loading: Option<Mutex<mpsc::Receiver<Result<String, String>>>>,
     error: String,
-    pub datafiles: Vec<(String, String)>,
+    pub datafiles: Vec<(String, String, bool)>,
+    pub arguments: Vec<(String, String)>,
     pub levels: Vec<(String, String)>,
     pub measures: Vec<(String, String)>,
     pub aggregate: String,
@@ -140,13 +141,23 @@ impl Dialog {
     pub(super) fn extra_ui(&mut self, ui: &mut egui::Ui) {
         let e = &mut self.extra;
         match self.kind.as_str() {
+            "TRANSFORM" if !self.create => {
+                pairs(
+                    ui,
+                    &mut e.attributes,
+                    "Add mapping",
+                    "Target attribute",
+                    "Source expression",
+                );
+                ui.weak("All target names are checked before the first change. If Oracle rejects a later expression, review earlier changes before retrying.");
+            }
             "TABLESPACE" if !self.create => {
-                ui.label("Resize applies to an existing permanent file. Shrinking can fail if allocated extents cross the new limit.");
+                ui.label("Select an existing file to resize it. Shrinking can fail if allocated extents cross the new limit.");
                 if !e.datafiles.is_empty() {
                     egui::ComboBox::from_id_salt("datafiles")
                         .selected_text("Existing datafiles")
                         .show_ui(ui, |ui| {
-                            for (path, size) in &e.datafiles {
+                            for (path, size, temporary) in &e.datafiles {
                                 if ui
                                     .selectable_label(
                                         self.values[1] == *path,
@@ -154,7 +165,12 @@ impl Dialog {
                                     )
                                     .clicked()
                                 {
-                                    self.values[0] = "Resize datafile".into();
+                                    self.values[0] = if *temporary {
+                                        "Resize tempfile"
+                                    } else {
+                                        "Resize datafile"
+                                    }
+                                    .into();
                                     self.values[1].clone_from(path);
                                     self.values[2] = size
                                         .parse::<u64>()
@@ -262,6 +278,18 @@ impl Dialog {
             "SCHEDULE" | "SCHEDULER JOB" if self.create => {
                 if self.kind == "SCHEDULER JOB" {
                     edit(ui, "Use an existing program (optional)", &mut e.program);
+                    if !e.program.is_empty() || !e.arguments.is_empty() {
+                        pairs(
+                            ui,
+                            &mut e.arguments,
+                            "Add program argument",
+                            "Position",
+                            "Value",
+                        );
+                        if e.program.is_empty() {
+                            ui.weak("Select an existing program or remove its arguments.");
+                        }
+                    }
                     edit(ui, "Use an existing schedule (optional)", &mut e.schedule);
                     if !e.schedule.is_empty() {
                         e.event = false;
@@ -476,6 +504,24 @@ impl Dialog {
         }
         let mut sql = format!("BEGIN DBMS_SCHEDULER.{args});");
         if job {
+            let mut positions = std::collections::BTreeSet::new();
+            for (pos, value) in &e.arguments {
+                let n = pos.trim().parse::<u16>().ok()?;
+                if e.program.is_empty()
+                    || n == 0
+                    || n > 255
+                    || !positions.insert(n)
+                    || value.contains(char::from(0))
+                    || value.is_empty()
+                    || value.len() > 3000
+                {
+                    return None;
+                }
+                sql.push_str(&format!(
+                    " DBMS_SCHEDULER.SET_JOB_ARGUMENT_VALUE({obj},{n},{});",
+                    literal(value)
+                ));
+            }
             for (attr, value, max) in [
                 ("job_priority", &e.job_priority, 5u32),
                 ("max_runs", &e.max_runs, u32::MAX),

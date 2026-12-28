@@ -1,5 +1,7 @@
 # Audit kepatuhan menu Database terhadap SKILL.md
 
+[v1.4.56](voad_1_4_56.md) mencakup pemilihan cabang kondisi dan alias Query Builder, PDB, zona waktu Space Manager, warna ER, alternatif predikat, bind, Schema Browser dan perbandingan hasil. Lihat laporan untuk bukti per aksi dan batas uji.
+
 [Query Builder v1.4.55](voad_1_4_55.md) menambah pengelolaan CTE, beberapa subquery dan daftar fungsi, operator serta kolom. Lihat pemetaan kontrol dan hasil pengujian desktop serta XE pada laporan tersebut.
 
 [v1.4.54](voad_1_4_54.md) memperluas impor visual subquery, operasi PDB, pemeriksaan hak Scheduler, pengaturan halaman ER dan alternatif predikat. Lihat batas pengujian XE dan Windows sebelum menutup tugas induk.

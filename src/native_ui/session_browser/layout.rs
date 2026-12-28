@@ -19,6 +19,13 @@ impl Preferences {
             self.hidden_details.clear();
         }
     }
+    fn duplicate_caption(&self) -> bool {
+        let mut seen = BTreeSet::new();
+        self.detail_order
+            .iter()
+            .filter(|k| !self.hidden_details.contains(*k))
+            .any(|k| !seen.insert(self.caption(k).to_lowercase()))
+    }
     pub(super) fn caption<'a>(&'a self, key: &'a str) -> &'a str {
         self.detail_labels
             .get(key)
@@ -331,7 +338,16 @@ impl State {
                 }
                 ui.separator();
                 ui.horizontal(|ui| {
-                    ok = ui.add(theme::primary_button(ui, "OK")).clicked();
+                    let conflict = draft.duplicate_caption();
+                    ok = ui
+                        .add_enabled(!conflict, theme::primary_button(ui, "OK"))
+                        .clicked();
+                    if conflict {
+                        ui.colored_label(
+                            ui.visuals().error_fg_color,
+                            "Use distinct names for visible tabs.",
+                        );
+                    }
                     cancel = ui.button("Cancel").clicked();
                 });
             });
@@ -463,6 +479,19 @@ pub(super) fn detail_panes(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn duplicate_visible_names56() {
+        let mut p = Preferences::default();
+        p.normalize();
+        let id = p.detail_order[1].clone();
+        p.detail_labels.insert(
+            id.clone(),
+            format!(" {} ", p.caption(&p.detail_order[0]).to_lowercase()),
+        );
+        assert!(p.duplicate_caption());
+        p.hidden_details.insert(id);
+        assert!(!p.duplicate_caption());
+    }
     #[test]
     fn keyboard_moves_only_the_draft_and_escape_discards_it() {
         let mut state = State {

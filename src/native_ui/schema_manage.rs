@@ -110,7 +110,12 @@ fn fields(kind: &str, create: bool) -> Option<&'static [&'static str]> {
 fn choices(label: &str) -> Option<&'static [&'static str]> {
     Some(match label {
         "Argument type" | "Return type" => &["NUMBER", "VARCHAR2", "DATE", "RAW"],
-        "File operation" => &["Add datafile", "Resize datafile"],
+        "File operation" => &[
+            "Add datafile",
+            "Resize datafile",
+            "Add tempfile",
+            "Resize tempfile",
+        ],
         "Profile status" => &["Unchanged", "ENABLED", "DISABLED"],
         "Resolution" => &["RESOLVE", "COMPILE"],
         "Status at commit" => &["Enabled", "Disabled"],
@@ -713,7 +718,11 @@ impl VoadApp {
                         .rows
                         .iter()
                         .filter_map(|r| {
-                            Some((r.get(1)?.as_str()?.into(), json_cell_to_string(r.get(2)?)))
+                            Some((
+                                r.get(1)?.as_str()?.into(),
+                                json_cell_to_string(r.get(2)?),
+                                r.get(6).and_then(|v| v.as_str()) == Some("TEMPFILE"),
+                            ))
                         })
                         .collect();
                 }
@@ -850,6 +859,44 @@ mod tests {
         form
     }
 
+    #[test]
+    fn tempfile_and_program_arguments56() {
+        let mut form = dialog(
+            "TABLESPACE",
+            "TMP_TEST",
+            false,
+            &["Resize tempfile", "/tmp/test.dbf", "5"],
+        );
+        let sql = form.sql().unwrap();
+        assert!(sql.contains("dba_temp_files") && sql.contains("ALTER DATABASE TEMPFILE"));
+        form.values[2] = "0".into();
+        assert!(form.sql().is_none());
+        let mut j = dialog("SCHEDULER JOB", "TEST", true, &["", "FREQ=DAILY"]);
+        j.extra.program = "MY_PROG".into();
+        j.extra.enabled = true;
+        j.extra.arguments.push(("2".into(), "O'Neil".into()));
+        let sql = j.sql().unwrap();
+        assert!(
+            sql.contains("'O''Neil'")
+                && sql.find("SET_JOB_ARGUMENT_VALUE").unwrap()
+                    < sql.find("DBMS_SCHEDULER.ENABLE").unwrap()
+        );
+        j.extra.arguments.push(("02".into(), "dup".into()));
+        assert!(j.sql().is_none());
+    }
+
+    #[test]
+    fn transform56_prechecks_all_targets() {
+        let mut d = dialog("TRANSFORM", "TEST", false, &["ID", "source.user_data.ID"]);
+        d.extra
+            .attributes
+            .push(("LABEL".into(), "NVL(source.user_data.LABEL, 'n/a')".into()));
+        let text = d.sql().unwrap();
+        assert!(text.rfind("SELECT a.attr_no").unwrap() < text.find("DBMS_TRANSFORM").unwrap());
+        assert!(text.contains("''n/a''") && text.matches("MODIFY_TRANSFORMATION").count() == 2);
+        d.extra.attributes[0].0 = "id".into();
+        assert!(d.sql().is_none());
+    }
     #[test]
     fn verify_dialog_matrix() {
         let mut count = 0;

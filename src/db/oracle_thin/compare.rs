@@ -62,7 +62,7 @@ fn ddl_type(input: &str) -> String {
 
 pub(crate) fn normalized_ddl(ddl: &str, owner: &str) -> String {
     static TOKENS: LazyLock<regex::Regex> = LazyLock::new(|| {
-        regex::Regex::new(r#"(?s)/\*.*?\*/|--[^\r\n]*|'(?:''|[^'])*'|"(?:[^"]|"")*"|\s+|[^\s]"#)
+        regex::Regex::new(r#"(?s)(?i:n?q)'(?:\[.*?\]'|\{.*?\}'|\(.*?\)'|<.*?>')|/\*.*?\*/|--[^\r\n]*|'(?:''|[^'])*'|"(?:[^"]|"")*"|\s+|[^\s]"#)
             .unwrap()
     });
     let quoted_owner = sql_identifier(owner);
@@ -426,6 +426,11 @@ mod tests {
         assert_ne!(
             normalized_ddl("SELECT '\"A\".\"T\"' FROM DUAL", "A"),
             normalized_ddl("SELECT '\"B\".\"T\"' FROM DUAL", "B")
+        );
+        let q = r#"SELECT q'[it's "A"."T"]' FROM "A"."T""#;
+        assert_eq!(
+            normalized_ddl(q, "A"),
+            r#"SELECT q'[it's "A"."T"]' FROM "<owner>"."T""#
         );
         assert!(name("\"").is_err());
         assert_eq!(name("\"MixedCase\"").unwrap(), "MixedCase");
