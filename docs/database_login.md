@@ -43,8 +43,6 @@ The toolbar provides **Add Login Record**, **Add Login Records** (the adjacent d
 - **LDAP** resolves `orclNetDescString` for an alias under `DEFAULT_ADMIN_CONTEXT`. Configure `DIRECTORY_SERVERS` in `ldap.ora`, or supply `DIRECTORY_SERVER_URL=ldaps://directory.example.org:636` to require TLS. Directory lookups are anonymous. A resolved `host:port/service` also works.
 - **Execute action upon connection** accepts a local SQL script and an optional JSON object of string substitutions. Only successfully authenticated sessions run actions, and imported records require actions to be enabled again.
 
-The toolbar icons are from the Toad 14 DFM asset archive. The supplied newer Windows screenshots guide the layout. Native Oracle Thin is the available client. The OCI client picker, integrated SSH tunneling and the original Toad Automation Designer format are outside the current implementation.
-
 Run `cargo test` for storage and form validation. The opt-in `oracle_login_check_save_reopen_and_connect` test authenticates against Oracle XE, reopens the SQLite store, authenticates using the restored password, rejects invalid credentials and SID, and validates the effect of removing the saved password. Set `VOAD_TEST_LOGIN_TNS_ALIAS` and `VOAD_TEST_LOGIN_LDAP_ALIAS` to include alias resolution in that test.
 
 ## Redesain desktop
@@ -54,8 +52,6 @@ Login memakai satu dialog yang mengisi viewport. Pilih profil di daftar kiri ata
 **Use Direct** mengisi parameter dari alias TNS yang dikenal. **Advanced** membuka warna dan editor jaringan. **Test** menguji koneksi tanpa membuat sesi kerja. **Connect** membuka ruang kerja pada sesi tujuan. Pilihan tema monitor, matahari, atau bulan mengikuti sistem atau menyimpan pilihan eksplisit.
 
 Dialog memakai `design.rs` untuk token, tombol, input, kartu profil, navigasi, daftar virtual, tabel, modal dan pesan status. Sejak v1.4.32 login dan ruang kerja memakai latar polos sesuai tema sistem, terang atau gelap. Teks tetap dirender egui. Font Inter dan lisensinya berada di `assets/fonts`.
-
-Referensi alur Toad 14 memakai `TFRMLOGIN.dfm`, SHA-256 `4e7b533d1a0c9485e613251d05266147a577d0d26b1ee1e92f6f4a21666eaecc`. Referensi visual yang ditinjau di 21st adalah [Liquid Glass Login](https://21st.dev/@aakashmehra/components/liquid-glass-login), [Liquid Glass Sign-in](https://21st.dev/@ham7a311/components/liquid-glass-sign-in) dan [Segmented Tabs](https://21st.dev/@micka_design/components/tabs-base). Implementasi Rust, simbol VOAD dan latar dibuat khusus untuk aplikasi.
 
 ### Waktu respons layar pembuka
 

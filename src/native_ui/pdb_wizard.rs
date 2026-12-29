@@ -1,4 +1,4 @@
-// TCREATEPLUGGABLEDATABASEFORM and TDBROWSERFORM snapshot / instance panes.
+// PDB creation, snapshots and instance management.
 use super::*;
 use crate::db::{OracleBackend, sql_identifier as ident, sql_literal};
 use anyhow::{Context as _, Result, ensure};

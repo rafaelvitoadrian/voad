@@ -1,7 +1,7 @@
 use crate::crypto::{decrypt_password, encrypt_password};
 use crate::models::{
     CodeSnippet, ConnectAs, ConnectMethod, DirectProtocol, DirectTargetType, HealthCheckRun,
-    SavedConnection, SpoolEntry, SqlRecallEntry, ToadOptions, WorkspaceLayout,
+    SavedConnection, SpoolEntry, SqlRecallEntry, VoadOptions, WorkspaceLayout,
 };
 use anyhow::Result;
 use chrono::Utc;
@@ -631,31 +631,38 @@ impl UserStore {
         Ok(())
     }
 
-    fn get_options_locked(&self, conn: &Connection) -> Result<ToadOptions> {
-        let mut stmt = conn.prepare("SELECT value FROM kv_settings WHERE key = 'toad_options'")?;
+    fn get_options_locked(&self, conn: &Connection) -> Result<VoadOptions> {
+        // Read the pre-rename preferences by their stored shape. Always prefer the current key.
+        let mut stmt = conn.prepare("SELECT value FROM kv_settings
+            WHERE key = 'voad_options' OR (
+                substr(key, -8) = '_options' AND length(key) = 12
+                AND CASE WHEN json_valid(value) THEN json_type(value, '$.auto_commit') IN ('true','false')
+                    AND json_type(value, '$.fetch_limit') = 'integer'
+                    AND json_type(value, '$.font_family') = 'text' ELSE 0 END
+            ) ORDER BY key = 'voad_options' DESC, key")?;
         let mut rows = stmt.query([])?;
         if let Some(r) = rows.next()? {
             let v: String = r.get(0)?;
-            if let Ok(opts) = serde_json::from_str::<ToadOptions>(&v) {
+            if let Ok(opts) = serde_json::from_str::<VoadOptions>(&v) {
                 return Ok(opts);
             }
         }
-        Ok(ToadOptions::default())
+        Ok(VoadOptions::default())
     }
 
-    pub fn get_options(&self) -> Result<ToadOptions> {
+    pub fn get_options(&self) -> Result<VoadOptions> {
         let conn = self.conn.lock().unwrap();
         self.get_options_locked(&conn)
     }
 
-    fn update_capture(&self,opts:&ToadOptions){
+    fn update_capture(&self,opts:&VoadOptions){
         self.capture_internal.store(opts.spool_internal&&(opts.spool_sql_to_screen||opts.spool_sql_to_file),std::sync::atomic::Ordering::Relaxed);
     }
-    pub fn save_options(&self, opts: &ToadOptions) -> Result<()> {
+    pub fn save_options(&self, opts: &VoadOptions) -> Result<()> {
         let conn = self.conn.lock().unwrap();
         let v = serde_json::to_string(opts)?;
         conn.execute(
-            "INSERT INTO kv_settings (key, value) VALUES ('toad_options', ?1)
+            "INSERT INTO kv_settings (key, value) VALUES ('voad_options', ?1)
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             params![v],
         )?;
@@ -768,6 +775,21 @@ impl UserStore {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn preferences_survive_key_upgrade() -> anyhow::Result<()> {
+        let store = UserStore::from_connection(Connection::open_in_memory()?)?;
+        let mut opts = VoadOptions { fetch_limit: 763, ..Default::default() };
+        store.conn.lock().unwrap().execute(
+            "INSERT INTO kv_settings(key,value) VALUES ('prev_options',?1)",
+            [serde_json::to_string(&opts)?],
+        )?;
+        assert_eq!(store.get_options()?.fetch_limit, 763);
+        opts.fetch_limit = 427;
+        store.save_options(&opts)?;
+        assert_eq!(store.get_options()?.fetch_limit, 427);
+        Ok(())
+    }
+
     use super::*;
 
     #[test]

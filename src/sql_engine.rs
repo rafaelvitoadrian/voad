@@ -293,7 +293,7 @@ pub fn transform_case(text: &str, mode: &str) -> String {
     }
 }
 
-/// Toad's "Make Code Statement" — wraps SQL into a host programming language literal.
+/// "Make Code Statement" — wraps SQL into a host programming language literal.
 pub fn make_code(sql: &str, lang: &str) -> String {
     let lines: Vec<&str> = sql.lines().collect();
     match lang.to_lowercase().as_str() {
@@ -330,7 +330,7 @@ pub fn make_code(sql: &str, lang: &str) -> String {
     }
 }
 
-/// Toad's "Strip Code Statement" — extracts raw SQL out of wrapped Rust/Java/Python/PLSQL string code.
+/// "Strip Code Statement" — extracts raw SQL out of wrapped Rust/Java/Python/PLSQL string code.
 pub fn strip_code(code: &str) -> String {
     let re_append = Regex::new(r#"(?i)sql\.append\(\s*"((?:\\.|[^"])*)"\s*\)\s*;?"#).unwrap();
     let mut parts = Vec::new();
@@ -379,7 +379,7 @@ pub fn extract_variables(sql: &str) -> Vec<String> {
     vars
 }
 
-/// Builds the Toad Editor Navigator Panel AST outline (procedures, functions, cursors, tables, CTEs, variables).
+/// Builds the Editor Navigator Panel AST outline (procedures, functions, cursors, tables, CTEs, variables).
 pub fn build_navigator_tree(sql: &str) -> Vec<NavigatorNode> {
     let mut root_nodes = Vec::new();
     let re_proc = Regex::new(r"(?i)^\s*(?:CREATE\s+(?:OR\s+REPLACE\s+)?)?(PROCEDURE|FUNCTION|PACKAGE(?:\s+BODY)?|TRIGGER|TYPE(?:\s+BODY)?)\s+([A-Za-z0-9_$.#]+)").unwrap();
@@ -494,7 +494,7 @@ pub(crate) const RULES: &[(u32, &str)] = &[
     (9008, "Positional sort"),
 ];
 
-/// Runs Toad-style Code Analysis (Rules + McCabe Cyclomatic Complexity + Halstead Volume + Maintainability Index).
+/// Runs Code Analysis (Rules + McCabe Cyclomatic Complexity + Halstead Volume + Maintainability Index).
 pub fn analyze_code(sql: &str) -> CodeAnalysisReport {
     let mut violations = Vec::new();
     // Preserve line numbers while keeping literals, comments and quoted names out of rule matching.

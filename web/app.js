@@ -1,4 +1,4 @@
-/* Voad — Rust Oracle Database IDE (Toad for Oracle 14.0 Clean-Room UI) */
+/* Voad — Rust Oracle Database IDE */
 const state = {
   options: null,
   savedConnections: [],
@@ -183,7 +183,7 @@ const MENUS = [
       { label: 'LDAP Editor', action: () => openWindow('tns-editor', { file: 'ldap' }) },
       { divider: true },
       { label: 'Script Manager (DBA & Schema)', action: () => openWindow('script-manager') },
-      { label: 'Toad Options...', action: () => openWindow('options') },
+      { label: 'VOAD Options...', action: () => openWindow('options') },
     ]
   },
   {
@@ -289,7 +289,7 @@ function setupJumpSearch() {
     { label: 'SQL Recall (F8)', cat: 'Editor', run: () => openSqlRecallModal() },
     { label: 'Spool SQL to Screen', cat: 'Spool SQL', run: () => openWindow('spool-sql') },
     { label: 'Script Manager (DBA & Schema Scripts)', cat: 'Utilities', run: () => openWindow('script-manager') },
-    { label: 'Toad Options & Themes', cat: 'View', run: () => openWindow('options') },
+    { label: 'VOAD Options & Themes', cat: 'View', run: () => openWindow('options') },
   ];
 
   input.addEventListener('input', () => {
@@ -500,7 +500,7 @@ async function doConnect(customPayload = null) {
     updateStatusBar();
     closeLoginModal();
     toast(`Connected: ${sess.user}@${sess.database} (${sess.connect_as})`, 'ok');
-    // Open SQL Editor automatically if no window is open (exact Toad startup behavior)
+
     if (state.windows.length === 0) {
       openWindow('editor', { mode: state.options?.default_editor_desktop || 'SQL' });
     } else {
@@ -718,7 +718,7 @@ const WINDOW_META = {
   'tns-editor': { title: 'TNSNames / Network Editor', icon: '🌐', needsConn: false },
   'spool-sql': { title: 'Spool SQL', icon: '📜', needsConn: false },
   'script-manager': { title: 'Script Manager', icon: '📚', needsConn: false },
-  'options': { title: 'Toad Options', icon: '⚙️', needsConn: false },
+  'options': { title: 'VOAD Options', icon: '⚙️', needsConn: false },
 };
 
 function openWindow(kind, opts = {}) {
@@ -756,7 +756,7 @@ function openWindow(kind, opts = {}) {
           mode,
           sql: opts.initialSql || (mode === 'PLSQL'
             ? "DECLARE\n  v_msg VARCHAR2(100) := 'Voad Rust PL/SQL Engine Ready';\nBEGIN\n  DBMS_OUTPUT.PUT_LINE(v_msg);\nEND;\n/"
-            : "-- Welcome to Voad (Toad for Oracle Rust Edition)\n-- Press F9 to Execute Statement, F5 for Script, Ctrl+E for Explain Plan\nSELECT e.employee_id,\n       e.first_name || ' ' || e.last_name AS full_name,\n       j.job_title,\n       d.department_name,\n       e.salary\n  FROM hr.employees e\n  JOIN hr.jobs j ON e.job_id = j.job_id\n  JOIN hr.departments d ON e.department_id = d.department_id\n ORDER BY e.salary DESC;"),
+            : "-- Welcome to Voad (VOAD for Oracle Rust Edition)\n-- Press F9 to Execute Statement, F5 for Script, Ctrl+E for Explain Plan\nSELECT e.employee_id,\n       e.first_name || ' ' || e.last_name AS full_name,\n       j.job_title,\n       d.department_name,\n       e.salary\n  FROM hr.employees e\n  JOIN hr.jobs j ON e.job_id = j.job_id\n  JOIN hr.departments d ON e.department_id = d.department_id\n ORDER BY e.salary DESC;"),
         }
       ],
       activeTabId: 'tab-1',
@@ -952,14 +952,13 @@ function downloadText(filename, content) {
 }
 
 // =========================================================================
-// 1. SQL / PLSQL EDITOR WINDOW (TFORMTOADEDITOR.dfm + SQL/PLSQL Layouts)
+
 // =========================================================================
 function renderEditorWindow(container, win) {
   const d = win.data;
   const activeTab = d.tabs.find(t => t.id === d.activeTabId) || d.tabs[0];
   const sess = activeSession();
 
-  // Exact Toad EditorDesktopLayout_SQL.lay vs EditorDesktopLayout_PLSQL.lay tabs!
   const sqlDockTabs = [
     { id: 'messages', label: 'Messages' },
     { id: 'data_grid', label: 'Data Grid' },
@@ -1500,7 +1499,7 @@ async function renderSchemaBrowser(container, win) {
           </div>
         </aside>
         <section class="sb-rhs ${d.showRhs ? '' : 'hidden'}" id="sb-rhs">
-          <div style="padding:16px;color:var(--text-muted);">Select an object on the left to inspect its Toad RHS tabs.</div>
+          <div style="padding:16px;color:var(--text-muted);">Select an object on the left to inspect its detail tabs.</div>
         </section>
       </div>
     </div>
@@ -1551,7 +1550,7 @@ async function loadSchemaObjectDetail(win, name, objectType) {
   document.querySelectorAll('#sb-obj-list .obj-row').forEach(el => el.classList.toggle('selected', el.dataset.objName === name));
   const detail = await api(`/api/sessions/${s.session_id}/objects/detail?schema=${encodeURIComponent(d.schema)}&object_type=${encodeURIComponent(objectType)}&name=${encodeURIComponent(name)}`);
   d.detail = detail;
-  d.activeRhsTab = detail.active_tab; // EXACT Toad default active RHS tab!
+  d.activeRhsTab = detail.active_tab;
   renderSchemaRhs(win);
 }
 
@@ -1565,7 +1564,7 @@ function renderSchemaRhs(win) {
   rhs.innerHTML = `
     <div style="padding:6px 10px;background:var(--surface-2);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
       <strong>${esc(det.object_type)}: ${esc(det.owner)}.${esc(det.name)}</strong>
-      <span style="font-size:11px;color:var(--text-muted);">${det.tabs.length} Toad RHS Tabs (Default Active: ${esc(det.active_tab)})</span>
+      <span style="font-size:11px;color:var(--text-muted);">${det.tabs.length} detail Tabs (Default Active: ${esc(det.active_tab)})</span>
     </div>
     <div class="tab-headers">
       ${det.tabs.map(t => `<button class="tab-btn ${t.tab_id === tab.tab_id ? 'active' : ''}" data-rhs-tab="${esc(t.tab_id)}">${esc(t.label)}</button>`).join('')}
@@ -1696,7 +1695,7 @@ async function renderSessionBrowser(container, win) {
         <button class="mini-btn" id="sess-refresh">↻ Refresh</button>
         <select id="sess-preset" class="mini-select">
           <option value="">Filter Preset: All Sessions</option>
-          <option value="preset:toad" ${d.filter === 'preset:toad' ? 'selected' : ''}>TOAD / VOAD</option>
+          <option value="preset:voad" ${d.filter === 'preset:voad' ? 'selected' : ''}>VOAD</option>
           <option value="preset:active" ${d.filter === 'preset:active' ? 'selected' : ''}>ACTIVE Only</option>
           <option value="preset:wait_lock" ${d.filter === 'preset:wait_lock' ? 'selected' : ''}>WAIT FOR LOCK</option>
           <option value="preset:last_call_10m" ${d.filter === 'preset:last_call_10m' ? 'selected' : ''}>LAST CALL &gt; 10 MIN</option>
@@ -2158,7 +2157,7 @@ async function renderScriptManager(container) {
   const scripts = res.scripts || [];
   container.innerHTML = `
     <div style="display:flex;flex-direction:column;height:100%;overflow:hidden;">
-      <div class="editor-subbar"><strong>Toad Script Manager — Bundled DBA, Schema & PL/SQL Scripts</strong></div>
+      <div class="editor-subbar"><strong>VOAD Script Manager — Bundled DBA, Schema & PL/SQL Scripts</strong></div>
       <div class="dock-body">
         <div class="grid-scroll">
           <table class="data-table compact">
@@ -2189,7 +2188,7 @@ async function renderOptionsWindow(container) {
   state.options = opts;
   container.innerHTML = `
     <div style="padding:14px;overflow:auto;height:100%;">
-      <h3 style="margin-top:0;">⚙️ Toad Options (TfrmOptions)</h3>
+      <h3 style="margin-top:0;">⚙️ VOAD Options (TfrmOptions)</h3>
       <div class="form-grid-2" style="max-width:560px;">
         <label>UI Theme:</label>
         <select id="opt-theme">
@@ -2364,7 +2363,7 @@ function saveEditorFile() {
 }
 
 // =========================================================================
-// 9. ENTERPRISE MODULES (CLOSING ALL TOAD 14.0 FEATURE GAPS)
+// 9. ENTERPRISE MODULES
 // =========================================================================
 
 // 9.1 Visual Query Builder (TFmQueryBuilder)
@@ -2815,7 +2814,7 @@ async function renderAutomationDesigner(container, win) {
   container.innerHTML = `
     <div style="display:flex;flex-direction:column;height:100%;overflow:hidden;">
       <div class="editor-subbar">
-        <strong>🤖 Toad Automation Designer — Multi-Action DBA &amp; Dev Pipelines</strong>
+        <strong>🤖 VOAD Automation Designer — Multi-Action DBA &amp; Dev Pipelines</strong>
       </div>
       <div class="dock-body" style="gap:10px;">
         ${apps.map(a => `
@@ -3059,7 +3058,7 @@ async function openWorkspacesModal() {
 }
 
 function openShortcutsModal() {
-  openGenericModal('Keyboard Shortcuts (Toad for Oracle 14.0 Compatible)', renderDataGridHtml(
+  openGenericModal('Keyboard Shortcuts', renderDataGridHtml(
     [{ name: 'Shortcut' }, { name: 'Action' }],
     [
       ['F9', 'Execute Statement at Cursor / Selection'],
@@ -3082,7 +3081,7 @@ function openShortcutsModal() {
 async function openAboutModal() {
   const rt = await api('/api/enterprise/runtime-info').catch(() => ({ version: '1.0.0', runtime_mode: 'Standard', data_dir: '~/.voad' }));
   openGenericModal('About Voad v1.0.0 — Rust Oracle Database IDE', `
-    <p><strong>Voad v${esc(rt.version)} (${esc(rt.runtime_mode)} Edition)</strong> — 100% Pure Rust Oracle Database IDE &amp; Administration Client modeled from Toad for Oracle 14.0 (2020 R2).</p>
+    <p><strong>Voad v${esc(rt.version)} (${esc(rt.runtime_mode)} Edition)</strong> — 100% Pure Rust Oracle Database IDE &amp; Administration Client.</p>
     <ul>
       <li><strong>Runtime Mode:</strong> <code>${esc(rt.runtime_mode)}</code> &middot; Data Directory: <code>${esc(rt.data_dir)}</code></li>
       <li><strong>Live Oracle Driver:</strong> Pure-Rust async TNS/TTC thin driver (<code>oracle-rs</code>) — Direct TCP/TCPS, Wallet, TNS (<code>tnsnames.ora</code>), LDAP, and privilege roles with zero OCI required.</li>

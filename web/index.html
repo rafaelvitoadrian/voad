@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Voad — Rust Oracle Database IDE (Toad for Oracle 14.0 Edition)</title>
+  <title>Voad — Rust Oracle Database IDE</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -21,8 +21,8 @@
           <input id="jump-search" type="text" placeholder="Jump Search (Ctrl+J)... features, menus, objects" autocomplete="off" />
           <div id="jump-results" class="jump-dropdown hidden"></div>
         </div>
-        <select id="theme-select" class="mini-select" title="Toad Style Theme">
-          <option value="classic">Toad Classic</option>
+        <select id="theme-select" class="mini-select" title="VOAD Style Theme">
+          <option value="classic">VOAD Classic</option>
           <option value="slate">Slate Blue</option>
           <option value="dark">Dark Pro</option>
           <option value="high-contrast">High Contrast</option>
@@ -58,7 +58,7 @@
       <span class="tb-sep"></span>
       <button class="tb-btn" data-action="open-window" data-win="tns-editor" title="TNSNames / SQLNET / LDAP Editor">🌐 TNS</button>
       <button class="tb-btn" data-action="open-window" data-win="spool-sql" title="Spool SQL to Screen">📜 Spool</button>
-      <button class="tb-btn" data-action="open-window" data-win="options" title="Toad Options">⚙️</button>
+      <button class="tb-btn" data-action="open-window" data-win="options" title="VOAD Options">⚙️</button>
     </div>
 
     <!-- 3. Connection Bar (TFRMMAIN.barConnections) -->
@@ -81,7 +81,7 @@
       <div id="empty-workspace" class="empty-state">
         <div class="empty-card">
           <h2>Voad v1.0.0 — Rust Oracle Database IDE</h2>
-          <p>Complete clean-room Rust implementation modeled after Toad for Oracle 14.0 (2020 R2) with pure-Rust Oracle Thin Driver (<code>oracle-rs</code>) + Built-in Local Oracle Sandbox.</p>
+          <p>Native Rust client with pure-Rust Oracle Thin Driver (<code>oracle-rs</code>) + Built-in Local Oracle Sandbox.</p>
           <div class="empty-actions">
             <button class="btn btn-primary" data-action="open-login">🔌 Open Database Login</button>
             <button class="btn" id="quick-sandbox-btn">⚡ Quick Connect HR@ORCL_SANDBOX</button>
@@ -104,7 +104,7 @@
     </footer>
   </div>
 
-  <!-- MODAL: Toad Database Login Window (TFRMLOGIN.dfm) -->
+  <!-- MODAL: VOAD Database Login Window (TFRMLOGIN.dfm) -->
   <div id="login-modal" class="modal-backdrop hidden">
     <div class="modal-dialog login-dialog" role="dialog" aria-label="Database Login">
       <div class="modal-header">

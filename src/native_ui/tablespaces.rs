@@ -378,7 +378,7 @@ impl VoadApp {
             }
         });
         egui::ScrollArea::both().show(ui, |ui| {
-            if let Some(index) = render_toad_grid(
+            if let Some(index) = render_voad_grid(
                 ui,
                 &format!("tablespaces_{tab}"),
                 &cols,

@@ -436,7 +436,7 @@ fn render_filtered_object_detail(
             })
             .map(|(key, value)| vec![serde_json::json!(key), serde_json::json!(value)])
             .collect::<Vec<_>>();
-        render_toad_grid(
+        render_voad_grid(
             ui,
             &format!("detail_kv_{}", tab.tab_id),
             &["Property".into(), "Value".into()],
@@ -447,7 +447,7 @@ fn render_filtered_object_detail(
     } else if !tab.columns.is_empty() {
         let columns: Vec<_> = tab.columns.iter().map(|column| column.name.clone()).collect();
         if needle.is_empty() {
-            if let Some(index)=render_toad_grid(
+            if let Some(index)=render_voad_grid(
                 ui,
                 &format!("detail_{}", tab.tab_id),
                 &columns,
@@ -471,7 +471,7 @@ fn render_filtered_object_detail(
                 .small()
                 .color(theme::ThemeTokens::of(ui).text_muted),
             );
-            if let Some(index)=render_toad_grid(
+            if let Some(index)=render_voad_grid(
                 ui,
                 &format!("detail_{}", tab.tab_id),
                 &columns,
@@ -806,7 +806,7 @@ impl VoadApp {
     }
 
     pub(super) fn render_schema_browser(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
-        // F12 shortcut matching TFRMOBJECTS.dfm bbToggleRHSVisibility (ShortCut = 123)
+
         if !ctx.egui_wants_keyboard_input()
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F12))
         {
@@ -892,7 +892,7 @@ impl VoadApp {
 
                     self.manage_button(ui,true);
                     self.workspace.sb_batch.toolbar(ui);
-                    // Change Session (TFRMOBJECTS bbChangeSessions idx=17)
+                    // Change Session
                     let active_sessions = self.active_sessions.clone();
                     let active_sid = self.active_session_id.clone();
                     ui.menu_button(
@@ -913,12 +913,12 @@ impl VoadApp {
                         },
                     )
                     .response
-                    .on_hover_text("Change Session for Schema Browser (Toad bbChangeSessions)");
+                    .on_hover_text("Change Session for Schema Browser");
                     ui.add(voad_icons::img(ui, schema_browser_prefs::icon_change_session(), 14.));
 
                     theme::toolbar_separator(ui);
 
-                    // Back / Forward / Browse Up (TFRMOBJECTS idx 130, 131, 253)
+                    // Back / Forward / Browse Up
                     let can_back = self.workspace.sb_nav.can_back();
                     if voad_icons::toolbar_button(
                         ui,
@@ -1296,7 +1296,7 @@ impl VoadApp {
         }
         let filtered_objects = self.filtered_sb_objects();
 
-        // Optional LHS mini-toolbar (TFRMOBJECTS bbLHSToolbars)
+        // Optional LHS mini-toolbar
         if self.sb_prefs.show_lhs_toolbars {
             ui.horizontal_wrapped(|ui| {
                 if voad_icons::toolbar_button(
@@ -1334,7 +1334,7 @@ impl VoadApp {
             ui.separator();
         }
 
-        // Render object-type selector according to the 4 Toad LHS styles
+        // Render object-type selector according to the 4 LHS styles
         match style {
             schema_browser_prefs::LhsStyle::Dropdown => {
                 ui.horizontal(|ui| {
@@ -2087,7 +2087,7 @@ impl VoadApp {
     }
 
     fn render_sb_modals(&mut self, ctx: &egui::Context) {
-        // 1. Saved Filters Manager (TFRMOBJECTS bbmLHSFilter)
+        // 1. Saved Filters Manager
         if self.workspace.sb_filter_dialog {
             let mut open = true;
             let mut save_prefs = false;
@@ -2245,7 +2245,7 @@ impl VoadApp {
             }
         }
 
-        // 2. Configure LHS Object Types (TFRMOBJECTS bbConfigureLHSObjectTypes)
+        // 2. Configure LHS Object Types
         if self.workspace.sb_config_lhs_open {
             let mut open = true;
             let mut changed = false;
@@ -2285,7 +2285,7 @@ impl VoadApp {
             }
         }
 
-        // 3. Configure RHS Tabs (TFRMOBJECTS bbConfigureRHSTabs)
+        // 3. Configure RHS Tabs
         if self.workspace.sb_config_rhs_open {
             let mut open = true;
             let mut changed = false;
@@ -2332,7 +2332,7 @@ impl VoadApp {
             }
         }
 
-        // 4. Schema Browser Icon Legend (TFRMOBJECTS bbIconLegend)
+        // 4. Schema Browser Icon Legend
         if self.workspace.sb_legend_open {
             let mut open = true;
             crate::native_ui::design::window("Schema Browser Icon Legend")
@@ -2429,7 +2429,7 @@ impl VoadApp {
                     let columns = grid.columns.iter().map(|column| column.name.clone()).collect::<Vec<_>>();
                     let needle = self.workspace.sb_rhs_grid_filter.trim().to_lowercase();
                     if needle.is_empty() {
-                        render_toad_grid(ui, "schema-inspection", &columns, &grid.rows, &mut self.workspace.grid_sorts, None);
+                        render_voad_grid(ui, "schema-inspection", &columns, &grid.rows, &mut self.workspace.grid_sorts, None);
                     } else {
                         let rows: Vec<Vec<serde_json::Value>> = grid
                             .rows
@@ -2437,7 +2437,7 @@ impl VoadApp {
                             .filter(|r| row_matches_filter(r, &needle))
                             .cloned()
                             .collect();
-                        render_toad_grid(ui, "schema-inspection", &columns, &rows, &mut self.workspace.grid_sorts, None);
+                        render_voad_grid(ui, "schema-inspection", &columns, &rows, &mut self.workspace.grid_sorts, None);
                     }
                 }
                 Err(error) => { theme::error_banner(ui, format!("{label} — {}.{}: {error}", self.workspace.sb_schema,
@@ -2617,7 +2617,7 @@ impl VoadApp {
                 );
             });
             egui::ScrollArea::both().show(ui, |ui| {
-                if let Some(display_idx) = render_toad_grid(
+                if let Some(display_idx) = render_voad_grid(
                     ui,
                     "schema_data_rows",
                     &columns,
@@ -3896,7 +3896,7 @@ mod inspection_tests {
             }
         }
 
-        // Open all 4 Toad Schema Browser modals and verify clean rendering
+        // Open all 4 Schema Browser modals and verify clean rendering
         app.workspace.sb_filter_dialog = true;
         app.workspace.sb_config_lhs_open = true;
         app.workspace.sb_config_rhs_open = true;

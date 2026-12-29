@@ -295,27 +295,27 @@ pub struct EditorPrefs {
     pub query_escape: EscapePolicy,
     pub standard_toolbar: bool,
     pub file_toolbar: bool,
-    // Tabs & Indentation (TFRMOPTIONS GroupBox35)
+    // Tabs & Indentation
     pub tab_mode: TabMode,
     pub tab_stops: usize,
     pub auto_indent: bool,
     pub smart_home: bool,
     pub smart_end: bool,
-    // Word Wrap (TFRMOPTIONS GroupBox30 & GroupBox52)
+    // Word Wrap
     pub word_wrap: bool,
     pub word_wrap_mode: WordWrapMode,
     pub show_word_wrap_indicator: bool,
-    // Folding (TFRMOPTIONS GroupBox34)
+    // Folding
     pub folding_enabled: bool,
     pub folding_style: FoldingStyle,
-    // Display & Whitespace (TFRMOPTIONS GroupBox52 & GroupBox26)
+    // Display & Whitespace
     pub show_line_numbers: bool,
     pub show_whitespace: bool,
     pub show_eol: bool,
     pub show_indent_guides: bool,
     pub edge_mode: EdgeMode,
     pub edge_column: usize,
-    // Backup / Autosave & Recovery (TFRMOPTIONS GroupBox47)
+    // Backup / Autosave & Recovery
     pub autosave_enabled: bool,
     pub autosave_interval_mins: u32,
     // Lexer & Styling (TFORMCONFIGURELEXERS)
@@ -408,7 +408,7 @@ pub fn save_prefs_to(path: &Path, prefs: &EditorPrefs) -> Result<(), String> {
 }
 
 // ============================================================================
-// Autosave & Recovery snapshots (TFRMOPTIONS cbUseBackupEngine)
+// Autosave & Recovery snapshots
 // ============================================================================
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -697,7 +697,7 @@ pub fn smart_end_target(text: &str, caret: usize) -> usize {
 }
 
 // ============================================================================
-// Code Folding Engine (TFRMOPTIONS GroupBox34 & TFORMTOADEDITOR FoldAll/UnfoldAll)
+
 // ============================================================================
 
 #[derive(Debug, Clone, PartialEq, Eq)]

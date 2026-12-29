@@ -20,7 +20,7 @@ pub(super) fn compare_data_grid(
                 .iter()
                 .map(|row| columns.iter().map(|column| row[column].clone()).collect())
                 .collect::<Vec<_>>();
-            super::render_toad_grid(ui, id, &columns, &rows, sorts, None);
+            super::render_voad_grid(ui, id, &columns, &rows, sorts, None);
         });
     }
     ui.collapsing(
@@ -48,7 +48,7 @@ pub(super) fn compare_data_grid(
                     }
                 }
             }
-            super::render_toad_grid(ui, "cmp-changes", &columns, &rows, sorts, None);
+            super::render_voad_grid(ui, "cmp-changes", &columns, &rows, sorts, None);
         },
     );
 }

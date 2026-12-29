@@ -1,0 +1,56 @@
+kind	active	pages
+TABLE	Columns	Columns|Indexes|Constraints|Triggers|Data|Script|Partitioning|Grants|Synonyms|Stats/Size|Referential|Used By|Policies|Auditing
+VIEW	Columns	Columns|Script|Data|Grants|Synonyms|Deps (Uses)|Deps (Used by)|Triggers|Constraints|Errors|Auditing|Policies
+MATERIALIZED VIEW	Indexes	Columns|Info|Indexes|Data|Grants|Partitioning|Materialized View Query|Script|Synonyms|Auditing|Deps (Uses)|Deps (Used By)|Uses Materialized View Log
+INDEX	Columns	Columns|Constraints|Partitioning|Usage|Script
+CONSTRAINT	Info	Info|Script
+TRIGGER	Source	Source|Columns|Errors
+SEQUENCE	Info	Info|Grants|Synonyms|Used By|Script|Auditing
+SYNONYM	-	-
+PROCEDURE	Source	Source|Arguments|Deps (Uses)|Deps (Used By)|Errors|Grants|Code Role Grants|Synonyms|Auditing
+FUNCTION	Source	Source|Arguments|Deps (Uses)|Deps (Used By)|Errors|Grants|Code Role Grants|Synonyms|Auditing
+PACKAGE	Source	Source|Arguments|Deps (Uses)|Deps (Used By)|Errors|Grants|Code Role Grants|Synonyms|Auditing
+PACKAGE BODY	Source	Source|Arguments|Deps (Uses)|Deps (Used By)|Errors|Grants|Code Role Grants|Synonyms|Auditing
+TYPE	Info	Info|Attributes && Methods|Errors|Spec|Body|Script|Deps (Uses)|Deps (Used By)|Synonyms|Grants|Auditing
+TYPE BODY	Info	Info|Attributes && Methods|Errors|Spec|Body|Script|Deps (Uses)|Deps (Used By)|Synonyms|Grants|Auditing
+DATABASE LINK	Info	Info|Script|Used By
+DIRECTORY	Info	Info|External Tables|Script|Auditing|Grants
+USER	System Privileges	Info|Role Grants|Code Role Grants|System Privileges|Object Grants|Objects|Quotas|Resource Groups|Proxies|Container Data Restrictions|Script
+ROLE	-	-
+PROFILE	Info	Info|Users|Script
+TABLESPACE	Properties	Datafiles|Free Space|Fragmentation|Objects|Quotas|Properties|Script
+CLUSTER	Info	Info|Script
+CONTEXT	Info	Info|Attributes|Script
+DIMENSION	Info	Info|Script
+EDITION	Info	Info|Grants|Script
+EVALUATION CONTEXT	-	-
+INDEXTYPE	-	-
+JAVA CLASS	Source	Source|Errors|Synonyms|Grants
+JAVA RESOURCE	Source	Source|Errors|Synonyms|Grants
+JAVA SOURCE	Source	Source|Errors|Synonyms|Grants
+JOB	Script	Info|Script
+JOB CLASS	Info	Info|Jobs|Grants|Script
+LIBRARY	Script	Info|Used By|Grants|Script|Auditing
+MATERIALIZED VIEW LOG	Info	Info|Data|Script|Used By Materialized View
+OPERATOR	-	-
+OUTLINE	-	-
+PROGRAM	Info	Info|Arguments|Jobs|Grants|Script
+QUEUE	General	General|Statistics|Schedules|Script|Subscribers|Grants|Synonyms
+QUEUE TABLE	General	General|Queues|Statistics|Schedules|Script
+REFRESH GROUP	Info	Info|Script
+RESOURCE PLAN	Levels	Info|Levels|Parallelism|Session Pool|Undo Pool|Execution Time|Group Switching|Idle Time|Utilization|Windows|Script
+RULE	-	-
+RULE SET	-	-
+SCHEDULE	Run Times	Info|Run Times|Jobs|Windows|Grants|Script
+SCHEDULER GROUP	-	-
+SCHEDULER JOB	Scheduled Run Times	Info|Scheduled Run Times|Arguments|Notifications|Grants|Script|Run Log
+SQL PROFILE	-	-
+SQL TRANSLATION PROFILE	-	-
+TRANSFORM	Info	Info|Queues|Script
+UNIFIED AUDIT POLICY	Policy Enablement	Policy Info|Policy Enablement|Script|Audit Trail
+WINDOW	Info	Info|Script|Open/Close Details
+WINDOW GROUP	Info	Info|Windows|Script
+XML SCHEMA	-	-
+ANALYTIC VIEW	Columns	Columns|Data|Uses|Used By|Info|Grants|Script
+ATTRIBUTE DIMENSION	Info	Info|Uses|Used By|Grants|Script
+HIERARCHY	Data	Columns|Data|Uses|Used By|Info|Grants|Script

@@ -1175,13 +1175,13 @@ impl VoadApp {
             .max_height(max_h)
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| {
-                    // Toad TFORMFINDDIALOG BarManager: Save / Load / Edit Macros + Find/Replace mode switch
+
                     ui.horizontal_wrapped(|ui| {
-                        if voad_icons::toolbar_button(ui, find_replace::macro_icon_save(), "Save Find/Replace macro (Toad Save...)", true).clicked() {
+                        if voad_icons::toolbar_button(ui, find_replace::macro_icon_save(), "Save Find/Replace macro", true).clicked() {
                             tab.tools.find_state.macro_dialog = Some(find_replace::MacroDialogMode::Save);
                             tab.tools.find_state.macro_error = None;
                         }
-                        if voad_icons::toolbar_button(ui, find_replace::macro_icon_load(), "Load Find/Replace macro (Toad Load...)", true).clicked() {
+                        if voad_icons::toolbar_button(ui, find_replace::macro_icon_load(), "Load Find/Replace macro", true).clicked() {
                             tab.tools.find_state.macro_dialog = Some(find_replace::MacroDialogMode::Load);
                             tab.tools.find_state.macro_error = None;
                         }
@@ -1200,7 +1200,7 @@ impl VoadApp {
                     });
                     ui.separator();
 
-                    // Find & Replace input fields with Toad dropdown history
+                    // Find & Replace input fields with dropdown history
                     let field_w = (ui.available_width() - 140.).clamp(160., 300.);
                     egui::Grid::new(editor_id.with("find-fields"))
                         .spacing([8., 6.])
@@ -1261,7 +1261,6 @@ impl VoadApp {
 
                     ui.add_space(6.);
 
-                    // Options / Direction / Scope / Origin groups matching TFORMFINDDIALOG.dfm
                     let opts = &mut tab.tools.find_state.options;
                     ui.columns(2, |cols| {
                         cols[0].group(|ui| {
@@ -1508,7 +1507,6 @@ impl VoadApp {
                         });
                     }
 
-                    // Action buttons matching TFORMFINDDIALOG.dfm & TREPLACEFORM.dfm
                     let cursor = editor_tools::cursor_range(ctx, editor_id).unwrap_or_default();
                     let can_search = scope.is_some() && pattern.is_some();
                     ui.add_space(6.);
@@ -2651,7 +2649,7 @@ impl VoadApp {
                         tab.tools.folded_lines.insert(line);
                     }
 
-                    // Right Edge Guide (TFRMOPTIONS GroupBox26: None / Line / Background)
+                    // Right Edge Guide
                     let clip = edit.text_clip_rect.intersect(ui.clip_rect());
                     let char_w = ui.fonts_mut(|fonts| fonts.glyph_width(&font, 'M'));
                     let edge_x = edit.galley_pos.x + (ed_prefs.edge_column as f32) * char_w;
@@ -3043,7 +3041,7 @@ impl VoadApp {
                                 ui.push_id((tab.id, index), |ui| {
                                     ui.collapsing(title,|ui|{
                                         let cols=entry.columns.iter().map(|col|col.name.clone()).collect::<Vec<_>>();
-                                        render_toad_grid(ui,&format!("script_{}_{}",tab.id,index),&cols,&entry.rows,&mut self.workspace.grid_sorts,None);
+                                        render_voad_grid(ui,&format!("script_{}_{}",tab.id,index),&cols,&entry.rows,&mut self.workspace.grid_sorts,None);
                                     });
                                 });
                             }
@@ -3052,7 +3050,7 @@ impl VoadApp {
                             let rows = report.environment.iter().map(|(name, value)| {
                                 vec![serde_json::json!(name), serde_json::json!(value)]
                             }).collect::<Vec<_>>();
-                            render_toad_grid(ui, "script_environment", &["Variable".into(), "Value".into()], &rows, &mut self.workspace.grid_sorts, None);
+                            render_voad_grid(ui, "script_environment", &["Variable".into(), "Value".into()], &rows, &mut self.workspace.grid_sorts, None);
                         }
                     }}
                 }
@@ -3063,7 +3061,7 @@ impl VoadApp {
                         let rows = qr.auto_trace.iter().map(|stat| {
                             vec![serde_json::json!(stat.name), serde_json::json!(stat.value)]
                         }).collect::<Vec<_>>();
-                        render_toad_grid(ui, "autotrace_grid", &["Statistic".into(), "Value".into()], &rows, &mut self.workspace.grid_sorts, None);
+                        render_voad_grid(ui, "autotrace_grid", &["Statistic".into(), "Value".into()], &rows, &mut self.workspace.grid_sorts, None);
                     } else {
                         ui.weak("No Auto Trace stats yet.");
                     }

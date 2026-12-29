@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-/// Exact connection methods matching Toad `TfrmLogin.pcDatabase` tabs (`tabTNS` active by default).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum ConnectMethod {
@@ -12,7 +11,6 @@ pub enum ConnectMethod {
     Sandbox,
 }
 
-/// Exact `Connect as` privilege roles matching `TfrmLogin.cbConnectAs.Items`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum ConnectAs {
     #[default]
@@ -40,7 +38,6 @@ impl ConnectAs {
     }
 }
 
-/// Protocol selection on Direct tab (`TfrmLogin.cboProtocol`: TCP, TCPS).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum DirectProtocol {
     #[default]
@@ -57,7 +54,6 @@ pub enum DirectTargetType {
     Sid,
 }
 
-/// Mirrors Toad's `TLoginRec` / `mConnections` grid columns in `TfrmLogin.dfm`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SavedConnection {
     pub id: String,
@@ -467,7 +463,7 @@ pub struct TnsPingResult {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ToadOptions {
+pub struct VoadOptions {
     pub theme: String,
     pub font_family: String,
     pub font_size: u16,
@@ -500,7 +496,7 @@ pub struct ToadOptions {
     pub shortcuts: HashMap<String, String>,
 }
 
-impl Default for ToadOptions {
+impl Default for VoadOptions {
     fn default() -> Self {
         let mut shortcuts = HashMap::new();
         shortcuts.insert("execute_statement".into(), "F9".into());

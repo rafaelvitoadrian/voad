@@ -1,0 +1,145 @@
+path	id	label	separator	kind	icon
+Database	Database1	Database	false	submenu	false
+Database/Editor	mProcedureEditor	Editor	false	available	true
+Database/Schema Browser	Objects1	Schema Browser	false	available	true
+Database/Administer	Administer	Administer	true	submenu	false
+Database/Administer/ASM Manager	ASMManager1	ASM Manager	false	mdi-tool	true
+Database/Administer/Audit Objects	AuditObjects1	Audit Objects	false	mdi-tool	true
+Database/Administer/Audit SQL / Sys Privs	AuditSQL1	Audit SQL / Sys Privs	false	mdi-tool	true
+Database/Administer/Multiple Object Privileges	mMultipleObjectPrivs	Multiple Object Privileges	false	mdi-tool	true
+Database/Administer/NLS Parameters	NLSParameters1	NLS Parameters	false	mdi-tool	true
+Database/Administer/Oracle Parameters	OracleParameters1	Oracle Parameters	false	mdi-tool	true
+Database/Administer/Redo Log Manager	RedoLogManager1	Redo Log Manager	false	mdi-tool	true
+Database/Administer/Tablespaces	TableSpaces1	Tablespaces	false	partial	true
+Database/Compare	Compare	Compare	false	submenu	false
+Database/Compare/Data	mDataCompare	Data	false	mdi-tool	true
+Database/Compare/Multiple Tables	mCompareMultipleTables	Multiple Tables	false	mdi-tool	true
+Database/Compare/Databases	mCompareDatabases	Databases	false	mdi-tool	true
+Database/Compare/Data Duplicates	TableDuplicates1	Data Duplicates	false	mdi-tool	true
+Database/Compare/Schemas	bbCompareMultipleSchemas	Schemas	false	mdi-tool	true
+Database/Compare/Single Objects	mSingleObjectCompare	Single Objects	false	mdi-tool	true
+Database/Create	Create1	Create	false	submenu	false
+Database/Create/Constraint	mConstraint	Constraint	false	mdi-tool	false
+Database/Create/DB Link	mDBLink	DB Link	false	mdi-tool	false
+Database/Create/Index	mIndex	Index	false	mdi-tool	false
+Database/Create/Table	mTable	Table	false	mdi-tool	false
+Database/Create/Tablespace	mTablespace	Tablespace	false	mdi-tool	false
+Database/Create/User	mUser	User	false	mdi-tool	false
+Database/Create/View	mView	View	false	mdi-tool	false
+Database/Create/Scheduler	bbCreateScheduler	Scheduler	true	submenu	false
+Database/Create/Scheduler/Chain	mSchedulerChains	Chain	false	mdi-tool	false
+Database/Create/Scheduler/DBMS Job	Job1	DBMS Job	false	mdi-tool	false
+Database/Create/Scheduler/Job	mSchedulerJobs	Job	false	mdi-tool	false
+Database/Create/Scheduler/Job Class	mSchedulerJobClasses	Job Class	false	mdi-tool	false
+Database/Create/Scheduler/Program	mSchedulerPrograms	Program	false	mdi-tool	false
+Database/Create/Scheduler/Schedule	mSchedulerSchedules	Schedule	false	mdi-tool	false
+Database/Create/Scheduler/Window	mSchedulerWindows	Window	false	mdi-tool	false
+Database/Create/Scheduler/Window Group	mSchedulerWindowGroups	Window Group	false	mdi-tool	false
+Database/Create/Schema	bbCreateSchema	Schema	false	submenu	false
+Database/Create/Schema/Analytic View	mAnalyticView	Analytic View	false	mdi-tool	false
+Database/Create/Schema/Attribute Dimension	mAttributeDimension	Attribute Dimension	false	mdi-tool	false
+Database/Create/Schema/Audit Policy	mAuditPolicy	Audit Policy	false	mdi-tool	false
+Database/Create/Schema/Cluster	mCluster	Cluster	false	mdi-tool	false
+Database/Create/Schema/Collection...	Collection1	Collection...	false	mdi-tool	false
+Database/Create/Schema/Context	mContext	Context	false	mdi-tool	false
+Database/Create/Schema/Dimension	mDimension	Dimension	false	mdi-tool	false
+Database/Create/Schema/Hierarchy	mHierarchy	Hierarchy	false	mdi-tool	false
+Database/Create/Schema/In Memory Join Group	mInMemoryJoinGroup	In Memory Join Group	false	mdi-tool	false
+Database/Create/Schema/Materialized View	mMaterializedView	Materialized View	false	mdi-tool	false
+Database/Create/Schema/Materialized View Log	mSnapshotLog	Materialized View Log	false	mdi-tool	false
+Database/Create/Schema/Object...	Object1	Object...	false	mdi-tool	false
+Database/Create/Schema/Policy	mPolicy	Policy	false	mdi-tool	false
+Database/Create/Schema/Policy Group	mPolicyGroup	Policy Group	false	mdi-tool	false
+Database/Create/Schema/Queue	mQueue	Queue	false	mdi-tool	false
+Database/Create/Schema/Queue Table	mQueueTable	Queue Table	false	mdi-tool	false
+Database/Create/Schema/Refresh Group	mRefreshGroup	Refresh Group	false	mdi-tool	false
+Database/Create/Schema/Redaction Policy	mRedactionPolicy	Redaction Policy	false	mdi-tool	false
+Database/Create/Schema/Sequence	mSequence	Sequence	false	mdi-tool	false
+Database/Create/Schema/Synonym...	mSynonym	Synonym...	false	mdi-tool	false
+Database/Create/Schema/Transformation	mTransformation	Transformation	false	mdi-tool	false
+Database/Create/Schema/Trigger	mTrigger	Trigger	false	mdi-tool	false
+Database/Create/Schema/Zone Map	mZoneMaps	Zone Map	false	mdi-tool	false
+Database/Create/Non-Schema	bbCreateNonSchema	Non-Schema	false	submenu	false
+Database/Create/Non-Schema/CDB Resource Plan	mCDBResourcePlan	CDB Resource Plan	false	mdi-tool	false
+Database/Create/Non-Schema/Credential	mCredential	Credential	false	mdi-tool	false
+Database/Create/Non-Schema/Directory	mDirectory	Directory	false	mdi-tool	false
+Database/Create/Non-Schema/Edition	mEdition	Edition	false	mdi-tool	false
+Database/Create/Non-Schema/Flashback Archive	mFlashbackArchive	Flashback Archive	false	mdi-tool	false
+Database/Create/Non-Schema/Library	mLibrary	Library	false	mdi-tool	false
+Database/Create/Non-Schema/Pluggable Database...	bbCreatePluggableDatabase	Pluggable Database...	false	mdi-tool	false
+Database/Create/Non-Schema/Profile	mProfile	Profile	false	mdi-tool	false
+Database/Create/Non-Schema/Resource Consumer Group	mResourceGroup	Resource Consumer Group	false	mdi-tool	false
+Database/Create/Non-Schema/Resource Plan	mResourcePlan	Resource Plan	false	mdi-tool	false
+Database/Create/Non-Schema/Role	mRole	Role	false	mdi-tool	false
+Database/Create/Non-Schema/Rollback Segment	mRollbackSegment	Rollback Segment	false	mdi-tool	false
+Database/Create/Non-Schema/Unified Audit Policy	mUnifiedAuditPolicy	Unified Audit Policy	false	mdi-tool	false
+Database/Diagnose	Diagnose	Diagnose	false	submenu	false
+Database/Diagnose/Alert Log Viewer	mAlertLogViewer	Alert Log Viewer	false	mdi-tool	true
+Database/Diagnose/Code Analysis	miRunCodeXpert	Code Analysis	false	partial	true
+Database/Diagnose/DB Health Check	HealthCheck1	DB Health Check	false	partial	true
+Database/Diagnose/LogMiner	mLogMiner	LogMiner	false	mdi-tool	true
+Database/Diagnose/Log Switch Frequency Map	mLogSwitchFrequencyMap	Log Switch Frequency Map	false	mdi-tool	true
+Database/Diagnose/Segment Advisor (OEM)	mSegmentAdvisor	Segment Advisor (OEM)	false	mdi-tool	false
+Database/Diagnose/Spotlight Cloud	dxbbProjectLucy	Spotlight Cloud	false	mdi-tool	true
+Database/Diagnose/Tablespace Map	TablespaceMap1	Tablespace Map	false	mdi-tool	true
+Database/Diagnose/TKProf Wizard	dxBarButton3	TKProf Wizard	false	mdi-tool	true
+Database/Diagnose/Trace File Browser	bbTraceFileBrowser	Trace File Browser	false	mdi-tool	true
+Database/Diagnose/Undo Advisor (OEM)	mUndoAdvisor	Undo Advisor (OEM)	false	mdi-tool	true
+Database/Export	Export1	Export	false	submenu	false
+Database/Export/Data Pump Export	dxBarButton17	Data Pump Export	false	mdi-tool	true
+Database/Export/Data Subset Wizard	mDataSubsetWizard	Data Subset Wizard	false	mdi-tool	false
+Database/Export/Export DDL	bbExportDDL	Export DDL	false	mdi-tool	true
+Database/Export/Export File Browser	dxExportFileBrowser	Export File Browser	false	mdi-tool	true
+Database/Export/Export Utility Wizard	mExportWizard	Export Utility Wizard	false	mdi-tool	true
+Database/Export/Generate Database Script	mGenerateDatabaseScript	Generate Database Script	false	mdi-tool	true
+Database/Export/Generate Schema Script	mGenerateSchemaScript	Generate Schema Script	false	mdi-tool	true
+Database/Export/Table as Flat File...	ExportTableasFlatFile1	Table as Flat File...	false	mdi-tool	true
+Database/Import	Import	Import	false	submenu	false
+Database/Import/Data Pump Import	dxBarButton18	Data Pump Import	false	mdi-tool	true
+Database/Import/Generate Data	bbGenerateData	Generate Data	false	mdi-tool	true
+Database/Import/Import Table Data	ImportTableData	Import Table Data	false	mdi-tool	true
+Database/Import/Import Utility Wizard	ImportUtilityWizard1	Import Utility Wizard	false	mdi-tool	true
+Database/Import/SQL*Loader Wizard	mSQLLoaderInterface	SQL*Loader Wizard	false	mdi-tool	false
+Database/Import/Data Pump Job Manager	DataPumpManager	Data Pump Job Manager	true	mdi-tool	false
+Database/Monitor	Monitor	Monitor	false	submenu	false
+Database/Monitor/ADDM/AWR Reports (OEM)	AddmReport1	ADDM/AWR Reports (OEM)	false	mdi-tool	false
+Database/Monitor/ASH Browser (OEM)	bbASHBrowser	ASH Browser (OEM)	false	mdi-tool	false
+Database/Monitor/AWR Browser (OEM)	bbAWRBrowser	AWR Browser (OEM)	false	mdi-tool	false
+Database/Monitor/Database Browser	dxBarButton8	Database Browser	false	partial	true
+Database/Monitor/Database Monitor	InstanceMonitor1	Database Monitor	false	mdi-tool	true
+Database/Monitor/Database Probe	dxBarButton10	Database Probe	false	mdi-tool	true
+Database/Monitor/Index Monitoring	mIndexMonitoring	Index Monitoring	false	mdi-tool	true
+Database/Monitor/Instance Manager	DatabaseMonitor1	Instance Manager	false	mdi-tool	true
+Database/Monitor/Session Browser	dxBarButton14	Session Browser	false	available	true
+Database/Monitor/SGA Trace/Optimization	TraceOptimization1	SGA Trace/Optimization	false	mdi-tool	true
+Database/Monitor/StatsPack Browser	dxbbStatsPackBrowser	StatsPack Browser	false	mdi-tool	false
+Database/Monitor/SQL Tracker	dxBarButton21	SQL Tracker	false	mdi-tool	true
+Database/Monitor/Top Session Finder	mTopSessionFinder	Top Session Finder	false	mdi-tool	true
+Database/Optimize	Optimize	Optimize	false	submenu	false
+Database/Optimize/Advanced SQL Optimization...	dxBarButton24	Advanced SQL Optimization...	false	partial	true
+Database/Optimize/Analyze Objects	bbAnalyzeObjects	Analyze Objects	false	mdi-tool	true
+Database/Optimize/Auto Optimize SQL	bbSingleStatementTuner	Auto Optimize SQL	false	mdi-tool	true
+Database/Optimize/DBMS Auto Index	bbAutoIndex	DBMS Auto Index	false	mdi-tool	true
+Database/Optimize/DBMS Redefinition Wizard	dxBarButton19	DBMS Redefinition Wizard	false	mdi-tool	true
+Database/Optimize/Estimate Table/Index Size	EstimateTableSize1	Estimate Table/Index Size	false	mdi-tool	true
+Database/Optimize/Explain Plan	ExplainPlanWindow1	Explain Plan	false	partial	true
+Database/Optimize/Oracle Tuning Advisor (OEM)	bbOracleTuningAdvisor	Oracle Tuning Advisor (OEM)	false	mdi-tool	true
+Database/Optimize/Pinned Code	PinnedCode1	Pinned Code	false	mdi-tool	true
+Database/Optimize/Profiler Analysis	ProfilerAnalysis1	Profiler Analysis	false	mdi-tool	true
+Database/Optimize/Rebuild Multiple Objects	mRebuildMultipleIndexes	Rebuild Multiple Objects	false	mdi-tool	true
+Database/Optimize/Rebuild Table	RebuildTable1	Rebuild Table	false	mdi-tool	true
+Database/Optimize/Repair Chained Rows	mAnalyzeChainedRows	Repair Chained Rows	false	mdi-tool	true
+Database/Optimize/Resource Plan Scheduling	dxBarButton15	Resource Plan Scheduling	false	mdi-tool	true
+Database/Report	Report	Report	false	submenu	false
+Database/Report/Code Road Map	CodeRoadMap	Code Road Map	false	mdi-tool	true
+Database/Report/ER Diagram	ERDiagram	ER Diagram	false	partial	true
+Database/Report/Code Analysis Metrics History	bbCXMetricsHistory	Code Analysis Metrics History	false	mdi-tool	true
+Database/Report/HTML Schema Doc Generator	dxBarButton4	HTML Schema Doc Generator	false	mdi-tool	true
+Database/Report/HTML Database Doc Generator	dxBarButton1	HTML Database Doc Generator	false	mdi-tool	true
+Database/Report/Master Detail Browser	DataBrowser1	Master Detail Browser	false	mdi-tool	true
+Database/Report/Query Builder	SQLBuilder1	Query Builder	false	partial	true
+Database/Report/Reports Manager	dxBarButton20	Reports Manager	false	mdi-tool	true
+Database/Report/Sensitive Data Protection Search	dxBarButton29	Sensitive Data Protection Search	false	mdi-tool	true
+Database/Spool SQL	DebugSql1	Spool SQL	true	submenu	false
+Database/Spool SQL/Spool SQL to Screen	ToScreen	Spool SQL to Screen	false	partial	false
+Database/Spool SQL/Spool SQL to File	ToFile	Spool SQL to File	false	partial	false

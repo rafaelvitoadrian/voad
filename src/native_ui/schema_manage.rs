@@ -900,7 +900,7 @@ mod tests {
     #[test]
     fn verify_dialog_matrix() {
         let mut count = 0;
-        for line in include_str!("../../docs/schema_dialogs_1_4_46.tsv")
+        for line in include_str!("../../tests/fixtures/dialogs.tsv")
             .lines()
             .skip(1)
         {
@@ -908,12 +908,12 @@ mod tests {
             let kind = row[0];
             assert_eq!(
                 fields(kind, true).is_some(),
-                row[2] == "yes",
+                row[1] == "yes",
                 "Create {kind}"
             );
             assert_eq!(
                 fields(kind, false).is_some(),
-                row[3] != "-",
+                row[2] != "-",
                 "Change {kind}"
             );
             assert_eq!(
@@ -923,7 +923,7 @@ mod tests {
                     if kind == "JOB" { "123" } else { "TEST" }
                 )
                 .is_some(),
-                row[4] == "yes",
+                row[3] == "yes",
                 "Drop {kind}"
             );
             count += 1;

@@ -1,4 +1,4 @@
-//! TFMQUERYBUILDER: four nonfloating panels, grouped by dock site.
+//! Query Builder groups four nonfloating panels, grouped by dock site.
 //! Persist geometry and tab selection only, never a query, task or result.
 use super::*;
 use crate::{store::UserStore, voad_icons};
@@ -998,7 +998,7 @@ impl Design {
                         .iter()
                         .map(|c| c.name.clone())
                         .collect::<Vec<_>>();
-                    render_toad_grid(ui, "builder_result", &cols, &data.rows, sorts, None);
+                    render_voad_grid(ui, "builder_result", &cols, &data.rows, sorts, None);
                 } else {
                     ui.label(&data.message);
                     for msg in &data.warnings {

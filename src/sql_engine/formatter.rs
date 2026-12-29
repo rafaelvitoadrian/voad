@@ -476,12 +476,12 @@ mod corpus_tests {
     use super::*;
 
     #[test]
-    fn original_toad_examples_preserve_tokens_and_reach_a_stable_layout() {
-        macro_rules! examples { ($($name:literal),*) => { [$(($name, include_bytes!(concat!("../../tests/fixtures/formatter/toad/", $name)).as_slice())),*] }; }
-        for (name, bytes) in examples!("Commas.sql", "ParamDecls.sql", "Parens.sql", "Linefeeds.sql", "Tabs.sql", "AndOr.sql", "DML.sql", "AddMul.sql", "Variables.sql", "VarDecls.sql", "Assign.sql", "Params.sql", "Styles.sql", "Indenting.sql", "Keywords.sql", "Comments.sql", "Margin.sql", "OtherLists.sql") {
-            let original = String::from_utf8_lossy(bytes);
-            let formatted = format_sql(&original, true, false);
-            assert!(same_tokens(&lex(&original).unwrap(), &formatted), "{name}");
+    fn original_sql_cases_preserve_tokens_and_reach_a_stable_layout() {
+        for (name, original) in include_str!("../../tests/fixtures/formatter.sql")
+            .split("-- case: ").skip(1).map(|case| case.split_once('\n').unwrap())
+        {
+            let formatted = format_sql(original, true, false);
+            assert!(same_tokens(&lex(original).unwrap(), &formatted), "{name}");
             assert_eq!(format_sql(&formatted, true, false), formatted, "{name}");
         }
     }

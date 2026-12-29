@@ -59,6 +59,8 @@ cp "$WORK/voad.exe" "$DIST/$PORT"
 # portable zip
 Z="$WORK/zip"; mkdir -p "$Z"
 cp "$WORK/voad.exe" "$Z/voad-portable.exe"; touch "$Z/voad.portable"
+notices=(THIRD_PARTY_NOTICES.md vendor/oracle-rs/{VOAD.md,LICENSE-APACHE,LICENSE-MIT} assets/fonts/{Inter,DejaVu}-LICENSE.txt)
+cp --parents "${notices[@]}" "$Z/"
 cp README.md LICENSE "$Z/"; [[ -f "$DIST/voad-codesign-public.cer" ]] && cp "$DIST/voad-codesign-public.cer" "$Z/"
 mkdir -p "$Z/docs"
 cp -R docs/screenshots "$Z/docs/"
@@ -70,7 +72,7 @@ makensis -V2 -DVERSION="$VER" -DSRCEXE="$WORK/voad.exe" -DROOT="$ROOT" \
 sign "$WORK/setup-unsigned.exe" "$DIST/voad-v$VER-windows-x64-setup.exe"
 
 # linux
-tar -czf "$DIST/voad-v$VER-linux-x64.tar.gz" -C target/release voad -C "$ROOT" README.md LICENSE docs/screenshots assets/linux/voad.desktop assets/icons/voad.png
+tar -czf "$DIST/voad-v$VER-linux-x64.tar.gz" -C target/release voad -C "$ROOT" README.md LICENSE "${notices[@]}" docs/screenshots assets/linux/voad.desktop assets/icons/voad.png
 
 # verify
 for f in "$DIST/$PORT" "$DIST/voad-v$VER-windows-x64-setup.exe"; do

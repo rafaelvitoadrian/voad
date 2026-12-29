@@ -53,6 +53,6 @@ The last command uses the disposable Oracle fixture in [MEMORY.md](../MEMORY.md)
 
 To log activity during a manual test, start the application with `RUST_LOG=voad=info cargo run -- --portable 2>&1 | tee voad-session-browser.log`. Entries include login outcomes, refresh duration, row count, unavailable views and action results. Passwords and SQL statement text are excluded from these events. Oracle privilege and view errors are shown in the interface.
 
-## Differences from Toad 14
+## Integration limits
 
-Voad uses Oracle's `DBMS_MONITOR` tracing and provides CSV export and Print Preview. Quest SQL Optimizer is available through the file and clipboard handoff. The SQL Tuning Advisor requires the Oracle Tuning Pack and suitable privileges. The SGA button shows SQL Information. See the [Editor and Session Browser audit](toad-editor-session-audit.md) for the remaining differences. The last-minute wait view measures differences between Oracle counter samples. Actual execution plans, remote administrative actions, and each grid's available metadata depend on the Oracle instance, container, and grants. The integration fixture is single-instance XE with both `V$` and `GV$` query paths.
+Voad uses Oracle's `DBMS_MONITOR` tracing and provides CSV export and Print Preview. Quest SQL Optimizer is available through the file and clipboard handoff. The SQL Tuning Advisor requires the Oracle Tuning Pack and suitable privileges. The SGA button shows SQL Information.

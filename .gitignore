@@ -2,7 +2,8 @@
 /dist
 /voad-data
 voad.portable
-Cargo.lock
+**/Cargo.lock
+!/Cargo.lock
 *.db
 *.log
 *.pfx
@@ -11,3 +12,16 @@ Cargo.lock
 *.pem
 .DS_Store
 
+
+# Local database configuration, credentials and diagnostic bundles
+.env
+.env.*
+!.env.example
+*.sso
+*.jks
+*.wallet
+tnsnames.ora
+sqlnet.ora
+*.dmp
+*.db-wal
+*.db-shm

@@ -70,7 +70,7 @@ Open **Query Viewer** to see the status, database, start and stop times, duratio
 
 ## Verification
 
-Ctrl+F / Ctrl+R opens the native Find/Replace dialog. Choose **Selected text** to restrict search and replacement to the selection captured when opening the dialog. **Use current selection** captures it again. Other document edits invalidate the scope and disable replacement until it is selected again; switching to Global explicitly searches the whole worksheet. Replacement text is literal, and Replace/Replace All support Undo/Redo. The remaining Toad dialog options and macros are tracked in [the remaining gaps](toad_remaining_gaps.md).
+Ctrl+F / Ctrl+R opens the native Find/Replace dialog. Choose **Selected text** to restrict search and replacement to the selection captured when opening the dialog. **Use current selection** captures it again. Other document edits invalidate the scope and disable replacement until it is selected again; switching to Global explicitly searches the whole worksheet. Replacement text is literal, and Replace/Replace All support Undo/Redo.
 
 ```shell
 cargo test
@@ -81,10 +81,6 @@ cargo test oracle_ -- --ignored --test-threads=1 --nocapture
 
 Set the Oracle XE fixture variables from MEMORY.md before the last command. The Editor tests cover results across multiple Oracle fetches and network packets, CLOB text, typed binds, catalog completion, actual Oracle cancellation with transaction preservation, cancellation between batches, DBMS output, script errors and read-only worker sessions.
 
-## Toad parity gaps
+## Formatter profiles
 
-See the [Toad Editor and Session Browser audit](toad-editor-session-audit.md) and the [Editor shortcut scenarios](toad_editor_shortcuts.md).
-
-The native formatter covers common Oracle DML, including nested SELECT statements, CASE, joins, hints and quoted literals. Format Case Only leaves whitespace intact. Full QPS profile/layout compatibility, refactoring, external TSR/SQL*Plus and the remaining SQL*Plus commands are open. See [workflow verification](workflow-parity.md) for the PL/SQL debugger and RMAN coverage.
-
-Version 1.4.15 adds native named formatter profiles through **Formatter Options** in the Format dropdown or **Options → Formatter**. Edit a draft, inspect the preview, then Apply/OK to activate it; Cancel restores the last applied settings. Profiles can be created, renamed, deleted, and loaded/saved as VOAD JSON files. Case, indentation, tabs, THEN placement, blank lines and SQL projection width affect both Editor formatting and Session Browser Current Statement. Nested PL/SQL blocks, routines, conditionals, loops, CASE, exception handlers and embedded SQL have native layout support. Full QPS 5.439 settings, native profile compatibility and identical output remain unproven; see [the formatter audit](toad_formatter_qps_audit.md).
+Version 1.4.15 adds native named formatter profiles through **Formatter Options** in the Format dropdown or **Options → Formatter**. Edit a draft, inspect the preview, then Apply/OK to activate it; Cancel restores the last applied settings. Profiles can be created, renamed, deleted, and loaded/saved as VOAD JSON files. Case, indentation, tabs, THEN placement, blank lines and SQL projection width affect both Editor formatting and Session Browser Current Statement. Nested PL/SQL blocks, routines, conditionals, loops, CASE, exception handlers and embedded SQL have native layout support. Only VOAD formatter profiles are supported.

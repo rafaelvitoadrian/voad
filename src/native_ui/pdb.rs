@@ -1,4 +1,4 @@
-// TDBROWSERFORM / tbarPluggable. The preview is tied to the selected database ID.
+// Pluggable database actions. The preview is tied to the selected database ID.
 use super::{menu_tools::Task, *};
 use serde_json::Value;
 #[path = "pdb_wizard.rs"]

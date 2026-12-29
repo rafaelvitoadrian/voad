@@ -1,4 +1,4 @@
-//! TFrQBExpressionEditor: double click, keyboard or drag to insert a snippet.
+//! Expression editor. Double click, keyboard or drag to insert a snippet.
 use super::*;
 
 const FUNCTIONS: &[&str] = &[

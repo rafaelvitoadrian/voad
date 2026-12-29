@@ -15,8 +15,6 @@ Lihat juga [Schema Browser](screenshots/schema-browser.png) dan [Session Browser
 
 Dialog login mengutamakan profil tersimpan dan aksi Connect. Tabel administrasi dan alat jaringan tersedia melalui Manage connections dan Advanced. Di ruang kerja, bilah paling atas memuat perintah aplikasi. Koneksi aktif menentukan isi daftar jendela. Tab dokumen berada di dalam editor, terpisah dari tab jendela. Saat ruang menyempit, kontrol tema dan toolbar dipadatkan. Panel hasil dapat diperkecil tanpa menutup dokumen.
 
-Desain mempertahankan token yang ada, Inter untuk navigasi, font monospace untuk kode dan ikon tindakan yang sudah dipetakan ke Toad. [Referensi 21st dan alur login](database_login.md) dipakai tanpa OAuth Appllama. Tidak ada kecocokan Wabi persis yang terverifikasi. Sejak v1.4.32 latar login dan ruang kerja memakai warna polos dari tema aktif. Untuk mematikan animasi tema tentukan `VOAD_REDUCE_MOTION=1`. Pergantian segmen langsung merespons input.
-
 ## Komponen dan tempat penggunaan
 
 | Kode dalam src/native_ui | Pemakaian |
@@ -27,7 +25,6 @@ Desain mempertahankan token yang ada, Inter untuk navigasi, font monospace untuk
 | Surface::card dan profile_row | Daftar koneksi, profil aktif dan favorit |
 | Surface::segments, icon_button, theme::tab_strip dan modern_tab | Metode login, pilihan tema, jendela, dokumen dan panel hasil |
 | design::window dan design::modal | 43 pemanggilan jendela dan 5 modal termasuk login, tutup editor, formatter, parameter dan simpan workspace |
-| design::list, design::table dan render_toad_grid | Daftar objek virtual, tabel koneksi, pekerjaan SQL, sesi dan hasil alat |
 | design::empty, Surface::message, theme::error_banner dan status_label | Belum ada hasil, koneksi sibuk, validasi, galat, status sesi |
 | Surface::paint_canvas | Warna latar bersama untuk login dan ruang kerja |
 | worksheet.rs dan desktop_io.rs | Dokumen SQL, panel terbagi, pengindeksan, file dan pemulihan |
@@ -61,10 +58,7 @@ Versi awal menggunakan paket Linux resmi. Sampel baru berasal dari beberapa buil
 
 ## Cakupan verifikasi dan pekerjaan tersisa
 
-- Build Linux, pemeriksaan Linux dan target Windows GNU serta Clippy berhasil. 384 tes standar lulus. Semua 19 tes opt-in lulus secara terpisah setelah lingkungan uji siap. Empat kasus parser DFM lolos replay. Dari 117 referensi form yang ditelaah, 111 cocok berdasarkan hash. Enam lainnya belum terkonfirmasi.
-- Rangkaian desktop mencakup 130 tujuan [menu Database](toad_database_menu_inventory.tsv), login, editor, Schema Browser, Session Browser, menu, dialog, resizing, tema, dan grid hasil. Kueri gabungan tabel contoh menghasilkan delapan kelompok departemen. Pengujian analisis grid mencakup Group by, Pivot counts, Selected range dan Print Preview. Membuka dialog ekspor atau pratinjau tidak membuktikan pencetakan atau ekspor semua format.
 - Windows belum diuji secara interaktif. Pengujian Oracle XE dan antrean cetak tercatat di bagian verifikasi tambahan. Jalur pembungkusan baris, baris tunggal sangat panjang, Unicode kompleks, pemformatan besar dan beberapa preferensi sinkron masih perlu diuji beban. Sampel ini belum membuktikan batas absolut pada semua mesin, ukuran data dan interaksi.
-- Kesetaraan penuh QPS 5.439 dan pekerjaan fungsional dalam backlog Toad tetap terbuka.
 
 ## Verifikasi tambahan pada commit bd78d34
 

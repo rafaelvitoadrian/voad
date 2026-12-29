@@ -1,4 +1,4 @@
-use super::{AsyncMsg, VoadApp, WorkspaceMsg, render_toad_grid, theme};
+use super::{AsyncMsg, VoadApp, WorkspaceMsg, render_voad_grid, theme};
 use crate::db::OracleBackend;
 use crate::models::HealthCheckRun;
 use anyhow::{Context, Result, anyhow, ensure};
@@ -323,7 +323,7 @@ impl VoadApp {
                     ]
                 })
                 .collect::<Vec<_>>();
-            render_toad_grid(
+            render_voad_grid(
                 ui,
                 "ut-results",
                 &["Status".into(), "Test".into(), "Result".into()],
@@ -399,7 +399,7 @@ impl VoadApp {
                     vec![json!(step), json!(status), json!(detail)]
                 })
                 .collect::<Vec<_>>();
-            render_toad_grid(
+            render_voad_grid(
                 ui,
                 "pipeline-results",
                 &["Action".into(), "Status".into(), "Result".into()],

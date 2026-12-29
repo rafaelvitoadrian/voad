@@ -523,7 +523,7 @@ impl VoadApp {
                             .iter()
                             .map(|column| column.name.clone())
                             .collect::<Vec<_>>();
-                        if let Some(row) = render_toad_grid(
+                        if let Some(row) = render_voad_grid(
                             ui,
                             &format!("database-{id}-{}", form.grid),
                             &columns,

@@ -294,7 +294,7 @@ impl VoadApp {
         let cols=["Connection","Service"].into_iter().chain(headers).chain(["Result"]).map(String::from).collect::<Vec<_>>();
         print_button(ui,"Database overview",&cols,&m.instance_rows,&mut m.browser_print);
         if ui.button("Copy overview").clicked(){ctx.copy_text(rows_to_csv(&cols,&m.instance_rows));}
-        egui::ScrollArea::both().show(ui,|ui|{render_toad_grid(ui,"database-overview",&cols,&m.instance_rows,&mut self.workspace.grid_sorts,None);});
+        egui::ScrollArea::both().show(ui,|ui|{render_voad_grid(ui,"database-overview",&cols,&m.instance_rows,&mut self.workspace.grid_sorts,None);});
     }
     pub(super) fn render_browser(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
         super::grid_analysis::PrintPreview::show(ctx,ui.scope_id().with("browser-print"),&mut self.workspace.monitor.browser_print);
@@ -723,7 +723,7 @@ impl VoadApp {
                 m.differences
                     .controls(ui, "csv", false, || Ok(rows_to_csv(&cols, &rows)));
             });
-            render_toad_grid(ui, "health_delta", &cols, &rows, &mut w.grid_sorts, None);
+            render_voad_grid(ui, "health_delta", &cols, &rows, &mut w.grid_sorts, None);
             return;
         }
         let cols = [
@@ -767,7 +767,7 @@ impl VoadApp {
                 .controls(ui, "csv", false, || Ok(rows_to_csv(&cols, &rows)));
         });
         egui::ScrollArea::both().show(ui, |ui| {
-            render_toad_grid(ui, "hc_grid", &cols, &rows, &mut w.grid_sorts, None);
+            render_voad_grid(ui, "hc_grid", &cols, &rows, &mut w.grid_sorts, None);
         });
     }
 }
@@ -1081,7 +1081,7 @@ pub(super) fn analysis_view(
                 .controls(ui, "csv", false, || Ok(rows_to_csv(&cols, &rows)));
         });
     });
-    if let Some(i) = render_toad_grid(ui, "ca_grid", &cols, &rows, sorts, current)
+    if let Some(i) = render_voad_grid(ui, "ca_grid", &cols, &rows, sorts, current)
         && !stale
         && let Some(line) = rows.get(i).and_then(|r| r[0].as_u64())
         && let Some(pos) = editor_tools::goto_line(&tab.sql, line as usize)
@@ -1295,7 +1295,7 @@ pub(super) fn plan_view(ui: &mut egui::Ui, tab: &mut EditorTab, sorts: &mut Sort
                     ]
                 })
                 .collect::<Vec<_>>();
-            if let Some(row) = render_toad_grid(ui, "xplan_grid", &cols, &rows, sorts, r.step) {
+            if let Some(row) = render_voad_grid(ui, "xplan_grid", &cols, &rows, sorts, r.step) {
                 r.step = Some(row);
             }
         }

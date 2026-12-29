@@ -626,10 +626,10 @@ mod tests {
     }
 
     #[test]
-    fn database_menu_matches_all_dfm_rows_and_separator_positions() {
+    fn database_menu_matches_saved_routes_and_separator_positions() {
         let mut entries = vec![&DATABASE];
         flatten(DATABASE.children, &mut entries);
-        let inventory = include_str!("../../docs/toad_database_menu_inventory.tsv");
+        let inventory = include_str!("../../tests/fixtures/menu.tsv");
         let rows: Vec<_> = inventory.lines().skip(1).collect();
         assert_eq!(rows.len(), 144);
         assert_eq!(entries.len(), rows.len());
@@ -637,10 +637,10 @@ mod tests {
         for (entry, row) in entries.into_iter().zip(rows) {
             let fields: Vec<_> = row.split('\t').collect();
             assert_eq!(entry.path, fields[0]);
-            assert_eq!(entry.id, fields[2]);
-            assert_eq!(entry.label, fields[3]);
-            assert_eq!(entry.begin_group, fields[7] == "true");
-            assert_eq!(entry.children.is_empty(), fields[8] != "submenu");
+            assert_eq!(entry.id, fields[1]);
+            assert_eq!(entry.label, fields[2]);
+            assert_eq!(entry.begin_group, fields[3] == "true");
+            assert_eq!(entry.children.is_empty(), fields[4] != "submenu");
             assert!(ids.insert(entry.id));
         }
         assert_eq!(

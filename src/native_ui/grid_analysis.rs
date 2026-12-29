@@ -1,4 +1,4 @@
-use super::{json_cell_to_string, render_toad_grid, theme};
+use super::{json_cell_to_string, render_voad_grid, theme};
 use eframe::egui;
 use serde_json::{Value, json};
 use std::{
@@ -212,7 +212,7 @@ impl Analysis {
             }
             if let Some(error) = &self.error { theme::error_banner(ui, error); }
             if let Some((columns, data)) = &self.result {
-                render_toad_grid(ui, "grid-analysis", columns, data, &mut self.sorts, None);
+                render_voad_grid(ui, "grid-analysis", columns, data, &mut self.sorts, None);
             }
         });
         self.open = open;

@@ -1,0 +1,23 @@
+name: Request private contact
+description: Request a private channel without disclosing any sensitive information.
+title: "Private contact requested"
+labels: ["needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: This request is public. Use a generic title and do not describe the matter. Never include technical details, names of affected systems, credentials, attachments or contact details here.
+  - type: dropdown
+    id: contact
+    attributes:
+      label: Request
+      options:
+        - Please provide a private contact channel.
+    validations:
+      required: true
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: Privacy
+      options:
+        - label: I understand this request is public and contains no sensitive information.
+          required: true

@@ -81,32 +81,32 @@ mod tests {
     use super::*;
     #[test]
     fn every_mapped_menu_and_window_has_a_native_model() {
-        let routes = include_str!("../../docs/voad_icon_routes.tsv")
+        let routes = include_str!("../../tests/fixtures/icons.tsv")
             .lines()
             .skip(1)
             .map(|line| {
                 let mut fields = line.split('\t');
                 (
                     fields.next().unwrap(),
-                    (fields.next().unwrap(), fields.next().unwrap()),
+                    fields.next().unwrap(),
                 )
             })
             .collect::<std::collections::HashMap<_, _>>();
         let mut count = 0;
-        for row in include_str!("../../docs/toad_database_menu_inventory.tsv")
+        for row in include_str!("../../tests/fixtures/menu.tsv")
             .lines()
             .skip(1)
         {
             let f = row.split('\t').collect::<Vec<_>>();
-            let icon = menu_icon(f[2]);
-            assert_eq!(icon.is_some(), f[15].parse::<u16>().is_ok(), "{}", f[2]);
+            let icon = menu_icon(f[1]);
+            assert_eq!(icon.is_some(), f[5] == "true", "{}", f[1]);
             if let Some(icon) = icon {
-                assert_eq!(icon.name, routes[f[2]].0);
+                assert_eq!(icon.name, routes[f[1]]);
                 count += 1;
             }
         }
         assert_eq!(count, 69);
-        assert_eq!(routes.values().filter(|(_, form)| *form != "-").count(), 42);
+        assert_eq!(routes.len(), count);
         assert_ne!(
             menu_icon("dxBarButton20").unwrap().name,
             menu_icon("bbExportDDL").unwrap().name

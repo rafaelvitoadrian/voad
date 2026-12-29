@@ -35,7 +35,7 @@ struct Preferences {
     format_sql: bool,
     exclude_background: bool,
     exclude_workers: bool,
-    exclude_toad: bool,
+    exclude_voad: bool,
     filters: Vec<SavedFilter>,
 }
 // Only layout data travels with a workspace, never predicates, auto-refresh or SQL.
@@ -118,7 +118,7 @@ impl Default for Preferences {
             format_sql: true,
             exclude_background: true,
             exclude_workers: false,
-            exclude_toad: false,
+            exclude_voad: false,
             filters: Vec::new(),
         }
     }
@@ -378,7 +378,7 @@ impl State {
             quick_field: self.quick_field.clone(),
             exclude_background: self.prefs.exclude_background,
             exclude_workers: self.prefs.exclude_workers,
-            exclude_toad_background: self.prefs.exclude_toad,
+            exclude_voad_background: self.prefs.exclude_voad,
             custom: self
                 .custom
                 .and_then(|index| self.prefs.filters.get(index).cloned()),
@@ -1165,7 +1165,7 @@ impl VoadApp {
                         .checkbox(&mut state.prefs.exclude_workers, "Parallel workers")
                         .changed();
                     change_filter |= ui
-                        .checkbox(&mut state.prefs.exclude_toad, "Background Toad sessions")
+                        .checkbox(&mut state.prefs.exclude_voad, "Background VOAD sessions")
                         .changed();
                 });
                 let label = db::FILTER_FIELDS
@@ -2139,7 +2139,7 @@ impl VoadApp {
         ];
         let has_sql = matches!(&state.sql, Some(Ok(data)) if !data.text.is_empty());
         let compact = ui.available_width() < 920. || ui.available_height() < 205.;
-        // Toad PageControl12 sits below the statement, PageControl4 above the cursor text.
+
         let area = ui.available_rect_before_wrap();
         let mut bar = area;
         let mut body = area;

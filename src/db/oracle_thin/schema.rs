@@ -937,24 +937,24 @@ mod tests {
     #[test]
     fn schema_layout_tracks_reference_pages_and_active_selection() {
         let mut count = 0;
-        for line in include_str!("../../../docs/toad_schema_tabs.tsv")
+        for line in include_str!("../../../tests/fixtures/pages.tsv")
             .lines()
             .skip(1)
         {
             let fields: Vec<_> = line.split('\t').collect();
             let kind = fields[0];
-            if kind == "USER" || fields[3] == "-" {
+            if kind == "USER" || fields[1] == "-" {
                 continue;
             }
             let (active, pages) = layout(kind);
             assert_eq!(
                 pages.iter().map(|p| p.1).collect::<Vec<_>>().join("|"),
-                fields[4],
+                fields[2],
                 "{kind}"
             );
             assert_eq!(
                 pages.iter().find(|p| p.0 == active).unwrap().1,
-                fields[3],
+                fields[1],
                 "{kind}"
             );
             let unique = pages

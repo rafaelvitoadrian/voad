@@ -154,7 +154,7 @@ impl OracleThinBackend {
         let mut predicates = Vec::<String>::new();
         let preset=match options.preset {
             Preset::All => "",
-            Preset::Toad => "(UPPER(q.program) LIKE '%TOAD%' OR UPPER(q.program) LIKE '%VOAD%' OR UPPER(q.module) LIKE '%TOAD%' OR UPPER(q.module) LIKE '%VOAD%')",
+            Preset::Voad => "(UPPER(q.program) LIKE '%VOAD%' OR UPPER(q.module) LIKE '%VOAD%')",
             Preset::SameUser => "q.username=USER",
             Preset::WaitForLock => "(q.lockwait IS NOT NULL OR q.blocking_session IS NOT NULL)",
             Preset::LastCall => "q.last_call_et>600",
@@ -175,9 +175,9 @@ impl OracleThinBackend {
         if options.exclude_workers {
             predicates.push("q.qc_sid IS NULL".into());
         }
-        if options.exclude_toad_background {
+        if options.exclude_voad_background {
             predicates
-                .push("(q.type<>'BACKGROUND' OR INSTR(UPPER(NVL(q.program,'?')),'TOAD')=0)".into());
+                .push("(q.type<>'BACKGROUND' OR INSTR(UPPER(NVL(q.program,'?')),'VOAD')=0)".into());
         }
         if !options.quick.trim().is_empty() {
             let columns = if options.quick_field.is_empty() {

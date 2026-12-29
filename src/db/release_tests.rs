@@ -161,7 +161,7 @@ async fn sandbox_sessions_cover_presets_all_tabs_and_actions() -> Result<()> {
         "preset:active",
         "preset:user",
         "preset:wait_lock",
-        "preset:toad",
+        "preset:voad",
     ] {
         let filtered = db.get_sessions(Some(preset)).await?;
         let count = filtered["sessions"]["rows"].as_array().unwrap().len();
@@ -473,9 +473,9 @@ async fn oracle_release_smoke() -> Result<()> {
     );
 
     let sessions = db
-        .get_sessions(Some("preset:toad"))
+        .get_sessions(Some("preset:voad"))
         .await
-        .context("list Toad/Voad sessions")?;
+        .context("list VOAD sessions")?;
     for key in ["sessions", "locks", "rbs_usage", "waits"] {
         assert!(
             sessions[key]["columns"]
@@ -732,7 +732,7 @@ async fn oracle_session_browser_blocker_waiter_flow() -> Result<()> {
         .browser_snapshot(&SnapshotRequest {
             top: "sessions".into(),
             rac: true,
-            preset: Preset::Toad,
+            preset: Preset::Voad,
             ..Default::default()
         })
         .await

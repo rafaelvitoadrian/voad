@@ -1,8 +1,8 @@
 # Voad
 
-Voad is a native Rust desktop client for Oracle Database with a SQL and PL/SQL editor, schema browsing, session monitoring, and a built-in sandbox. The interface follows classic Toad workflows and uses egui for the desktop UI and `oracle-rs` for Oracle Thin connections.
+Voad is a native Rust desktop client for Oracle Database with a SQL and PL/SQL editor, schema browsing, session monitoring, and a built-in sandbox. It uses egui for the desktop UI and `oracle-rs` for Oracle Thin connections.
 
-**[Download the latest release](https://github.com/rafaelvitoadrian/voad/releases/latest)**
+**[Download VOAD](https://github.com/rafaelvitoadrian/voad/releases/latest)** · [Report a bug](https://github.com/rafaelvitoadrian/voad/issues/new/choose) · [Contribute](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ![Voad SQL Editor showing employees and salaries in the Data Grid](docs/screenshots/editor.png)
 
@@ -102,14 +102,16 @@ cargo run -- exec 'SELECT * FROM departments'
 
 For Windows cross-compilation from Linux, install the x86-64 MinGW-w64 toolchain and run `rustup target add x86_64-pc-windows-gnu` before `cargo build --release --target x86_64-pc-windows-gnu`.
 
-## Documentation and project status
+## Guides
 
-- [Editor guide](https://github.com/rafaelvitoadrian/voad/blob/main/docs/editor.md)
-- [Session Browser guide](https://github.com/rafaelvitoadrian/voad/blob/main/docs/session_browser.md)
-- [Toolbar inventory](https://github.com/rafaelvitoadrian/voad/blob/main/docs/toad_toolbar.md)
-- [Editor layout and context-menu coverage](https://github.com/rafaelvitoadrian/voad/blob/main/docs/toad_context_menus.md)
-- [Report an issue](https://github.com/rafaelvitoadrian/voad/issues)
+[Login](docs/database_login.md) · [Editor](docs/editor.md) · [Query Builder](docs/voad_1_4_56.md) · [Session Browser](docs/session_browser.md) · [Roadmap](todo.md)
 
-Direct Oracle workflows are tested against Oracle XE. Interactive PL/SQL debugging, profiling, free docking, and some Toad-specific commands are still gaps.
+## Join the project
 
-[MIT License](LICENSE)
+Try a query in the HR sandbox, improve a guide, or help reproduce an [open issue](https://github.com/rafaelvitoadrian/voad/issues). Reports and pull requests in English or Indonesian are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the fork workflow and checks. Read the [code of conduct](CODE_OF_CONDUCT.md) before participating.
+
+Keep database credentials, customer data and private SQL out of issues. Follow the [security policy](SECURITY.md) for sensitive reports.
+
+## License
+
+VOAD source is available under the [MIT license](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for the bundled driver and fonts. VOAD is an independent project. Oracle Database and optional commercial tools require their own licenses.

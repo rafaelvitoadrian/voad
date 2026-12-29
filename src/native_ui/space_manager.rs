@@ -1,4 +1,4 @@
-// TFRMTABLESPACES, TSPACEMANAGERSETUPFORM, TSPACEMANFORECASTFORM.
+// Tablespace monitoring, collection and forecasts.
 use super::{grid_analysis::PrintPreview, menu_tools::Task, tool_files::Output, *};
 use crate::db::OracleBackend;
 use anyhow::{Context as _, Result, ensure};

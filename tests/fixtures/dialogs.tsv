@@ -1,0 +1,56 @@
+kind	create	change	drop
+TABLE	yes	Add column	yes
+VIEW	yes	Replace	yes
+MATERIALIZED VIEW	yes	Refresh on demand	yes
+INDEX	yes	Rebuild	yes
+CONSTRAINT	yes	Enable validate, novalidate, disable	yes
+TRIGGER	yes	Replace	yes
+SEQUENCE	yes	Increment by	yes
+SYNONYM	yes	Replace	yes
+PROCEDURE	yes	Replace	yes
+FUNCTION	yes	Replace	yes
+PACKAGE	yes	Replace	yes
+PACKAGE BODY	yes	Replace	yes
+TYPE	yes	Add attribute CASCADE	yes
+TYPE BODY	yes	Replace	yes
+DATABASE LINK	yes	Remote password	yes
+DIRECTORY	yes	Replace	yes
+USER	yes	Profile, authentication, quota, tablespaces, default roles, proxy, copy settings	yes
+ROLE	yes	Password, external, not identified	yes
+PROFILE	yes	Sessions per user	yes
+TABLESPACE	yes	Add or resize file	yes
+CLUSTER	yes	PCTFREE	yes
+CONTEXT	yes	Replace trusted package	yes
+DIMENSION	yes	Add level	yes
+EDITION	yes	Make unusable	yes
+EVALUATION CONTEXT	yes	Comments	yes
+INDEXTYPE	yes	Add operator	yes
+JAVA CLASS	yes	Resolve or compile	yes
+JAVA RESOURCE	yes	Replace BFILE	yes
+JAVA SOURCE	yes	Replace	yes
+JOB	yes	WHAT	yes
+JOB CLASS	yes	Comments	yes
+LIBRARY	yes	Replace path	yes
+MATERIALIZED VIEW LOG	yes	Include or exclude new values	yes
+OPERATOR	yes	Add binding	yes
+OUTLINE	yes	Category	yes
+PROGRAM	yes	Program action	yes
+QUEUE	yes	Max retries	yes
+QUEUE TABLE	yes	Comments	yes
+REFRESH GROUP	yes	Add or subtract view	yes
+RESOURCE PLAN	yes	Change directive	yes
+RULE	yes	Condition	yes
+RULE SET	yes	Add or remove rule	yes
+SCHEDULE	yes	Repeat interval	yes
+SCHEDULER GROUP	yes	Add or remove member	yes
+SCHEDULER JOB	yes	Repeat interval	yes
+SQL PROFILE	yes	Status	yes
+SQL TRANSLATION PROFILE	yes	Foreign SQL syntax	yes
+TRANSFORM	yes	Attribute mapping	yes
+UNIFIED AUDIT POLICY	yes	Add or drop action	yes
+WINDOW	yes	Open with duration	yes
+WINDOW GROUP	yes	Add or remove member	yes
+XML SCHEMA	yes	XDiff evolution	yes
+ANALYTIC VIEW	yes	Replace measures	yes
+ATTRIBUTE DIMENSION	yes	Replace levels	yes
+HIERARCHY	yes	Replace hierarchy	yes

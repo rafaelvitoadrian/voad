@@ -43,7 +43,7 @@ use crate::models::{
     ActiveSessionInfo, CodeAnalysisReport, ConnectAs, ConnectMethod, ConnectRequest,
     DataCompareResult, DirectProtocol, DirectTargetType, ExplainPlanResult, HealthCheckRun,
     ObjectDetailResponse, QueryResult, SavedConnection, SchemaCompareResult, SchemaObjectSummary,
-    ScriptExecutionResult, SqlRecallEntry, ToadOptions,
+    ScriptExecutionResult, SqlRecallEntry, VoadOptions,
 };
 use crate::sql_engine;
 use crate::store::UserStore;
@@ -631,7 +631,7 @@ pub struct VoadApp {
     recall_items: Vec<SqlRecallEntry>,
     snippets: Vec<crate::models::CodeSnippet>,
     favorites: Vec<serde_json::Value>,
-    options: ToadOptions,
+    options: VoadOptions,
     formatter_options: formatter_options::State,
     find_macros: Vec<find_replace::FindReplaceMacro>,
     sb_prefs: schema_browser_prefs::SchemaBrowserPrefs,
@@ -2407,7 +2407,7 @@ impl VoadApp {
                                 ]
                             })
                             .collect();
-                        if let Some(ridx) = render_toad_grid(
+                        if let Some(ridx) = render_voad_grid(
                             ui,
                             "object_search_grid",
                             &cols,
@@ -2631,7 +2631,7 @@ impl VoadApp {
                                 .collect()
                             })
                             .collect::<Vec<_>>();
-                        render_toad_grid(
+                        render_voad_grid(
                             ui,
                             "cmp_schema_grid",
                             &columns,
@@ -3217,7 +3217,7 @@ impl VoadApp {
 }
 
 // =========================================================================
-// Universal Toad Native Data Grid Helpers (ZERO raw JSON in UI!)
+// Universal Native Data Grid Helpers (ZERO raw JSON in UI!)
 // =========================================================================
 
 fn json_cell_to_string(v: &serde_json::Value) -> String {
@@ -3416,14 +3416,14 @@ fn render_object_detail(
         );
     } else if !tab.kv.is_empty() {
         let rows = tab.kv.iter().map(|(key, value)| vec![serde_json::json!(key), serde_json::json!(value)]).collect::<Vec<_>>();
-        render_toad_grid(ui, &format!("detail_kv_{}", tab.tab_id), &["Property".into(), "Value".into()], &rows, sorts, None);
+        render_voad_grid(ui, &format!("detail_kv_{}", tab.tab_id), &["Property".into(), "Value".into()], &rows, sorts, None);
     } else if !tab.columns.is_empty() {
         let columns: Vec<_> = tab
             .columns
             .iter()
             .map(|column| column.name.clone())
             .collect();
-        render_toad_grid(
+        render_voad_grid(
             ui,
             &format!("detail_{}", tab.tab_id),
             &columns,
@@ -3565,7 +3565,7 @@ fn extract_tabular(val: &serde_json::Value) -> Option<(Vec<String>, Vec<Vec<serd
 }
 
 /// Renders ANY backend JSON section (tabular `{columns,rows}`, flat KV object like `overview`,
-/// or array of objects) as a native Toad Data Grid — NEVER raw JSON!
+/// or array of objects) as a native Data Grid — NEVER raw JSON!
 fn render_any_section_as_grid(
     ui: &mut egui::Ui,
     id: &str,
@@ -3590,7 +3590,7 @@ fn render_any_section_as_grid(
                     ui.ctx().copy_text(rows_to_csv(&cols, &filtered));
                 }
             });
-            render_toad_grid(ui, id, &cols, &filtered, sorts, None);
+            render_voad_grid(ui, id, &cols, &filtered, sorts, None);
         }
     } else if let Some(obj) = val.as_object() {
         let rows: Vec<_> = obj.iter().filter_map(|(key, value)| {
@@ -3599,7 +3599,7 @@ fn render_any_section_as_grid(
             (filter.is_empty() || key.to_lowercase().contains(filter) || rendered.to_lowercase().contains(filter))
                 .then(|| vec![serde_json::json!(key), value.clone()])
         }).collect();
-        render_toad_grid(ui, id, &["Metric / Property".into(), "Value".into()], &rows, sorts, None);
+        render_voad_grid(ui, id, &["Metric / Property".into(), "Value".into()], &rows, sorts, None);
     } else if let Some(arr) = val.as_array() {
         if arr.is_empty() {
             ui.weak("(Empty)");
@@ -3613,7 +3613,7 @@ fn render_any_section_as_grid(
                         .collect()
                 })
                 .collect();
-            render_toad_grid(ui, id, &cols, &rows, sorts, None);
+            render_voad_grid(ui, id, &cols, &rows, sorts, None);
         } else {
             for item in arr {
                 ui.label(json_cell_to_string(item));
@@ -3624,7 +3624,7 @@ fn render_any_section_as_grid(
     }
 }
 
-fn render_toad_grid(
+fn render_voad_grid(
     ui: &mut egui::Ui,
     id: &str,
     columns: &[String],

@@ -1,0 +1,42 @@
+name: Feature request
+description: Suggest a change to a VOAD workflow
+title: '[Enhancement] '
+labels:
+- enhancement
+- needs triage
+body:
+- type: markdown
+  attributes:
+    value: English and Bahasa Indonesia are welcome. Search existing issues first. **Do not post security
+      reports here.** Read [SECURITY.md](https://github.com/rafaelvitoadrian/voad/security/policy).
+- type: textarea
+  id: problem
+  attributes:
+    label: Which task is difficult today?
+  validations:
+    required: true
+- type: textarea
+  id: solution
+  attributes:
+    label: Proposed behavior
+  validations:
+    required: true
+- type: textarea
+  id: acceptance
+  attributes:
+    label: How could a contributor verify that it works?
+  validations:
+    required: true
+- type: textarea
+  id: alternatives
+  attributes:
+    label: Alternatives or current workaround
+  validations:
+    required: false
+- type: checkboxes
+  id: privacy
+  attributes:
+    label: Privacy check
+    options:
+    - label: I removed credentials, private SQL, server addresses and customer data from text and attachments.
+      required: true

@@ -438,7 +438,7 @@ impl OracleThinBackend {
         if self.pre_12c && matches!(ora_type, "SQL TRANSLATION PROFILE" | "UNIFIED AUDIT POLICY") {
             anyhow::bail!("{ora_type} requires Oracle 12c or later. This database uses Oracle 11g.");
         }
-        // Some Toad categories are dictionary collections rather than ALL_OBJECTS types.
+        // Some categories are dictionary collections rather than ALL_OBJECTS types.
         let catalog = match ora_type {
             "CONSTRAINT" => Some((
                 "all_constraints",
@@ -1576,13 +1576,13 @@ impl OracleBackend for OracleThinBackend {
                                 .and_then(|v| v.as_str())
                                 .is_some_and(|class| class != "Idle"));
                 }
-                if f == "preset:toad" {
+                if f == "preset:voad" {
                     return [7, 8]
                         .iter()
                         .filter_map(|&index| r.get(index).and_then(|v| v.as_str()))
                         .any(|label| {
                             let label = label.to_lowercase();
-                            label.contains("toad") || label.contains("voad")
+                            label.contains("voad")
                         });
                 }
                 r.iter().any(|v| v.to_string().to_lowercase().contains(&f))

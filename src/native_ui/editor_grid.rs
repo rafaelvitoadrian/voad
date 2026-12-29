@@ -221,7 +221,7 @@ pub(super) fn prepare_table(
     widths: &[Option<f32>],
     clear_selection: bool,
 ) {
-    let id = ui.scope_id().with(("toad-table", name, columns));
+    let id = ui.scope_id().with(("voad-table", name, columns));
     ui.ctx().data_mut(|store| {
         if store.get_temp::<ColumnLayout>(id).is_none() {
             let mut layout=ColumnLayout::default();
@@ -254,7 +254,7 @@ pub(super) fn render_table(
     if columns.is_empty() {
         return click;
     }
-    let id = ui.scope_id().with(("toad-table", name, columns));
+    let id = ui.scope_id().with(("voad-table", name, columns));
     let data = GridData {
         headers: Headers::Names(columns),
         rows,
@@ -1615,7 +1615,7 @@ mod tests {
             let mut picked=None;
             let mut output=ctx.run_ui(egui::RawInput {events,..Default::default()},|ui| {
                 other_id=ui.button("Other control").id;
-                grid_id=ui.scope_id().with(("toad-table","keyboard-table",columns.as_slice())).with("cells");
+                grid_id=ui.scope_id().with(("voad-table","keyboard-table",columns.as_slice())).with("cells");
                 picked=render_table(ui,"keyboard-table",&columns,if empty {&[]} else {&rows},&mut sorts,selected,150.).row;
             });
             output.textures_delta.clear();
@@ -1638,7 +1638,7 @@ mod tests {
         let columns=vec!["Parameter".into(),"Value".into()];
         let mut output=ctx.run_ui(egui::RawInput::default(),|ui| {
             prepare_table(ui,"Session",&columns,&[],&[Some(200.),Some(300.)],false);
-            let session=ui.scope_id().with(("toad-table","Session",columns.as_slice()));
+            let session=ui.scope_id().with(("voad-table","Session",columns.as_slice()));
             let mut layout=ctx.data(|data|data.get_temp::<ColumnLayout>(session)).unwrap();
             assert_eq!(layout.widths,vec![200.,300.]);
             layout.widths[0]=333.;layout.update_edges();
@@ -1646,7 +1646,7 @@ mod tests {
             prepare_table(ui,"Session",&columns,&[],&[Some(200.),Some(300.)],false);
             assert_eq!(ctx.data(|data|data.get_temp::<ColumnLayout>(session)).unwrap().widths[0],333.);
             prepare_table(ui,"Database",&columns,&[],&[Some(200.),Some(300.)],true);
-            let database=ui.scope_id().with(("toad-table","Database",columns.as_slice()));
+            let database=ui.scope_id().with(("voad-table","Database",columns.as_slice()));
             assert!(ctx.data(|data|data.get_temp::<usize>(database.with("selected-row"))).is_none());
             assert_eq!(ctx.data(|data|data.get_temp::<usize>(session.with("selected-row"))),Some(4));
             prepare_table(ui,"Session",&columns,&[],&[Some(200.),Some(300.)],true);

@@ -76,7 +76,7 @@ impl std::fmt::Display for SessionKey {
 pub enum Preset {
     #[default]
     All,
-    Toad,
+    Voad,
     SameUser,
     WaitForLock,
     LastCall,
@@ -92,7 +92,7 @@ pub enum Preset {
 impl Preset {
     pub const ALL: [Self; 13] = [
         Self::All,
-        Self::Toad,
+        Self::Voad,
         Self::SameUser,
         Self::WaitForLock,
         Self::LastCall,
@@ -108,7 +108,7 @@ impl Preset {
     pub fn label(self) -> &'static str {
         match self {
             Self::All => "<none>",
-            Self::Toad => "TOAD / VOAD",
+            Self::Voad => "VOAD",
             Self::SameUser => "SAME USER",
             Self::WaitForLock => "WAIT FOR LOCK",
             Self::LastCall => "LAST CALL > 10 MIN",
@@ -136,7 +136,7 @@ pub struct SnapshotRequest {
     pub quick_field: String,
     pub exclude_background: bool,
     pub exclude_workers: bool,
-    pub exclude_toad_background: bool,
+    pub exclude_voad_background: bool,
     pub custom: Option<SavedFilter>,
     pub navigation_target: Option<SessionKey>,
 }
@@ -384,9 +384,9 @@ pub fn filter_rows(
             if request.exclude_background
                 && (background || owner.is_empty() || name("OSUSER").eq_ignore_ascii_case("SYSTEM"))
                 || request.exclude_workers && field("QC_SID").is_some_and(|v| !v.is_null())
-                || request.exclude_toad_background
+                || request.exclude_voad_background
                     && background
-                    && program.to_lowercase().contains("toad")
+                    && program.to_lowercase().contains("voad")
             {
                 return false;
             }
@@ -401,9 +401,9 @@ pub fn filter_rows(
             };
             let preset = match request.preset {
                 Preset::All => true,
-                Preset::Toad => [program.to_lowercase(), name("MODULE").to_lowercase()]
+                Preset::Voad => [program.to_lowercase(), name("MODULE").to_lowercase()]
                     .iter()
-                    .any(|v| v.contains("toad") || v.contains("voad")),
+                    .any(|v| v.contains("voad")),
                 Preset::SameUser => owner.eq_ignore_ascii_case(user),
                 Preset::WaitForLock => ["LOCKWAIT", "BLOCKING_SESSION"]
                     .iter()
@@ -625,6 +625,23 @@ impl WaitWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn voad_filter_checks_program_and_module_and_excludes_only_its_workers() {
+        let columns = ["PROGRAM", "MODULE", "TYPE"].map(str::to_owned);
+        let rows = vec![
+            vec![json!("voad.exe"), json!(""), json!("USER")],
+            vec![json!("sql"), json!("VOAD"), json!("USER")],
+            vec![json!("VOAD"), json!(""), json!("BACKGROUND")],
+            vec![json!("worker"), json!(""), json!("BACKGROUND")],
+        ];
+        let mut request = SnapshotRequest { preset: Preset::Voad, ..Default::default() };
+        assert_eq!(filter_rows(&columns, &rows, &request, "HR").unwrap(), rows[..3]);
+        request.exclude_voad_background = true;
+        assert_eq!(filter_rows(&columns, &rows, &request, "HR").unwrap(), rows[..2]);
+        request.preset = Preset::All;
+        assert_eq!(filter_rows(&columns, &rows, &request, "HR").unwrap().last(), rows.last());
+    }
 
     #[test]
     fn validates_filter_shape_and_quotes_user_input() {

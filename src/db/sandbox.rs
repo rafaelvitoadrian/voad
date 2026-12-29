@@ -89,7 +89,7 @@ impl OracleSandbox {
                 status: "ACTIVE".into(),
                 osuser: "antigravity".into(),
                 machine: "voad-workstation".into(),
-                program: "voad.exe (Rust Toad IDE)".into(),
+                program: "voad.exe (Rust IDE)".into(),
                 module: "SQL Editor".into(),
                 event: "SQL*Net message from client".into(),
                 sql_id: "7g9k2m8x1p4qr".into(),
@@ -123,7 +123,7 @@ impl OracleSandbox {
                 status: "INACTIVE".into(),
                 osuser: "jdoe".into(),
                 machine: "dev-laptop-14".into(),
-                program: "Toad.exe".into(),
+                program: "voad-cli.exe".into(),
                 module: "Schema Browser".into(),
                 event: "SQL*Net message from client".into(),
                 sql_id: "9p4w1q7m2n8kl".into(),
@@ -1338,7 +1338,6 @@ impl OracleBackend for OracleSandbox {
         let n = name.to_uppercase();
         let ot = object_type.to_uppercase();
 
-        // TABLE — Exact 14 tabs from TFRMTABLEOBJECT.dfm, ActivePage = 'columns'
         if ot == "TABLE" || ot == "TABLES" {
             let conn = self.conn.lock().unwrap();
             let (_, pragma_rows) = Self::run_sqlite_select(&conn, &format!("PRAGMA table_info(\"{}\")", n), 200)
@@ -1523,7 +1522,6 @@ impl OracleBackend for OracleSandbox {
             return Ok(ObjectDetailResponse { owner: s, name: n, object_type: "TABLE".into(), active_tab: "columns".into(), tabs });
         }
 
-        // VIEW — Exact 12 tabs from TFRMVIEWOBJECT.dfm, ActivePage = 'columns'
         if ot == "VIEW" || ot == "VIEWS" {
             let conn = self.conn.lock().unwrap();
             let (dcols, drows) = Self::run_sqlite_select(&conn, &format!("SELECT * FROM \"{}\" LIMIT 200", n), 200).unwrap_or_default();
@@ -1546,7 +1544,6 @@ impl OracleBackend for OracleSandbox {
             return Ok(ObjectDetailResponse { owner: s, name: n, object_type: "VIEW".into(), active_tab: "columns".into(), tabs });
         }
 
-        // PROCEDURES / FUNCTIONS / PACKAGES — Exact 9 tabs from TFRMPROCOBJECT.dfm, ActivePage = 'source'
         if matches!(ot.as_str(), "PROCEDURE" | "PROCEDURES" | "FUNCTION" | "FUNCTIONS" | "PACKAGE" | "PACKAGES") {
             let clean_t = ot.trim_end_matches('S');
             let src = Self::sample_source(&s, clean_t, &n);
@@ -1568,7 +1565,6 @@ impl OracleBackend for OracleSandbox {
             return Ok(ObjectDetailResponse { owner: s, name: n, object_type: clean_t.into(), active_tab: "source".into(), tabs });
         }
 
-        // TRIGGERS — Exact 3 tabs from TFRMTRIGGEROBJECT.dfm, ActivePage = 'source'
         if ot == "TRIGGER" || ot == "TRIGGERS" {
             let src = Self::sample_source(&s, "TRIGGER", &n);
             let tabs = vec![
@@ -1579,7 +1575,6 @@ impl OracleBackend for OracleSandbox {
             return Ok(ObjectDetailResponse { owner: s, name: n, object_type: "TRIGGER".into(), active_tab: "source".into(), tabs });
         }
 
-        // USERS — Exact 11 tabs from TFRMUSEROBJECT.dfm, ActivePage = 'role_grants'
         if ot == "USER" || ot == "USERS" {
             let tabs = vec![
                 ObjectDetailTab { tab_id: "info".into(), label: "Info".into(), kind: "kv".into(), columns: vec![], rows: vec![], text: None, kv: vec![("Username".into(), n.clone()), ("Account Status".into(), "OPEN".into()), ("Default Tablespace".into(), "USERS".into()), ("Temporary Tablespace".into(), "TEMP".into()), ("Profile".into(), "DEFAULT".into()), ("Authentication".into(), "PASSWORD".into())] },
@@ -1597,7 +1592,6 @@ impl OracleBackend for OracleSandbox {
             return Ok(ObjectDetailResponse { owner: "SYS".into(), name: n, object_type: "USER".into(), active_tab: "role_grants".into(), tabs });
         }
 
-        // TABLESPACES — Exact 7 tabs from TFRMSPACEOBJECT.dfm, ActivePage = 'datafiles'
         if ot == "TABLESPACE" || ot == "TABLESPACES" {
             let tabs = vec![
                 ObjectDetailTab { tab_id: "datafiles".into(), label: "Datafiles".into(), kind: "grid".into(), columns: vec![col("FILE_ID","NUMBER"), col("FILE_NAME","VARCHAR2"), col("SIZE_MB","NUMBER"), col("AUTOEXTEND","VARCHAR2"), col("STATUS","VARCHAR2")], rows: vec![vec![serde_json::json!(4), serde_json::json!(format!("/u01/app/oracle/oradata/ORCL/{}.dbf", n.to_lowercase())), serde_json::json!(512), serde_json::json!("YES"), serde_json::json!("AVAILABLE")]], text: None, kv: vec![] },
@@ -1713,9 +1707,8 @@ impl OracleBackend for OracleSandbox {
                 if f.is_empty() {
                     return true;
                 }
-                if f == "preset:toad" {
-                    return s.program.to_lowercase().contains("toad")
-                        || s.program.to_lowercase().contains("voad");
+                if f == "preset:voad" {
+                    return s.program.to_lowercase().contains("voad");
                 }
                 if f == "preset:wait_lock" {
                     return s.blocking_session.is_some();

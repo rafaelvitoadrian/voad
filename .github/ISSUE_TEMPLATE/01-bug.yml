@@ -1,0 +1,70 @@
+name: Bug report
+description: Report incorrect behavior or a crash
+title: '[Bug] '
+labels:
+- bug
+- needs triage
+body:
+- type: markdown
+  attributes:
+    value: English and Bahasa Indonesia are welcome. Search existing issues first. **Do not post security
+      reports here.** Read [SECURITY.md](https://github.com/rafaelvitoadrian/voad/security/policy).
+- type: input
+  id: version
+  attributes:
+    label: VOAD version and OS
+    description: Example — v1.4.56, Windows 11 x64, portable EXE
+  validations:
+    required: true
+- type: dropdown
+  id: mode
+  attributes:
+    label: Environment
+    options:
+    - HR sandbox
+    - Oracle Database
+    - Both
+    - Before login
+    - Other
+  validations:
+    required: true
+- type: input
+  id: oracle
+  attributes:
+    label: Oracle version and connection type
+    description: Example — XE 21c, Direct. Omit server and account details.
+  validations:
+    required: false
+- type: textarea
+  id: steps
+  attributes:
+    label: Steps to reproduce
+    description: Use numbered steps and synthetic examples. Include the selected tab and action.
+  validations:
+    required: true
+- type: textarea
+  id: expected
+  attributes:
+    label: Expected result
+  validations:
+    required: true
+- type: textarea
+  id: actual
+  attributes:
+    label: What happened instead?
+    description: Include sanitized ORA codes and message text. Avoid private logs.
+  validations:
+    required: true
+- type: input
+  id: regression
+  attributes:
+    label: Last working version or workaround
+  validations:
+    required: false
+- type: checkboxes
+  id: privacy
+  attributes:
+    label: Privacy check
+    options:
+    - label: I removed credentials, private SQL, server addresses and customer data from text and attachments.
+      required: true

@@ -27,7 +27,7 @@ fn default_machine_secret() -> String {
     format!("{}@{}", user, home)
 }
 
-/// Encrypts a connection password using AES-256-GCM (matching Toad's encrypted password persistence).
+/// Encrypts a connection password using AES-256-GCM.
 pub fn encrypt_password(plain: &str, custom_passphrase: Option<&str>) -> Result<String> {
     if plain.is_empty() {
         return Ok(String::new());

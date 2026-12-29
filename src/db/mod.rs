@@ -198,7 +198,7 @@ pub trait OracleBackend: Send + Sync {
 
     async fn get_database_browser(&self) -> Result<serde_json::Value>;
 
-    // Tablespaces (TfrmTableSpaces - 5 tabs)
+    // Tablespaces
     async fn get_tablespaces(&self) -> Result<serde_json::Value>;
 
     // DB Health Check (TDBHealthCheckForm)
@@ -208,7 +208,7 @@ pub trait OracleBackend: Send + Sync {
     }
     async fn run_health_check(&self, checked_ids: Option<Vec<String>>) -> Result<HealthCheckRun>;
 
-    // Object Search (TFormObjectSearch)
+    // Object Search
     async fn object_search(
         &self,
         term: &str,

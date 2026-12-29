@@ -12,7 +12,7 @@ mod import;
 use super::{
     VoadApp,
     menu_tools::{Task, select_sql},
-    render_toad_grid, rows_to_csv, theme,
+    render_voad_grid, rows_to_csv, theme,
 };
 use crate::db::{
     catalog::{Catalog, ForeignKey},
@@ -573,7 +573,7 @@ impl VoadApp {
                 if ui.button("Copy CSV").clicked() {
                     ctx.copy_text(rows_to_csv(&cols, &rows));
                 }
-                render_toad_grid(
+                render_voad_grid(
                     ui,
                     "er_relations",
                     &cols,
