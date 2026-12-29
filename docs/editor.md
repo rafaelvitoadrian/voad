@@ -76,10 +76,10 @@ Ctrl+F / Ctrl+R opens the native Find/Replace dialog. Choose **Selected text** t
 cargo test
 cargo clippy --all-targets
 cargo check --target x86_64-pc-windows-gnu
-cargo test oracle_ -- --ignored --test-threads=1 --nocapture
+cargo test -- --ignored --list
 ```
 
-Set the Oracle XE fixture variables from MEMORY.md before the last command. The Editor tests cover results across multiple Oracle fetches and network packets, CLOB text, typed binds, catalog completion, actual Oracle cancellation with transaction preservation, cancellation between batches, DBMS output, script errors and read-only worker sessions.
+The last command lists opt-in tests without running them. Read the [isolated database testing guide](../CONTRIBUTING.md#isolated-database-tests) first. The Editor tests cover results across multiple Oracle fetches and network packets, CLOB text, typed binds, catalog completion, actual Oracle cancellation with transaction preservation, cancellation between batches, DBMS output, script errors and read-only worker sessions.
 
 ## Formatter profiles
 

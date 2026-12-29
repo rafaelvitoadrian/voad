@@ -44,6 +44,12 @@ git diff --check
 
 The [CI workflow](.github/workflows/ci.yml) also checks the Windows target. If a check cannot run locally, describe the reason in your PR. Tests marked ignored may create, modify or drop database objects, change privileges or interrupt sessions. Review individual tests before use. Use a disposable database you control. Never run the entire ignored suite against a shared or production service. Describe sandbox results separately from Oracle results.
 
+## Isolated database tests
+
+Use `cargo test -- --ignored --list` to see test names without executing them. Review [the integration tests](src/db/release_tests.rs) and the individual test's setup. The common connection helper reads `VOAD_TEST_ORACLE_HOST`, `VOAD_TEST_ORACLE_PORT`, `VOAD_TEST_ORACLE_SERVICE`, `VOAD_TEST_ORACLE_USER` and `VOAD_TEST_ORACLE_PASSWORD`. Some scenarios also require a separate restricted account, fixture tables or specific ports. Set credentials through a local secret manager. Never commit them or paste their values into a report.
+
+Use `cargo test TEST_NAME -- --ignored --exact --test-threads=1` with the full test path from the list. Verify that one test actually ran. Drop the disposable fixture when finished. If the required environment is unavailable, run the sandbox checks and document the missing coverage.
+
 ## Submit a pull request
 
 1. Include only files related to the change. Use original work or material with compatible terms and documented permission. Preserve third-party notices. Do not submit proprietary assets, extracted resources, private samples or real credentials.

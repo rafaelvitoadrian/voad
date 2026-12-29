@@ -46,10 +46,10 @@ Stopping a refresh invalidates pending read results. A read can finish on the se
 cargo test
 cargo clippy --all-targets
 cargo check --target x86_64-pc-windows-gnu
-cargo test oracle_ -- --ignored --test-threads=1 --nocapture
+cargo test -- --ignored --list
 ```
 
-The last command uses the disposable Oracle fixture in [MEMORY.md](../MEMORY.md). The Session Browser integration test creates a real row-lock wait, checks both session identities and the object, inspects the SQL, rejects stale identity and SQL ID, and verifies targeted cancellation on XE 21c while the blocking transaction still holds its lock. On XE 11g the waiter remains blocked until its owner is unblocked by rollback. Run `cargo test oracle_session_browser_cursor_boundaries -- --ignored --nocapture` to check row limits, LONG values, error recovery and all presets. It also exercises details, Oracle trace and session termination. The focused integration test is `cargo test oracle_session_browser_blocker_waiter_flow -- --ignored --nocapture`.
+The last command lists optional tests. Read the [isolated database testing guide](../CONTRIBUTING.md#isolated-database-tests) before running one. The Session Browser integration test creates a real row-lock wait, checks both session identities and the object, inspects the SQL, rejects stale identity and SQL ID, and verifies targeted cancellation on XE 21c while the blocking transaction still holds its lock. On XE 11g the waiter remains blocked until its owner is unblocked by rollback. Run `cargo test oracle_session_browser_cursor_boundaries -- --ignored --nocapture` to check row limits, LONG values, error recovery and all presets. It also exercises details, Oracle trace and session termination. The focused integration test is `cargo test oracle_session_browser_blocker_waiter_flow -- --ignored --nocapture`.
 
 To log activity during a manual test, start the application with `RUST_LOG=voad=info cargo run -- --portable 2>&1 | tee voad-session-browser.log`. Entries include login outcomes, refresh duration, row count, unavailable views and action results. Passwords and SQL statement text are excluded from these events. Oracle privilege and view errors are shown in the interface.
 
