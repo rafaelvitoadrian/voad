@@ -10,12 +10,22 @@ on:
       - 'build.rs'
       - '.github/workflows/windows-regression.yml'
   workflow_dispatch:
+    inputs:
+      package_run:
+        description: Optional Release run ID for testing an existing build
+        required: false
+        type: string
+      manifest:
+        description: SHA-256 of the manifest from that run's ClamAV report
+        required: false
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   desktop:
+    if: inputs.package_run == ''
     runs-on: windows-latest
     timeout-minutes: 35
     env:
@@ -80,3 +90,62 @@ jobs:
           $file = (Resolve-Path 'src/native_ui/diagram_print.ps1').Path
           [void][System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$tokens, [ref]$parseErrors)
           if ($parseErrors.Count) { throw ($parseErrors -join [Environment]::NewLine) }
+
+  packages:
+    if: github.event_name == 'workflow_dispatch' && inputs.package_run != ''
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require the specified successful packaging job
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.package_run }}
+          EXPECTED: ${{ inputs.manifest }}
+        run: |
+          [[ $RUN =~ ^[0-9]+$ && $EXPECTED =~ ^[a-f0-9]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq .path | grep -Fx .github/workflows/release.yml
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs" --jq '.jobs[] | select(.name=="release") | .conclusion' | grep -Fx success
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          run-id: ${{ inputs.package_run }}
+          github-token: ${{ github.token }}
+          path: dist
+      - name: Check the pinned manifest before running any package
+        shell: bash
+        env:
+          EXPECTED: ${{ inputs.manifest }}
+        run: |
+          cd dist
+          echo "$EXPECTED  SHA256SUMS.txt" | sha256sum -c -
+          sha256sum --strict --check SHA256SUMS.txt
+          grep -F 'PASS: No detections' antivirus.txt
+      - name: Validate the desktop entry and launch in Xvfb
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth dbus-x11 xdotool desktop-file-utils libgtk-3-bin libgl1-mesa-dri
+          bash scripts/test-linux-package.sh dist/*linux-x64.tar.gz
+          bash scripts/test-linux-desktop.sh dist/*linux-x64.tar.gz
+      - name: Fetch the previous Windows installer
+        if: runner.os == 'Windows'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v1.4.56 -p voad-v1.4.56-windows-x64-setup.exe -D previous
+      - name: Verify portable packages, installer and recovery in a clean VM
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          ./scripts/test-windows-portable.ps1 -Zip (Get-Item dist/*portable.zip).FullName -Exe (Get-Item dist/*portable.exe).FullName
+          ./scripts/test-windows-upgrade.ps1 -Directory dist -Previous (Get-Item previous/*setup.exe).FullName

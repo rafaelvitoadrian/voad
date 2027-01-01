@@ -902,6 +902,40 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "use scripts/test-login-upgrade.sh with a generated v1.4.56 profile"]
+    fn legacy_profile_with_isolated_keyring() -> Result<()> {
+        let path = std::env::var("VOAD_UPGRADE_FIXTURE")?;
+        let store = UserStore::from_connection(Connection::open(path)?)?;
+        let id = "conn-sandbox-hr";
+        let rows = store.list_connections()?;
+        assert_eq!(rows.len(), 3);
+        let mut hr = rows.into_iter().find(|r| r.id == id).unwrap();
+        assert!(hr.password.is_empty() && hr.is_builtin_sandbox());
+        match std::env::var("VOAD_UPGRADE_PHASE")?.as_str() {
+            "migrate" => {
+                assert!(!hr.save_password && !hr.auto_connect);
+                assert!(store.get_connection(id).unwrap_err().to_string().contains("Older login"));
+                hr.save_password = true;
+                hr.password = "synthetic migration".into();
+                store.upsert_connection(hr)?;
+                assert_eq!(store.get_connection(id)?.unwrap().password, "synthetic migration");
+            }
+            "locked" => {
+                assert!(hr.save_password);
+                assert_eq!(store.get_connection(id).unwrap_err().to_string(), vault::UNAVAILABLE);
+                assert!(hr.encrypted_password.unwrap().starts_with("vault:"));
+            }
+            "recover" => {
+                assert_eq!(store.get_connection(id)?.unwrap().password, "synthetic migration");
+                store.update_login_flags(id, false, false)?;
+                assert!(store.get_connection(id)?.unwrap().password.is_empty());
+            }
+            _ => anyhow::bail!("unexpected migration phase"),
+        }
+        Ok(())
+    }
+
+    #[test]
     #[ignore="requires an isolated OS credential store"]
     fn os_vault_round_trip() -> Result<()> {
         use vault::Vault;
