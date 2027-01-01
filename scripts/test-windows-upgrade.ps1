@@ -22,6 +22,29 @@ $exe = Join-Path $install 'voad.exe'
 $db = Join-Path $data 'voad_user.db'
 $sheet = Join-Path $data 'example.sql'
 $backup = Join-Path $env:RUNNER_TEMP 'voad-backup'
+$setup = (Get-Item "$Directory/*setup.exe").FullName
+function Assert-Installed {
+    if ((Get-FileHash $exe).Hash -ne (Get-FileHash "$Directory/*portable.exe").Hash) { throw 'Wrong installed EXE' }
+    foreach ($file in @('DEPENDENCIES.txt','THIRD_PARTY_NOTICES.md','assets\fonts\Inter-LICENSE.txt','assets\fonts\DejaVu-LICENSE.txt','vendor\oracle-rs\LICENSE-MIT','vendor\oracle-rs\LICENSE-APACHE')) {
+        if (!(Test-Path "$install\$file")) { throw "Missing installed notice $file" }
+    }
+    foreach ($shortcut in @($desktop, "$menu\Voad.lnk")) {
+        $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
+        if ($link.TargetPath -ne $exe) { throw 'Wrong shortcut target' }
+    }
+}
+function Uninstall-TestCopy {
+    Invoke-Checked "$install\Uninstall.exe" '/S'
+    for ($attempt = 0; $attempt -lt 60; $attempt++) {
+        if (!(Test-Path $install) -and !(Test-Path $desktop) -and !(Test-Path $menu)) { return }
+        Start-Sleep -Milliseconds 250
+    }
+    throw 'Uninstall incomplete'
+}
+Invoke-Checked $setup "/S /D=$install"
+Assert-Installed
+Uninstall-TestCopy
+'PASS clean install, notices, shortcuts and uninstall'
 Invoke-Checked $Previous "/S /D=$install"
 if ((Get-FileHash $exe).Hash -ne '71c1dcb4443ec53bb65300b4aac6c9b2787f23c52362192da17f4ba9c349c312') {
     throw 'Unexpected installed v1.4.56 executable'
@@ -42,14 +65,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Cannot seed legacy profile' }
 Copy-Item -LiteralPath $data -Destination $backup -Recurse
 $prior = (Get-FileHash $db).Hash
 $editor = (Get-FileHash $sheet).Hash
-$setup = (Get-Item "$Directory/*setup.exe").FullName
 Invoke-Checked $setup "/S /D=$install"
-if ((Get-FileHash $exe).Hash -ne (Get-FileHash "$Directory/*portable.exe").Hash) { throw 'Upgrade EXE mismatch' }
+Assert-Installed
 if ((Get-FileHash $db).Hash -ne $prior) { throw 'Upgrade changed profile database' }
-foreach ($shortcut in @($desktop, "$menu\Voad.lnk")) {
-    $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
-    if ($link.TargetPath -ne $exe) { throw 'Wrong shortcut target' }
-}
 Invoke-Checked $exe 'doctor'
 function Assert-Profile([string]$Path) {
     @'
@@ -66,8 +84,7 @@ db.close()
 }
 Assert-Profile $db
 $updated = (Get-FileHash $db).Hash
-Invoke-Checked "$install\Uninstall.exe" '/S'
-if ((Test-Path $exe) -or (Test-Path $desktop) -or (Test-Path "$menu\Voad.lnk")) { throw 'Uninstall incomplete' }
+Uninstall-TestCopy
 if ((Get-FileHash $db).Hash -ne $updated -or (Get-FileHash $sheet).Hash -ne $editor) { throw 'Data lost' }
 $restore = Join-Path $env:RUNNER_TEMP 'restore'
 New-Item -Type Directory $restore | Out-Null
