@@ -9,3 +9,4 @@ The latest packaged baseline is [v1.4.56](docs/voad_1_4_56.md), commit 07e99b6. 
 - Commit changes to public tests under tests/fixtures with the implementation. A fresh clone must not depend on private resources.
 
 - [Stable readiness](docs/p0.md) tracks external checks separately. New profiles require opt-in. Do not re-enable automatic password storage or reuse pre-upgrade credentials without consent.
+- Package builds use Rust 1.100.1 after a Windows GNU 1.101.0 startup crash before main. Test the signed portable EXE and ZIP on Windows before changing that pin. See [P0 results](docs/p0.md) for the candidate hash, isolated XE workflow and remaining external checks. Keep public v1.4.56 scans separate from rehearsal builds.

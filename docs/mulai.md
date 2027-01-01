@@ -13,7 +13,7 @@ Buka [rilis resmi](https://github.com/rafaelvitoadrian/voad/releases/latest). Un
 ## Periksa sebelum membuka
 
 1. Cocokkan SHA-256 dengan [perintah Windows atau Linux](../README.md#verify-a-download). Jangan jalankan berkas bila nilainya berbeda atau namanya tidak terdaftar.
-2. Cocokkan versi dan hash dengan [laporan ClamAV v1.4.56](security/v1.4.56-clamav.txt) atau [pemindaian terbaru](https://github.com/rafaelvitoadrian/voad/actions/workflows/antivirus.yml). Hasil hanya berlaku untuk berkas dan waktu yang tercantum.
+2. Cocokkan versi dan hash dengan [laporan ClamAV dan Defender v1.4.56](security/v1.4.56-dual.txt) atau [pemindaian terbaru](https://github.com/rafaelvitoadrian/voad/actions/workflows/antivirus.yml). Hasil hanya berlaku untuk berkas dan waktu yang tercantum.
 3. Pindai juga dengan antivirus perangkat. Pada Windows, klik kanan berkas dan pilih **Scan with Microsoft Defender** bila tersedia. Tanda tangan v1.4.56 memakai sertifikat yang ditandatangani sendiri. Windows dapat menampilkan peringatan penerbit. Jangan menonaktifkan antivirus atau memasang sertifikat sebagai akar tepercaya.
 4. Jika ada deteksi, hentikan penggunaan. Catat versi, SHA-256, nama deteksi dan versi antivirus. Ikuti [kebijakan keamanan](../SECURITY.md).
 

@@ -6,7 +6,7 @@ Repositori terbuka dengan lisensi MIT. Tetapkan status stabil berdasarkan bukti 
 
 ## Bukti saat ini
 
-- Paket [v1.4.56](voad_1_4_56.md) sudah diuji pada Linux dan dalam sejumlah skenario Oracle XE. [Pemindaian ulang](security/v1.4.56-clamav.txt) mencantumkan hash enam berkas, versi ClamAV dan basis data deteksi. Semua hash cocok dengan digest aset rilis di GitHub.
+- Paket [v1.4.56](voad_1_4_56.md) sudah diuji pada Linux dan dalam sejumlah skenario Oracle XE. [Pemindaian ulang](security/v1.4.56-dual.txt) mencantumkan hash enam berkas, versi ClamAV dan Microsoft Defender serta basis data deteksi. Enam hash cocok dengan laporan sebelumnya. Kedua pemindai melaporkan nol deteksi.
 - Kode pada main telah berubah sejak tag tersebut. Pemeriksaan mingguan mengunduh rilis publik terbaru. Hasilnya tidak mencakup build lokal atau perubahan yang belum dirilis.
 - Sertifikat v1.4.56 ditandatangani sendiri. Windows bisa memperingatkan pengguna. Hasil antivirus dan reputasi penerbit adalah dua pemeriksaan yang berbeda.
 

@@ -28,9 +28,11 @@ The v1.4.56 Linux package needs glibc 2.39 or later. On Ubuntu 24.04 with X11, i
 
 ## Verify a download
 
-**[v1.4.56 scan report](docs/security/v1.4.56-clamav.txt)** · [GitHub Actions scan log](https://github.com/rafaelvitoadrian/voad/actions/runs/53114468230) · [Latest weekly check](https://github.com/rafaelvitoadrian/voad/actions/workflows/antivirus.yml)
+**[v1.4.56 scan report](docs/security/v1.4.56-dual.txt)** · [GitHub Actions scan log](https://github.com/rafaelvitoadrian/voad/actions/runs/53178687375) · [Latest weekly check](https://github.com/rafaelvitoadrian/voad/actions/workflows/antivirus.yml)
 
-ClamAV 1.5.5 reported **0 detections across 6 files** for v1.4.56. The report lists each SHA-256 digest, the signature database version and the scan time. Check the version and hash before relying on a result. A scan cannot rule out all threats. The weekly check scans the latest public release, including its Windows EXE, installer, ZIP and Linux archive. It does not scan unreleased changes on main.
+On 1 January 2027 UTC, ClamAV 1.5.5 and Microsoft Defender each reported **0 detections across the same 6 files** for the published v1.4.56 release. The report records each SHA-256 digest, scan time, engine and definition version. Check the version and hash before relying on a result. A scan cannot rule out all threats. The weekly check scans the latest public release, including its Windows EXE, installer, ZIP and Linux archive. It does not scan unreleased changes on main.
+
+The published v1.4.56 executable failed to start on a Windows Server 2022 test VM. See the [candidate checks](https://github.com/rafaelvitoadrian/voad/pull/7) before deploying to that environment.
 
 ### Windows PowerShell
 
