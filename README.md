@@ -1,39 +1,82 @@
-# Voad
+# VOAD
 
-Voad is a native Rust desktop client for Oracle Database with a SQL and PL/SQL editor, schema browsing, session monitoring, and a built-in sandbox. It uses egui for the desktop UI and `oracle-rs` for Oracle Thin connections.
+[![CI](https://github.com/rafaelvitoadrian/voad/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rafaelvitoadrian/voad/actions/workflows/ci.yml)
+[![Windows UI regression](https://github.com/rafaelvitoadrian/voad/actions/workflows/windows-regression.yml/badge.svg)](https://github.com/rafaelvitoadrian/voad/actions/workflows/windows-regression.yml)
+[![Antivirus](https://github.com/rafaelvitoadrian/voad/actions/workflows/antivirus.yml/badge.svg)](https://github.com/rafaelvitoadrian/voad/actions/workflows/antivirus.yml)
+[![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**[Download VOAD](https://github.com/rafaelvitoadrian/voad/releases/latest)** · [Report a bug](https://github.com/rafaelvitoadrian/voad/issues/new/choose) · [Contribute](CONTRIBUTING.md) · [Security](SECURITY.md)
+VOAD is an open-source desktop client for Oracle Database on Windows and Linux. Write SQL and PL/SQL, browse schemas, inspect query plans and monitor sessions in one workspace. The native Rust client connects through a bundled Thin driver. No Oracle Instant Client is required for direct connections.
 
-![Voad SQL Editor showing employees and salaries in the Data Grid](docs/screenshots/editor.png)
+**[Download VOAD](https://github.com/rafaelvitoadrian/voad/releases/latest)** · [Verify a download](#verify-a-download) · [Try the sandbox](#quick-start) · [Panduan Indonesia](docs/mulai.md) · [Get help](SUPPORT.md)
 
-*SQL Editor and Data Grid with sample records from the built-in sandbox.*
+![VOAD SQL Editor and Data Grid with sample employees from the local HR sandbox](docs/screenshots/editor.png)
 
 ## Install
 
-| Download | Run | Local data |
-| --- | --- | --- |
-| Windows x64 portable EXE or ZIP | Run the downloaded EXE, or extract the ZIP and run `voad-portable.exe`. | `voad-data` beside the executable |
-| Windows x64 installer | Run the `-setup.exe` package and open Voad from the Start menu. | `%APPDATA%\Voad` |
-| Linux x64 tarball | Extract the archive and run `./voad` in a desktop session. | `~/.voad` |
+Choose one package from [GitHub Releases](https://github.com/rafaelvitoadrian/voad/releases/latest). Download **SHA256SUMS.txt** from the same release. [Check the file](#verify-a-download) before launching it.
 
-Voad connects directly to Oracle through its bundled Thin driver, with no Oracle Instant Client installation required. Each release includes `SHA256SUMS.txt` for download verification. The v1.4.56 Windows packages use a self-signed certificate, which may trigger a Windows publisher warning. The v1.4.56 Linux tarball requires **glibc 2.39 or later**. On older Linux systems, build Voad locally using the instructions below.
+| Platform | Package | How to start | Local data |
+| --- | --- | --- | --- |
+| Windows x64 | `*-portable.exe` | Save in a writable folder and keep “portable” in the filename | `voad-data` next to the EXE |
+| Windows x64 | `*-portable.zip` | Extract the folder and run `voad-portable.exe` | `voad-data` next to the EXE |
+| Windows x64 | `*-setup.exe` | Run the installer and open VOAD from Start | `%APPDATA%\Voad` |
+| Linux x64 | `*-linux-x64.tar.gz` | Extract the archive and run `./voad` in a graphical session | `~/.voad` |
 
-The [VOAD icon set](docs/voad_1_4_53.md) is rendered in Blender and included in the application. The Linux archive also includes a [desktop entry](assets/linux/voad.desktop). With `voad` installed on your PATH, install the entry under `~/.local/share/applications/` and `assets/icons/voad.png` under `~/.local/share/icons/hicolor/256x256/apps/` for a launcher icon.
+[Troubleshooting and login logs](https://github.com/rafaelvitoadrian/voad/blob/main/docs/database_login.md) · [Online guide](https://github.com/rafaelvitoadrian/voad#readme)
+
+The v1.4.56 Linux package needs glibc 2.39 or later. For older distributions, [build from source](#build-from-source). Before upgrading, close VOAD and back up its local data directory securely. Keep portable data separate from shared software packages.
+
+## Verify a download
+
+**[v1.4.56 scan report](docs/security/v1.4.56-clamav.txt)** · [GitHub Actions scan log](https://github.com/rafaelvitoadrian/voad/actions/runs/53114468230) · [Latest weekly check](https://github.com/rafaelvitoadrian/voad/actions/workflows/antivirus.yml)
+
+ClamAV 1.5.5 reported **0 detections across 6 files** for v1.4.56. The report lists each SHA-256 digest, the signature database version and the scan time. Check the version and hash before relying on a result. A scan cannot rule out all threats. The weekly check scans the latest public release, including its Windows EXE, installer, ZIP and Linux archive. It does not scan unreleased changes on main.
+
+### Windows PowerShell
+
+Open PowerShell in the download folder. Change the filename if you chose a different package. This example checks the downloaded file against its exact entry in the manifest.
+
+```powershell
+$file = "voad-v1.4.56-windows-x64-portable.exe"
+$hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash
+$entry = "$hash  $file"
+if ((Get-Content -LiteralPath .\SHA256SUMS.txt) -notcontains $entry) {
+    throw "Missing entry or SHA-256 mismatch. Do not run this file."
+}
+"SHA-256 matches"
+```
+
+If Microsoft Defender is active, use **Scan with Microsoft Defender** on the file or run `Start-MpScan -ScanType CustomScan -ScanPath (Resolve-Path -LiteralPath $file).Path`. Review Windows Security for findings. For an EXE, check **Properties → Digital Signatures**. The v1.4.56 Windows files are self-signed. Windows may warn about an unknown publisher. Keep protection enabled and do not install a downloaded certificate as a trusted root.
+
+### Linux
+
+```sh
+file=voad-v1.4.56-linux-x64.tar.gz
+digest=$(sha256sum -- "$file") && grep -Fx -- "$digest" SHA256SUMS.txt && echo "$file: OK"
+```
+
+Proceed only if the exact filename reports `OK`. Compare the digest with the linked report as well. If a hash differs or a scanner flags the file, stop and follow [SECURITY.md](SECURITY.md). Checksums verify integrity. They do not independently authenticate the publisher.
 
 ## Quick start
 
-1. Launch Voad. If **Database Login** opens, click **Close**, then choose **Session → Connect Sandbox (HR)**.
-2. Paste this query into the SQL Editor and press **F9**.
+Try VOAD without a database account. The HR sandbox uses local sample data and emulates a subset of Oracle behavior.
+
+1. If Database Login opens, close it. Choose **Session → Connect Sandbox (HR)**.
+2. Paste this query into the Editor and press **F9**.
 
    ```sql
-   SELECT employee_id, first_name, last_name, job_id, hire_date, salary, department_id
+   SELECT employee_id, first_name, last_name, department_id
    FROM employees
    ORDER BY employee_id;
    ```
 
-3. Open **Database → Schema Browser** and select **EMPLOYEES** to inspect its columns. To try monitoring, open **Database → Monitor → Session Browser**.
+3. Check the Data Grid. An unmodified v1.4.56 sandbox returns 17 rows. Open **Database → Schema Browser** to inspect EMPLOYEES or **Database → Monitor → Session Browser** to explore sample sessions.
 
-The sandbox runs locally with sample data. To connect to a real Oracle instance, open **New Connection**, select **Direct**, enter your host, port, service name or SID, and credentials, then click **Connect**. Choose **TNS** to use an alias from `tnsnames.ora`. Use **Save Pwd** if you want Voad to store the password encrypted on this machine. [Database Login guide](https://github.com/rafaelvitoadrian/voad/blob/main/docs/database_login.md)
+### Connect to Oracle
+
+Open **New Connection** and select **Direct**. Use the host, listener port, service name or SID supplied by your DBA. For a local alias select **TNS**. Choose **Test**, then **Connect**. See the [login and troubleshooting guide](docs/database_login.md).
+
+Start with a least-privileged test account. Leave **Save Pwd** unchecked on shared computers and removable media. Keep profiles, logs and SQL history private. Review transaction mode before editing data. Oracle DDL can commit changes automatically. After a lost connection, verify the transaction outcome before retrying a write.
 
 ## What you can do
 
@@ -43,6 +86,7 @@ The sandbox runs locally with sample data. To connect to a real Oracle instance,
 | **Data Grid** | Browse results as Oracle rows arrive, sort and filter rows, resize columns, inspect long values, and export CSV, JSON, or SQL INSERTs. Minimize Results to the right-side tab and restore it without losing fetched rows. |
 | **Schema Browser** | Inspect objects, columns, indexes, constraints, and DDL. Filter and edit table rows where your connection permits it. |
 | **Session Browser and Tablespaces** | Use **Details** to place session details on the left, right, or below the list. Drag the divider to resize or double-click to reset. Inspect sessions, locks, waits, and storage usage. Session cancellation, tracing, and other administrative actions depend on Oracle grants. |
+| **Query Builder** | [Build a query](docs/voad_1_4_56.md) with CTEs, choose aliases and edit nested conditions. |
 | **Workspaces** | Switch between connections with separate worksheet and tool tabs. Save and restore named workspaces. |
 
 ### Editor shortcuts
@@ -60,7 +104,7 @@ The sandbox runs locally with sample data. To connect to a real Oracle instance,
 
 ## Screenshots
 
-Screenshots show Voad v1.4.53 with the built-in sandbox on Linux.
+These screenshots use the HR sandbox on Linux. The main branch may differ from packaged releases.
 
 [Dark Editor](docs/screenshots/editor-dark.png) · [Dark Session Browser](docs/screenshots/session-browser-dark.png) · [Compact Session Browser](docs/screenshots/session-browser-compact.png) · [Dark Login](docs/screenshots/login-dark.png)
 
@@ -74,11 +118,11 @@ Screenshots show Voad v1.4.53 with the built-in sandbox on Linux.
 
 ### Database Login
 
-![Voad Database Login with the saved HR sandbox profile and TNS settings](docs/screenshots/login.png)
+![VOAD Database Login with the saved HR sandbox profile and TNS settings](docs/screenshots/login.png)
 
 ## Build from source
 
-Use a current stable Rust toolchain and a C toolchain. On Ubuntu and Debian, install the native build dependencies first.
+Install [Rust stable](https://rustup.rs/), Git and a C toolchain. On Windows, install Visual Studio Build Tools with **Desktop development with C++** for the default MSVC toolchain. On Ubuntu and Debian, install the native build dependencies first.
 
 ```sh
 sudo apt install build-essential cmake pkg-config libgl1-mesa-dev \
@@ -88,19 +132,23 @@ sudo apt install build-essential cmake pkg-config libgl1-mesa-dev \
 ```sh
 git clone https://github.com/rafaelvitoadrian/voad.git
 cd voad
-cargo run --release
+cargo run --locked --release
 ```
 
-Use `cargo run --release -- --portable` to store app data beside the executable. From the source checkout, these commands run the local tests, check the runtime configuration, and execute a sandbox query.
+Use `cargo run --locked --release -- --portable` to store app data beside the executable. From the source checkout, these commands run the local tests, check the runtime configuration, and execute a sandbox query.
 
 ```sh
-cargo test
+cargo test --locked --all
 cargo clippy --all-targets
 cargo run -- doctor
 cargo run -- exec 'SELECT * FROM departments'
 ```
 
-For Windows cross-compilation from Linux, install the x86-64 MinGW-w64 toolchain and run `rustup target add x86_64-pc-windows-gnu` before `cargo build --release --target x86_64-pc-windows-gnu`.
+For Windows cross-compilation from Linux, install the x86-64 MinGW-w64 toolchain and run `rustup target add x86_64-pc-windows-gnu` before `cargo build --locked --release --target x86_64-pc-windows-gnu`.
+
+## Release readiness
+
+[Published packages](https://github.com/rafaelvitoadrian/voad/releases) are built from release tags. The default branch includes newer work. See the [stability checklist](docs/stable.md) for remaining validation, including Windows upgrades, credential storage, live Oracle coverage and UI timing. The [release evidence](docs/voad_1_4_56.md) distinguishes sandbox checks from tests against Oracle XE.
 
 ## Guides
 

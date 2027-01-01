@@ -14,3 +14,12 @@
 - Review branch rules for main, status checks, GitHub Actions permissions and approved maintainers. Keep release credentials unavailable to pull requests. Review workflow edits before merge.
 - Check third-party licenses, included fonts, dependency notices, original artwork, sample data and screenshots. Inspect old tags, releases and attachments separately from the current checkout.
 - For a release, align Cargo.toml, Cargo.lock, README, manifest and Windows resources. Run Linux, Windows and applicable isolated Oracle tests. Tag a reviewed commit with its new version. Verify checksums, certificate, timestamp, installer and portable packages after publishing. Never reuse a tag for changed files.
+
+## Package verification
+
+Read the [stable release checklist](../docs/stable.md). Use a manual Release run on main to rehearse packaging without publishing. Only a version-tag push publishes a release. Verify both the tag and Cargo version before pushing.
+
+- The [scan script](../scripts/scan-release.sh) checks the exact manifest, expected files, database freshness and a clean result per asset. Run `bash scripts/test-scan-release.sh` to test its failure paths with simulated scanner output.
+- Publication requires a successful signature database update, matching checksums and a successful ClamAV scan. Inspect the run summary. The generated antivirus.txt report is added after the scan and is outside its own input manifest.
+- [Antivirus](https://github.com/rafaelvitoadrian/voad/actions/workflows/antivirus.yml) rechecks the latest public release each Monday and on manual dispatch. Investigate failures before recommending downloads. Preserve the affected digest and report, pause distribution if needed, and follow the [security policy](../SECURITY.md).
+- Confirm a new download on a separate Windows machine with updated Defender. Record the engine, definition date, SHA-256, Authenticode status and findings. Never advertise a guarantee that software is free of malware.

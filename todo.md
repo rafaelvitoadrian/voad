@@ -1,5 +1,7 @@
 # Roadmap VOAD
 
+**Prioritas menuju stabil** — [lihat kriteria P0 dan P1](docs/stable.md). Tuntaskan keamanan kredensial, konsistensi transaksi, upgrade dan verifikasi distribusi sebelum memperluas fitur.
+
 Lihat [panduan kontribusi](CONTRIBUTING.md) dan [hasil pengujian v1.4.56](docs/voad_1_4_56.md). Kaitkan perubahan dengan issue dan cantumkan bukti pengujian.
 
 ## Kontribusi pertama
