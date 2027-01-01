@@ -155,3 +155,7 @@ jobs:
         shell: powershell
         run: |
           ./scripts/test-windows-upgrade.ps1 -Directory dist -Previous (Get-Item previous/*setup.exe).FullName
+      - name: Exercise the portable EXE as a standard Windows user
+        if: always() && runner.os == 'Windows' && steps.previous.outcome == 'success'
+        shell: powershell
+        run: ./scripts/test-windows-standard.ps1 -Exe (Get-Item dist/*portable.exe).FullName

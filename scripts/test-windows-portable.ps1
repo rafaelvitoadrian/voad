@@ -9,6 +9,9 @@ try {
     if ((Get-FileHash $Exe).Hash -ne (Get-FileHash $inner).Hash) { throw 'ZIP mismatch' }
     if (!(Test-Path "$root\zip\voad.portable")) { throw 'Missing marker' }
     if (!(Test-Path "$root\zip\DEPENDENCIES.txt")) { throw 'Missing dependency notices' }
+    foreach ($notice in @('assets\fonts\Inter-LICENSE.txt','assets\fonts\DejaVu-LICENSE.txt','vendor\oracle-rs\LICENSE-MIT','vendor\oracle-rs\LICENSE-APACHE','THIRD_PARTY_NOTICES.md')) {
+        if (!(Test-Path "$root\zip\$notice")) { throw "Missing notice $notice" }
+    }
     Copy-Item -LiteralPath $Exe -Destination "$root\voad-portable.exe"
     foreach ($binary in @($inner, "$root\voad-portable.exe")) {
         $folder = Split-Path $binary

@@ -14,6 +14,9 @@ desktop-file-validate assets/linux/voad.desktop
 install -Dm644 assets/linux/voad.desktop "$XDG_DATA_HOME/applications/voad.desktop"
 install -Dm644 assets/icons/voad.png "$XDG_DATA_HOME/icons/hicolor/256x256/apps/voad.png"
 export PATH="$work:$PATH"
+grep -Fq "aws-lc/LICENSE" DEPENDENCIES.txt
+grep -Fq "egui 0.38.0 / upstream" DEPENDENCIES.txt
+if grep -Fq "No top-level license file" DEPENDENCIES.txt; then exit 1; fi
 ldd ./voad
 ./voad doctor
 stat -c '%a %n' "$HOME/.voad" "$HOME/.voad/voad_user.db"
