@@ -21,13 +21,6 @@ try {
                 Write-Host "Version exit $($version.ExitCode)"
                 Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000} -ErrorAction SilentlyContinue |
                     Where-Object { $_.Message -match 'voad-portable' } | Select-Object -First 1 -ExpandProperty Message
-                $gdb = 'C:\msys64\mingw64\bin\gdb.exe'
-                if (!(Test-Path $gdb)) {
-                    & C:\msys64\usr\bin\bash.exe -lc 'pacman -S --needed --noconfirm mingw-w64-x86_64-gdb'
-                }
-                if (Test-Path $gdb) {
-                    & $gdb -batch -ex run -ex 'bt 20' -ex 'x/i $pc' -ex 'info registers rax rcx rdx rsp' --args $binary doctor
-                }
             }
             throw ("Portable doctor failed, exit={0} (0x{0:X8})" -f $proc.ExitCode)
         }

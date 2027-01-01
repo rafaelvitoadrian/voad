@@ -19,7 +19,9 @@ jobs:
           tag=v$(python3 -c "import tomllib; print(tomllib.load(open('Cargo.toml','rb'))['package']['version'])")
           if [[ $GITHUB_REF_TYPE == tag && $GITHUB_REF_NAME != "$tag" ]]; then exit 1; fi
           echo "TAG=$tag" >> "$GITHUB_ENV"
-      - uses: dtolnay/rust-toolchain@stable
+      # The 1.101.0 GNU build faults at thread-local initialization on Windows
+      # Server 2022. Recheck the packaged EXE before advancing this pin.
+      - uses: dtolnay/rust-toolchain@1.100.1
         with:
           targets: x86_64-pc-windows-gnu
       - uses: Swatinem/rust-cache@v2
@@ -67,15 +69,15 @@ jobs:
           $publish = $env:GITHUB_REF_TYPE -eq 'tag'
           ./scripts/verify-windows.ps1 -Directory dist -RequireTrusted:$publish | Tee-Object -FilePath defender.txt
           Get-Content defender.txt >> $env:GITHUB_STEP_SUMMARY
-      - name: Check portable EXE and ZIP in fresh folders
-        shell: powershell
-        run: |
-          ./scripts/test-windows-portable.ps1 -Zip (Get-Item dist/*portable.zip).FullName -Exe (Get-Item dist/*portable.exe).FullName
       - uses: actions/upload-artifact@v4
         with:
           name: defender
           path: defender.txt
           if-no-files-found: error
+      - name: Check portable EXE and ZIP in fresh folders
+        shell: powershell
+        run: |
+          ./scripts/test-windows-portable.ps1 -Zip (Get-Item dist/*portable.zip).FullName -Exe (Get-Item dist/*portable.exe).FullName
 
   publish:
     needs: windows

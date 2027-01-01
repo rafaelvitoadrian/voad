@@ -137,7 +137,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb xauth dbus-x11 xdotool desktop-file-utils libgtk-3-bin libgl1-mesa-dri libxkbcommon-x11-0
           objdump -p dist/*portable.exe | grep -E 'DLL Name:|Thread Storage Directory'
-          objdump -dC dist/*portable.exe | grep -A 24 -m1 ' <std::rt::lang_start_internal>:' || true
           bash scripts/test-linux-package.sh dist/*linux-x64.tar.gz
           bash scripts/test-linux-desktop.sh dist/*linux-x64.tar.gz
       - name: Fetch the previous Windows installer
