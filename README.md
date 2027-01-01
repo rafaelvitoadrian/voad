@@ -24,7 +24,7 @@ Choose one package from [GitHub Releases](https://github.com/rafaelvitoadrian/vo
 
 [Troubleshooting and login logs](https://github.com/rafaelvitoadrian/voad/blob/main/docs/database_login.md) · [Online guide](https://github.com/rafaelvitoadrian/voad#readme)
 
-The v1.4.56 Linux package needs glibc 2.39 or later. For older distributions, [build from source](#build-from-source). Before upgrading, close VOAD and back up its local data directory securely. Keep portable data separate from shared software packages.
+The v1.4.56 Linux package needs glibc 2.39 or later. On Ubuntu 24.04 with X11, install `libxkbcommon-x11-0` and a working OpenGL driver (Mesa package `libgl1-mesa-dri`). For older distributions, [build from source](#build-from-source). Before upgrading, close VOAD and back up its local data directory securely. Keep portable data separate from shared software packages.
 
 ## Verify a download
 

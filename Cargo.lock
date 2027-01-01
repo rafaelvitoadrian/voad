@@ -4071,6 +4071,7 @@ dependencies = [
  "egui_extras",
  "image",
  "ldap3",
+ "libc",
  "oracle-rs",
  "rand",
  "regex",

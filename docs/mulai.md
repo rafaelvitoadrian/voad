@@ -8,7 +8,7 @@ Buka [rilis resmi](https://github.com/rafaelvitoadrian/voad/releases/latest). Un
 
 - **Windows x64 portable** cocok untuk mencoba tanpa instalasi. Simpan EXE di folder yang bisa ditulis dan pertahankan kata `portable` pada nama berkas. Jika memilih ZIP, ekstrak seluruh isinya lalu buka `voad-portable.exe`.
 - **Windows x64 installer** memakai berkas berakhiran `-setup.exe`. Setelah instalasi, buka VOAD dari menu Start.
-- **Linux x64** memakai arsip `.tar.gz`. Ekstrak dan jalankan `./voad` dari sesi desktop. Paket v1.4.56 memerlukan glibc 2.39 atau lebih baru.
+- **Linux x64** memakai arsip `.tar.gz`. Ekstrak dan jalankan `./voad` dari sesi desktop. Paket v1.4.56 memerlukan glibc 2.39 atau lebih baru. Di Ubuntu 24.04 dengan X11, pasang `libxkbcommon-x11-0` dan driver OpenGL seperti `libgl1-mesa-dri`. Pada build baru setelah v1.4.56, berkas baru dibuat privat. Periksa izin direktori profil dan cadangan lama secara terpisah.
 
 ## Periksa sebelum membuka
 

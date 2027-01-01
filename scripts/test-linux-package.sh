@@ -3,7 +3,8 @@
 set -euo pipefail
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
-umask 077
+# The executable must protect its own files even with a permissive shell.
+umask 022
 mkdir "$root/app" "$root/home"
 export HOME="$root/home"
 unset VOAD_PORTABLE TNS_ADMIN
@@ -27,5 +28,5 @@ if len(rows)!=1 or int(rows[0][0])<=0:
 PY
 ./voad --portable doctor | grep -F 'Runtime Mode   : Portable'
 test -s voad-data/voad_user.db
-test -z "$(find "$HOME/.voad" voad-data -type f -perm /077 -print -quit)"
+test -z "$(find "$HOME/.voad" voad-data -perm /077 -print -quit)"
 echo "Linux package smoke test passed"
