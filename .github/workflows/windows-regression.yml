@@ -26,6 +26,8 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      - name: Exercise Windows Credential Manager on the disposable runner
+        run: cargo test --locked os_vault_round_trip -- --ignored
       - name: Exercise Editor, Session Browser and sandbox reads on Windows
         run: >-
           cargo test --bin voad -- --test-threads=1 --nocapture
