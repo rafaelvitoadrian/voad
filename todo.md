@@ -6,6 +6,8 @@ Lihat [panduan kontribusi](CONTRIBUTING.md) dan [hasil pengujian v1.4.56](docs/v
 
 ## P0 menuju stabil
 
+[Catatan prarilis v1.4.57-rc.1](docs/v1.4.57-rc.1.md). Verifikasi akhir untuk versi stabil tetap terbuka.
+
 [Bukti dan langkah verifikasi](docs/p0.md) · [Board VOAD](https://bloksbgt.atlassian.net/jira/software/projects/VOAD/boards/2)
 
 - [x] VOAD-4. Save Pwd nonaktif untuk profil baru. Uji Test, Connect, buka ulang, pencabutan, Auto Connect, ekspor, log dan workspace.
@@ -24,7 +26,8 @@ Lihat [panduan kontribusi](CONTRIBUTING.md) dan [hasil pengujian v1.4.56](docs/v
 
 - [ ] VOAD-7. Di Windows klien bersih, unduh installer dan portable lewat browser. Catat SmartScreen, penerbit dan permintaan elevasi UAC tanpa melewati proteksi.
 - [ ] VOAD-9. Sediakan penandatanganan produksi dengan rantai tepercaya melalui kanal aman. Verifikasi Authenticode Valid dan timestamp pada kedua EXE final.
-- [ ] VOAD-11. Admin mengaktifkan pelaporan privat. Akun eksternal menguji tombol dan laporan privat sintetis sampai diterima dan ditutup.
+- [x] VOAD-11. API GitHub mengonfirmasi pelaporan kerentanan privat aktif.
+- [ ] VOAD-11. Akun eksternal menguji tombol dan laporan privat sintetis sampai diterima dan ditutup.
 - [ ] VOAD-12. Admin memeriksa izin Actions dan perlindungan main serta tag. Konfirmasi hak distribusi materi historis sebelum promosi ulang.
 
 ### Setelah persyaratan eksternal terpenuhi

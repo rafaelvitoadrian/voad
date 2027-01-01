@@ -75,7 +75,7 @@ cp -R docs/screenshots "$Z/docs/"
 (cd "$Z" && zip -qr "$DIST/voad-v$VER-windows-x64-portable.zip" .)
 
 # installer
-makensis -V2 -DVERSION="$VER" -DSRCEXE="$WORK/voad.exe" -DROOT="$ROOT" \
+makensis -V2 -DVERSION="$VER" -DNUMERIC_VERSION="${VER%%-*}.0" -DSRCEXE="$WORK/voad.exe" -DROOT="$ROOT" \
   -DOUTFILE="$WORK/setup-unsigned.exe" installer/windows/voad.nsi
 sign "$WORK/setup-unsigned.exe" "$DIST/voad-v$VER-windows-x64-setup.exe"
 

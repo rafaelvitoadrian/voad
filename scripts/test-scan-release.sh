@@ -42,4 +42,12 @@ reject mismatch
 mv "$root/dist/voad-v1.2.3-windows-x64-setup.exe" "$root/missing"
 manifest
 reject missing
+# An RC uses a complete, independently hashed set with the exact suffix.
+echo example > "$root/dist/voad-v1.2.3-windows-x64-setup.exe"
+for old in "$root"/dist/voad-v1.2.3-*; do
+  mv "$old" "${old/v1.2.3-/v1.2.3-rc.1-}"
+done
+manifest
+MODE=clean bash scripts/scan-release.sh v1.2.3-rc.1 "$root/dist" >/dev/null
+reject mixed
 echo 'Release gate tests passed'

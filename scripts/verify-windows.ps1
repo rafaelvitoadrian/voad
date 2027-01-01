@@ -5,12 +5,12 @@ $root = (Resolve-Path -LiteralPath $Directory).Path
 $manifest = Join-Path $root 'SHA256SUMS.txt'
 $files = @{}
 foreach ($line in Get-Content -LiteralPath $manifest) {
-    if ($line -notmatch '^([0-9a-f]{64})  (voad-v\d+\.\d+\.\d+-(windows-x64-(portable\.(exe|zip)|setup\.exe)|linux-x64\.tar\.gz)|voad-codesign-public\.cer)$') {
+    if ($line -notmatch '^([0-9a-f]{64})  (voad-v\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?-(windows-x64-(portable\.(exe|zip)|setup\.exe)|linux-x64\.tar\.gz)|voad-codesign-public\.cer)$') {
         throw 'Invalid release manifest'
     }
     $files.Add($Matches[2], $Matches[1])
 }
-$versions = @($files.Keys | Where-Object { $_ -like 'voad-v*' } | ForEach-Object { ($_ -split '-')[1] } | Sort-Object -Unique)
+$versions = @($files.Keys | Where-Object { $_ -like 'voad-v*' } | ForEach-Object { $_ -replace '^voad-(v[^-]+(?:-rc\.[0-9]+)?)-(?:windows|linux)-.*$', '$1' } | Sort-Object -Unique)
 if ($versions.Count -ne 1) { throw 'Missing version or mixed packages' }
 foreach ($suffix in 'windows-x64-portable.exe','windows-x64-setup.exe','windows-x64-portable.zip','linux-x64.tar.gz') {
     if (!$files.ContainsKey("voad-$($versions[0])-$suffix")) { throw "Missing $suffix" }

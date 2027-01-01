@@ -9,15 +9,25 @@ jobs:
   release:
     if: github.ref_type == 'branch' || github.event_name == 'push'
     runs-on: ubuntu-24.04
+    outputs:
+      rc: ${{ steps.version.outputs.rc }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Validate release version
+        id: version
         shell: bash
         run: |
           tag=v$(python3 -c "import tomllib; print(tomllib.load(open('Cargo.toml','rb'))['package']['version'])")
           if [[ $GITHUB_REF_TYPE == tag && $GITHUB_REF_NAME != "$tag" ]]; then exit 1; fi
+          if [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[1-9][0-9]*$ ]]; then
+            test -s "docs/$tag.md"
+            echo "rc=true" >> "$GITHUB_OUTPUT"
+          else
+            [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            echo "rc=false" >> "$GITHUB_OUTPUT"
+          fi
           echo "TAG=$tag" >> "$GITHUB_ENV"
       # The 1.101.0 GNU build faults at thread-local initialization on Windows
       # Server 2022. Recheck the packaged EXE before advancing this pin.
@@ -27,17 +37,23 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Install tools
         run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 libx11-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libgl1-mesa-dev pkg-config nsis osslsigncode clamav clamav-freshclam zip unzip
-      - name: Rehearse packaging on a development branch without release credentials
-        if: github.ref_type == 'branch' && github.ref != 'refs/heads/main'
+      - name: Package development and RC builds without production credentials
+        if: steps.version.outputs.rc == 'true' || (github.ref_type == 'branch' && github.ref != 'refs/heads/main')
         run: bash scripts/package-windows-release.sh
       - name: Package and sign
-        if: github.ref == 'refs/heads/main' || github.event_name == 'push'
+        if: steps.version.outputs.rc == 'false' && (github.ref == 'refs/heads/main' || github.event_name == 'push')
         env:
           WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
           WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
         run: bash scripts/package-windows-release.sh
       - name: Check extracted Linux package
         run: bash scripts/test-linux-package.sh "dist/voad-$TAG-linux-x64.tar.gz"
+      - name: Verify the Linux desktop launcher and list Windows runtime dependencies
+        if: github.ref_type == 'tag'
+        run: |
+          sudo apt-get install -y xvfb xauth dbus-x11 xdotool desktop-file-utils libgtk-3-bin libgl1-mesa-dri libxkbcommon-x11-0
+          objdump -p dist/*portable.exe | grep -E 'DLL Name:|Thread Storage Directory'
+          bash scripts/test-linux-desktop.sh dist/*linux-x64.tar.gz
       - name: Require checksum and antivirus verification
         shell: bash
         run: |
@@ -66,8 +82,18 @@ jobs:
       - name: Verify Defender and Authenticode
         shell: powershell
         run: |
-          $publish = $env:GITHUB_REF_TYPE -eq 'tag'
-          ./scripts/verify-windows.ps1 -Directory dist -RequireTrusted:$publish | Tee-Object -FilePath defender.txt
+          $rc = '${{ needs.release.outputs.rc }}' -eq 'true'
+          $stable = $env:GITHUB_REF_TYPE -eq 'tag' -and !$rc
+          ./scripts/verify-windows.ps1 -Directory dist -RequireTrusted:$stable | Tee-Object -FilePath defender.txt
+          if ($rc) {
+              $expected = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new((Get-Item dist/voad-codesign-public.cer).FullName)
+              foreach ($exe in Get-ChildItem dist/*.exe) {
+                  $sig = Get-AuthenticodeSignature -LiteralPath $exe.FullName
+                  if ($sig.SignerCertificate.Thumbprint -ne $expected.Thumbprint -or !$sig.TimeStamperCertificate) {
+                      throw 'RC signature or timestamp mismatch'
+                  }
+              }
+          }
           Get-Content defender.txt >> $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
         with:
@@ -79,8 +105,20 @@ jobs:
         run: |
           ./scripts/test-windows-portable.ps1 -Zip (Get-Item dist/*portable.zip).FullName -Exe (Get-Item dist/*portable.exe).FullName
 
+      - name: Verify clean installation, upgrade, recovery and non-admin launch
+        if: github.ref_type == 'tag'
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.4.56 -p voad-v1.4.56-windows-x64-setup.exe -D previous
+          if ($LASTEXITCODE) { throw 'Cannot fetch previous installer' }
+          Remove-Item Env:GH_TOKEN
+          ./scripts/test-windows-upgrade.ps1 -Directory dist -Previous (Get-Item previous/*setup.exe).FullName
+          ./scripts/test-windows-standard.ps1 -Exe (Get-Item dist/*portable.exe).FullName
+
   publish:
-    needs: windows
+    needs: [release, windows]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write
@@ -95,7 +133,21 @@ jobs:
           name: defender
           path: dist
       - run: cd dist && sha256sum --check --strict SHA256SUMS.txt
+      - uses: actions/checkout@v4
+        if: needs.release.outputs.rc == 'true'
+        with:
+          path: source
+          persist-credentials: false
+      - name: Publish an explicitly marked release candidate
+        if: needs.release.outputs.rc == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --prerelease --latest=false --title "VOAD $GITHUB_REF_NAME" \
+            --notes-file "source/docs/$GITHUB_REF_NAME.md"
       - uses: softprops/action-gh-release@v2
+        if: needs.release.outputs.rc == 'false'
         with:
           files: dist/*
           generate_release_notes: true

@@ -4,17 +4,17 @@ VOAD adalah aplikasi desktop sumber terbuka untuk menulis SQL dan PL/SQL, meninj
 
 ## Pilih unduhan
 
-Buka [rilis resmi](https://github.com/rafaelvitoadrian/voad/releases/latest). Unduh satu paket dan `SHA256SUMS.txt` dari versi yang sama.
+Buka [prarilis v1.4.57-rc.1](https://github.com/rafaelvitoadrian/voad/releases/tag/v1.4.57-rc.1). Unduh satu paket dan `SHA256SUMS.txt` dari versi yang sama.
 
 - **Windows x64 portable** cocok untuk mencoba tanpa instalasi. Simpan EXE di folder yang bisa ditulis dan pertahankan kata `portable` pada nama berkas. Jika memilih ZIP, ekstrak seluruh isinya lalu buka `voad-portable.exe`.
 - **Windows x64 installer** memakai berkas berakhiran `-setup.exe`. Setelah instalasi, buka VOAD dari menu Start.
-- **Linux x64** memakai arsip `.tar.gz`. Ekstrak dan jalankan `./voad` dari sesi desktop. Paket v1.4.56 memerlukan glibc 2.39 atau lebih baru. Di Ubuntu 24.04 dengan X11, pasang `libxkbcommon-x11-0` dan driver OpenGL seperti `libgl1-mesa-dri`. Pada build baru setelah v1.4.56, berkas baru dibuat privat. Periksa izin direktori profil dan cadangan lama secara terpisah.
+- **Linux x64** memakai arsip `.tar.gz`. Ekstrak dan jalankan `./voad` dari sesi desktop. Paket ini memerlukan glibc 2.39 atau lebih baru. Di Ubuntu 24.04 dengan X11, pasang `libxkbcommon-x11-0` dan driver OpenGL seperti `libgl1-mesa-dri`. Pada build baru setelah v1.4.56, berkas baru dibuat privat. Periksa izin direktori profil dan cadangan lama secara terpisah.
 
 ## Periksa sebelum membuka
 
 1. Cocokkan SHA-256 dengan [perintah Windows atau Linux](../README.md#verify-a-download). Jangan jalankan berkas bila nilainya berbeda atau namanya tidak terdaftar.
-2. Cocokkan versi dan hash dengan [laporan ClamAV dan Defender v1.4.56](security/v1.4.56-dual.txt) atau [pemindaian terbaru](https://github.com/rafaelvitoadrian/voad/actions/workflows/antivirus.yml). Hasil hanya berlaku untuk berkas dan waktu yang tercantum.
-3. Pindai juga dengan antivirus perangkat. Pada Windows, klik kanan berkas dan pilih **Scan with Microsoft Defender** bila tersedia. Tanda tangan v1.4.56 memakai sertifikat yang ditandatangani sendiri. Windows dapat menampilkan peringatan penerbit. Jangan menonaktifkan antivirus atau memasang sertifikat sebagai akar tepercaya.
+2. Untuk prarilis, periksa antivirus.txt dan defender.txt pada halaman unduhan yang sama. Untuk versi sebelumnya, cocokkan versi dan hash dengan [laporan ClamAV dan Defender v1.4.56](security/v1.4.56-dual.txt) atau [pemindaian terbaru](https://github.com/rafaelvitoadrian/voad/actions/workflows/antivirus.yml). Hasil hanya berlaku untuk berkas dan waktu yang tercantum.
+3. Pindai juga dengan antivirus perangkat. Pada Windows, klik kanan berkas dan pilih **Scan with Microsoft Defender** bila tersedia. Tanda tangan prarilis ini dan v1.4.56 memakai sertifikat yang ditandatangani sendiri. Windows dapat menampilkan peringatan penerbit. Jangan menonaktifkan antivirus atau memasang sertifikat sebagai akar tepercaya.
 4. Jika ada deteksi, hentikan penggunaan. Catat versi, SHA-256, nama deteksi dan versi antivirus. Ikuti [kebijakan keamanan](../SECURITY.md).
 
 ## Coba tanpa akun Oracle

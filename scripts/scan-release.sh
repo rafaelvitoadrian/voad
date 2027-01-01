@@ -3,7 +3,7 @@
 set -euo pipefail
 export LC_ALL=C TZ=UTC
 tag=${1:?Usage: scan-release.sh vX.Y.Z dist}
-[[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
+[[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$ ]] || exit 2
 cd "${2:?Missing release directory}"
 packages=("voad-$tag-windows-x64-portable.exe" "voad-$tag-windows-x64-setup.exe"
           "voad-$tag-windows-x64-portable.zip" "voad-$tag-linux-x64.tar.gz")

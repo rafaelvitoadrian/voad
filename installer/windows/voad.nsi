@@ -20,11 +20,14 @@ InstallDir "$PROGRAMFILES64\Voad"
 InstallDirRegKey HKLM "Software\Voad" "InstallDir"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
-VIProductVersion "${VERSION}.0"
+!ifndef NUMERIC_VERSION
+  !define NUMERIC_VERSION "${VERSION}.0"
+!endif
+VIProductVersion "${NUMERIC_VERSION}"
 VIAddVersionKey "ProductName" "Voad Oracle Database IDE"
 VIAddVersionKey "CompanyName" "Rafael Vito Adrian (Voad Open Source)"
 VIAddVersionKey "FileDescription" "Voad Installer"
-VIAddVersionKey "FileVersion" "${VERSION}.0"
+VIAddVersionKey "FileVersion" "${NUMERIC_VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 Rafael Vito Adrian. MIT License."
 
