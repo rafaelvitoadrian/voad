@@ -135,7 +135,8 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth dbus-x11 xdotool desktop-file-utils libgtk-3-bin libgl1-mesa-dri
+          sudo apt-get install -y xvfb xauth dbus-x11 xdotool desktop-file-utils libgtk-3-bin libgl1-mesa-dri libxkbcommon-x11-0
+          objdump -p dist/*portable.exe | grep 'DLL Name:'
           bash scripts/test-linux-package.sh dist/*linux-x64.tar.gz
           bash scripts/test-linux-desktop.sh dist/*linux-x64.tar.gz
       - name: Fetch the previous Windows installer

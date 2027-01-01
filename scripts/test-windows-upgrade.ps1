@@ -12,7 +12,7 @@ foreach ($item in @('HKLM:\Software\Voad', 'HKLM:\Software\WOW6432Node\Voad', $d
     if (Test-Path -LiteralPath $item) { throw 'Refusing to modify existing VOAD installation' }
 }
 function Invoke-Checked([string]$Binary, [string]$Arguments) {
-    $process = Start-Process -FilePath $Binary -ArgumentList $Arguments -Wait -PassThru
+    $process = Start-Process -FilePath $Binary -ArgumentList $Arguments -Wait -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\check-out.txt" -RedirectStandardError "$env:RUNNER_TEMP\check-err.txt"
     if ($process.ExitCode -ne 0) { throw "Process exited with $($process.ExitCode)" }
 }
 if ((Get-FileHash -LiteralPath $Previous).Hash -ne '5b9d208c612575456d8f57d3ce1b32a1c57eb6e1e91e4a1f8919d5f0f9a71d98') {

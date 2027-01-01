@@ -12,9 +12,11 @@ try {
     Copy-Item -LiteralPath $Exe -Destination "$root\voad-portable.exe"
     foreach ($binary in @($inner, "$root\voad-portable.exe")) {
         $folder = Split-Path $binary
-        $proc = Start-Process -FilePath $binary -ArgumentList 'doctor' -Wait -PassThru -WorkingDirectory $folder
+        $proc = Start-Process -FilePath $binary -ArgumentList 'doctor' -Wait -PassThru -WorkingDirectory $folder -RedirectStandardOutput "$folder\out.txt" -RedirectStandardError "$folder\err.txt"
         if ($proc.ExitCode -ne 0 -or !(Test-Path "$folder\voad-data\voad_user.db")) {
-            throw 'Expected a portable profile beside the executable'
+            Get-Content "$folder\out.txt","$folder\err.txt"
+            Get-ChildItem -Recurse $folder | Select-Object Name,Length | Out-Host
+            throw ("Portable doctor failed, exit={0} (0x{0:X8})" -f $proc.ExitCode)
         }
         "Portable doctor passed $([IO.Path]::GetFileName($binary))"
     }
