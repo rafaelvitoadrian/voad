@@ -15,7 +15,20 @@ try {
         $proc = Start-Process -FilePath $binary -ArgumentList 'doctor' -Wait -PassThru -WorkingDirectory $folder -RedirectStandardOutput "$folder\out.txt" -RedirectStandardError "$folder\err.txt"
         if ($proc.ExitCode -ne 0 -or !(Test-Path "$folder\voad-data\voad_user.db")) {
             Get-Content "$folder\out.txt","$folder\err.txt"
-            Get-ChildItem -Recurse $folder | Select-Object Name,Length | Out-Host
+            Get-ChildItem $folder | Select-Object Name,Length | Out-Host
+            if ($env:RUNNER_ENVIRONMENT -eq 'github-hosted') {
+                $version = Start-Process -FilePath $binary -ArgumentList '--version' -Wait -PassThru
+                Write-Host "Version exit $($version.ExitCode)"
+                Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000} -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Message -match 'voad-portable' } | Select-Object -First 1 -ExpandProperty Message
+                $gdb = 'C:\msys64\mingw64\bin\gdb.exe'
+                if (!(Test-Path $gdb)) {
+                    & C:\msys64\usr\bin\bash.exe -lc 'pacman -S --needed --noconfirm mingw-w64-x86_64-gdb'
+                }
+                if (Test-Path $gdb) {
+                    & $gdb -batch -ex run -ex 'bt 20' --args $binary doctor
+                }
+            }
             throw ("Portable doctor failed, exit={0} (0x{0:X8})" -f $proc.ExitCode)
         }
         "Portable doctor passed $([IO.Path]::GetFileName($binary))"
