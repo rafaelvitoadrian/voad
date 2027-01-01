@@ -40,3 +40,6 @@ async-trait = "0.1"
 csv = "1.4"
 roxmltree = "0.21"
 
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Security_Credentials"] }

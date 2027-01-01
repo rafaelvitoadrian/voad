@@ -1980,3 +1980,26 @@ async fn oracle_schema_detail_beyond_first_page() -> Result<()> {
     }
     Ok(())
 }
+
+#[tokio::test]
+async fn test_and_connect_without_password_storage() -> Result<()> {
+    use crate::models::SavedConnection;
+    let store = Arc::new(UserStore::from_connection(rusqlite::Connection::open_in_memory()?)?);
+    let manager = SessionManager::new(store.clone());
+    let req = ConnectRequest::from(SavedConnection {
+        id: "no-save".into(),
+        user: "HR".into(),
+        method: ConnectMethod::Sandbox,
+        password: "synthetic-only".into(),
+        auto_connect: true,
+        ..Default::default()
+    });
+    assert!(manager.test_connection(req.clone()).await?.is_sandbox);
+    assert!(store.get_connection("no-save")?.is_none());
+    assert!(manager.connect(req).await?.is_sandbox);
+    let stored = store.get_connection("no-save")?.unwrap();
+    assert!(!stored.auto_connect && !stored.save_password);
+    assert!(stored.password.is_empty() && stored.encrypted_password.is_none());
+    assert!(!serde_json::to_string(&store.list_connections()?)?.contains("synthetic-only"));
+    Ok(())
+}

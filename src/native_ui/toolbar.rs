@@ -48,7 +48,9 @@ mod tests {
         panels.insert(EditorBottomTab::DataGrid,ResultsDock::Right);
         app.workspace.open_tool(ActiveView::SessionBrowser);
         app.workspace.open_tool(ActiveView::Tablespaces);
+        app.login_req.password = "login-secret-fixture".into();
         app.save_toolbar_workspace(String::new(), "Oracle tools".into())?;
+        assert!(!serde_json::to_string(&app.store.list_workspaces()?)?.contains("login-secret-fixture"));
         let saved = app.store.list_workspaces()?.into_iter().next().unwrap();
         assert!(saved.windows.iter().any(|v|v["session_layout"].is_object()));
         let mut saved=saved;

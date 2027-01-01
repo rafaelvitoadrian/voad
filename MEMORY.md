@@ -7,3 +7,5 @@ The latest packaged baseline is [v1.4.56](docs/voad_1_4_56.md), commit 07e99b6. 
 - Store preferences locally. Older options are read by shape until saved under the current key. The VOAD session preset matches its program or module. Use custom filters for other programs.
 - Use only synthetic data in tests and screenshots. Tests that affect a server require an isolated disposable database. Current limitations include Windows interaction timing, live RAC and advanced Oracle workflows.
 - Commit changes to public tests under tests/fixtures with the implementation. A fresh clone must not depend on private resources.
+
+- [Stable readiness](docs/p0.md) tracks external checks separately. New profiles require opt-in. Do not re-enable automatic password storage or reuse pre-upgrade credentials without consent.

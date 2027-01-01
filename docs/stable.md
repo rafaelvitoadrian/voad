@@ -2,6 +2,8 @@
 
 Repositori terbuka dengan lisensi MIT. Tetapkan status stabil berdasarkan bukti pada **satu kandidat rilis**. Jangan menggabungkan hasil dari beberapa versi sebagai bukti bahwa satu paket telah lolos seluruh uji.
 
+[Bukti pengembangan P0 dan verifikasi yang masih terbuka](p0.md)
+
 ## Bukti saat ini
 
 - Paket [v1.4.56](voad_1_4_56.md) sudah diuji pada Linux dan dalam sejumlah skenario Oracle XE. [Pemindaian ulang](security/v1.4.56-clamav.txt) mencantumkan hash enam berkas, versi ClamAV dan basis data deteksi. Semua hash cocok dengan digest aset rilis di GitHub.

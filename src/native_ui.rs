@@ -975,7 +975,7 @@ impl VoadApp {
             ldap_descriptor: String::new(),
             oracle_home: "Voad Pure-Rust Thin Driver (No OCI Required)".into(),
             wallet_path: String::new(),
-            save_password: true,
+            save_password: false,
             read_only: false,
             favorite: false,
             auto_connect: false,

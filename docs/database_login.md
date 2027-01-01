@@ -1,5 +1,11 @@
 # Database Login
 
+## Profil pada build pengembangan setelah v1.4.56
+
+Profil baru tidak menyimpan kata sandi. **Test** hanya menguji login. Untuk menyimpan kata sandi pilih **Manage connections → Edit Login Record → Save Password → Post**. Windows memakai Credential Manager. Linux memerlukan Secret Service aktif, keyring yang terbuka, dan `/usr/bin/secret-tool` (paket `libsecret-tools` di Debian/Ubuntu). Mode portable memakai penyimpanan OS yang sama. Menyalin folder tidak memindahkan kata sandi.
+
+Cadangkan direktori data secara privat sebelum upgrade. Profil lama tetap terdaftar. VOAD tidak membuka password lama secara otomatis. Masukkan kembali kata sandi dan simpan profil dengan pilihan yang diinginkan untuk mengganti rekaman lama. Rekaman yang belum disimpan ulang dan cadangan lama masih dapat memuat data terenkripsi versi sebelumnya. Jika keyring terkunci, buka kuncinya atau masukkan ulang sandi tanpa menyimpannya. Periksa pesan kegagalan penghapusan dan bersihkan entri VOAD yang tertinggal di pengelola sandi OS. Jangan membagikan file profil, hasil ekspor, riwayat SQL atau workspace.
+
 ## Jika muncul Login worker stopped during authentication
 
 Gunakan [v1.4.34 atau lebih baru](https://github.com/rafaelvitoadrian/voad/releases/tag/v1.4.34). Tutup VOAD dan jalankan EXE portable baru di folder yang sama agar profil di `voad-data` tetap terbaca. Gunakan profil lama, klik Test sekali lalu Connect jika berhasil. Periksa versi pada baris terbaru log. Perbaikan ini tidak memerlukan perubahan kata sandi atau kebijakan keamanan Oracle.
@@ -34,7 +40,7 @@ Uji Oracle 11g menggunakan XE 11.2.0.2.0 dengan protokol 314. Versi 11.1 dan kon
 
 ## Connection management
 
-Click **New connection**. Choose **Manage connections** for the administration toolbar and table. Select a saved login to restore its user, connection settings and masked password. **Save Pwd** enables password storage. If the record has no stored credential, enter the password and use **Connect**, or use **Edit Login Record → Post**. Clear **Save Pwd** to remove the encrypted credential from the local store. A record migrated without its encryption context needs its password entered once again. **Auto Connect** uses the encrypted password at startup.
+Click **New connection**. Choose **Manage connections** for the administration toolbar and table. Select a saved login to restore its user, connection settings and masked password. **Save Pwd** enables password storage. If the record has no stored credential, enter the password and use **Connect**, or use **Edit Login Record → Post**. In development builds after v1.4.56, clear **Save Pwd** to remove the OS credential and disable **Auto Connect**. When migrating from v1.4.56, re-enter the password and explicitly opt in to storage. The published v1.4.56 build still uses local encryption.
 
 The toolbar provides **Add Login Record**, **Add Login Records** (the adjacent dropdown), **Edit**, **Delete**, **Test Connections**, **Connection Bar Button Order**, **Import**, **Export**, **TNSPing**, **TNSNames Editor** and **Refresh**. Drag a login column header onto the strip above the grid to group it. Double-click a connection to open it. Test authenticates without opening a workspace or changing history. Portable exports can include passwords encrypted with an explicit passphrase.
 

@@ -165,7 +165,7 @@ impl VoadApp {
                     .clicked()
                 {
                     self.login_ui.dialog = Some(LoginDialog::Record(Box::new(Record {
-                        req: blank_login(self.options.save_passwords_default),
+                        req: blank_login(false),
                         more: false,
                         connect: false,
                         details: LoginDetails::default(),
