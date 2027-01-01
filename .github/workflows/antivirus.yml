@@ -1,0 +1,44 @@
+name: Antivirus
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '21 5 * * 1'
+  push:
+    branches: [main]
+    paths:
+      - scripts/scan-release.sh
+      - .github/workflows/antivirus.yml
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download latest published VOAD packages without running them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --json tagName --jq .tagName)
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          gh release download "$tag" --dir dist --pattern "voad-*" --pattern SHA256SUMS.txt
+      - name: Update ClamAV
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clamav clamav-freshclam
+          sudo systemctl stop clamav-freshclam
+          sudo freshclam
+      - name: Verify SHA-256 and scan final assets
+        shell: bash
+        run: |
+          bash scripts/scan-release.sh "$TAG" dist | tee antivirus.txt
+          cat antivirus.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: antivirus-${{ env.TAG }}
+          path: antivirus.txt
+          if-no-files-found: error
