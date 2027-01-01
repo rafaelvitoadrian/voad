@@ -1,0 +1,28 @@
+VOAD v1.4.56 | UTC 2027-01-01T08:41:15Z
+Run: https://github.com/rafaelvitoadrian/voad/actions/runs/53114468230
+ClamAV 1.5.5/28228/Fri Jan  1 06:25:12 2027
+c3148392cf9b6035fe44a4b80fc77393af1801fd467f8c4282fb0be720d5679b  SHA256SUMS.txt
+71c1dcb4443ec53bb65300b4aac6c9b2787f23c52362192da17f4ba9c349c312  voad-v1.4.56-windows-x64-portable.exe
+5b9d208c612575456d8f57d3ce1b32a1c57eb6e1e91e4a1f8919d5f0f9a71d98  voad-v1.4.56-windows-x64-setup.exe
+d78d0edebaed77387bd97f78d6059ab5f8d66e7cc1793365f2ff5d6df0a16d7c  voad-v1.4.56-windows-x64-portable.zip
+05d64198a04a1478c4e336b82f1854ba868b3d6cecdc25cfc53c9b2a50523478  voad-v1.4.56-linux-x64.tar.gz
+8ddf1be552cf3cc0d00e4bdcbb03fa0b44ddde0494d85fbccf29f232fd434f38  voad-codesign-public.cer
+SHA256SUMS.txt: OK
+voad-v1.4.56-windows-x64-portable.exe: OK
+voad-v1.4.56-windows-x64-setup.exe: OK
+voad-v1.4.56-windows-x64-portable.zip: OK
+voad-v1.4.56-linux-x64.tar.gz: OK
+voad-codesign-public.cer: OK
+
+----------- SCAN SUMMARY -----------
+Known viruses: 3628201
+Engine version: 1.5.5
+Scanned directories: 0
+Scanned files: 6
+Infected files: 0
+Data scanned: 173.85 MiB
+Data read: 74.82 MiB (ratio 2.32:1)
+Time: 36.933 sec (0 m 36 s)
+Start Date: 2027:01:01 08:41:15
+End Date:   2027:01:01 08:41:52
+PASS: No detections for the hashes above. A single scan cannot guarantee safety.

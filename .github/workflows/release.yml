@@ -10,25 +10,35 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate release version
+        shell: bash
+        run: |
+          tag=v$(python3 -c "import tomllib; print(tomllib.load(open('Cargo.toml','rb'))['package']['version'])")
+          if [[ $GITHUB_REF_TYPE == tag && $GITHUB_REF_NAME != "$tag" ]]; then exit 1; fi
+          echo "TAG=$tag" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-gnu
       - uses: Swatinem/rust-cache@v2
       - name: Install tools
-        run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 libx11-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libgl1-mesa-dev pkg-config nsis osslsigncode clamav zip
+        run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 libx11-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libgl1-mesa-dev pkg-config nsis osslsigncode clamav clamav-freshclam zip unzip
       - name: Package and sign
         env:
           WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
           WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
         run: bash scripts/package-windows-release.sh
-      - name: ClamAV scan
+      - name: Require checksum and antivirus verification
+        shell: bash
         run: |
-          sudo systemctl stop clamav-freshclam || true
-          sudo freshclam || true
-          clamscan -r --infected dist/ | tee clamscan.txt
-          grep -q "Infected files: 0" clamscan.txt
+          sudo systemctl stop clamav-freshclam
+          sudo freshclam
+          bash scripts/scan-release.sh "$TAG" dist | tee antivirus.txt
+          cat antivirus.txt >> "$GITHUB_STEP_SUMMARY"
+          mv antivirus.txt dist/antivirus.txt
       - uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         with:
           files: dist/*
           generate_release_notes: true

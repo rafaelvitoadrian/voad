@@ -9,8 +9,8 @@ VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
 DIST="$ROOT/dist"; WORK="$ROOT/target/release-work"
 rm -rf "$DIST" "$WORK"; mkdir -p "$DIST" "$WORK"
 
-cargo build --release --target x86_64-pc-windows-gnu
-cargo build --release
+cargo build --locked --release --target x86_64-pc-windows-gnu
+cargo build --locked --release
 EXE=target/x86_64-pc-windows-gnu/release/voad.exe
 
 # --- certificate ---
@@ -74,9 +74,15 @@ sign "$WORK/setup-unsigned.exe" "$DIST/voad-v$VER-windows-x64-setup.exe"
 # linux
 tar -czf "$DIST/voad-v$VER-linux-x64.tar.gz" -C target/release voad -C "$ROOT" README.md LICENSE "${notices[@]}" docs/screenshots assets/linux/voad.desktop assets/icons/voad.png
 
-# verify
+# Verify signature integrity for each signed file. A local trust anchor does
+# not grant publisher reputation on end-user machines.
+verify_args=()
+if [[ $SIGNED_KIND == self-signed ]]; then
+  verify_args=(-CAfile "$WORK/cert.pem")
+fi
 for f in "$DIST/$PORT" "$DIST/voad-v$VER-windows-x64-setup.exe"; do
-  osslsigncode verify -in "$f" 2>&1 | grep -E "Signature verification|Hash|Subject" | head -5 || true
+  osslsigncode verify "${verify_args[@]}" -in "$f"
 done
+unzip -p "$DIST/voad-v$VER-windows-x64-portable.zip" voad-portable.exe | cmp - "$DIST/$PORT"
 (cd "$DIST" && sha256sum * > SHA256SUMS.txt)
 echo "Signing kind: $SIGNED_KIND"; ls -la "$DIST"
