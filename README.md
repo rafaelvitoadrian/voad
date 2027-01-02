@@ -7,13 +7,13 @@
 
 VOAD is an open-source desktop client for Oracle Database on Windows and Linux. Write SQL and PL/SQL, browse schemas, inspect query plans and monitor sessions in one workspace. The native Rust client connects through a bundled Thin driver. No Oracle Instant Client is required for direct connections.
 
-**[Download v1.4.57-rc.1 for testing](https://github.com/rafaelvitoadrian/voad/releases/tag/v1.4.57-rc.1)** · [Verify a download](#verify-a-download) · [Try the sandbox](#quick-start) · [Panduan Indonesia](docs/mulai.md) · [Get help](SUPPORT.md)
+**[Download v1.4.57](https://github.com/rafaelvitoadrian/voad/releases/tag/v1.4.57)** · [Verify a download](#verify-a-download) · [Try the sandbox](#quick-start) · [Panduan Indonesia](docs/mulai.md) · [Get help](SUPPORT.md)
 
 ![VOAD SQL Editor and Data Grid with sample employees from the local HR sandbox](docs/screenshots/editor.png)
 
 ## Install
 
-Choose one package from [the v1.4.57-rc.1 prerelease](https://github.com/rafaelvitoadrian/voad/releases/tag/v1.4.57-rc.1). Download **SHA256SUMS.txt** from the same release. [Check the file](#verify-a-download) before launching it.
+Choose one package from [the v1.4.57 release](https://github.com/rafaelvitoadrian/voad/releases/tag/v1.4.57). Download **SHA256SUMS.txt** from the same release. [Check the file](#verify-a-download) before launching it.
 
 | Platform | Package | How to start | Local data |
 | --- | --- | --- | --- |
@@ -28,7 +28,7 @@ The Linux package needs glibc 2.39 or later. On Ubuntu 24.04 with X11, install `
 
 ## Verify a download
 
-For **v1.4.57-rc.1**, check the matching SHA256SUMS.txt, antivirus.txt and defender.txt on the [prerelease page](https://github.com/rafaelvitoadrian/voad/releases/tag/v1.4.57-rc.1). Windows may show an unknown publisher. Back up local data before upgrading. Existing profiles require renewed consent before storing credentials in the OS vault. Linux users who enable Save Pwd need Secret Service and /usr/bin/secret-tool (libsecret-tools on Ubuntu).
+For **v1.4.57**, check the matching SHA256SUMS.txt, antivirus.txt and defender.txt on the [release page](https://github.com/rafaelvitoadrian/voad/releases/tag/v1.4.57). Windows may show an unknown publisher. Back up local data before upgrading. Existing profiles require renewed consent before storing credentials in the OS vault. Linux users who enable Save Pwd need Secret Service and /usr/bin/secret-tool (libsecret-tools on Ubuntu).
 
 **[v1.4.56 scan report](docs/security/v1.4.56-dual.txt)** · [GitHub Actions scan log](https://github.com/rafaelvitoadrian/voad/actions/runs/53178687375) · [Latest weekly check](https://github.com/rafaelvitoadrian/voad/actions/workflows/antivirus.yml)
 
@@ -41,7 +41,7 @@ The published v1.4.56 executable failed to start on a Windows Server 2022 test V
 Open PowerShell in the download folder. Change the filename if you chose a different package. This example checks the downloaded file against its exact entry in the manifest.
 
 ```powershell
-$file = "voad-v1.4.57-rc.1-windows-x64-portable.exe"
+$file = "voad-v1.4.57-windows-x64-portable.exe"
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash
 $entry = "$hash  $file"
 if ((Get-Content -LiteralPath .\SHA256SUMS.txt) -notcontains $entry) {
@@ -50,12 +50,12 @@ if ((Get-Content -LiteralPath .\SHA256SUMS.txt) -notcontains $entry) {
 "SHA-256 matches"
 ```
 
-If Microsoft Defender is active, use **Scan with Microsoft Defender** on the file or run `Start-MpScan -ScanType CustomScan -ScanPath (Resolve-Path -LiteralPath $file).Path`. Review Windows Security for findings. For an EXE, check **Properties → Digital Signatures**. The Windows release candidate and v1.4.56 are self-signed. Windows may warn about an unknown publisher. Keep protection enabled and do not install a downloaded certificate as a trusted root.
+If Microsoft Defender is active, use **Scan with Microsoft Defender** on the file or run `Start-MpScan -ScanType CustomScan -ScanPath (Resolve-Path -LiteralPath $file).Path`. Review Windows Security for findings. For an EXE, check **Properties → Digital Signatures**. Check defender.txt for the signer and timestamp. If the release includes voad-codesign-public.cer, its Windows packages are self-signed. Windows may warn about an unknown publisher. Keep protection enabled and do not install a downloaded certificate as a trusted root.
 
 ### Linux
 
 ```sh
-file=voad-v1.4.57-rc.1-linux-x64.tar.gz
+file=voad-v1.4.57-linux-x64.tar.gz
 digest=$(sha256sum -- "$file") && grep -Fx -- "$digest" SHA256SUMS.txt && echo "$file: OK"
 ```
 
@@ -152,7 +152,7 @@ For Windows cross-compilation from Linux, install the x86-64 MinGW-w64 toolchain
 
 ## Release readiness
 
-[Published packages](https://github.com/rafaelvitoadrian/voad/releases) are built from release tags. The default branch includes newer work. See the [stability checklist](docs/stable.md) for remaining validation, including Windows upgrades, credential storage, live Oracle coverage and UI timing. The [release evidence](docs/voad_1_4_56.md) distinguishes sandbox checks from tests against Oracle XE.
+[Published packages](https://github.com/rafaelvitoadrian/voad/releases) are built from release tags. The source tag matches the published version. See the [stability checklist](docs/stable.md) for remaining validation, including Windows upgrades, credential storage, live Oracle coverage and UI timing. The [release evidence](docs/voad_1_4_56.md) distinguishes sandbox checks from tests against Oracle XE.
 
 ## Guides
 

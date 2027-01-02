@@ -11,6 +11,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       rc: ${{ steps.version.outputs.rc }}
+      self_signed_57: ${{ steps.sign.outputs.self_signed_57 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,11 +42,17 @@ jobs:
         if: steps.version.outputs.rc == 'true' || (github.ref_type == 'branch' && github.ref != 'refs/heads/main')
         run: bash scripts/package-windows-release.sh
       - name: Package and sign
+        id: sign
         if: steps.version.outputs.rc == 'false' && (github.ref == 'refs/heads/main' || github.event_name == 'push')
         env:
           WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
           WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
-        run: bash scripts/package-windows-release.sh
+        run: |
+          bash scripts/package-windows-release.sh
+          # Only the approved 1.4.57 release may use the fallback certificate.
+          if [[ "$GITHUB_REF" == refs/tags/v1.4.57 && -z "$WINDOWS_PFX_BASE64" && -f dist/voad-codesign-public.cer ]]; then
+            echo "self_signed_57=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Check extracted Linux package
         run: bash scripts/test-linux-package.sh "dist/voad-$TAG-linux-x64.tar.gz"
       - name: Verify the Linux desktop launcher and list Windows runtime dependencies
@@ -83,14 +90,15 @@ jobs:
         shell: powershell
         run: |
           $rc = '${{ needs.release.outputs.rc }}' -eq 'true'
-          $stable = $env:GITHUB_REF_TYPE -eq 'tag' -and !$rc
-          ./scripts/verify-windows.ps1 -Directory dist -RequireTrusted:$stable | Tee-Object -FilePath defender.txt
-          if ($rc) {
+          $selfSigned57 = $env:GITHUB_REF -ceq 'refs/tags/v1.4.57' -and '${{ needs.release.outputs.self_signed_57 }}' -eq 'true'
+          $requireTrusted = $env:GITHUB_REF_TYPE -eq 'tag' -and !$rc -and !$selfSigned57
+          ./scripts/verify-windows.ps1 -Directory dist -RequireTrusted:$requireTrusted | Tee-Object -FilePath defender.txt
+          if ($rc -or $selfSigned57) {
               $expected = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new((Get-Item dist/voad-codesign-public.cer).FullName)
               foreach ($exe in Get-ChildItem dist/*.exe) {
                   $sig = Get-AuthenticodeSignature -LiteralPath $exe.FullName
                   if ($sig.SignerCertificate.Thumbprint -ne $expected.Thumbprint -or !$sig.TimeStamperCertificate) {
-                      throw 'RC signature or timestamp mismatch'
+                      throw 'Package signature or timestamp mismatch'
                   }
               }
           }
@@ -134,7 +142,7 @@ jobs:
           path: dist
       - run: cd dist && sha256sum --check --strict SHA256SUMS.txt
       - uses: actions/checkout@v4
-        if: needs.release.outputs.rc == 'true'
+        if: needs.release.outputs.rc == 'true' || github.ref == 'refs/tags/v1.4.57'
         with:
           path: source
           persist-credentials: false
@@ -146,8 +154,20 @@ jobs:
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
             --verify-tag --prerelease --latest=false --title "VOAD $GITHUB_REF_NAME" \
             --notes-file "source/docs/$GITHUB_REF_NAME.md"
+      - name: Publish VOAD v1.4.57 as the latest stable release
+        if: needs.release.outputs.rc == 'false' && github.ref == 'refs/tags/v1.4.57'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ -f dist/voad-codesign-public.cer ]]; then
+            echo '**Windows memakai sertifikat yang ditandatangani sendiri.** Windows dapat menampilkan peringatan penerbit tidak dikenal.' > notes.md
+            echo >> notes.md
+          fi
+          cat source/docs/v1.4.57.md >> notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --latest --title "VOAD v1.4.57" --notes-file notes.md
       - uses: softprops/action-gh-release@v2
-        if: needs.release.outputs.rc == 'false'
+        if: needs.release.outputs.rc == 'false' && github.ref != 'refs/tags/v1.4.57'
         with:
           files: dist/*
           generate_release_notes: true

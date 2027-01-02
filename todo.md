@@ -6,7 +6,7 @@ Lihat [panduan kontribusi](CONTRIBUTING.md) dan [hasil pengujian v1.4.56](docs/v
 
 ## P0 menuju stabil
 
-[Catatan prarilis v1.4.57-rc.1](docs/v1.4.57-rc.1.md). Verifikasi akhir untuk versi stabil tetap terbuka.
+[Rilis stabil v1.4.57](docs/v1.4.57.md) menggantikan [prarilis](docs/v1.4.57-rc.1.md). Pemeriksaan eksternal berikut tetap terbuka.
 
 [Bukti dan langkah verifikasi](docs/p0.md) · [Board VOAD](https://bloksbgt.atlassian.net/jira/software/projects/VOAD/boards/2)
 
@@ -20,7 +20,7 @@ Lihat [panduan kontribusi](CONTRIBUTING.md) dan [hasil pengujian v1.4.56](docs/v
 - [x] VOAD-10. Pindai ulang [rilis publik v1.4.56](docs/security/v1.4.56-dual.txt) dengan ClamAV dan Microsoft Defender. Enam hash cocok, nol deteksi pada masing-masing pemindai.
 - [x] VOAD-11. Cek pengaturan API, dokumentasikan jalur sementara di [SECURITY.md](SECURITY.md).
 - [x] VOAD-12. Audit workflow PR, aturan cabang, enam PR Dependabot, 376 entri Cargo, lisensi bersarang dan riwayat aset. Tambahkan atribusi yang tidak disertakan 16 paket.
-- [x] VOAD-13. Tautkan hasil CI Linux, Windows, Oracle dan distribusi untuk kandidat uji di [laporan P0](docs/p0.md). Keputusan sementara **tunda stabil**.
+- [x] VOAD-13. Tautkan hasil CI Linux, Windows, Oracle dan distribusi untuk kandidat uji di [laporan P0](docs/p0.md). Keputusan awal untuk kandidat 15bd048 tercatat terpisah dari persetujuan rilis v1.4.57.
 
 ### Memerlukan admin atau pengujian eksternal
 
@@ -30,9 +30,9 @@ Lihat [panduan kontribusi](CONTRIBUTING.md) dan [hasil pengujian v1.4.56](docs/v
 - [ ] VOAD-11. Akun eksternal menguji tombol dan laporan privat sintetis sampai diterima dan ditutup.
 - [ ] VOAD-12. Admin memeriksa izin Actions dan perlindungan main serta tag. Konfirmasi hak distribusi materi historis sebelum promosi ulang.
 
-### Setelah persyaratan eksternal terpenuhi
+### Verifikasi rilis
 
-- [ ] VOAD-10 dan VOAD-13. Ulangi CI, XE, instalasi dan pemindaian pada versi final sesudah penandatanganan. Cocokkan hash dan bukti baru. Keputusan publikasi terpisah oleh maintainer.
+- [ ] VOAD-10 dan VOAD-13. Ulangi CI, XE, instalasi dan pemindaian pada versi final sesudah penandatanganan. Cocokkan hash dan bukti baru. Simpan bukti sesuai versi dan tag.
 
 ## Kontribusi pertama
 

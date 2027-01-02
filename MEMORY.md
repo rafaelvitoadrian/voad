@@ -1,6 +1,6 @@
 # VOAD project notes
 
-The [v1.4.57-rc.1 preview](docs/v1.4.57-rc.1.md) is for testing with self-signed Windows packages. The previous packaged baseline is [v1.4.56](docs/voad_1_4_56.md), commit 07e99b6. Do not reuse this release tag. Changes on main may be newer than packaged downloads. See [roadmap](todo.md) and [maintenance](.github/MAINTAINERS.md).
+The [v1.4.57 stable release](docs/v1.4.57.md) supersedes [the preview](docs/v1.4.57-rc.1.md). Only this stable tag permits a timestamped self-signed build when production signing is unavailable. The previous packaged baseline is [v1.4.56](docs/voad_1_4_56.md), commit 07e99b6. Do not reuse this release tag. Changes on main may be newer than packaged downloads. See [roadmap](todo.md) and [maintenance](.github/MAINTAINERS.md).
 
 - Preserve Query Builder expression ranges, aliases, atomic draft edits and SQL outside the selection. Use the [block designer guide](docs/voad_1_4_55.md) for CTEs and nested queries.
 - Keep database writes scoped to their original session. Never replay a write when the server reply is lost. See [Editor](docs/editor.md) and [Session Browser](docs/session_browser.md).
