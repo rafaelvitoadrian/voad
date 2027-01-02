@@ -1,0 +1,21 @@
+Package checks · 2027-01-01 UTC
+Release run 53177939116 · candidate 15bd048 · checks from 2fab034
+7819f127a6d678ac6b8601993a74ff231c38264a8f1942f44c6932f2b49002b0  SHA256SUMS.txt
+Selected output. Temporary home path normalized.
+
+https://github.com/rafaelvitoadrian/voad/actions/runs/53179602567/job/164680066903
+Portable doctor passed voad-portable.exe
+Portable doctor passed voad-portable.exe
+PASS clean install, notices, shortcuts and uninstall
+PASS upgrade from v1.4.56, shortcuts, doctor, uninstall, data retention and portable restore
+PASS portable doctor created a profile as a non-administrator
+
+https://github.com/rafaelvitoadrian/voad/actions/runs/53179602567/job/164680067239
+glibc 2.39
+Linux package smoke test passed
+glibc 2.39
+700 $HOME/.voad
+600 $HOME/.voad/voad_user.db
+Voad for Oracle
+Geometry: 1280x900
+PASS desktop launcher opened a native VOAD window

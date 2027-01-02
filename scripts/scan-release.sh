@@ -3,7 +3,7 @@
 set -euo pipefail
 export LC_ALL=C TZ=UTC
 tag=${1:?Usage: scan-release.sh vX.Y.Z dist}
-[[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
+[[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$ ]] || exit 2
 cd "${2:?Missing release directory}"
 packages=("voad-$tag-windows-x64-portable.exe" "voad-$tag-windows-x64-setup.exe"
           "voad-$tag-windows-x64-portable.zip" "voad-$tag-linux-x64.tar.gz")
@@ -14,6 +14,9 @@ done
 [[ -f SHA256SUMS.txt && ! -L SHA256SUMS.txt ]]
 # Compare a freshly generated manifest. Never follow paths provided in a downloaded manifest.
 diff -u <(sha256sum -- "${packages[@]}" | sort) <(sort SHA256SUMS.txt)
+# The ZIP must carry exactly one copy of the signed standalone executable.
+[[ $(unzip -Z1 "${packages[2]}" | grep -Fxc voad-portable.exe) == 1 ]]
+unzip -p "${packages[2]}" voad-portable.exe | cmp - "${packages[0]}"
 printf 'VOAD %s | UTC %s\n' "$tag" "$(date -u +%FT%TZ)"
 printf 'Run: %s\n' "${GITHUB_SERVER_URL:-local}/${GITHUB_REPOSITORY:-voad}/actions/runs/${GITHUB_RUN_ID:-local}"
 clamscan --version

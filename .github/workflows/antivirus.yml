@@ -7,11 +7,15 @@ on:
     branches: [main]
     paths:
       - scripts/scan-release.sh
+      - scripts/verify-windows.ps1
       - .github/workflows/antivirus.yml
 permissions:
   contents: read
 jobs:
   scan:
+    outputs:
+      tag: ${{ steps.pin.outputs.tag }}
+      manifest: ${{ steps.pin.outputs.manifest }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -37,8 +41,41 @@ jobs:
         run: |
           bash scripts/scan-release.sh "$TAG" dist | tee antivirus.txt
           cat antivirus.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Pin the exact manifest for the second scanner
+        id: pin
+        run: |
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "manifest=$(sha256sum dist/SHA256SUMS.txt | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: antivirus-${{ env.TAG }}
           path: antivirus.txt
+          if-no-files-found: error
+
+  defender:
+    needs: scan
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Rescan the same published assets without running them
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.scan.outputs.tag }}
+          EXPECTED: ${{ needs.scan.outputs.manifest }}
+        run: |
+          if ($env:TAG -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Invalid release' }
+          gh release download $env:TAG --dir dist --pattern 'voad-*' --pattern SHA256SUMS.txt
+          if ($LASTEXITCODE -or (Get-FileHash dist/SHA256SUMS.txt).Hash -ne $env:EXPECTED) {
+              throw 'Release changed since the ClamAV scan'
+          }
+          ./scripts/verify-windows.ps1 -Directory dist | Tee-Object -FilePath defender.txt
+          Get-Content defender.txt >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: defender-${{ needs.scan.outputs.tag }}
+          path: defender.txt
           if-no-files-found: error

@@ -69,6 +69,15 @@ fn attach_parent_console_if_cli() {
 }
 
 fn main() -> Result<()> {
+    // SAFETY: set the process mask before starting any threads. Keep stricter
+    // caller settings and prevent new profiles, SQL history and exports from
+    // inheriting group or world access on systems with a default 022 mask.
+    #[cfg(unix)]
+    unsafe {
+        let previous = libc::umask(0o077);
+        libc::umask(previous | 0o077);
+    }
+
     #[cfg(target_os = "windows")]
     attach_parent_console_if_cli();
 

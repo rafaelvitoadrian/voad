@@ -4,6 +4,10 @@
 #      Without them a self-signed code-signing cert is generated (NOT trusted by Windows).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Build scripts and Cargo must not inherit the signing environment.
+pfx_data=${WINDOWS_PFX_BASE64:-}
+PFXPASS=${WINDOWS_PFX_PASSWORD:-}
+unset WINDOWS_PFX_BASE64 WINDOWS_PFX_PASSWORD
 ROOT=$(pwd)
 VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
 DIST="$ROOT/dist"; WORK="$ROOT/target/release-work"
@@ -13,11 +17,15 @@ cargo build --locked --release --target x86_64-pc-windows-gnu
 cargo build --locked --release
 EXE=target/x86_64-pc-windows-gnu/release/voad.exe
 
+python3 scripts/dependency-notices.py > "$WORK/DEPENDENCIES.txt"
+
 # --- certificate ---
-if [[ -n "${WINDOWS_PFX_BASE64:-}" ]]; then
-  echo "$WINDOWS_PFX_BASE64" | base64 -d > "$WORK/sign.pfx"
-  PFXPASS="${WINDOWS_PFX_PASSWORD:-}"
-  SIGNED_KIND="trusted-certificate"
+trap 'rm -f "$WORK/sign.pfx" "$WORK/key.pem" "$WORK/cert.pem"' EXIT
+chmod 700 "$WORK"
+if [[ -n "$pfx_data" ]]; then
+  echo "$pfx_data" | base64 -d > "$WORK/sign.pfx"
+  unset pfx_data
+  SIGNED_KIND="configured-certificate"
 else
   PFXPASS=$(openssl rand -hex 16)
   cat > "$WORK/cs.cnf" <<EOF
@@ -61,18 +69,18 @@ Z="$WORK/zip"; mkdir -p "$Z"
 cp "$WORK/voad.exe" "$Z/voad-portable.exe"; touch "$Z/voad.portable"
 notices=(THIRD_PARTY_NOTICES.md vendor/oracle-rs/{VOAD.md,LICENSE-APACHE,LICENSE-MIT} assets/fonts/{Inter,DejaVu}-LICENSE.txt)
 cp --parents "${notices[@]}" "$Z/"
-cp README.md LICENSE "$Z/"; [[ -f "$DIST/voad-codesign-public.cer" ]] && cp "$DIST/voad-codesign-public.cer" "$Z/"
+cp README.md LICENSE "$WORK/DEPENDENCIES.txt" "$Z/"; [[ -f "$DIST/voad-codesign-public.cer" ]] && cp "$DIST/voad-codesign-public.cer" "$Z/"
 mkdir -p "$Z/docs"
 cp -R docs/screenshots "$Z/docs/"
 (cd "$Z" && zip -qr "$DIST/voad-v$VER-windows-x64-portable.zip" .)
 
 # installer
-makensis -V2 -DVERSION="$VER" -DSRCEXE="$WORK/voad.exe" -DROOT="$ROOT" \
+makensis -V2 -DVERSION="$VER" -DNUMERIC_VERSION="${VER%%-*}.0" -DSRCEXE="$WORK/voad.exe" -DROOT="$ROOT" \
   -DOUTFILE="$WORK/setup-unsigned.exe" installer/windows/voad.nsi
 sign "$WORK/setup-unsigned.exe" "$DIST/voad-v$VER-windows-x64-setup.exe"
 
 # linux
-tar -czf "$DIST/voad-v$VER-linux-x64.tar.gz" -C target/release voad -C "$ROOT" README.md LICENSE "${notices[@]}" docs/screenshots assets/linux/voad.desktop assets/icons/voad.png
+tar -czf "$DIST/voad-v$VER-linux-x64.tar.gz" -C target/release voad -C "$ROOT" README.md LICENSE "${notices[@]}" docs/screenshots assets/linux/voad.desktop assets/icons/voad.png -C "$WORK" DEPENDENCIES.txt
 
 # Verify signature integrity for each signed file. A local trust anchor does
 # not grant publisher reputation on end-user machines.

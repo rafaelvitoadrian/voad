@@ -104,7 +104,7 @@ impl Default for SavedConnection {
             ldap_descriptor: String::new(),
             oracle_home: "Voad Pure-Rust Thin Client (No OCI Required)".into(),
             wallet_path: String::new(),
-            save_password: true,
+            save_password: false,
             password: String::new(),
             encrypted_password: None,
             favorite: false,
@@ -534,7 +534,7 @@ impl Default for VoadOptions {
             spool_sql_to_file: false,
             spool_file_path: "~/.voad/spool.sql".into(),
             confirm_before_commit: false,
-            save_passwords_default: true,
+            save_passwords_default: false,
             shortcuts,
         }
     }

@@ -20,11 +20,14 @@ InstallDir "$PROGRAMFILES64\Voad"
 InstallDirRegKey HKLM "Software\Voad" "InstallDir"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
-VIProductVersion "${VERSION}.0"
+!ifndef NUMERIC_VERSION
+  !define NUMERIC_VERSION "${VERSION}.0"
+!endif
+VIProductVersion "${NUMERIC_VERSION}"
 VIAddVersionKey "ProductName" "Voad Oracle Database IDE"
 VIAddVersionKey "CompanyName" "Rafael Vito Adrian (Voad Open Source)"
 VIAddVersionKey "FileDescription" "Voad Installer"
-VIAddVersionKey "FileVersion" "${VERSION}.0"
+VIAddVersionKey "FileVersion" "${NUMERIC_VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 Rafael Vito Adrian. MIT License."
 
@@ -47,6 +50,7 @@ Section "Voad" SecMain
   File "${ROOT}\LICENSE"
   SetOutPath "$INSTDIR"
   File "${ROOT}\THIRD_PARTY_NOTICES.md"
+  File "${ROOT}\target\release-work\DEPENDENCIES.txt"
   SetOutPath "$INSTDIR\assets\fonts"
   File "${ROOT}\assets\fonts\Inter-LICENSE.txt"
   File "${ROOT}\assets\fonts\DejaVu-LICENSE.txt"
@@ -91,6 +95,7 @@ Section "Uninstall"
   RMDir "$INSTDIR\assets\fonts"
   RMDir "$INSTDIR\assets"
   Delete "$INSTDIR\THIRD_PARTY_NOTICES.md"
+  Delete "$INSTDIR\DEPENDENCIES.txt"
   Delete "$INSTDIR\docs\screenshots\editor.png"
   Delete "$INSTDIR\docs\screenshots\login.png"
   Delete "$INSTDIR\docs\screenshots\schema-browser.png"

@@ -4057,7 +4057,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "voad"
-version = "1.4.56"
+version = "1.4.57"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -4071,6 +4071,7 @@ dependencies = [
  "egui_extras",
  "image",
  "ldap3",
+ "libc",
  "oracle-rs",
  "rand",
  "regex",
@@ -4084,6 +4085,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

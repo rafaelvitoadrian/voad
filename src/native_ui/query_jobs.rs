@@ -1359,6 +1359,16 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires the disposable VOAD_TEST_ORACLE fixture"]
     async fn oracle_editor_escape_tracks_server_outcome_during_row_lock() -> anyhow::Result<()> {
+        row_lock_outcome(true).await
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the disposable VOAD_TEST_ORACLE fixture"]
+    async fn oracle_editor_stop_tracks_server_outcome_during_row_lock() -> anyhow::Result<()> {
+        row_lock_outcome(false).await
+    }
+
+    async fn row_lock_outcome(escape: bool) -> anyhow::Result<()> {
         let (mut app, ctx) = super::super::tests::make_app();
         let a = app.sessions.connect(oracle_request()?).await?;
         let b = app.sessions.connect(oracle_request()?).await?;
@@ -1418,8 +1428,13 @@ mod tests {
         assert_eq!(app.workspace.query_viewer.serial, 1);
         app.run_tx_op(&ctx, "commit");
         assert!(app.workspace.status_text.contains("Wait"));
-        app.editor_prefs.query_escape=editor_prefs::EscapePolicy::Always;
-        frame(&mut app, &ctx, Some(egui::Key::Escape));
+        if escape {
+            app.editor_prefs.query_escape = editor_prefs::EscapePolicy::Always;
+            frame(&mut app, &ctx, Some(egui::Key::Escape));
+        } else {
+            // Exercise the same handler as the Editor Stop toolbar action.
+            app.cancel_active_editor();
+        }
         assert_eq!(
             app.workspace.query_viewer.jobs[0].status,
             Status::CancelPending

@@ -1,0 +1,30 @@
+VOAD prerelease verification · ef57175
+https://github.com/rafaelvitoadrian/voad/actions/runs/53176113438
+Self-signed test packages. Not the published v1.4.56 assets.
+
+VOAD v1.4.56 | UTC 2027-01-01T17:59:02Z
+ClamAV 1.5.5/28228/Fri Jan  1 06:25:12 2027
+a004a1df23994b72866d37e0b582469655fbdc5d30969c5389a8d2993f2f09c9  SHA256SUMS.txt
+9fc849c0f2ab7b4860bb5f0b88de24133e25180517104a74f5977f40e87babb9  voad-v1.4.56-windows-x64-portable.exe
+2fcafa1e4d82d235cbb9e0737e00fc370434d916657309d9541da343b5227632  voad-v1.4.56-windows-x64-setup.exe
+d2bccb65917b538bc864788d78c0483d49dc8e3cce275dca5bdb6f71af5c8875  voad-v1.4.56-windows-x64-portable.zip
+68607fd81ee8836de778f46cd97b1111bcfefc2e531cbf26982785a8c75c3be5  voad-v1.4.56-linux-x64.tar.gz
+af3da7c348fa4dd1f77d6b8e602adfbda0ffb85aa1081ebca6104f1cad214909  voad-codesign-public.cer
+SHA256SUMS.txt: OK
+voad-v1.4.56-windows-x64-portable.exe: OK
+voad-v1.4.56-windows-x64-setup.exe: OK
+voad-v1.4.56-windows-x64-portable.zip: OK
+voad-v1.4.56-linux-x64.tar.gz: OK
+voad-codesign-public.cer: OK
+Infected files: 0
+PASS: No detections for the hashes above. A single scan cannot guarantee safety.
+
+UTC 2027-01-01T18:00:08.0518164Z Defender engine 1.1.26110.12 definitions 1.469.74.0 updated 01/01/2027 12:01:36
+Defender OK SHA256SUMS.txt SHA256 A004A1DF23994B72866D37E0B582469655FBDC5D30969C5389A8D2993F2F09C9
+Defender OK voad-codesign-public.cer SHA256 af3da7c348fa4dd1f77d6b8e602adfbda0ffb85aa1081ebca6104f1cad214909
+Defender OK voad-v1.4.56-linux-x64.tar.gz SHA256 68607fd81ee8836de778f46cd97b1111bcfefc2e531cbf26982785a8c75c3be5
+Defender OK voad-v1.4.56-windows-x64-portable.exe SHA256 9fc849c0f2ab7b4860bb5f0b88de24133e25180517104a74f5977f40e87babb9
+Authenticode voad-v1.4.56-windows-x64-portable.exe status=UnknownError chain=False signer=C=ID, O=Voad Open Source, CN=Voad Open Source Release (Rafael Vito Adrian) timestampAuthority=CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1, O="DigiCert, Inc.", C=US
+Defender OK voad-v1.4.56-windows-x64-portable.zip SHA256 d2bccb65917b538bc864788d78c0483d49dc8e3cce275dca5bdb6f71af5c8875
+Defender OK voad-v1.4.56-windows-x64-setup.exe SHA256 2fcafa1e4d82d235cbb9e0737e00fc370434d916657309d9541da343b5227632
+Authenticode voad-v1.4.56-windows-x64-setup.exe status=UnknownError chain=False signer=C=ID, O=Voad Open Source, CN=Voad Open Source Release (Rafael Vito Adrian) timestampAuthority=CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1, O="DigiCert, Inc.", C=US

@@ -326,7 +326,9 @@ impl SessionManager {
             records.into_iter().find(|item| &item.id == id)
         } else if register {
             records.into_iter().find(|item| {
-                item.method == saved.method && item.connect_as == saved.connect_as
+                // A one-off CLI login must not revoke an unrelated saved credential.
+                (!item.save_password || req.save_password)
+                    && item.method == saved.method && item.connect_as == saved.connect_as
                     && item.user.eq_ignore_ascii_case(&saved.user)
                     && item.database.eq_ignore_ascii_case(&saved.database)
             })
@@ -335,7 +337,7 @@ impl SessionManager {
         };
         let mut password = req.password.clone();
         if let Some(record) = &existing {
-            if password.is_empty()
+            if password.is_empty() && req.save_password && record.save_password
                 && record.user == saved.user
                 && record.method == saved.method
                 && record.database.eq_ignore_ascii_case(&saved.database)

@@ -1,0 +1,43 @@
+Oracle XE transaction and login tests · 15bd0485a4264ffdd76bcbd56c37f439a61825a9
+https://github.com/rafaelvitoadrian/voad/actions/runs/53177943156/job/164674795666
+2027-01-01 UTC · ubuntu-24.04 · disposable gvenzl/oracle-xe:21-slim-faststart
+Selected test output, in order. Each named integration test ran separately.
+
+Digest: sha256:f82bccdf6020d27373fdf0e93046b63eb3f777a0289e329d9839feebaf4555de
+Oracle Database 21c Express Edition Release 21.0.0.0.0 - Production
+Testing db::release_tests::oracle_editor_lost_write_reply_never_replays_or_resolves_on_another_session
+Dropped editor reply: outcome unknown, observer rows=0
+Dropped read reply: outcome unknown, observer rows=0
+Dropped fetch reply: outcome unknown, observer rows=0
+Dropped script reply: outcome unknown, observer rows=0
+Dropped batch reply: outcome unknown, observer rows=0
+Dropped rollback reply: outcome unknown, observer rows=0
+Dropped commit reply: outcome unknown, observer rows=1
+Dropped block reply: outcome unknown, observer rows=2
+Dropped exit_commit reply: outcome unknown, observer rows=3
+test db::release_tests::oracle_editor_lost_write_reply_never_replays_or_resolves_on_another_session ... ok
+Testing db::release_tests::oracle_editor_silent_reply_ends_wait_and_closes_transport
+Observer script rows=0 client_eof=true
+Observer fetch rows=0 client_eof=true
+Observer read rows=0 client_eof=true
+Observer editor_commit rows=1 client_eof=true
+Observer commit rows=1 client_eof=true
+Observer rollback rows=0 client_eof=true
+Observer batch rows=0 client_eof=true
+Observer exit_commit rows=1 client_eof=true
+test db::release_tests::oracle_editor_silent_reply_ends_wait_and_closes_transport ... ok
+Testing db::release_tests::oracle_editor_fetch_cancel_and_session_reuse
+Oracle returned all 1450 rows across 24 fetches
+test db::release_tests::oracle_editor_fetch_cancel_and_session_reuse ... ok
+Testing db::release_tests::oracle_editor_script_stop_fetch_and_readonly_worker
+test db::release_tests::oracle_editor_script_stop_fetch_and_readonly_worker ... ok
+Testing native_ui::query_jobs::tests::oracle_editor_escape_tracks_server_outcome_during_row_lock
+Still pending after 500ms=true, server outcome=Finished
+test native_ui::query_jobs::tests::oracle_editor_escape_tracks_server_outcome_during_row_lock ... ok
+Testing native_ui::query_jobs::tests::oracle_editor_stop_tracks_server_outcome_during_row_lock
+Still pending after 500ms=true, server outcome=Finished
+test native_ui::query_jobs::tests::oracle_editor_stop_tracks_server_outcome_during_row_lock ... ok
+Testing native_ui::query_jobs::tests::oracle_editor_owner_errors_empty_rows_and_recovery
+test native_ui::query_jobs::tests::oracle_editor_owner_errors_empty_rows_and_recovery ... ok
+Testing db::release_tests::oracle_login_check_save_reopen_and_connect
+test db::release_tests::oracle_login_check_save_reopen_and_connect ... ok

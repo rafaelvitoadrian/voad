@@ -2,9 +2,11 @@
 
 Repositori terbuka dengan lisensi MIT. Tetapkan status stabil berdasarkan bukti pada **satu kandidat rilis**. Jangan menggabungkan hasil dari beberapa versi sebagai bukti bahwa satu paket telah lolos seluruh uji.
 
+[Bukti pengembangan P0 dan verifikasi yang masih terbuka](p0.md)
+
 ## Bukti saat ini
 
-- Paket [v1.4.56](voad_1_4_56.md) sudah diuji pada Linux dan dalam sejumlah skenario Oracle XE. [Pemindaian ulang](security/v1.4.56-clamav.txt) mencantumkan hash enam berkas, versi ClamAV dan basis data deteksi. Semua hash cocok dengan digest aset rilis di GitHub.
+- Paket [v1.4.56](voad_1_4_56.md) sudah diuji pada Linux dan dalam sejumlah skenario Oracle XE. [Pemindaian ulang](security/v1.4.56-dual.txt) mencantumkan hash enam berkas, versi ClamAV dan Microsoft Defender serta basis data deteksi. Enam hash cocok dengan laporan sebelumnya. Kedua pemindai melaporkan nol deteksi.
 - Kode pada main telah berubah sejak tag tersebut. Pemeriksaan mingguan mengunduh rilis publik terbaru. Hasilnya tidak mencakup build lokal atau perubahan yang belum dirilis.
 - Sertifikat v1.4.56 ditandatangani sendiri. Windows bisa memperingatkan pengguna. Hasil antivirus dan reputasi penerbit adalah dua pemeriksaan yang berbeda.
 
@@ -22,6 +24,8 @@ Repositori terbuka dengan lisensi MIT. Tetapkan status stabil berdasarkan bukti 
 | P1 | Diagnostik pengguna | Sediakan ekspor diagnostik dengan pratinjau dan penyamaran otomatis. Uji dengan identitas, token dan SQL fiktif. Pastikan pengguna dapat membatalkan sebelum berbagi. |
 
 ## Keputusan rilis
+
+Untuk [v1.4.57](v1.4.57.md), keputusan publikasi stabil dibuat terpisah dari verifikasi eksternal. Khusus tag ini, bila sertifikat produksi tidak tersedia, kedua EXE wajib bertanda tangan dengan sertifikat yang sama dengan berkas publik dalam paket dan memiliki timestamp. Status kepercayaan penerbit tetap dilaporkan di defender.txt. Lihat [tindak lanjut](../todo.md) untuk pemeriksaan yang masih terbuka.
 
 Untuk setiap P0 catat commit, paket, lingkungan, langkah uji, hasil dan penanggung jawab. Tunda penandaan stabil jika ada P0 terbuka. Untuk P1, selesaikan atau jelaskan batas dukungannya dalam catatan rilis. Uji kandidat lewat workflow **Release → Run workflow** pada main tanpa tag. Publikasi hanya melalui push tag versi baru dari commit yang telah ditinjau. Periksa kembali berkas akhir setelah penandatanganan karena digest dapat berubah.
 

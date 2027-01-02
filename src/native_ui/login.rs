@@ -613,6 +613,8 @@ impl VoadApp {
             Err(e) => {
                 if let Some(record) = self.saved_connections.iter().find(|r| r.id == id) {
                     self.login_req = record.clone().into();
+                    self.login_req.save_password = false;
+                    self.login_req.auto_connect = false;
                 }
                 self.set_login_status(e.to_string(), true);
             }
@@ -741,7 +743,7 @@ impl VoadApp {
             {
                 self.select_login(&recent);
             } else if self.login_req.connection_id.is_none() {
-                self.login_req = blank_login(self.options.save_passwords_default);
+                self.login_req = blank_login(false);
             }
         }
         if !self.connecting
@@ -749,7 +751,7 @@ impl VoadApp {
         {
             self.select_login(&id);
             if self.login_req.connection_id.as_deref() == Some(&id)
-                && !self.login_req.password.is_empty()
+                && self.login_req.auto_connect && self.login_req.save_password && !self.login_req.password.is_empty()
             {
                 self.launch_login(ctx, self.login_req.clone());
             }
@@ -768,7 +770,7 @@ impl VoadApp {
         ui.horizontal_wrapped(|ui| {
             if icon(ui, voad_icons::LOGIN_ADD, "Add Login Record").clicked() {
                 self.login_ui.dialog = Some(LoginDialog::Record(Box::new(Record {
-                    req: blank_login(self.options.save_passwords_default),
+                    req: blank_login(false),
                     more: false,
                     connect: false,
                     details: LoginDetails::default(),
@@ -778,7 +780,7 @@ impl VoadApp {
             egui::Popup::menu(&dropdown).show(|ui| {
                 if ui.button("Add Login Records").clicked() {
                     self.login_ui.dialog = Some(LoginDialog::Bulk(Box::new(Bulk {
-                        req: blank_login(self.options.save_passwords_default),
+                        req: blank_login(false),
                         filter: String::new(),
                         hide_saved: false,
                         selected: BTreeSet::new(),
@@ -963,7 +965,11 @@ impl VoadApp {
                     self.refresh_logins();
                     if self.login_req.connection_id.as_deref() == Some(&id) {
                         self.login_req.save_password = save;
-                        self.login_req.auto_connect = auto;
+                        self.login_req.auto_connect = auto && save;
+                        if !save {
+                            self.login_req.password.clear();
+                            self.login_ui.auto_queue.retain(|queued| queued != &id);
+                        }
                     }
                     self.login_status = if save {
                         "Save Password enabled. Connect or Post to save an entered password."
@@ -1024,7 +1030,7 @@ impl VoadApp {
                             match self.store.delete_connection(id) {
                                 Ok(()) => {
                                     self.login_req =
-                                        blank_login(self.options.save_passwords_default);
+                                        blank_login(false);
                                     self.refresh_logins();
                                     self.set_login_status("Login record deleted.".into(), false);
                                     keep = false;
@@ -1165,7 +1171,8 @@ impl VoadApp {
                 ui.add_enabled(false, egui::Button::new("Voad Oracle Thin"));
                 text(ui, "Alias:", &mut record.req.alias, false);
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut record.req.save_password, "Save Password");
+                    ui.checkbox(&mut record.req.save_password, "Save Password")
+                        .on_hover_text("Save in this computer’s OS password store. Portable copies do not carry the password.");
                     ui.checkbox(&mut record.req.favorite, "Favorite");
                 });
                 ui.horizontal(|ui| {
@@ -1519,6 +1526,28 @@ impl VoadApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn auto_login_skips_revoked_and_legacy_credentials() -> anyhow::Result<()> {
+        let (mut app, ctx) = crate::native_ui::tests::make_app();
+        let mut profile = SavedConnection {
+            id: "upgrade-test".into(), user: "DEMO".into(), auto_connect: true,
+            save_password: true, ..Default::default()
+        };
+        app.store.upsert_connection(profile.clone())?;
+        profile.encrypted_password = Some(crate::crypto::encrypt_password("fixture", None)?);
+        app.store.conn.lock().unwrap().execute(
+            "UPDATE saved_connections SET payload=?1 WHERE id='upgrade-test'",
+            [serde_json::to_string(&profile)?],
+        )?;
+        app.process_auto_login(&ctx);
+        assert!(!app.connecting && app.login_ui.auto_queue.is_empty());
+        app.store.update_login_flags(&profile.id, false, true)?;
+        app.login_ui.auto_queue.push_back(profile.id);
+        app.process_auto_login(&ctx);
+        assert!(!app.connecting && app.login_req.password.is_empty());
+        Ok(())
+    }
 
     #[test]
     fn login_direct_service_and_sid_validate_independently() {
